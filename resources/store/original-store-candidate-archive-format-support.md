@@ -1,0 +1,3 @@
+# FlitzZip private CPU candidate: archive format scope
+
+This development profile intentionally excludes the historical wimlib route and disables WIM, ESD and split SWM inspection, verification, extraction and creation. It is not a WIM compatibility or feature-parity claim. GPU/HIP execution is disabled in this CPU candidate. Existing original classic WIM engineering and historical format work remain separate; the candidate does not automatically fall back to them. Other archive-format support remains subject to each operation's exact implemented checks and independent qualification. No installation, signing, Store eligibility or redistribution authority is implied by this private profile.

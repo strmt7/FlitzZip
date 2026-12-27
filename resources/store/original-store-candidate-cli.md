@@ -1,0 +1,3 @@
+# FlitzZip private CPU candidate: command-line interface
+
+This is the bounded Windows x64 original-only Store candidate development profile, not an installed or certified Store release. Use the built-in command-line help for the exact commands available in this build. The candidate is CPU-only. Its WIM, ESD and split SWM operations are disabled; the application must reject these explicitly rather than route to the historical WIM backend. Do not treat archive listing or a development test as a guarantee of extraction for untested inputs. Keep the private candidate separate from user data and production deployment.

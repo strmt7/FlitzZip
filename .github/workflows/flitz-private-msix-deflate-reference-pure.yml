@@ -14,9 +14,9 @@ concurrency:
 
 jobs:
   observe:
-    name: "Validate exact original synthetic DEFLATE reference"
+    name: "Validate exact synthetic DEFLATE and mixed readback"
     if: >-
-      github.event.before == '4c654867f02680e1b57a0216be1787f76e69b97e' &&
+      github.event.before == '2384b2f72cf1ed2f5ccfcca16823690955f6417c' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -40,7 +40,7 @@ jobs:
       PUSH_BEFORE: ${{ github.event.before }}
       PUSH_CREATED: ${{ toJSON(github.event.created) }}
     steps:
-      - name: "Run exact synthetic DEFLATE reference only"
+      - name: "Run exact synthetic DEFLATE and readback only"
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         env:
           FLITZ_PRIVATE_MSIX_DEFLATE_DECODER: |2
@@ -178,17 +178,21 @@ jobs:
                 DF-Need ($value-ge1 -and $value-le32768) 'DISTANCE_RANGE'
                 return [int]$value
             }
-            function DF-DecodeMember($data,$plainSize) {
+            function DF-DecodeMember($data,$plainSize,$traceRequested=$false) {
                 # Exact type before any conversion or allocation. All calls are bounded
                 # synthetic bytes. The caller must separately admit the declared extent.
+                DF-Need ($traceRequested-is[bool]) 'TRACE_TYPE'
                 DF-Need ($data-is[byte[]] -and $data.Length-ge1 -and $data.Length-le65536) 'INPUT_EXTENT'
                 DF-Need ($plainSize-is[int] -and $plainSize-ge1 -and $plainSize-le65536) 'OUTPUT_EXTENT'
                 $bits=@{data=$data;at=0;limit=$data.Length*8}
                 $output=[byte[]]::new($plainSize);$used=0;$blocks=0;$fixed=$null;$pass=$false
+                $trace=$null
+                if($traceRequested){$trace=[Collections.Generic.List[object]]::new(256)}
                 try {
                     while($true){
                         DF-Need ($blocks-lt256) 'BLOCK_CAP'
                         $blocks++
+                        $startBit=$bits.at;$startPlain=$used
                         $final=DF-Read $bits 1
                         $kind=DF-Read $bits 2
                         if($kind-eq0){
@@ -227,11 +231,15 @@ jobs:
                                 }
                             }
                         }else{throw [IO.InvalidDataException]::new('BTYPE')}
+                        if($traceRequested){
+                            $trace.Add(@{startBit=[int]$startBit;endBit=[int]$bits.at;startPlain=[int]$startPlain;endPlain=[int]$used;kind=[int]$kind;final=[int]$final})
+                        }
                         if($final-ne0){break}
                     }
                     DF-Need ($used-eq$plainSize) 'OUTPUT_EXACT'
                     DF-Need ((($bits.at+7)-shr3)-eq$data.Length) 'TRAILING_OCTETS'
                     $receipt=@{plain=$output;consumedBits=[int]$bits.at;blocks=[int]$blocks}
+                    if($traceRequested){$receipt.Add('trace',$trace.ToArray())}
                     $pass=$true
                     return ,$receipt
                 }finally{
@@ -239,6 +247,32 @@ jobs:
                     # managed and bounded; no deterministic allocator/RSS claim.
                     if(-not $pass){[Array]::Clear($output,0,$output.Length)}
                 }
+            }
+            # Match the bounded *observed* single-Block MSIX footprint Size relation.
+            # Only call with this decoder's complete, exact-member, trace-bearing result.
+            # No inference of producer or permission to admit another ZIP method/role.
+            function DF-ClassifyFootprintSize($receipt,$blockSize,$compressedSize) {
+                DF-Need ($receipt-is[hashtable] -and $receipt.Count-eq4) 'SIZE_TRACE_SHAPE'
+                DF-Need ($receipt.plain-is[byte[]] -and $receipt.plain.Length-ge1 -and $receipt.plain.Length-le65536) 'SIZE_TRACE_SHAPE'
+                DF-Need ($receipt.blocks-is[int] -and $receipt.blocks-ge1 -and $receipt.blocks-le256 -and $receipt.trace-is[object[]] -and $receipt.trace.Length-eq$receipt.blocks) 'SIZE_TRACE_SHAPE'
+                DF-Need ($blockSize-is[int] -and $compressedSize-is[int] -and $blockSize-ge1 -and $blockSize-le$compressedSize -and $compressedSize-le65536) 'BLOCK_SIZE_EXTENT'
+                DF-Need ($receipt.consumedBits-is[int] -and $receipt.consumedBits-ge1 -and $receipt.consumedBits-le($compressedSize*8) -and (($receipt.consumedBits+7)-shr3)-eq$compressedSize) 'SIZE_TRACE_SHAPE'
+                $bit=0;$plain=0
+                for($i=0;$i-lt$receipt.blocks;$i++){
+                    $row=$receipt.trace[$i]
+                    DF-Need ($row-is[hashtable] -and $row.Count-eq6) 'SIZE_TRACE_SHAPE'
+                    DF-Need ($row.startBit-is[int] -and $row.endBit-is[int] -and $row.startPlain-is[int] -and $row.endPlain-is[int] -and $row.kind-is[int] -and $row.final-is[int]) 'SIZE_TRACE_SHAPE'
+                    $expectedFinal=[int]($i-eq$receipt.blocks-1)
+                    DF-Need ($row.startBit-eq$bit -and $row.endBit-gt$bit -and $row.endBit-le$receipt.consumedBits -and $row.startPlain-eq$plain -and $row.endPlain-ge$plain -and $row.endPlain-le$receipt.plain.Length -and $row.kind-ge0 -and $row.kind-le2 -and $row.final-eq$expectedFinal) 'SIZE_TRACE_SHAPE'
+                    $bit=$row.endBit;$plain=$row.endPlain
+                }
+                DF-Need ($bit-eq$receipt.consumedBits -and $plain-eq$receipt.plain.Length) 'SIZE_TRACE_SHAPE'
+                if($blockSize-eq$compressedSize){return 'ENTIRE'}
+                DF-Need ($receipt.blocks-ge3) 'BLOCK_SIZE_RELATION'
+                $flush=$receipt.trace[$receipt.blocks-2]
+                $finish=$receipt.trace[$receipt.blocks-1]
+                DF-Need ($flush.kind-eq0 -and $flush.final-eq0 -and $flush.endBit-eq($blockSize*8) -and $flush.startPlain-eq$receipt.plain.Length -and $flush.endPlain-eq$receipt.plain.Length -and $finish.startBit-eq$flush.endBit -and $finish.startPlain-eq$receipt.plain.Length -and $finish.endPlain-eq$receipt.plain.Length -and ($finish.kind-eq0 -or $finish.kind-eq1) -and $finish.final-eq1) 'BLOCK_SIZE_RELATION'
+                return 'FULL_FLUSH_PLUS_FINAL_EMPTY'
             }
           FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE: |2
             # Original exact synthetic vectors from independently authored RFC1951 KATs.
@@ -376,8 +410,1360 @@ jobs:
                 DF-Need ($p-eq15 -and $n-eq24 -and $shape-eq6 -and $names.Count-eq39) 'DF_TEST_ROSTER'
                 Write-Host 'FLITZ_PRIVATE_MSIX_DEFLATE_REFERENCE_PURE positive=15 refusals=24 extent_types=6 blocks_exact=1 bits_exact=1 input_member_exact=1 external_decoder=0 package=0'
             }
+          FLITZ_PRIVATE_MSIX_DEFLATE_TRACE: |2
+            # Original trace KATs, independently authored complete raw members.
+            # A returned trace describes only an already decoded exact member.
+            function DF-TestTraceRefusal($receipt,$blockSize,$compressedSize,[string]$reason) {
+                $caught=$false
+                try{$null=DF-ClassifyFootprintSize $receipt $blockSize $compressedSize}
+                catch [IO.InvalidDataException]{
+                    DF-Need ($_.Exception.Message-ceq$reason) 'DF_TRACE_TEST_REASON'
+                    $caught=$true
+                }
+                DF-Need $caught 'DF_TRACE_TEST_REFUSAL'
+            }
+            function Test-PrivateDeflateTrace {
+                $vectors=@(
+                    @('storedFlushFixed','000100feff41000000ffff0300','41',98,'0,48,0,1,0,0;48,88,1,1,0,0;88,98,1,1,1,1'),
+                    @('fixedFlushStored','7204000000ffff010000ffff','41',96,'0,18,0,1,1,0;18,56,1,1,0,0;56,96,1,1,0,1'),
+                    @('fixedFlushFixed','7204000000ffff0300','41',66,'0,18,0,1,1,0;18,56,1,1,0,0;56,66,1,1,1,1'),
+                    @('finalNonempty','000100feff41000000ffff730200','4142',106,'0,48,0,1,0,0;48,88,1,1,0,0;88,106,1,2,1,1'),
+                    @('nonstoredFlush','000100feff41020c00','41',68,'0,48,0,1,0,0;48,58,1,1,1,0;58,68,1,1,1,1'),
+                    @('multipleFinish','000100feff41000000ffff020c00','41',108,'0,48,0,1,0,0;48,88,1,1,0,0;88,98,1,1,1,0;98,108,1,1,1,1')
+                )
+                DF-Need ($vectors.Count-eq6) 'DF_TRACE_TEST_ROSTER'
+                $receipts=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $positive=0;$refusals=0
+                foreach($row in $vectors){
+                    $data=[Convert]::FromHexString($row[1])
+                    $plain=[Convert]::FromHexString($row[2])
+                    $result=DF-DecodeMember $data ([int]$plain.Length) $true
+                    DF-Need ($result.Count-eq4 -and $result.trace-is[object[]] -and $result.blocks-eq$result.trace.Length -and $result.consumedBits-eq$row[3]) 'DF_TRACE_TEST_GEOMETRY'
+                    DF-Need ([Convert]::ToHexString($result.plain)-ceq[Convert]::ToHexString($plain)) 'DF_TRACE_TEST_PLAIN'
+                    $actual=[Collections.Generic.List[string]]::new()
+                    foreach($block in $result.trace){
+                        $actual.Add((@($block.startBit,$block.endBit,$block.startPlain,$block.endPlain,$block.kind,$block.final)-join','))
+                    }
+                    DF-Need (($actual.ToArray()-join';')-ceq$row[4]) 'DF_TRACE_TEST_ROWS'
+                    $receipts.Add($row[0],$result)
+                    DF-Need ((DF-ClassifyFootprintSize $result ([int]$data.Length) ([int]$data.Length))-ceq'ENTIRE') 'DF_TRACE_TEST_CLASS'
+                    $positive++
+                }
+                foreach($row in @(@('storedFlushFixed',11,13),@('fixedFlushStored',7,12),@('fixedFlushFixed',7,9))){
+                    DF-Need ((DF-ClassifyFootprintSize $receipts[$row[0]] $row[1] $row[2])-ceq'FULL_FLUSH_PLUS_FINAL_EMPTY') 'DF_TRACE_TEST_CLASS'
+                    $positive++
+                }
+                foreach($row in @(
+                    @('storedFlushFixed',10,13,'BLOCK_SIZE_RELATION'),
+                    @('storedFlushFixed',12,13,'BLOCK_SIZE_RELATION'),
+                    @('storedFlushFixed',0,13,'BLOCK_SIZE_EXTENT'),
+                    @('storedFlushFixed',14,13,'BLOCK_SIZE_EXTENT'),
+                    @('storedFlushFixed',11,14,'SIZE_TRACE_SHAPE'),
+                    @('finalNonempty',11,14,'BLOCK_SIZE_RELATION'),
+                    @('nonstoredFlush',6,9,'BLOCK_SIZE_RELATION'),
+                    @('multipleFinish',11,14,'BLOCK_SIZE_RELATION'),
+                    @('fixedFlushFixed',[long]7,9,'BLOCK_SIZE_EXTENT')
+                )){
+                    DF-TestTraceRefusal $receipts[$row[0]] $row[1] $row[2] $row[3]
+                    $refusals++
+                }
+                $legacy=DF-DecodeMember ([Convert]::FromHexString('730400')) 1
+                DF-Need ($legacy.Count-eq3 -and -not $legacy.ContainsKey('trace')) 'DF_TRACE_TEST_LEGACY'
+                DF-TestTraceRefusal $legacy 3 3 'SIZE_TRACE_SHAPE';$refusals++
+                $changed=DF-DecodeMember ([Convert]::FromHexString('000100feff41000000ffff0300')) 1 $true
+                $changed.trace[1].startBit++
+                DF-TestTraceRefusal $changed 11 13 'SIZE_TRACE_SHAPE';$refusals++
+                $caught=$false
+                try{$null=DF-DecodeMember ([Convert]::FromHexString('000100feff41000000ffff')) 1 $true}
+                catch [IO.InvalidDataException]{DF-Need ($_.Exception.Message-ceq'TRUNCATED') 'DF_TRACE_TEST_REASON';$caught=$true}
+                DF-Need $caught 'DF_TRACE_TEST_REFUSAL';$refusals++
+                $caught=$false
+                try{$null=DF-DecodeMember ([Convert]::FromHexString('000100feff41000000ffff030000')) 1 $true}
+                catch [IO.InvalidDataException]{DF-Need ($_.Exception.Message-ceq'TRAILING_OCTETS') 'DF_TRACE_TEST_REASON';$caught=$true}
+                DF-Need $caught 'DF_TRACE_TEST_REFUSAL';$refusals++
+                $caught=$false
+                try{$null=DF-DecodeMember ([Convert]::FromHexString('730400')) 1 1}
+                catch [IO.InvalidDataException]{DF-Need ($_.Exception.Message-ceq'TRACE_TYPE') 'DF_TRACE_TEST_REASON';$caught=$true}
+                DF-Need $caught 'DF_TRACE_TEST_REFUSAL';$refusals++
+                DF-Need ($positive-eq9 -and $refusals-eq14) 'DF_TRACE_TEST_ROSTER'
+                Write-Host 'FLITZ_PRIVATE_MSIX_DEFLATE_TRACE_PURE members=6 size_relations=9 refusals=14 block_geometry=1 legacy_shape=1 external_decoder=0 package=0'
+            }
+          FLITZ_PRIVATE_MSIX_STORED_MIXED_READER: |2
+            # Original narrow stored-MSIX readback (private six-payload tool fixture).
+            # Source lineage: FlitzFS tools/flitzfs_private_msix_readback.py (native
+            # e79046ddc96f689bf0f888fbf66e97805f1b2185), not that 16-role profile.
+            # No target execution, package writing, extraction, network or installation.
+            function RB-Need([bool]$ok,[string]$code) {
+                if(-not $ok){throw $code}
+            }
+            function RB-Span([byte[]]$raw,[long]$off,[long]$n) {
+                RB-Need ($off-ge0 -and $n-ge0 -and $off-le$raw.LongLength -and $n-le$raw.LongLength-$off -and $n-le2097152) 'RB_SPAN'
+                $v=[byte[]]::new([int]$n)
+                [Buffer]::BlockCopy($raw,[int]$off,$v,0,[int]$n)
+                return ,$v
+            }
+            function RB-U16([byte[]]$raw,[long]$off) {
+                RB-Need ($off-ge0 -and $off-le$raw.LongLength-2) 'RB_U16'
+                return [long][BitConverter]::ToUInt16($raw,[int]$off)
+            }
+            function RB-U32([byte[]]$raw,[long]$off) {
+                RB-Need ($off-ge0 -and $off-le$raw.LongLength-4) 'RB_U32'
+                return [long][BitConverter]::ToUInt32($raw,[int]$off)
+            }
+            function RB-U64([byte[]]$raw,[long]$off) {
+                RB-Need ($off-ge0 -and $off-le$raw.LongLength-8) 'RB_U64'
+                $v=[BitConverter]::ToUInt64($raw,[int]$off)
+                RB-Need ($v-le2097152L) 'RB_U64_CAP'
+                return [long]$v
+            }
+            function RB-Name([byte[]]$raw,[long]$off,[long]$n,$allowed) {
+                RB-Need ($n-ge1 -and $n-le260) 'RB_NAME_EXTENT'
+                $b=RB-Span $raw $off $n
+                foreach($c in $b){RB-Need ($c-ge32 -and $c-le126) 'RB_NAME_ASCII'}
+                $s=[Text.Encoding]::ASCII.GetString($b)
+                RB-Need ($allowed.ContainsKey($s)) 'RB_ROLE'
+                return $s
+            }
+            function RB-SHA([byte[]]$raw) {
+                return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+            }
+            function RB-CRC([byte[]]$body) {
+                # Fixed reflected ISO-HDLC CRC. Long arithmetic keeps unsigned shifts exact.
+                $table=[long[]]::new(256)
+                for($i=0;$i-lt256;$i++){
+                    $v=[long]$i
+                    for($bit=0;$bit-lt8;$bit++){
+                        if(($v-band1L)-ne0){$v=($v-shr1)-bxor3988292384L}else{$v=$v-shr1}
+                    }
+                    $table[$i]=$v
+                }
+                $crc=4294967295L
+                foreach($b in $body){$crc=($crc-shr8)-bxor$table[[int](($crc-bxor[long]$b)-band255L)]}
+                return ($crc-bxor4294967295L)
+            }
+            function RB-Extra([byte[]]$raw,[long]$at,[long]$n,[long[]]$values,[long[]]$widths) {
+                RB-Need ($values.Count-eq$widths.Count) 'RB_EXTRA_SCHEMA'
+                $required=[Collections.Generic.List[int]]::new()
+                $size=0
+                for($i=0;$i-lt$values.Count;$i++){
+                    RB-Need ($widths[$i]-in @(4L,8L)) 'RB_EXTRA_SCHEMA'
+                    $sentinel=if($widths[$i]-eq4){65535L}else{4294967295L}
+                    if($values[$i]-eq$sentinel){$required.Add($i);$size+=$widths[$i]}
+                }
+                if($required.Count-eq0){RB-Need ($n-eq0) 'RB_EXTRA_UNEXPECTED';return ,$values}
+                RB-Need ($n-eq4+$size -and (RB-U16 $raw $at)-eq1 -and (RB-U16 $raw ($at+2))-eq$size) 'RB_EXTRA_ZIP64'
+                $at+=4
+                foreach($i in $required){
+                    if($widths[$i]-eq8){$values[$i]=RB-U64 $raw $at}else{$values[$i]=RB-U32 $raw $at}
+                    $at+=$widths[$i]
+                }
+                return ,$values
+            }
+            function RB-Terminal([byte[]]$raw,[long]$count) {
+                $end=$raw.LongLength-22
+                RB-Need ($end-ge0 -and (RB-U32 $raw $end)-eq101010256L -and (RB-U16 $raw ($end+20))-eq0) 'RB_EOCD'
+                $disk=RB-U16 $raw ($end+4);$startDisk=RB-U16 $raw ($end+6)
+                $zeroDisks=($disk-eq0 -and $startDisk-eq0)
+                RB-Need ($zeroDisks -or ($disk-eq65535L -and $startDisk-eq65535L)) 'RB_EOCD'
+                $dn=RB-U16 $raw ($end+8);$n=RB-U16 $raw ($end+10);$size=RB-U32 $raw ($end+12);$at=RB-U32 $raw ($end+16)
+                $loc=$end-20;$zip64=$false
+                if($loc-ge0 -and (RB-U32 $raw $loc)-eq117853008L) {
+                    $zip64=$true
+                    $z=RB-U64 $raw ($loc+8)
+                    RB-Need ((RB-U32 $raw ($loc+4))-eq0 -and (RB-U32 $raw ($loc+16))-eq1 -and $z+56-eq$loc -and
+                             (RB-U32 $raw $z)-eq101075792L -and (RB-U64 $raw ($z+4))-eq44 -and
+                             (RB-U16 $raw ($z+14))-eq45 -and ((RB-U16 $raw ($z+12))-band255L)-ge45 -and
+                             (RB-U32 $raw ($z+16))-eq0 -and (RB-U32 $raw ($z+20))-eq0) 'RB_ZIP64_EOCD'
+                    $zn=RB-U64 $raw ($z+24);$zc=RB-U64 $raw ($z+32);$zs=RB-U64 $raw ($z+40);$za=RB-U64 $raw ($z+48)
+                    RB-Need ($zn-eq$zc -and $dn-in @($zn,65535L) -and $n-in @($zc,65535L) -and
+                             $size-in @($zs,4294967295L) -and $at-in @($za,4294967295L)) 'RB_ZIP64_SENTINEL'
+                    $n=$zc;$size=$zs;$at=$za;$end=$z
+                }else{
+                    RB-Need $zeroDisks 'RB_EOCD'
+                    RB-Need ($dn-eq$n -and $n-ne65535L -and $size-ne4294967295L -and $at-ne4294967295L) 'RB_ZIP32'
+                }
+                RB-Need ($n-eq$count -and $at-gt0 -and $size-gt0 -and $at-le$end -and $size-eq$end-$at) 'RB_CENTRAL_GEOMETRY'
+                return @{at=$at;end=$end;count=$n;zip64=$zip64}
+            }
+            function RB-Entries([byte[]]$raw,$terminal,$allowed,$expected,[bool]$footprints=$false) {
+                $rows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $offsets=[Collections.Generic.HashSet[long]]::new()
+                $at=[long]$terminal.at
+                for($i=0;$i-lt$terminal.count;$i++){
+                    RB-Need ($terminal.end-$at-ge46 -and (RB-U32 $raw $at)-eq33639248L) 'RB_CENTRAL_RECORD'
+                    $made=RB-U16 $raw ($at+4);$version=RB-U16 $raw ($at+6);$flags=RB-U16 $raw ($at+8)
+                    $method=RB-U16 $raw ($at+10);$time=RB-U16 $raw ($at+12);$date=RB-U16 $raw ($at+14)
+                    $crc=RB-U32 $raw ($at+16);$compressed=RB-U32 $raw ($at+20);$plain=RB-U32 $raw ($at+24)
+                    $n=RB-U16 $raw ($at+28);$x=RB-U16 $raw ($at+30);$comment=RB-U16 $raw ($at+32)
+                    $disk=RB-U16 $raw ($at+34);$external=RB-U32 $raw ($at+38);$local=RB-U32 $raw ($at+42)
+                    RB-Need ($version-in @(10L,20L,45L) -and ($made-shr8)-in @(0L,3L,10L) -and ($method-eq0 -or ($footprints -and $method-eq8)) -and
+                             ($flags-band(-bnot 0x0808L))-eq0 -and $comment-eq0 -and ($external-band16L)-eq0 -and
+                             (($made-shr8)-ne3 -or (($external-shr16)-band61440L)-in @(0L,32768L)) -and
+                             $n+$x-le$terminal.end-$at-46) 'RB_CENTRAL_SHAPE'
+                    $name=RB-Name $raw ($at+46) $n $allowed
+                    if($footprints){
+                        $footprintRole=$name-cin @('AppxManifest.xml','AppxBlockMap.xml','[Content_Types].xml')
+                        RB-Need (($footprintRole -and $method-eq8) -or (-not $footprintRole -and $method-eq0)) 'RB_FOOTPRINT_METHOD'
+                    }
+                    $size64=($plain-eq4294967295L -or $compressed-eq4294967295L)
+                    $needs64=($size64 -or $local-eq4294967295L -or $disk-eq65535L)
+                    $resolved=RB-Extra $raw ($at+46+$n) $x @($plain,$compressed,$local,$disk) @(8L,8L,8L,4L)
+                    $plain=$resolved[0];$compressed=$resolved[1];$local=$resolved[2];$disk=$resolved[3]
+                    RB-Need (-not $rows.ContainsKey($name) -and $offsets.Add($local) -and $disk-eq0 -and
+                             $local-ge0 -and $local-lt$terminal.at -and $plain-ge1 -and
+                             (($method-eq0 -and $plain-eq$compressed) -or ($footprints -and $method-eq8 -and $compressed-ge1 -and $compressed-le65536)) -and
+                             $plain-le[long]$allowed[$name] -and (-not $needs64 -or $version-eq45)) 'RB_CENTRAL_EXTENT'
+                    if($expected.ContainsKey($name)){RB-Need ($plain-eq[long]$expected[$name].bytes) 'RB_PAYLOAD_EXTENT'}
+                    $rows.Add($name,@{name=$name;version=$version;flags=$flags;time=$time;date=$date;crc=$crc;bytes=$plain;method=$method;compressed=$compressed;local=$local;size64=$size64})
+                    $at+=46+$n+$x
+                }
+                RB-Need ($at-eq$terminal.end -and $rows.Count-eq$allowed.Count) 'RB_CENTRAL_ROSTER'
+                $byOffset=[Collections.Generic.Dictionary[long,object]]::new()
+                foreach($r in $rows.Values){$byOffset.Add([long]$r.local,$r)}
+                $keys=[long[]]::new($offsets.Count);$offsets.CopyTo($keys);[Array]::Sort($keys)
+                $ordered=[object[]]::new($keys.Length)
+                for($i=0;$i-lt$keys.Length;$i++){$ordered[$i]=$byOffset[$keys[$i]]}
+                RB-Need ($ordered[0].local-eq0) 'RB_LOCAL_START'
+                $files=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                for($i=0;$i-lt$ordered.Count;$i++){
+                    $r=$ordered[$i];$at=[long]$r.local
+                    $end=if($i+1-lt$ordered.Count){[long]$ordered[$i+1].local}else{[long]$terminal.at}
+                    RB-Need ($end-$at-ge30 -and (RB-U32 $raw $at)-eq67324752L -and
+                             (RB-U16 $raw ($at+4))-eq$r.version -and (RB-U16 $raw ($at+6))-eq$r.flags -and
+                             (RB-U16 $raw ($at+8))-eq$r.method -and (RB-U16 $raw ($at+10))-eq$r.time -and
+                             (RB-U16 $raw ($at+12))-eq$r.date) 'RB_LOCAL_SHAPE'
+                    $crc=RB-U32 $raw ($at+14);$compressed=RB-U32 $raw ($at+18);$plain=RB-U32 $raw ($at+22)
+                    $n=RB-U16 $raw ($at+26);$x=RB-U16 $raw ($at+28);$lfh=30+$n+$x
+                    RB-Need ($lfh-le65536 -and $lfh-le$end-$at -and (RB-Name $raw ($at+30) $n $allowed)-ceq$r.name) 'RB_LOCAL_NAME'
+                    $local64=($plain-eq4294967295L -or $compressed-eq4294967295L)
+                    $resolved=RB-Extra $raw ($at+30+$n) $x @($plain,$compressed) @(8L,8L)
+                    $plain=$resolved[0];$compressed=$resolved[1]
+                    $desc=(($r.flags-band8L)-ne0)
+                    if($desc){
+                        RB-Need ($crc-in @(0L,$r.crc) -and $plain-in @(0L,$r.bytes) -and $compressed-in @(0L,$r.compressed)) 'RB_LOCAL_DESCRIPTOR_HEAD'
+                    }else{
+                        RB-Need ($crc-eq$r.crc -and $plain-eq$r.bytes -and $compressed-eq$r.compressed) 'RB_LOCAL_EXACT'
+                    }
+                    $start=$at+$lfh
+                    RB-Need ($r.compressed-le$end-$start) 'RB_LOCAL_OVERLAP'
+                    $tail=$start+$r.compressed
+                    if($desc){
+                        $wide=($local64 -or $r.size64)
+                        $len=if($wide){20}else{12}
+                        if($end-$tail-eq$len+4){RB-Need ((RB-U32 $raw $tail)-eq134695760L) 'RB_DESCRIPTOR_MAGIC';$tail+=4}
+                        RB-Need ($end-$tail-eq$len -and (RB-U32 $raw $tail)-eq$r.crc) 'RB_DESCRIPTOR_TAIL'
+                        if($wide){$one=RB-U64 $raw ($tail+4);$two=RB-U64 $raw ($tail+12)}
+                        else{$one=RB-U32 $raw ($tail+4);$two=RB-U32 $raw ($tail+8)}
+                        RB-Need ($one-eq$r.compressed -and $two-eq$r.bytes) 'RB_DESCRIPTOR_SIZE'
+                    }else{RB-Need ($tail-eq$end) 'RB_LOCAL_GAP'}
+                    $member=RB-Span $raw $start $r.compressed
+                    $inflated=$null
+                    if($r.method-eq8){
+                        RB-Need ($footprints -and $r.bytes-le65536 -and $r.compressed-le65536) 'RB_FOOTPRINT_EXTENT'
+                        $inflated=DF-DecodeMember $member ([int]$r.bytes) $true
+                        $body=$inflated.plain
+                        RB-Need ($body-is[byte[]] -and $body.LongLength-eq$r.bytes) 'RB_FOOTPRINT_PLAIN'
+                    }else{$body=$member}
+                    RB-Need ((RB-CRC $body)-eq$r.crc) 'RB_BODY_CRC'
+                    if($expected.ContainsKey($r.name)){
+                        RB-Need ((RB-SHA $body)-ceq$expected[$r.name].sha256) 'RB_BODY_SHA'
+                    }
+                    $file=@{body=$body;lfh=$lfh;bytes=$r.bytes}
+                    if($footprints){$file.Add('method',$r.method);$file.Add('compressed',$r.compressed);$file.Add('inflated',$inflated)}
+                    $files.Add($r.name,$file)
+                }
+                return ,$files
+            }
+            function RB-Xml([byte[]]$raw,[string]$name,[string]$ns) {
+                RB-Need ($raw.LongLength-ge1 -and $raw.LongLength-le65536) 'RB_XML_EXTENT'
+                # Strict UTF-8 only; optional single UTF-8 BOM, never DTD or external entity.
+                $decode=[Text.UTF8Encoding]::new($false,$true)
+                $s=$decode.GetString($raw)
+                if($s.Length-gt0 -and $s[0]-eq[char]0xfeff){$s=$s.Substring(1)}
+                RB-Need ($s.Length-gt0 -and -not $s.Contains([char]0) -and -not $s.Contains([char]0xfeff)) 'RB_XML_ENCODING'
+                RB-Need (($s.Length-$s.Replace('<','').Length)-le128 -and -not $s.Contains('<!')) 'RB_XML_COMPLEXITY'
+                $settings=[Xml.XmlReaderSettings]::new()
+                $settings.DtdProcessing=[Xml.DtdProcessing]::Prohibit;$settings.XmlResolver=$null
+                $settings.MaxCharactersInDocument=65536;$settings.MaxCharactersFromEntities=4096
+                $settings.IgnoreWhitespace=$true;$settings.IgnoreComments=$false;$settings.IgnoreProcessingInstructions=$false
+                $inputReader=[IO.StringReader]::new($s);$reader=$null
+                try{
+                    $reader=[Xml.XmlReader]::Create($inputReader,$settings)
+                    $doc=[Xml.XmlDocument]::new();$doc.XmlResolver=$null;$doc.PreserveWhitespace=$false;$doc.Load($reader)
+                }finally{
+                    try{
+                        if($null-ne$reader){try{$reader.Dispose()}catch{$script:auxClosed=$false;throw}}
+                    }finally{try{$inputReader.Dispose()}catch{$script:auxClosed=$false;throw}}
+                }
+                RB-Need ($null-ne$doc.DocumentElement -and $doc.ChildNodes.Count-in @(1,2) -and
+                         ($doc.ChildNodes.Count-eq1 -or $doc.ChildNodes[0].NodeType-eq[Xml.XmlNodeType]::XmlDeclaration) -and
+                         $doc.DocumentElement.LocalName-ceq$name -and $doc.DocumentElement.NamespaceURI-ceq$ns -and
+                         $doc.DocumentElement.Prefix-ceq'') 'RB_XML_ROOT'
+                if($doc.ChildNodes.Count-eq2){
+                    $decl=$doc.ChildNodes[0]
+                    RB-Need ($decl.Version-ceq'1.0' -and ($decl.Encoding-ceq'' -or $decl.Encoding-ieq'utf-8') -and
+                             $decl.Standalone-cin @('','yes','no')) 'RB_XML_DECL'
+                }
+                return ,$doc.DocumentElement
+            }
+            function RB-Attrs($node,[string[]]$names,[string]$ns,[bool]$root=$false) {
+                RB-Need ($node.NodeType-eq[Xml.XmlNodeType]::Element -and $node.NamespaceURI-ceq$ns -and
+                         $node.Prefix-ceq'' -and $node.Attributes.Count-eq$names.Count+[int]$root) 'RB_XML_ATTRS'
+                foreach($a in $node.Attributes){
+                    if($a.Name-ceq'xmlns'){
+                        RB-Need ($root -and $a.Value-ceq$ns) 'RB_XML_NS'
+                    }else{
+                        RB-Need ($a.NamespaceURI-ceq'' -and $a.Prefix-ceq'' -and $a.Name-cin$names) 'RB_XML_ATTR_NAME'
+                    }
+                }
+                foreach($n in $names){RB-Need ($node.HasAttribute($n)) 'RB_XML_ATTR_MISSING'}
+                if($root){RB-Need ($node.HasAttribute('xmlns')) 'RB_XML_NS_MISSING'}
+            }
+            function RB-Number([string]$s,[long]$cap) {
+                RB-Need ($s-cmatch '\A[1-9][0-9]{0,8}\z') 'RB_DECIMAL'
+                $n=[long]$s
+                RB-Need ($n-le$cap) 'RB_DECIMAL_CAP'
+                return $n
+            }
+            # Finite descriptive profile, not an acceptance or alternate schema.
+            # Called only after exact closed ZIP roles, CRCs, and six payload pins.
+            function RB-BlockMapProfile($files,$expected) {
+                $ns='http://schemas.microsoft.com/appx/2010/blockmap'
+                $v4='http://schemas.microsoft.com/appx/2021/blockmap'
+                $root=RB-Xml $files['AppxBlockMap.xml'].body 'BlockMap' $ns
+                $rootClass='OTHER'
+                $base=($root.GetAttribute('xmlns')-ceq$ns -and $root.GetAttribute('HashMethod')-ceq'http://www.w3.org/2001/04/xmlenc#sha256')
+                if($base -and $root.Attributes.Count-eq2){$rootClass='BASE'}
+                elseif($base -and $root.Attributes.Count-eq4 -and $root.GetAttribute('b4','http://www.w3.org/2000/xmlns/')-ceq$v4 -and $root.GetAttribute('IgnorableNamespaces')-ceq'b4'){$rootClass='V4_NAMED'}
+                $roleNames=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+                $roleNames.Add('AppxManifest.xml','MANIFEST');$roleNames.Add('bin/FlitzPrivateFixture.exe','EXE')
+                $roleNames.Add('resources/brand/msix/StoreLogo.png','LOGO_STORE');$roleNames.Add('resources/brand/msix/Square44x44Logo.png','LOGO_44')
+                $roleNames.Add('resources/brand/msix/Square150x150Logo.png','LOGO_150');$roleNames.Add('notices/FIXTURE.txt','NOTICE')
+                $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                $rows=[Collections.Generic.List[object]]::new(6);$unknown=0
+                foreach($node in $root.ChildNodes){
+                    if($node.NodeType-ne[Xml.XmlNodeType]::Element -or $node.LocalName-cne'File' -or $node.NamespaceURI-cne$ns -or $node.Prefix-cne''){$unknown++;continue}
+                    $label=$node.GetAttribute('Name')
+                    if($label.Contains('/') -and $label.Contains('\')){$unknown++;continue}
+                    $name=$label.Replace('\','/')
+                    if(-not $roleNames.ContainsKey($name) -or -not $expected.ContainsKey($name) -or -not $seen.Add($name)){$unknown++;continue}
+                    $entry=$files[$name];$blocks=0;$sizes=0;$extras=0;$wholeCount=0;$wholeClass='ABSENT';$manifestSize='NOT_APPLICABLE'
+                    if($name-ceq'AppxManifest.xml'){$manifestSize='ABSENT'}
+                    foreach($child in $node.ChildNodes){
+                        if($child.NodeType-eq[Xml.XmlNodeType]::Element -and $child.LocalName-ceq'Block' -and $child.NamespaceURI-ceq$ns -and $child.Prefix-ceq''){
+                            $blocks++
+                            if($child.HasAttribute('Size')){
+                                $sizes++
+                                if($name-ceq'AppxManifest.xml'){
+                                    $manifestSize='OTHER'
+                                    $token=$child.GetAttribute('Size')
+                                    if($token-cmatch '\A[1-9][0-9]{0,4}\z' -and [long]$token-le65536 -and $null-ne$entry.inflated){
+                                        try{$manifestSize=DF-ClassifyFootprintSize $entry.inflated ([int]$token) ([int]$entry.compressed)}
+                                        catch [IO.InvalidDataException]{$manifestSize='OTHER'}
+                                    }
+                                }
+                            }
+                        }elseif($child.NodeType-eq[Xml.XmlNodeType]::Element -and $child.LocalName-ceq'FileHash' -and $child.NamespaceURI-ceq$v4 -and $child.Prefix-ceq'b4'){
+                            $wholeCount++
+                            $wholeClass='OTHER'
+                            if($wholeCount-eq1 -and $child.Attributes.Count-eq1 -and $child.HasAttribute('Hash') -and $child.ChildNodes.Count-eq0){
+                                $want=[Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($entry.body))
+                                $wholeClass=if($child.GetAttribute('Hash')-ceq$want){'KNOWN_MATCH'}else{'KNOWN_MISMATCH'}
+                            }
+                        }else{$extras++}
+                    }
+                    if($name-ceq'AppxManifest.xml' -and ($blocks-ne1 -or $sizes-ne1) -and $sizes-ne0){$manifestSize='OTHER'}
+                    $rows.Add(@{role=$roleNames[$name];blocks=$blocks;sizeAttributes=$sizes;extraChildren=$extras;wholeCount=$wholeCount;wholeClass=$wholeClass;manifestSizeRelation=$manifestSize})
+                }
+                return @{rootClass=$rootClass;rows=$rows.ToArray();unknownRows=$unknown;rootChildren=$root.ChildNodes.Count;strictAcceptance=$false}
+            }
+            function RB-Blocks($files,$expected,[bool]$footprints=$false) {
+                $ns='http://schemas.microsoft.com/appx/2010/blockmap'
+                $root=RB-Xml $files['AppxBlockMap.xml'].body 'BlockMap' $ns
+                RB-Attrs $root @('HashMethod') $ns $true
+                RB-Need ($root.GetAttribute('HashMethod')-ceq'http://www.w3.org/2001/04/xmlenc#sha256' -and
+                         $root.ChildNodes.Count-eq$expected.Count) 'RB_BLOCKMAP_ROOT'
+                $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$blocks=0;$sizeClass=''
+                foreach($node in $root.ChildNodes){
+                    RB-Attrs $node @('Name','Size','LfhSize') $ns
+                    $label=$node.GetAttribute('Name')
+                    RB-Need ($node.LocalName-ceq'File' -and -not ($label.Contains('/') -and $label.Contains('\'))) 'RB_BLOCKMAP_FILE'
+                    $name=$label.Replace('\','/')
+                    RB-Need ($expected.ContainsKey($name) -and $seen.Add($name)) 'RB_BLOCKMAP_ROLE'
+                    $entry=$files[$name]
+                    RB-Need ((RB-Number ($node.GetAttribute('Size')) 1153433)-eq$entry.bytes -and
+                             (RB-Number ($node.GetAttribute('LfhSize')) 65536)-eq$entry.lfh) 'RB_BLOCKMAP_PIN'
+                    $count=[long][Math]::Ceiling($entry.bytes/65536.0)
+                    RB-Need ($count-ge1 -and $count-le16 -and $node.ChildNodes.Count-eq$count) 'RB_BLOCKMAP_COUNT'
+                    $compressedManifest=($footprints -and $name-ceq'AppxManifest.xml')
+                    if($compressedManifest){RB-Need ($entry.method-eq8 -and $count-eq1 -and $entry.compressed-ge1 -and $entry.compressed-le65536) 'RB_BLOCKMAP_FOOTPRINT'}
+                    for($i=0;$i-lt$count;$i++){
+                        $b=$node.ChildNodes[$i]
+                        if($compressedManifest){RB-Attrs $b @('Hash','Size') $ns}else{RB-Attrs $b @('Hash') $ns}
+                        RB-Need ($b.LocalName-ceq'Block' -and $b.ChildNodes.Count-eq0) 'RB_BLOCKMAP_BLOCK'
+                        $offset=65536L*$i;$length=[Math]::Min(65536L,$entry.bytes-$offset)
+                        $raw=RB-Span $entry.body $offset $length
+                        $want=[Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($raw))
+                        RB-Need ($b.GetAttribute('Hash')-ceq$want) 'RB_BLOCKMAP_HASH'
+                        if($compressedManifest){
+                            $size=[int](RB-Number ($b.GetAttribute('Size')) 65536)
+                            $sizeClass=DF-ClassifyFootprintSize $entry.inflated $size ([int]$entry.compressed)
+                            RB-Need ($sizeClass-cin @('ENTIRE','FULL_FLUSH_PLUS_FINAL_EMPTY')) 'RB_BLOCKMAP_FOOTPRINT_SIZE'
+                        }
+                        $blocks++
+                    }
+                }
+                RB-Need ($seen.Count-eq$expected.Count) 'RB_BLOCKMAP_ROSTER'
+                if($footprints){
+                    RB-Need ($sizeClass-cin @('ENTIRE','FULL_FLUSH_PLUS_FINAL_EMPTY')) 'RB_BLOCKMAP_FOOTPRINT_SIZE'
+                    return @{blocks=$blocks;sizeClass=$sizeClass}
+                }
+                return $blocks
+            }
+            function RB-Content($files) {
+                $ns='http://schemas.openxmlformats.org/package/2006/content-types'
+                $root=RB-Xml $files['[Content_Types].xml'].body 'Types' $ns
+                RB-Attrs $root @() $ns $true
+                RB-Need ($root.ChildNodes.Count-ge1 -and $root.ChildNodes.Count-le15) 'RB_TYPES_COUNT'
+                $mime=@{exe='application/x-msdownload';png='image/png';txt='text/plain';xml='text/xml'}
+                $special=@{'AppxManifest.xml'='application/vnd.ms-appx.manifest+xml';'AppxBlockMap.xml'='application/vnd.ms-appx.blockmap+xml'}
+                $defaults=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+                $overrides=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+                foreach($node in $root.ChildNodes){
+                    RB-Need ($node.ChildNodes.Count-eq0) 'RB_TYPES_LEAF'
+                    if($node.LocalName-ceq'Default'){
+                        RB-Attrs $node @('Extension','ContentType') $ns
+                        $ext=$node.GetAttribute('Extension');$v=$node.GetAttribute('ContentType')
+                        RB-Need ($ext-cin @('exe','png','txt','xml') -and -not $defaults.ContainsKey($ext) -and $v-ceq$mime[$ext]) 'RB_TYPES_DEFAULT'
+                        $defaults.Add($ext,$v)
+                    }else{
+                        RB-Attrs $node @('PartName','ContentType') $ns
+                        RB-Need ($node.LocalName-ceq'Override') 'RB_TYPES_NODE'
+                        $part=$node.GetAttribute('PartName');$v=$node.GetAttribute('ContentType')
+                        RB-Need ($part.Length-ge2 -and $part.StartsWith('/',[StringComparison]::Ordinal)) 'RB_TYPES_PART'
+                        $name=$part.Substring(1)
+                        RB-Need ($name-cne'[Content_Types].xml' -and $files.ContainsKey($name) -and -not $overrides.ContainsKey($name)) 'RB_TYPES_ROLE'
+                        $ext=$name.Substring($name.LastIndexOf('.')+1)
+                        $wanted=if($special.ContainsKey($name)){$special[$name]}else{$mime[$ext]}
+                        RB-Need ($v-ceq$wanted) 'RB_TYPES_MIME'
+                        $overrides.Add($name,$v)
+                    }
+                }
+                foreach($name in $files.Keys){
+                    if($name-ceq'[Content_Types].xml'){continue}
+                    $ext=$name.Substring($name.LastIndexOf('.')+1)
+                    $wanted=if($special.ContainsKey($name)){$special[$name]}else{$mime[$ext]}
+                    $v=if($overrides.ContainsKey($name)){$overrides[$name]}elseif($defaults.ContainsKey($ext)){$defaults[$ext]}else{''}
+                    RB-Need ($v-ceq$wanted) 'RB_TYPES_COVER'
+                }
+                return @{defaults=$defaults.Count;overrides=$overrides.Count}
+            }
+            function RB-ObservePrivateMsix([byte[]]$archive,$expected,[string]$packageSHA,[bool]$footprints=$false,[bool]$reportProfile=$false) {
+                RB-Need ([BitConverter]::IsLittleEndian -and $archive.LongLength-ge22 -and $archive.LongLength-le2097152 -and
+                         $packageSHA-cmatch '\A[0-9a-f]{64}\z' -and (RB-SHA $archive)-ceq$packageSHA) 'RB_PACKAGE_PIN'
+                $caps=[Collections.Generic.Dictionary[string,long]]::new([StringComparer]::Ordinal)
+                $caps.Add('AppxManifest.xml',4096L);$caps.Add('bin/FlitzPrivateFixture.exe',1048576L)
+                $caps.Add('resources/brand/msix/StoreLogo.png',4096L)
+                $caps.Add('resources/brand/msix/Square44x44Logo.png',4096L)
+                $caps.Add('resources/brand/msix/Square150x150Logo.png',4096L)
+                $caps.Add('notices/FIXTURE.txt',4096L)
+                RB-Need ($expected.Count-eq$caps.Count) 'RB_EXPECTED_ROSTER'
+                $pins=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal);$total=0L
+                foreach($name in $expected.Keys){
+                    RB-Need ($caps.ContainsKey($name) -and -not $pins.ContainsKey($name)) 'RB_EXPECTED_ROLE'
+                    $r=$expected[$name]
+                    RB-Need ($r.Count-eq2 -and $r.ContainsKey('bytes') -and $r.ContainsKey('sha256') -and
+                             $r.bytes -is [long] -and $r.bytes-ge1 -and $r.bytes-le$caps[$name] -and
+                             $r.sha256 -is [string] -and $r.sha256-cmatch '\A[0-9a-f]{64}\z') 'RB_EXPECTED_PIN'
+                    $total+=$r.bytes
+                    RB-Need ($total-le1069056L) 'RB_EXPECTED_TOTAL'
+                    $pins.Add($name,@{bytes=$r.bytes;sha256=$r.sha256})
+                }
+                if($footprints){
+                    RB-Need ($pins['AppxManifest.xml'].bytes-eq1722L -and $pins['AppxManifest.xml'].sha256-ceq'43439a903306810090c7bcaa7c459ac3efcbd7bc947d1b447f25b72d2c84daeb') 'RB_FOOTPRINT_MANIFEST_PIN'
+                }
+                $caps.Add('AppxBlockMap.xml',65536L);$caps.Add('[Content_Types].xml',65536L)
+                $terminal=RB-Terminal $archive $caps.Count
+                $files=RB-Entries $archive $terminal $caps $pins $footprints
+                if($reportProfile){
+                    RB-Need $footprints 'RB_PROFILE_SCOPE'
+                    $shape=RB-BlockMapProfile $files $pins
+                    Write-Host ('FLITZ_PRIVATE_MSIX_BLOCKMAP_PROFILE '+(ConvertTo-Json -InputObject $shape -Depth 6 -Compress))
+                }
+                $blocks=RB-Blocks $files $pins $footprints
+                $types=RB-Content $files
+                RB-Need ((RB-SHA $archive)-ceq$packageSHA) 'RB_PACKAGE_REPEAT'
+                $result=@{state='PRIVATE_STORED_MSIX_READBACK';packageBytes=[long]$archive.LongLength;packageSHA256=$packageSHA;
+                    zip64=$terminal.zip64;packageRoles=$files.Count;payloadRoles=$pins.Count;payloadBytes=$total;
+                    blockMapBlocks=$blocks;contentTypeDefaults=$types.defaults;contentTypeOverrides=$types.overrides;
+                    storedRoles=$files.Count;deflatedRoles=0;signaturePresent=$false;targetExecution=$false;
+                    install=$false;sign=$false;submit=$false;export=$false;storeCertification='UNASSESSED'}
+                if($footprints){
+                    $result.state='PRIVATE_THREE_FOOTPRINT_MSIX_READBACK'
+                    $result.blockMapBlocks=$blocks.blocks
+                    $result.Add('manifestSizeRelation',$blocks.sizeClass)
+                    $result.storedRoles=5;$result.deflatedRoles=3
+                    $result.Add('originalBoundedDecoder',$true)
+                }
+                return $result
+            }
+            function Observe-PrivateStoredMsix([byte[]]$archive,$expected,[string]$packageSHA) {
+                return RB-ObservePrivateMsix $archive $expected $packageSHA $false
+            }
+            function Observe-PrivateThreeFootprintMsix([byte[]]$archive,$expected,[string]$packageSHA,[bool]$reportProfile=$false) {
+                return RB-ObservePrivateMsix $archive $expected $packageSHA $true $reportProfile
+            }
+          FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE: |2
+            # Original pure readback fixtures only. No package tool, filesystem or target.
+            function RB-PureFixtures {
+                $expected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $expected.Add('AppxManifest.xml',@{bytes=20L;
+                    sha256='c4b5445099964c81191707927b8a52ccb03a34e1a0dc65c03e78a9c9f1f6be56'})
+                $expected.Add('bin/FlitzPrivateFixture.exe',@{bytes=20L;
+                    sha256='b22203d905ceca16d4af64ee977d2de6279094dec15ed4967acf17817bf13720'})
+                $expected.Add('resources/brand/msix/StoreLogo.png',@{bytes=20L;
+                    sha256='485c3b4e4a460cc32f39d292b7a142ce9ed055b1e8477652560f97559611cda8'})
+                $expected.Add('resources/brand/msix/Square44x44Logo.png',@{bytes=20L;
+                    sha256='0c857109800128712cb98f5aabec625a1e20dd31d324d1e66fb4206c2b95039b'})
+                $expected.Add('resources/brand/msix/Square150x150Logo.png',@{bytes=20L;
+                    sha256='45a65631df061b531e4d4229a191aec3070eb1b223af4d68d6205e0f592b7092'})
+                $expected.Add('notices/FIXTURE.txt',@{bytes=20L;
+                    sha256='267d141761b77ff7786b69309b74655dd26553cee6f337e36a7893896b6978d3'})
+                $fixtures=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $fixtures.Add('plain',@{bytes=2540L;
+                    sha256='f009581e7bcfb5d2ec0cbe50c77a89aa85c8958880bd53e3bdd86b945ce48667';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAAs22PTKQDAACkAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9InhMVkVVSm1XVElF' +
+                    'WkZ3ZVNlNHBTekxBNk5PR2czR1hBUG5pcHlmSDJ2bFk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAFtDb250ZW50X1R5cGVzXS54bWw8VHlwZXMg' +
+                    'eG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVudC10eXBlcyI+PERl' +
+                    'ZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQiLz48RGVmYXVsdCBF' +
+                    'eHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZhdWx0IEV4dGVuc2lvbj0idHh0IiBDb250ZW50' +
+                    'VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwiIENvbnRlbnRUeXBlPSJh' +
+                    'cHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9BcHB4QmxvY2tNYXAu' +
+                    'eG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+PC9UeXBlcz5QSwECFAAU' +
+                    'AAAIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBLAQIUABQAAAgAAAAAAABK' +
+                    'NsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAEIAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQSwECFAAUAAAIAAAAAAAA' +
+                    'iWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACPAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBuZ1BLAQIUABQA' +
+                    'AAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAOMAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExv' +
+                    'Z28ucG5nUEsBAhQAFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAAPQEAAHJlc291cmNlcy9icmFuZC9tc2l4' +
+                    'L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAABO867UFAAAABQAAAATAAAAAAAAAAAAAAAAAJkBAABub3Rp' +
+                    'Y2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAACAAAAAAAALNtj0ykAwAApAMAABAAAAAAAAAAAAAAAAAA3gEAAEFwcHhCbG9ja01h' +
+                    'cC54bWxQSwECFAAUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAAAAAAAAAAAAAACwBQAAW0NvbnRlbnRfVHlwZXNdLnhtbFBL' +
+                    'BQYAAAAACAAIAEUCAACRBwAAAAA='
+                  )})
+                $fixtures.Add('z',@{bytes=3192L;
+                    sha256='ded0d9b2f384945c964887a6666f0696fc6d76e89971b0a4ebb81968f844d625';raw=(
+                    'UEsDBC0ACAgAAAAAAAAAAAAA//////////8QABQAQXBweE1hbmlmZXN0LnhtbAEAEAAUAAAAAAAAABQAAAAAAAAAZmljdGlv' +
+                    'bmFsLXBheWxvYWQtMApQSwcICwfZqRQAAAAAAAAAFAAAAAAAAABQSwMELQAICAAAAAAAAAAAAAD//////////xsAFABiaW4v' +
+                    'RmxpdHpQcml2YXRlRml4dHVyZS5leGUBABAAFAAAAAAAAAAUAAAAAAAAAGZpY3Rpb25hbC1wYXlsb2FkLTEKUEsHCEo2wrAU' +
+                    'AAAAAAAAABQAAAAAAAAAUEsDBC0ACAgAAAAAAAAAAAAA//////////8iABQAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVM' +
+                    'b2dvLnBuZwEAEAAUAAAAAAAAABQAAAAAAAAAZmljdGlvbmFsLXBheWxvYWQtMgpQSwcIiWXvmxQAAAAAAAAAFAAAAAAAAABQ' +
+                    'SwMELQAICAAAAAAAAAAAAAD//////////ygAFAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExvZ28ucG5nAQAQ' +
+                    'ABQAAAAAAAAAFAAAAAAAAABmaWN0aW9uYWwtcGF5bG9hZC0zClBLBwjIVPSCFAAAAAAAAAAUAAAAAAAAAFBLAwQtAAgIAAAA' +
+                    'AAAAAAAAAP//////////KgAUAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBuZwEAEAAUAAAAAAAA' +
+                    'ABQAAAAAAAAAZmljdGlvbmFsLXBheWxvYWQtNApQSwcID8K1zRQAAAAAAAAAFAAAAAAAAABQSwMELQAICAAAAAAAAAAAAAD/' +
+                    '/////////xMAFABub3RpY2VzL0ZJWFRVUkUudHh0AQAQABQAAAAAAAAAFAAAAAAAAABmaWN0aW9uYWwtcGF5bG9hZC01ClBL' +
+                    'BwhO867UFAAAAAAAAAAUAAAAAAAAAFBLAwQtAAgIAAAAAAAAAAAAAP//////////EAAUAEFwcHhCbG9ja01hcC54bWwBABAA' +
+                    'pAMAAAAAAACkAwAAAAAAADxCbG9ja01hcCB4bWxucz0iaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS9hcHB4LzIwMTAv' +
+                    'YmxvY2ttYXAiIEhhc2hNZXRob2Q9Imh0dHA6Ly93d3cudzMub3JnLzIwMDEvMDQveG1sZW5jI3NoYTI1NiI+PEZpbGUgTmFt' +
+                    'ZT0iQXBweE1hbmlmZXN0LnhtbCIgU2l6ZT0iMjAiIExmaFNpemU9IjY2Ij48QmxvY2sgSGFzaD0ieExWRVVKbVdUSUVaRndl' +
+                    'U2U0cFN6TEE2Tk9HZzNHWEFQbmlweWZIMnZsWT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0iYmluXEZsaXR6UHJpdmF0ZUZpeHR1' +
+                    'cmUuZXhlIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzciPjxCbG9jayBIYXNoPSJzaUlEMlFYT3loYlVyMlR1bDMwdDVpZVFsTjdC' +
+                    'WHRTV2VzOFhnWHZ4TnlBPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTdG9yZUxvZ28ucG5n' +
+                    'IiBTaXplPSIyMCIgTGZoU2l6ZT0iODQiPjxCbG9jayBIYXNoPSJTRnc3VGtwR0RNTXZPZEtTdDZGQ3pwN1FWYkhvUjNaU1Zn' +
+                    'K1hWWllSemFnPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmU0NHg0NExvZ28ucG5n' +
+                    'IiBTaXplPSIyMCIgTGZoU2l6ZT0iOTAiPjxCbG9jayBIYXNoPSJESVZ4Q1lBQktIRXN1WTlhcSt4aVdoNGczVEhUSk5IbWI3' +
+                    'UWdiQ3VWQTVzPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmUxNTB4MTUwTG9nby5w' +
+                    'bmciIFNpemU9IjIwIiBMZmhTaXplPSI5MiI+PEJsb2NrIEhhc2g9IlJhWldNZDhHRzFNZVRVSXBvWkd1d3djT3NiSWpyMDFv' +
+                    'MWlCZUQxa3JjSkk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9Im5vdGljZXNcRklYVFVSRS50eHQiIFNpemU9IjIwIiBMZmhTaXpl' +
+                    'PSI2OSI+PEJsb2NrIEhhc2g9IkpuMFVGMkczZi9kNGEya3dtM1JsWGRKbFU4N204emZqYW5pVGlXdHBlTk09Ii8+PC9GaWxl' +
+                    'PjwvQmxvY2tNYXA+UEsHCDMcRUekAwAAAAAAAKQDAAAAAAAAUEsDBC0ACAgAAAAAAAAAAAAA//////////8TABQAW0NvbnRl' +
+                    'bnRfVHlwZXNdLnhtbAEAEACwAQAAAAAAALABAAAAAAAAPFR5cGVzIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9y' +
+                    'bWF0cy5vcmcvcGFja2FnZS8yMDA2L2NvbnRlbnQtdHlwZXMiPjxEZWZhdWx0IEV4dGVuc2lvbj0iZXhlIiBDb250ZW50VHlw' +
+                    'ZT0iYXBwbGljYXRpb24veC1tc2Rvd25sb2FkIi8+PERlZmF1bHQgRXh0ZW5zaW9uPSJwbmciIENvbnRlbnRUeXBlPSJpbWFn' +
+                    'ZS9wbmciLz48RGVmYXVsdCBFeHRlbnNpb249InR4dCIgQ29udGVudFR5cGU9InRleHQvcGxhaW4iLz48T3ZlcnJpZGUgUGFy' +
+                    'dE5hbWU9Ii9BcHB4TWFuaWZlc3QueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHgubWFuaWZlc3Qr' +
+                    'eG1sIi8+PE92ZXJyaWRlIFBhcnROYW1lPSIvQXBweEJsb2NrTWFwLnhtbCIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3Zu' +
+                    'ZC5tcy1hcHB4LmJsb2NrbWFwK3htbCIvPjwvVHlwZXM+UEsHCOBAGNuwAQAAAAAAALABAAAAAAAAUEsBAi0ALQAICAAAAAAA' +
+                    'AAsH2an//////////xAAHAAAAAAAAAAAAAAA/////0FwcHhNYW5pZmVzdC54bWwBABgAFAAAAAAAAAAUAAAAAAAAAAAAAAAA' +
+                    'AAAAUEsBAi0ALQAICAAAAAAAAEo2wrD//////////xsAHAAAAAAAAAAAAAAA/////2Jpbi9GbGl0elByaXZhdGVGaXh0dXJl' +
+                    'LmV4ZQEAGAAUAAAAAAAAABQAAAAAAAAAbgAAAAAAAABQSwECLQAtAAgIAAAAAAAAiWXvm///////////IgAcAAAAAAAAAAAA' +
+                    'AAD/////cmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBuZwEAGAAUAAAAAAAAABQAAAAAAAAA5wAAAAAAAABQSwEC' +
+                    'LQAtAAgIAAAAAAAAyFT0gv//////////KAAcAAAAAAAAAAAAAAD/////cmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4' +
+                    'NDRMb2dvLnBuZwEAGAAUAAAAAAAAABQAAAAAAAAAZwEAAAAAAABQSwECLQAtAAgIAAAAAAAAD8K1zf//////////KgAcAAAA' +
+                    'AAAAAAAAAAD/////cmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlMTUweDE1MExvZ28ucG5nAQAYABQAAAAAAAAAFAAAAAAA' +
+                    'AADtAQAAAAAAAFBLAQItAC0ACAgAAAAAAABO867U//////////8TABwAAAAAAAAAAAAAAP////9ub3RpY2VzL0ZJWFRVUkUu' +
+                    'dHh0AQAYABQAAAAAAAAAFAAAAAAAAAB1AgAAAAAAAFBLAQItAC0ACAgAAAAAAAAzHEVH//////////8QABwAAAAAAAAAAAAA' +
+                    'AP////9BcHB4QmxvY2tNYXAueG1sAQAYAKQDAAAAAAAApAMAAAAAAADmAgAAAAAAAFBLAQItAC0ACAgAAAAAAADgQBjb////' +
+                    '//////8TABwAAAAAAAAAAAAAAP////9bQ29udGVudF9UeXBlc10ueG1sAQAYALABAAAAAAAAsAEAAAAAAADkBgAAAAAAAFBL' +
+                    'BgYsAAAAAAAAAC0ALQAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAAlAwAAAAAAAPEIAAAAAAAAUEsGBwAAAAAWDAAAAAAAAAEA' +
+                    'AABQSwUGAAAAAP///////////////wAA'
+                  )})
+                $fixtures.Add('d',@{bytes=2636L;
+                    sha256='21acff45ee18f637fc11fafb25b14e105d3b37d7e19f111f7bcd5cfb3555688e';raw=(
+                    'UEsDBBQACAgAAAAAAAAAAAAAAAAAAAAAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKCwfZqRQA' +
+                    'AAAUAAAAUEsDBBQACAgAAAAAAAAAAAAAAAAAAAAAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMQpKNsKwFAAAABQAAABQSwMEFAAICAAAAAAAAAAAAAAAAAAAAAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNp' +
+                    'eC9TdG9yZUxvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMgqJZe+bFAAAABQAAABQSwMEFAAICAAAAAAAAAAAAAAAAAAAAAAA' +
+                    'ACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwrIVPSCFAAA' +
+                    'ABQAAABQSwMEFAAICAAAAAAAAAAAAAAAAAAAAAAAACoAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9n' +
+                    'by5wbmdmaWN0aW9uYWwtcGF5bG9hZC00Cg/Ctc0UAAAAFAAAAFBLAwQUAAgIAAAAAAAAAAAAAAAAAAAAAAAAEwAAAG5vdGlj' +
+                    'ZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01Ck7zrtQUAAAAFAAAAFBLAwQUAAgIAAAAAAAAAAAAAAAAAAAAAAAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9InhMVkVVSm1XVElF' +
+                    'WkZ3ZVNlNHBTekxBNk5PR2czR1hBUG5pcHlmSDJ2bFk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPrNtj0ykAwAApAMAAFBLAwQUAAgIAAAAAAAAAAAAAAAAAAAAAAAAEwAAAFtDb250ZW50X1R5cGVz' +
+                    'XS54bWw8VHlwZXMgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVu' +
+                    'dC10eXBlcyI+PERlZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQi' +
+                    'Lz48RGVmYXVsdCBFeHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZhdWx0IEV4dGVuc2lvbj0i' +
+                    'dHh0IiBDb250ZW50VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwiIENv' +
+                    'bnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9B' +
+                    'cHB4QmxvY2tNYXAueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+PC9U' +
+                    'eXBlcz7gQBjbsAEAALABAABQSwECFAAUAAgIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlm' +
+                    'ZXN0LnhtbFBLAQIUABQACAgAAAAAAABKNsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAE4AAABiaW4vRmxpdHpQcml2YXRlRml4' +
+                    'dHVyZS5leGVQSwECFAAUAAgIAAAAAAAAiWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACnAAAAcmVzb3VyY2VzL2JyYW5kL21z' +
+                    'aXgvU3RvcmVMb2dvLnBuZ1BLAQIUABQACAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAAcBAAByZXNvdXJjZXMv' +
+                    'YnJhbmQvbXNpeC9TcXVhcmU0NHg0NExvZ28ucG5nUEsBAhQAFAAICAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAA' +
+                    'bQEAAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQACAgAAAAAAABO867UFAAAABQA' +
+                    'AAATAAAAAAAAAAAAAAAAANUBAABub3RpY2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAICAAAAAAAALNtj0ykAwAApAMAABAAAAAA' +
+                    'AAAAAAAAAAAAJgIAAEFwcHhCbG9ja01hcC54bWxQSwECFAAUAAgIAAAAAAAA4EAY27ABAACwAQAAEwAAAAAAAAAAAAAAAAAE' +
+                    'BgAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLBQYAAAAACAAIAEUCAADxBwAAAAA='
+                  )})
+                $fixtures.Add('badblock',@{bytes=2540L;
+                    sha256='f7fb29d8be7740cebed1581fcd1b0b677eb57467325648dcc2831a8b319684da';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAA0ao5YaQDAACkAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9IlMvVVNMelJGVk1V' +
+                    'NzNpNjdqTkszNDlGZ0N0WXh3NFdsMTh6aVBIZUZSWm89Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAFtDb250ZW50X1R5cGVzXS54bWw8VHlwZXMg' +
+                    'eG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVudC10eXBlcyI+PERl' +
+                    'ZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQiLz48RGVmYXVsdCBF' +
+                    'eHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZhdWx0IEV4dGVuc2lvbj0idHh0IiBDb250ZW50' +
+                    'VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwiIENvbnRlbnRUeXBlPSJh' +
+                    'cHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9BcHB4QmxvY2tNYXAu' +
+                    'eG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+PC9UeXBlcz5QSwECFAAU' +
+                    'AAAIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBLAQIUABQAAAgAAAAAAABK' +
+                    'NsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAEIAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQSwECFAAUAAAIAAAAAAAA' +
+                    'iWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACPAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBuZ1BLAQIUABQA' +
+                    'AAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAOMAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExv' +
+                    'Z28ucG5nUEsBAhQAFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAAPQEAAHJlc291cmNlcy9icmFuZC9tc2l4' +
+                    'L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAABO867UFAAAABQAAAATAAAAAAAAAAAAAAAAAJkBAABub3Rp' +
+                    'Y2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAACAAAAAAAANGqOWGkAwAApAMAABAAAAAAAAAAAAAAAAAA3gEAAEFwcHhCbG9ja01h' +
+                    'cC54bWxQSwECFAAUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAAAAAAAAAAAAAACwBQAAW0NvbnRlbnRfVHlwZXNdLnhtbFBL' +
+                    'BQYAAAAACAAIAEUCAACRBwAAAAA='
+                  )})
+                $fixtures.Add('badmime',@{bytes=2555L;
+                    sha256='01927c8377ab6d41adf4bcdb6db277a792cbfde91a37030791865aba7decb131';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAAs22PTKQDAACkAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9InhMVkVVSm1XVElF' +
+                    'WkZ3ZVNlNHBTekxBNk5PR2czR1hBUG5pcHlmSDJ2bFk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAIAAAAAAAABlf6Ir8BAAC/AQAAEwAAAFtDb250ZW50X1R5cGVzXS54bWw8VHlwZXMg' +
+                    'eG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVudC10eXBlcyI+PERl' +
+                    'ZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQiLz48RGVmYXVsdCBF' +
+                    'eHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL29jdGV0LXN0cmVhbSIvPjxEZWZhdWx0IEV4dGVuc2lv' +
+                    'bj0idHh0IiBDb250ZW50VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwi' +
+                    'IENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9' +
+                    'Ii9BcHB4QmxvY2tNYXAueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+' +
+                    'PC9UeXBlcz5QSwECFAAUAAAIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBL' +
+                    'AQIUABQAAAgAAAAAAABKNsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAEIAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQ' +
+                    'SwECFAAUAAAIAAAAAAAAiWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACPAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVM' +
+                    'b2dvLnBuZ1BLAQIUABQAAAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAOMAAAByZXNvdXJjZXMvYnJhbmQvbXNp' +
+                    'eC9TcXVhcmU0NHg0NExvZ28ucG5nUEsBAhQAFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAAPQEAAHJlc291' +
+                    'cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAABO867UFAAAABQAAAATAAAAAAAA' +
+                    'AAAAAAAAAJkBAABub3RpY2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAACAAAAAAAALNtj0ykAwAApAMAABAAAAAAAAAAAAAAAAAA' +
+                    '3gEAAEFwcHhCbG9ja01hcC54bWxQSwECFAAUAAAIAAAAAAAABlf6Ir8BAAC/AQAAEwAAAAAAAAAAAAAAAACwBQAAW0NvbnRl' +
+                    'bnRfVHlwZXNdLnhtbFBLBQYAAAAACAAIAEUCAACgBwAAAAA='
+                  )})
+                $fixtures.Add('dtd',@{bytes=2577L;
+                    sha256='20e69bcac75067346fa217105bbfad33dfe98ab3328d8ede57729774932ba302';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAA84FLa8kDAADJAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8IURPQ1RZUEUgQmxvY2tNYXAgWzwhRU5USVRZIHggIngiPl0+PEJsb2NrTWFwIHhtbG5z' +
+                    'PSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0cDovL3d3' +
+                    'dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIyMCIg' +
+                    'TGZoU2l6ZT0iNDYiPjxCbG9jayBIYXNoPSJ4TFZFVUptV1RJRVpGd2VTZTRwU3pMQTZOT0dnM0dYQVBuaXB5ZkgydmxZPSIv' +
+                    'PjwvRmlsZT48RmlsZSBOYW1lPSJiaW5cRmxpdHpQcml2YXRlRml4dHVyZS5leGUiIFNpemU9IjIwIiBMZmhTaXplPSI1NyI+' +
+                    'PEJsb2NrIEhhc2g9InNpSUQyUVhPeWhiVXIyVHVsMzB0NWllUWxON0JYdFNXZXM4WGdYdnhOeUE9Ii8+PC9GaWxlPjxGaWxl' +
+                    'IE5hbWU9InJlc291cmNlc1xicmFuZFxtc2l4XFN0b3JlTG9nby5wbmciIFNpemU9IjIwIiBMZmhTaXplPSI2NCI+PEJsb2Nr' +
+                    'IEhhc2g9IlNGdzdUa3BHRE1Ndk9kS1N0NkZDenA3UVZiSG9SM1pTVmcrWFZaWVJ6YWc9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9' +
+                    'InJlc291cmNlc1xicmFuZFxtc2l4XFNxdWFyZTQ0eDQ0TG9nby5wbmciIFNpemU9IjIwIiBMZmhTaXplPSI3MCI+PEJsb2Nr' +
+                    'IEhhc2g9IkRJVnhDWUFCS0hFc3VZOWFxK3hpV2g0ZzNUSFRKTkhtYjdRZ2JDdVZBNXM9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9' +
+                    'InJlc291cmNlc1xicmFuZFxtc2l4XFNxdWFyZTE1MHgxNTBMb2dvLnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcyIj48Qmxv' +
+                    'Y2sgSGFzaD0iUmFaV01kOEdHMU1lVFVJcG9aR3V3d2NPc2JJanIwMW8xaUJlRDFrcmNKST0iLz48L0ZpbGU+PEZpbGUgTmFt' +
+                    'ZT0ibm90aWNlc1xGSVhUVVJFLnR4dCIgU2l6ZT0iMjAiIExmaFNpemU9IjQ5Ij48QmxvY2sgSGFzaD0iSm4wVUYyRzNmL2Q0' +
+                    'YTJrd20zUmxYZEpsVTg3bTh6ZmphbmlUaVd0cGVOTT0iLz48L0ZpbGU+PC9CbG9ja01hcD5QSwMEFAAACAAAAAAAAOBAGNuw' +
+                    'AQAAsAEAABMAAABbQ29udGVudF9UeXBlc10ueG1sPFR5cGVzIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9ybWF0' +
+                    'cy5vcmcvcGFja2FnZS8yMDA2L2NvbnRlbnQtdHlwZXMiPjxEZWZhdWx0IEV4dGVuc2lvbj0iZXhlIiBDb250ZW50VHlwZT0i' +
+                    'YXBwbGljYXRpb24veC1tc2Rvd25sb2FkIi8+PERlZmF1bHQgRXh0ZW5zaW9uPSJwbmciIENvbnRlbnRUeXBlPSJpbWFnZS9w' +
+                    'bmciLz48RGVmYXVsdCBFeHRlbnNpb249InR4dCIgQ29udGVudFR5cGU9InRleHQvcGxhaW4iLz48T3ZlcnJpZGUgUGFydE5h' +
+                    'bWU9Ii9BcHB4TWFuaWZlc3QueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHgubWFuaWZlc3QreG1s' +
+                    'Ii8+PE92ZXJyaWRlIFBhcnROYW1lPSIvQXBweEJsb2NrTWFwLnhtbCIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3ZuZC5t' +
+                    'cy1hcHB4LmJsb2NrbWFwK3htbCIvPjwvVHlwZXM+UEsBAhQAFAAACAAAAAAAAAsH2akUAAAAFAAAABAAAAAAAAAAAAAAAAAA' +
+                    'AAAAAEFwcHhNYW5pZmVzdC54bWxQSwECFAAUAAAIAAAAAAAASjbCsBQAAAAUAAAAGwAAAAAAAAAAAAAAAABCAAAAYmluL0Zs' +
+                    'aXR6UHJpdmF0ZUZpeHR1cmUuZXhlUEsBAhQAFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAAAAAAAAAAAAAAAjwAAAHJlc291' +
+                    'cmNlcy9icmFuZC9tc2l4L1N0b3JlTG9nby5wbmdQSwECFAAUAAAIAAAAAAAAyFT0ghQAAAAUAAAAKAAAAAAAAAAAAAAAAADj' +
+                    'AAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAAAPwrXNFAAAABQAAAAq' +
+                    'AAAAAAAAAAAAAAAAAD0BAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdQSwECFAAUAAAIAAAA' +
+                    'AAAATvOu1BQAAAAUAAAAEwAAAAAAAAAAAAAAAACZAQAAbm90aWNlcy9GSVhUVVJFLnR4dFBLAQIUABQAAAgAAAAAAADzgUtr' +
+                    'yQMAAMkDAAAQAAAAAAAAAAAAAAAAAN4BAABBcHB4QmxvY2tNYXAueG1sUEsBAhQAFAAACAAAAAAAAOBAGNuwAQAAsAEAABMA' +
+                    'AAAAAAAAAAAAAAAA1QUAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAgACABFAgAAtgcAAAAA'
+                  )})
+                $raws=[Collections.Generic.Dictionary[string,byte[]]]::new([StringComparer]::Ordinal)
+                foreach($name in $fixtures.Keys){
+                    $q=$fixtures[$name];$v=[Convert]::FromBase64String($q.raw)
+                    RB-Need ($v.LongLength-eq$q.bytes -and (RB-SHA $v)-ceq$q.sha256 -and
+                             [Convert]::ToBase64String($v)-ceq$q.raw) 'RB_TEST_LITERAL'
+                    $raws.Add($name,$v)
+                }
+                $passed=0;$refused=0
+                RB-Need ((RB-CRC ([Text.Encoding]::ASCII.GetBytes('123456789')))-eq3421780262L) 'RB_TEST_CRC'
+                foreach($name in @('plain','z','d')){
+                    $q=Observe-PrivateStoredMsix $raws[$name] $expected $fixtures[$name].sha256
+                    RB-Need ($q.state-ceq'PRIVATE_STORED_MSIX_READBACK' -and $q.packageRoles-eq8 -and $q.payloadRoles-eq6 -and
+                             $q.storedRoles-eq8 -and $q.deflatedRoles-eq0 -and $q.blockMapBlocks-eq6 -and
+                             $q.contentTypeDefaults-eq3 -and $q.contentTypeOverrides-eq2 -and $q.zip64-eq($name-ceq'z') -and
+                             -not $q.signaturePresent -and -not $q.targetExecution -and -not $q.install -and
+                             -not $q.sign -and -not $q.submit -and -not $q.export) 'RB_TEST_POSITIVE'
+                    $passed++
+                }
+                function Expect-Refusal([byte[]]$raw,[string]$sha,$pins,[string]$reason){
+                    $got=''
+                    try{$null=Observe-PrivateStoredMsix $raw $pins $sha}catch{$got=$_.Exception.Message}
+                    RB-Need ($got-ceq$reason) 'RB_TEST_REFUSAL'
+                }
+                # Both EOCD disk sentinels must resolve to the existing single-disk ZIP64 fields.
+                $v=[byte[]]$raws['z'].Clone();$e=$v.Length-22
+                for($i=4;$i-lt8;$i++){$v[$e+$i]=255}
+                $q=Observe-PrivateStoredMsix $v $expected (RB-SHA $v)
+                RB-Need ($q.zip64 -and $q.packageRoles-eq8 -and $q.storedRoles-eq8) 'RB_TEST_ZIP64_DISK'
+                $passed++
+                $v[$e+4]=0;Expect-Refusal $v (RB-SHA $v) $expected 'RB_EOCD';$refused++
+                $v=[byte[]]$raws['plain'].Clone();$e=$v.Length-22
+                for($i=4;$i-lt8;$i++){$v[$e+$i]=255}
+                Expect-Refusal $v (RB-SHA $v) $expected 'RB_EOCD';$refused++
+                $v=[byte[]]$raws['z'].Clone();$e=$v.Length-22
+                for($i=4;$i-lt8;$i++){$v[$e+$i]=255}
+                $v[$e-20-56+16]=1
+                Expect-Refusal $v (RB-SHA $v) $expected 'RB_ZIP64_EOCD';$refused++
+                foreach($t in @(@('badblock','RB_BLOCKMAP_HASH'),@('badmime','RB_TYPES_DEFAULT'),@('dtd','RB_XML_COMPLEXITY'))){
+                    Expect-Refusal $raws[$t[0]] $fixtures[$t[0]].sha256 $expected $t[1];$refused++
+                }
+                Expect-Refusal $raws['plain'] ('0'*64) $expected 'RB_PACKAGE_PIN';$refused++
+                $mutations=@(
+                  @('plain',2518,'RB_EOCD'),
+                  @('plain',1947,'RB_CENTRAL_SHAPE'),
+                  @('plain',1983,'RB_ROLE'),
+                  @('plain',8,'RB_LOCAL_SHAPE'),
+                  @('plain',14,'RB_LOCAL_EXACT'),
+                  @('plain',46,'RB_BODY_CRC'),
+                  @('z',86,'RB_DESCRIPTOR_MAGIC'),
+                  @('z',3180,'RB_ZIP64_SENTINEL'),
+                  @('z',46,'RB_EXTRA_ZIP64')
+                )
+                foreach($row in $mutations){
+                    $v=[byte[]]$raws[$row[0]].Clone();$at=[int]$row[1]
+                    $v[$at]=[byte]($v[$at]-bxor1)
+                    Expect-Refusal $v (RB-SHA $v) $expected $row[2];$refused++
+                }
+                $wrong=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                foreach($key in $expected.Keys){$r=$expected[$key];$wrong.Add($key,@{bytes=$r.bytes;sha256=$r.sha256})}
+                $wrong['AppxManifest.xml'].sha256=('0'*64)
+                Expect-Refusal $raws['plain'] $fixtures['plain'].sha256 $wrong 'RB_BODY_SHA';$refused++
+                $extra=[byte[]]::new($raws['plain'].Length+1)
+                [Buffer]::BlockCopy($raws['plain'],0,$extra,0,$raws['plain'].Length)
+                Expect-Refusal $extra (RB-SHA $extra) $expected 'RB_EOCD';$refused++
+                # Independent two-block KAT, arbitrary bytes, no actual PE or archive.
+                $multi=[byte[]]::new(65537)
+                [Array]::Fill[byte]($multi,17);$multi[65536]=23
+                $map=(
+                    '<BlockMap xmlns="http://schemas.microsoft.com/appx/2010/blockmap" HashMethod="http://www.w3.org/2001' +
+                    '/04/xmlenc#sha256">' +
+                    '<File Name="bin\FlitzPrivateFixture.exe" Size="65537" LfhSize="57"><Block Hash="LcRCSt3W+En2hAIJDn0N' +
+                    'GQGK32Kd5gAhDYB1dZMvLi0="/>' +
+                    '<Block Hash="jxGwXaeF5D5xPQN3TGvTQF2ZzTAkrzNP/WjbZjqjcDQ="/></File></BlockMap>'
+                )
+                $f=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $f.Add('bin/FlitzPrivateFixture.exe',@{body=$multi;bytes=65537L;lfh=57L})
+                $f.Add('AppxBlockMap.xml',@{body=[Text.Encoding]::UTF8.GetBytes($map)})
+                $pins=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $pins.Add('bin/FlitzPrivateFixture.exe',@{bytes=65537L;sha256=(RB-SHA $multi)})
+                RB-Need ((RB-Blocks $f $pins)-eq2) 'RB_TEST_MULTI_BLOCK'
+                $f['AppxBlockMap.xml'].body=[Text.Encoding]::UTF8.GetBytes(
+                    $map.Replace('<Block Hash="jxGwXaeF5D5xPQN3TGvTQF2ZzTAkrzNP/WjbZjqjcDQ="/>',''))
+                $got='';try{$null=RB-Blocks $f $pins}catch{$got=$_.Exception.Message}
+                RB-Need ($got-ceq'RB_BLOCKMAP_COUNT') 'RB_TEST_MULTI_SHORT';$refused++
+                foreach($name in $raws.Keys){RB-Need ((RB-SHA $raws[$name])-ceq$fixtures[$name].sha256) 'RB_TEST_REPEAT'}
+                RB-Need ($passed-eq4 -and $refused-eq19) 'RB_TEST_COUNTS'
+                return @{state='PURE_STORED_MSIX_READER';zipCases=$passed;multiBlock=1;crcKAT=1;directedRefusals=$refused;
+                         sourceRepeat=$true;packageTool=$false;targetExecution=$false;install=$false;sign=$false;submit=$false}
+            }
+          FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A: |2
+            # Exact independent synthetic mixed ZIP vectors, no real executable or PNG.
+            function Get-PrivateMixedFixtureA {
+                return ,@(
+                    @('zip32_flush',(
+                        'UEsDBBQACAAIAAAAAAAAAAAAAAAAAAAAAAAQAAAAQXBweE1hbmlmZXN0LnhtbAC6BkX5PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNv' +
+                        'ZGluZz0idXRmLTgiPz4KPFBhY2thZ2UgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC9tYW5pZmVzdC9m' +
+                        'b3VuZGF0aW9uL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgv' +
+                        'bWFuaWZlc3QvdWFwL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwMTA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20v' +
+                        'YXBweC9tYW5pZmVzdC91YXAvd2luZG93czEwLzEwIgogICAgICAgICB4bWxuczpyZXNjYXA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jv' +
+                        'c29mdC5jb20vYXBweC9tYW5pZmVzdC9mb3VuZGF0aW9uL3dpbmRvd3MxMC9yZXN0cmljdGVkY2FwYWJpbGl0aWVzIgogICAgICAg' +
+                        'ICBJZ25vcmFibGVOYW1lc3BhY2VzPSJ1YXAgdWFwMTAgcmVzY2FwIj4KICA8SWRlbnRpdHkgTmFtZT0iRmxpdHouUHJpdmF0ZVBh' +
+                        'Y2thZ2VGaXh0dXJlIiBQdWJsaXNoZXI9IkNOPUZsaXR6IFByaXZhdGUgRml4dHVyZSIKICAgICAgICAgICAgVmVyc2lvbj0iMS4w' +
+                        'LjAuMCIgUHJvY2Vzc29yQXJjaGl0ZWN0dXJlPSJ4NjQiLz4KICA8UHJvcGVydGllcz4KICAgIDxEaXNwbGF5TmFtZT5GbGl0eiBQ' +
+                        'cml2YXRlIFBhY2thZ2UgRml4dHVyZTwvRGlzcGxheU5hbWU+CiAgICA8UHVibGlzaGVyRGlzcGxheU5hbWU+U3ludGhldGljIEZp' +
+                        'eHR1cmU8L1B1Ymxpc2hlckRpc3BsYXlOYW1lPgogICAgPERlc2NyaXB0aW9uPlByaXZhdGUgdW5pbnN0YWxsZWQgTWljcm9zb2Z0' +
+                        'IHBhY2thZ2UgdG9vbCB0ZXN0IG9ubHk8L0Rlc2NyaXB0aW9uPgogICAgPExvZ28+cmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVM' +
+                        'b2dvLnBuZzwvTG9nbz4KICA8L1Byb3BlcnRpZXM+CiAgPFJlc291cmNlcz48UmVzb3VyY2UgTGFuZ3VhZ2U9ImVuLXVzIi8+PC9S' +
+                        'ZXNvdXJjZXM+CiAgPERlcGVuZGVuY2llcz48VGFyZ2V0RGV2aWNlRmFtaWx5IE5hbWU9IldpbmRvd3MuRGVza3RvcCIgTWluVmVy' +
+                        'c2lvbj0iMTAuMC4yNjEwMC4wIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBNYXhWZXJzaW9uVGVzdGVkPSIx' +
+                        'MC4wLjI4MDAwLjAiLz48L0RlcGVuZGVuY2llcz4KICA8Q2FwYWJpbGl0aWVzPjxyZXNjYXA6Q2FwYWJpbGl0eSBOYW1lPSJydW5G' +
+                        'dWxsVHJ1c3QiLz48L0NhcGFiaWxpdGllcz4KICA8QXBwbGljYXRpb25zPgogICAgPEFwcGxpY2F0aW9uIElkPSJGaXh0dXJlIiBF' +
+                        'eGVjdXRhYmxlPSJiaW5cRmxpdHpQcml2YXRlRml4dHVyZS5leGUiCiAgICAgICAgICAgICAgICAgdWFwMTA6UnVudGltZUJlaGF2' +
+                        'aW9yPSJwYWNrYWdlZENsYXNzaWNBcHAiIHVhcDEwOlRydXN0TGV2ZWw9Im1lZGl1bUlMIj4KICAgICAgPHVhcDpWaXN1YWxFbGVt' +
+                        'ZW50cyBEaXNwbGF5TmFtZT0iRmxpdHogUHJpdmF0ZSBQYWNrYWdlIEZpeHR1cmUiIEJhY2tncm91bmRDb2xvcj0idHJhbnNwYXJl' +
+                        'bnQiCiAgICAgICAgICBEZXNjcmlwdGlvbj0iUHJpdmF0ZSB1bmluc3RhbGxlZCBNaWNyb3NvZnQgcGFja2FnZSB0b29sIHRlc3Qg' +
+                        'b25seSIKICAgICAgICAgIFNxdWFyZTQ0eDQ0TG9nbz0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIK' +
+                        'ICAgICAgICAgIFNxdWFyZTE1MHgxNTBMb2dvPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmUxNTB4MTUwTG9nby5wbmciLz4K' +
+                        'ICAgIDwvQXBwbGljYXRpb24+CiAgPC9BcHBsaWNhdGlvbnM+CjwvUGFja2FnZT4KAAAA//8DAFBLBwhR+KizxgYAALoGAABQSwME' +
+                        'FAAAAAAAAAAAAAj837oOAAAADgAAABsAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVOT1QtQS1SRUFMLVBFClBLAwQUAAAA' +
+                        'AAAAAAAALrILahAAAAAQAAAAIgAAAHJlc291cmNlcy9icmFuZC9tc2l4L1N0b3JlTG9nby5wbmdTWU5USEVUSUMtU1RPUkUKUEsD' +
+                        'BBQAAAAAAAAAAAAykEvgDQAAAA0AAAAoAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZ1NZTlRIRVRJ' +
+                        'Qy00NApQSwMEFAAAAAAAAAAAAP9YVekOAAAADgAAACoAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5w' +
+                        'bmdTWU5USEVUSUMtMTUwClBLAwQUAAAAAAAAAAAAxCcjyBwAAAAcAAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRPUklHSU5BTCBU' +
+                        'RVNUIE1BVEVSSUFMIE9OTFkKUEsDBBQAAAAIAAAAAABNdamytwMAALIDAAAQAAAAQXBweEJsb2NrTWFwLnhtbAGyA038PEJsb2Nr' +
+                        'TWFwIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0' +
+                        'cDovL3d3dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIx' +
+                        'NzIyIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9IlEwT2FrRE1HZ1FDUXg3eXFmRVdhdysvTDE3eVVmUnRFZnlXM0xTeUUydXM9' +
+                        'IiBTaXplPSIxNzMyIi8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIgU2l6ZT0iMTQiIExm' +
+                        'aFNpemU9IjU3Ij48QmxvY2sgSGFzaD0idW9LMmQrRHJlT0VjWGpDZ1BERUJoK2h1RWNTQzFqTFRuSUdubXJoRFFWUT0iLz48L0Zp' +
+                        'bGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dvLnBuZyIgU2l6ZT0iMTYiIExmaFNpemU9IjY0Ij48' +
+                        'QmxvY2sgSGFzaD0iMXlEQitEc0tTdm5MMXVtRlMxcTJXbnFFbUkzS2J6Tm0vQUdFeis5Skc0ND0iLz48L0ZpbGU+PEZpbGUgTmFt' +
+                        'ZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIgU2l6ZT0iMTMiIExmaFNpemU9IjcwIj48QmxvY2sg' +
+                        'SGFzaD0iZUZrK3NyelhhNCtOY05SWjU5M3YzMTFUWTVadGF3bzdYY003L2hNM2NaOD0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVz' +
+                        'b3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExvZ28ucG5nIiBTaXplPSIxNCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNo' +
+                        'PSJRUlhUQVErVFNZbGxhNDlXK0Z1TTdhU3psTjhwUzJHb1htU0ZCMmdTZmhNPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2Vz' +
+                        'XEZJWFRVUkUudHh0IiBTaXplPSIyOCIgTGZoU2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJmTlQ5czdMeVMwYlN4RzJERjdBSFJEMGQ3' +
+                        'cVpZRHBYem9wN01RMlprTU9RPSIvPjwvRmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAACAAAAAAA4EAY27UBAACwAQAAEwAAAFtDb250' +
+                        'ZW50X1R5cGVzXS54bWwBsAFP/jxUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2Uv' +
+                        'MjAwNi9jb250ZW50LXR5cGVzIj48RGVmYXVsdCBFeHRlbnNpb249ImV4ZSIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3gtbXNk' +
+                        'b3dubG9hZCIvPjxEZWZhdWx0IEV4dGVuc2lvbj0icG5nIiBDb250ZW50VHlwZT0iaW1hZ2UvcG5nIi8+PERlZmF1bHQgRXh0ZW5z' +
+                        'aW9uPSJ0eHQiIENvbnRlbnRUeXBlPSJ0ZXh0L3BsYWluIi8+PE92ZXJyaWRlIFBhcnROYW1lPSIvQXBweE1hbmlmZXN0LnhtbCIg' +
+                        'Q29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3ZuZC5tcy1hcHB4Lm1hbmlmZXN0K3htbCIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0Fw' +
+                        'cHhCbG9ja01hcC54bWwiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5ibG9ja21hcCt4bWwiLz48L1R5cGVz' +
+                        'PlBLAQIUABQACAAIAAAAAABR+KizxgYAALoGAAAQAAAAAAAAAAAAAAAAAAAAAABBcHB4TWFuaWZlc3QueG1sUEsBAhQAFAAAAAAA' +
+                        'AAAAAAj837oOAAAADgAAABsAAAAAAAAAAAAAAAAABAcAAGJpbi9GbGl0elByaXZhdGVGaXh0dXJlLmV4ZVBLAQIUABQAAAAAAAAA' +
+                        'AAAusgtqEAAAABAAAAAiAAAAAAAAAAAAAAAAAEsHAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nUEsBAhQAFAAA' +
+                        'AAAAAAAAADKQS+ANAAAADQAAACgAAAAAAAAAAAAAAAAAmwcAAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTQ0eDQ0TG9nby5w' +
+                        'bmdQSwECFAAUAAAAAAAAAAAA/1hV6Q4AAAAOAAAAKgAAAAAAAAAAAAAAAADuBwAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJl' +
+                        'MTUweDE1MExvZ28ucG5nUEsBAhQAFAAAAAAAAAAAAMQnI8gcAAAAHAAAABMAAAAAAAAAAAAAAAAARAgAAG5vdGljZXMvRklYVFVS' +
+                        'RS50eHRQSwECFAAUAAAACAAAAAAATXWpsrcDAACyAwAAEAAAAAAAAAAAAAAAAACRCAAAQXBweEJsb2NrTWFwLnhtbFBLAQIUABQA' +
+                        'AAAIAAAAAADgQBjbtQEAALABAAATAAAAAAAAAAAAAAAAAHYMAABbQ29udGVudF9UeXBlc10ueG1sUEsFBgAAAAAIAAgARQIAAFwO' +
+                        'AAAAAA=='
+                    ),4279,'ac210dce2632bfba1d6738f2342b2b91d3e4f65ffc245cf0862ab4c6e6f5ce71',''),
+                    @('zip64_entire',(
+                        'UEsDBC0ACAAIAAAAAAAAAAAA//////////8QABQAQXBweE1hbmlmZXN0LnhtbAEAEAC6BgAAAAAAAL8GAAAAAAAAAboGRfk8P3ht' +
+                        'bCB2ZXJzaW9uPSIxLjAiIGVuY29kaW5nPSJ1dGYtOCI/Pgo8UGFja2FnZSB4bWxucz0iaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0' +
+                        'LmNvbS9hcHB4L21hbmlmZXN0L2ZvdW5kYXRpb24vd2luZG93czEwIgogICAgICAgICB4bWxuczp1YXA9Imh0dHA6Ly9zY2hlbWFz' +
+                        'Lm1pY3Jvc29mdC5jb20vYXBweC9tYW5pZmVzdC91YXAvd2luZG93czEwIgogICAgICAgICB4bWxuczp1YXAxMD0iaHR0cDovL3Nj' +
+                        'aGVtYXMubWljcm9zb2Z0LmNvbS9hcHB4L21hbmlmZXN0L3VhcC93aW5kb3dzMTAvMTAiCiAgICAgICAgIHhtbG5zOnJlc2NhcD0i' +
+                        'aHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS9hcHB4L21hbmlmZXN0L2ZvdW5kYXRpb24vd2luZG93czEwL3Jlc3RyaWN0ZWRj' +
+                        'YXBhYmlsaXRpZXMiCiAgICAgICAgIElnbm9yYWJsZU5hbWVzcGFjZXM9InVhcCB1YXAxMCByZXNjYXAiPgogIDxJZGVudGl0eSBO' +
+                        'YW1lPSJGbGl0ei5Qcml2YXRlUGFja2FnZUZpeHR1cmUiIFB1Ymxpc2hlcj0iQ049RmxpdHogUHJpdmF0ZSBGaXh0dXJlIgogICAg' +
+                        'ICAgICAgICBWZXJzaW9uPSIxLjAuMC4wIiBQcm9jZXNzb3JBcmNoaXRlY3R1cmU9Ing2NCIvPgogIDxQcm9wZXJ0aWVzPgogICAg' +
+                        'PERpc3BsYXlOYW1lPkZsaXR6IFByaXZhdGUgUGFja2FnZSBGaXh0dXJlPC9EaXNwbGF5TmFtZT4KICAgIDxQdWJsaXNoZXJEaXNw' +
+                        'bGF5TmFtZT5TeW50aGV0aWMgRml4dHVyZTwvUHVibGlzaGVyRGlzcGxheU5hbWU+CiAgICA8RGVzY3JpcHRpb24+UHJpdmF0ZSB1' +
+                        'bmluc3RhbGxlZCBNaWNyb3NvZnQgcGFja2FnZSB0b29sIHRlc3Qgb25seTwvRGVzY3JpcHRpb24+CiAgICA8TG9nbz5yZXNvdXJj' +
+                        'ZXNcYnJhbmRcbXNpeFxTdG9yZUxvZ28ucG5nPC9Mb2dvPgogIDwvUHJvcGVydGllcz4KICA8UmVzb3VyY2VzPjxSZXNvdXJjZSBM' +
+                        'YW5ndWFnZT0iZW4tdXMiLz48L1Jlc291cmNlcz4KICA8RGVwZW5kZW5jaWVzPjxUYXJnZXREZXZpY2VGYW1pbHkgTmFtZT0iV2lu' +
+                        'ZG93cy5EZXNrdG9wIiBNaW5WZXJzaW9uPSIxMC4wLjI2MTAwLjAiCiAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                        'IE1heFZlcnNpb25UZXN0ZWQ9IjEwLjAuMjgwMDAuMCIvPjwvRGVwZW5kZW5jaWVzPgogIDxDYXBhYmlsaXRpZXM+PHJlc2NhcDpD' +
+                        'YXBhYmlsaXR5IE5hbWU9InJ1bkZ1bGxUcnVzdCIvPjwvQ2FwYWJpbGl0aWVzPgogIDxBcHBsaWNhdGlvbnM+CiAgICA8QXBwbGlj' +
+                        'YXRpb24gSWQ9IkZpeHR1cmUiIEV4ZWN1dGFibGU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIKICAgICAgICAgICAgICAg' +
+                        'ICB1YXAxMDpSdW50aW1lQmVoYXZpb3I9InBhY2thZ2VkQ2xhc3NpY0FwcCIgdWFwMTA6VHJ1c3RMZXZlbD0ibWVkaXVtSUwiPgog' +
+                        'ICAgICA8dWFwOlZpc3VhbEVsZW1lbnRzIERpc3BsYXlOYW1lPSJGbGl0eiBQcml2YXRlIFBhY2thZ2UgRml4dHVyZSIgQmFja2dy' +
+                        'b3VuZENvbG9yPSJ0cmFuc3BhcmVudCIKICAgICAgICAgIERlc2NyaXB0aW9uPSJQcml2YXRlIHVuaW5zdGFsbGVkIE1pY3Jvc29m' +
+                        'dCBwYWNrYWdlIHRvb2wgdGVzdCBvbmx5IgogICAgICAgICAgU3F1YXJlNDR4NDRMb2dvPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxT' +
+                        'cXVhcmU0NHg0NExvZ28ucG5nIgogICAgICAgICAgU3F1YXJlMTUweDE1MExvZ289InJlc291cmNlc1xicmFuZFxtc2l4XFNxdWFy' +
+                        'ZTE1MHgxNTBMb2dvLnBuZyIvPgogICAgPC9BcHBsaWNhdGlvbj4KICA8L0FwcGxpY2F0aW9ucz4KPC9QYWNrYWdlPgpQSwcIUfio' +
+                        's78GAAAAAAAAugYAAAAAAABQSwMELQAAAAAAAAAAAAj837r//////////xsAFABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGUB' +
+                        'ABAADgAAAAAAAAAOAAAAAAAAAE5PVC1BLVJFQUwtUEUKUEsDBC0AAAAAAAAAAAAusgtq//////////8iABQAcmVzb3VyY2VzL2Jy' +
+                        'YW5kL21zaXgvU3RvcmVMb2dvLnBuZwEAEAAQAAAAAAAAABAAAAAAAAAAU1lOVEhFVElDLVNUT1JFClBLAwQtAAAAAAAAAAAAMpBL' +
+                        '4P//////////KAAUAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTQ0eDQ0TG9nby5wbmcBABAADQAAAAAAAAANAAAAAAAAAFNZ' +
+                        'TlRIRVRJQy00NApQSwMELQAAAAAAAAAAAP9YVen//////////yoAFAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUw' +
+                        'TG9nby5wbmcBABAADgAAAAAAAAAOAAAAAAAAAFNZTlRIRVRJQy0xNTAKUEsDBC0AAAAAAAAAAADEJyPI//////////8TABQAbm90' +
+                        'aWNlcy9GSVhUVVJFLnR4dAEAEAAcAAAAAAAAABwAAAAAAAAAT1JJR0lOQUwgVEVTVCBNQVRFUklBTCBPTkxZClBLAwQtAAAACAAA' +
+                        'AAAA4mpxI///////////EAAUAEFwcHhCbG9ja01hcC54bWwBABAAsgMAAAAAAAC3AwAAAAAAAAGyA038PEJsb2NrTWFwIHhtbG5z' +
+                        'PSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0cDovL3d3dy53' +
+                        'My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIxNzIyIiBMZmhT' +
+                        'aXplPSI2NiI+PEJsb2NrIEhhc2g9IlEwT2FrRE1HZ1FDUXg3eXFmRVdhdysvTDE3eVVmUnRFZnlXM0xTeUUydXM9IiBTaXplPSIx' +
+                        'NzI3Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIgU2l6ZT0iMTQiIExmaFNpemU9Ijc3' +
+                        'Ij48QmxvY2sgSGFzaD0idW9LMmQrRHJlT0VjWGpDZ1BERUJoK2h1RWNTQzFqTFRuSUdubXJoRFFWUT0iLz48L0ZpbGU+PEZpbGUg' +
+                        'TmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dvLnBuZyIgU2l6ZT0iMTYiIExmaFNpemU9Ijg0Ij48QmxvY2sgSGFz' +
+                        'aD0iMXlEQitEc0tTdm5MMXVtRlMxcTJXbnFFbUkzS2J6Tm0vQUdFeis5Skc0ND0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3Vy' +
+                        'Y2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIgU2l6ZT0iMTMiIExmaFNpemU9IjkwIj48QmxvY2sgSGFzaD0iZUZr' +
+                        'K3NyelhhNCtOY05SWjU5M3YzMTFUWTVadGF3bzdYY003L2hNM2NaOD0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJy' +
+                        'YW5kXG1zaXhcU3F1YXJlMTUweDE1MExvZ28ucG5nIiBTaXplPSIxNCIgTGZoU2l6ZT0iOTIiPjxCbG9jayBIYXNoPSJRUlhUQVEr' +
+                        'VFNZbGxhNDlXK0Z1TTdhU3psTjhwUzJHb1htU0ZCMmdTZmhNPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUu' +
+                        'dHh0IiBTaXplPSIyOCIgTGZoU2l6ZT0iNjkiPjxCbG9jayBIYXNoPSJmTlQ5czdMeVMwYlN4RzJERjdBSFJEMGQ3cVpZRHBYem9w' +
+                        'N01RMlprTU9RPSIvPjwvRmlsZT48L0Jsb2NrTWFwPlBLAwQtAAAACAAAAAAA4EAY2///////////EwAUAFtDb250ZW50X1R5cGVz' +
+                        'XS54bWwBABAAsAEAAAAAAAC1AQAAAAAAAAGwAU/+PFR5cGVzIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9ybWF0cy5v' +
+                        'cmcvcGFja2FnZS8yMDA2L2NvbnRlbnQtdHlwZXMiPjxEZWZhdWx0IEV4dGVuc2lvbj0iZXhlIiBDb250ZW50VHlwZT0iYXBwbGlj' +
+                        'YXRpb24veC1tc2Rvd25sb2FkIi8+PERlZmF1bHQgRXh0ZW5zaW9uPSJwbmciIENvbnRlbnRUeXBlPSJpbWFnZS9wbmciLz48RGVm' +
+                        'YXVsdCBFeHRlbnNpb249InR4dCIgQ29udGVudFR5cGU9InRleHQvcGxhaW4iLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9BcHB4TWFu' +
+                        'aWZlc3QueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHgubWFuaWZlc3QreG1sIi8+PE92ZXJyaWRlIFBh' +
+                        'cnROYW1lPSIvQXBweEJsb2NrTWFwLnhtbCIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3ZuZC5tcy1hcHB4LmJsb2NrbWFwK3ht' +
+                        'bCIvPjwvVHlwZXM+UEsBAi0ALQAIAAgAAAAAAFH4qLP//////////xAAIAAAAP//AAAAAAAA/////0FwcHhNYW5pZmVzdC54bWwB' +
+                        'ABwAugYAAAAAAAC/BgAAAAAAAAAAAAAAAAAAAAAAAFBLAQItAC0AAAAAAAAAAAAI/N+6//////////8bACAAAAD//wAAAAAAAP//' +
+                        '//9iaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGUBABwADgAAAAAAAAAOAAAAAAAAABkHAAAAAAAAAAAAAFBLAQItAC0AAAAAAAAA' +
+                        'AAAusgtq//////////8iACAAAAD//wAAAAAAAP////9yZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nAQAcABAAAAAA' +
+                        'AAAAEAAAAAAAAAB0BwAAAAAAAAAAAABQSwECLQAtAAAAAAAAAAAAMpBL4P//////////KAAgAAAA//8AAAAAAAD/////cmVzb3Vy' +
+                        'Y2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZwEAHAANAAAAAAAAAA0AAAAAAAAA2AcAAAAAAAAAAAAAUEsBAi0ALQAA' +
+                        'AAAAAAAAAP9YVen//////////yoAIAAAAP//AAAAAAAA/////3Jlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dv' +
+                        'LnBuZwEAHAAOAAAAAAAAAA4AAAAAAAAAPwgAAAAAAAAAAAAAUEsBAi0ALQAAAAAAAAAAAMQnI8j//////////xMAIAAAAP//AAAA' +
+                        'AAAA/////25vdGljZXMvRklYVFVSRS50eHQBABwAHAAAAAAAAAAcAAAAAAAAAKkIAAAAAAAAAAAAAFBLAQItAC0AAAAIAAAAAADi' +
+                        'anEj//////////8QACAAAAD//wAAAAAAAP////9BcHB4QmxvY2tNYXAueG1sAQAcALIDAAAAAAAAtwMAAAAAAAAKCQAAAAAAAAAA' +
+                        'AABQSwECLQAtAAAACAAAAAAA4EAY2///////////EwAgAAAA//8AAAAAAAD/////W0NvbnRlbnRfVHlwZXNdLnhtbAEAHACwAQAA' +
+                        'AAAAALUBAAAAAAAAAw0AAAAAAAAAAAAAUEsGBiwAAAAAAAAALQAtAAAAAAAAAAAACAAAAAAAAAAIAAAAAAAAAEUDAAAAAAAA/Q4A' +
+                        'AAAAAABQSwYHAAAAAEISAAAAAAAAAQAAAFBLBQb/////////////////////AAA='
+                    ),4772,'8bff999064f464735c3a3123f24941fc088ea3ad508abbfc49c694fc6bf6b45a',''),
+                    @('wrong_block_size',(
+                        'UEsDBBQACAAIAAAAAAAAAAAAAAAAAAAAAAAQAAAAQXBweE1hbmlmZXN0LnhtbAC6BkX5PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNv' +
+                        'ZGluZz0idXRmLTgiPz4KPFBhY2thZ2UgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC9tYW5pZmVzdC9m' +
+                        'b3VuZGF0aW9uL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgv' +
+                        'bWFuaWZlc3QvdWFwL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwMTA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20v' +
+                        'YXBweC9tYW5pZmVzdC91YXAvd2luZG93czEwLzEwIgogICAgICAgICB4bWxuczpyZXNjYXA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jv' +
+                        'c29mdC5jb20vYXBweC9tYW5pZmVzdC9mb3VuZGF0aW9uL3dpbmRvd3MxMC9yZXN0cmljdGVkY2FwYWJpbGl0aWVzIgogICAgICAg' +
+                        'ICBJZ25vcmFibGVOYW1lc3BhY2VzPSJ1YXAgdWFwMTAgcmVzY2FwIj4KICA8SWRlbnRpdHkgTmFtZT0iRmxpdHouUHJpdmF0ZVBh' +
+                        'Y2thZ2VGaXh0dXJlIiBQdWJsaXNoZXI9IkNOPUZsaXR6IFByaXZhdGUgRml4dHVyZSIKICAgICAgICAgICAgVmVyc2lvbj0iMS4w' +
+                        'LjAuMCIgUHJvY2Vzc29yQXJjaGl0ZWN0dXJlPSJ4NjQiLz4KICA8UHJvcGVydGllcz4KICAgIDxEaXNwbGF5TmFtZT5GbGl0eiBQ' +
+                        'cml2YXRlIFBhY2thZ2UgRml4dHVyZTwvRGlzcGxheU5hbWU+CiAgICA8UHVibGlzaGVyRGlzcGxheU5hbWU+U3ludGhldGljIEZp' +
+                        'eHR1cmU8L1B1Ymxpc2hlckRpc3BsYXlOYW1lPgogICAgPERlc2NyaXB0aW9uPlByaXZhdGUgdW5pbnN0YWxsZWQgTWljcm9zb2Z0' +
+                        'IHBhY2thZ2UgdG9vbCB0ZXN0IG9ubHk8L0Rlc2NyaXB0aW9uPgogICAgPExvZ28+cmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVM' +
+                        'b2dvLnBuZzwvTG9nbz4KICA8L1Byb3BlcnRpZXM+CiAgPFJlc291cmNlcz48UmVzb3VyY2UgTGFuZ3VhZ2U9ImVuLXVzIi8+PC9S' +
+                        'ZXNvdXJjZXM+CiAgPERlcGVuZGVuY2llcz48VGFyZ2V0RGV2aWNlRmFtaWx5IE5hbWU9IldpbmRvd3MuRGVza3RvcCIgTWluVmVy' +
+                        'c2lvbj0iMTAuMC4yNjEwMC4wIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBNYXhWZXJzaW9uVGVzdGVkPSIx' +
+                        'MC4wLjI4MDAwLjAiLz48L0RlcGVuZGVuY2llcz4KICA8Q2FwYWJpbGl0aWVzPjxyZXNjYXA6Q2FwYWJpbGl0eSBOYW1lPSJydW5G' +
+                        'dWxsVHJ1c3QiLz48L0NhcGFiaWxpdGllcz4KICA8QXBwbGljYXRpb25zPgogICAgPEFwcGxpY2F0aW9uIElkPSJGaXh0dXJlIiBF' +
+                        'eGVjdXRhYmxlPSJiaW5cRmxpdHpQcml2YXRlRml4dHVyZS5leGUiCiAgICAgICAgICAgICAgICAgdWFwMTA6UnVudGltZUJlaGF2' +
+                        'aW9yPSJwYWNrYWdlZENsYXNzaWNBcHAiIHVhcDEwOlRydXN0TGV2ZWw9Im1lZGl1bUlMIj4KICAgICAgPHVhcDpWaXN1YWxFbGVt' +
+                        'ZW50cyBEaXNwbGF5TmFtZT0iRmxpdHogUHJpdmF0ZSBQYWNrYWdlIEZpeHR1cmUiIEJhY2tncm91bmRDb2xvcj0idHJhbnNwYXJl' +
+                        'bnQiCiAgICAgICAgICBEZXNjcmlwdGlvbj0iUHJpdmF0ZSB1bmluc3RhbGxlZCBNaWNyb3NvZnQgcGFja2FnZSB0b29sIHRlc3Qg' +
+                        'b25seSIKICAgICAgICAgIFNxdWFyZTQ0eDQ0TG9nbz0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIK' +
+                        'ICAgICAgICAgIFNxdWFyZTE1MHgxNTBMb2dvPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmUxNTB4MTUwTG9nby5wbmciLz4K' +
+                        'ICAgIDwvQXBwbGljYXRpb24+CiAgPC9BcHBsaWNhdGlvbnM+CjwvUGFja2FnZT4KAAAA//8DAFBLBwhR+KizxgYAALoGAABQSwME' +
+                        'FAAAAAAAAAAAAAj837oOAAAADgAAABsAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVOT1QtQS1SRUFMLVBFClBLAwQUAAAA' +
+                        'AAAAAAAALrILahAAAAAQAAAAIgAAAHJlc291cmNlcy9icmFuZC9tc2l4L1N0b3JlTG9nby5wbmdTWU5USEVUSUMtU1RPUkUKUEsD' +
+                        'BBQAAAAAAAAAAAAykEvgDQAAAA0AAAAoAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZ1NZTlRIRVRJ' +
+                        'Qy00NApQSwMEFAAAAAAAAAAAAP9YVekOAAAADgAAACoAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5w' +
+                        'bmdTWU5USEVUSUMtMTUwClBLAwQUAAAAAAAAAAAAxCcjyBwAAAAcAAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRPUklHSU5BTCBU' +
+                        'RVNUIE1BVEVSSUFMIE9OTFkKUEsDBBQAAAAIAAAAAACYziTJtwMAALIDAAAQAAAAQXBweEJsb2NrTWFwLnhtbAGyA038PEJsb2Nr' +
+                        'TWFwIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0' +
+                        'cDovL3d3dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIx' +
+                        'NzIyIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9IlEwT2FrRE1HZ1FDUXg3eXFmRVdhdysvTDE3eVVmUnRFZnlXM0xTeUUydXM9' +
+                        'IiBTaXplPSIxNzMxIi8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIgU2l6ZT0iMTQiIExm' +
+                        'aFNpemU9IjU3Ij48QmxvY2sgSGFzaD0idW9LMmQrRHJlT0VjWGpDZ1BERUJoK2h1RWNTQzFqTFRuSUdubXJoRFFWUT0iLz48L0Zp' +
+                        'bGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dvLnBuZyIgU2l6ZT0iMTYiIExmaFNpemU9IjY0Ij48' +
+                        'QmxvY2sgSGFzaD0iMXlEQitEc0tTdm5MMXVtRlMxcTJXbnFFbUkzS2J6Tm0vQUdFeis5Skc0ND0iLz48L0ZpbGU+PEZpbGUgTmFt' +
+                        'ZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIgU2l6ZT0iMTMiIExmaFNpemU9IjcwIj48QmxvY2sg' +
+                        'SGFzaD0iZUZrK3NyelhhNCtOY05SWjU5M3YzMTFUWTVadGF3bzdYY003L2hNM2NaOD0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVz' +
+                        'b3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExvZ28ucG5nIiBTaXplPSIxNCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNo' +
+                        'PSJRUlhUQVErVFNZbGxhNDlXK0Z1TTdhU3psTjhwUzJHb1htU0ZCMmdTZmhNPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2Vz' +
+                        'XEZJWFRVUkUudHh0IiBTaXplPSIyOCIgTGZoU2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJmTlQ5czdMeVMwYlN4RzJERjdBSFJEMGQ3' +
+                        'cVpZRHBYem9wN01RMlprTU9RPSIvPjwvRmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAACAAAAAAA4EAY27UBAACwAQAAEwAAAFtDb250' +
+                        'ZW50X1R5cGVzXS54bWwBsAFP/jxUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2Uv' +
+                        'MjAwNi9jb250ZW50LXR5cGVzIj48RGVmYXVsdCBFeHRlbnNpb249ImV4ZSIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3gtbXNk' +
+                        'b3dubG9hZCIvPjxEZWZhdWx0IEV4dGVuc2lvbj0icG5nIiBDb250ZW50VHlwZT0iaW1hZ2UvcG5nIi8+PERlZmF1bHQgRXh0ZW5z' +
+                        'aW9uPSJ0eHQiIENvbnRlbnRUeXBlPSJ0ZXh0L3BsYWluIi8+PE92ZXJyaWRlIFBhcnROYW1lPSIvQXBweE1hbmlmZXN0LnhtbCIg' +
+                        'Q29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3ZuZC5tcy1hcHB4Lm1hbmlmZXN0K3htbCIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0Fw' +
+                        'cHhCbG9ja01hcC54bWwiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5ibG9ja21hcCt4bWwiLz48L1R5cGVz' +
+                        'PlBLAQIUABQACAAIAAAAAABR+KizxgYAALoGAAAQAAAAAAAAAAAAAAAAAAAAAABBcHB4TWFuaWZlc3QueG1sUEsBAhQAFAAAAAAA' +
+                        'AAAAAAj837oOAAAADgAAABsAAAAAAAAAAAAAAAAABAcAAGJpbi9GbGl0elByaXZhdGVGaXh0dXJlLmV4ZVBLAQIUABQAAAAAAAAA' +
+                        'AAAusgtqEAAAABAAAAAiAAAAAAAAAAAAAAAAAEsHAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nUEsBAhQAFAAA' +
+                        'AAAAAAAAADKQS+ANAAAADQAAACgAAAAAAAAAAAAAAAAAmwcAAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTQ0eDQ0TG9nby5w' +
+                        'bmdQSwECFAAUAAAAAAAAAAAA/1hV6Q4AAAAOAAAAKgAAAAAAAAAAAAAAAADuBwAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJl' +
+                        'MTUweDE1MExvZ28ucG5nUEsBAhQAFAAAAAAAAAAAAMQnI8gcAAAAHAAAABMAAAAAAAAAAAAAAAAARAgAAG5vdGljZXMvRklYVFVS' +
+                        'RS50eHRQSwECFAAUAAAACAAAAAAAmM4kybcDAACyAwAAEAAAAAAAAAAAAAAAAACRCAAAQXBweEJsb2NrTWFwLnhtbFBLAQIUABQA' +
+                        'AAAIAAAAAADgQBjbtQEAALABAAATAAAAAAAAAAAAAAAAAHYMAABbQ29udGVudF9UeXBlc10ueG1sUEsFBgAAAAAIAAgARQIAAFwO' +
+                        'AAAAAA=='
+                    ),4279,'ed23bced062c654b343d7d27bb54ecd039cabe90693a466b0727f3748a8cf299','BLOCK_SIZE_RELATION')
+                )
+            }
+          FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B: |2
+            # Exact independent synthetic mixed ZIP vectors, no real executable or PNG.
+            function Get-PrivateMixedFixtureB {
+                return ,@(
+                    @('stored_block_size',(
+                        'UEsDBBQACAAIAAAAAAAAAAAAAAAAAAAAAAAQAAAAQXBweE1hbmlmZXN0LnhtbAC6BkX5PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNv' +
+                        'ZGluZz0idXRmLTgiPz4KPFBhY2thZ2UgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC9tYW5pZmVzdC9m' +
+                        'b3VuZGF0aW9uL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgv' +
+                        'bWFuaWZlc3QvdWFwL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwMTA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20v' +
+                        'YXBweC9tYW5pZmVzdC91YXAvd2luZG93czEwLzEwIgogICAgICAgICB4bWxuczpyZXNjYXA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jv' +
+                        'c29mdC5jb20vYXBweC9tYW5pZmVzdC9mb3VuZGF0aW9uL3dpbmRvd3MxMC9yZXN0cmljdGVkY2FwYWJpbGl0aWVzIgogICAgICAg' +
+                        'ICBJZ25vcmFibGVOYW1lc3BhY2VzPSJ1YXAgdWFwMTAgcmVzY2FwIj4KICA8SWRlbnRpdHkgTmFtZT0iRmxpdHouUHJpdmF0ZVBh' +
+                        'Y2thZ2VGaXh0dXJlIiBQdWJsaXNoZXI9IkNOPUZsaXR6IFByaXZhdGUgRml4dHVyZSIKICAgICAgICAgICAgVmVyc2lvbj0iMS4w' +
+                        'LjAuMCIgUHJvY2Vzc29yQXJjaGl0ZWN0dXJlPSJ4NjQiLz4KICA8UHJvcGVydGllcz4KICAgIDxEaXNwbGF5TmFtZT5GbGl0eiBQ' +
+                        'cml2YXRlIFBhY2thZ2UgRml4dHVyZTwvRGlzcGxheU5hbWU+CiAgICA8UHVibGlzaGVyRGlzcGxheU5hbWU+U3ludGhldGljIEZp' +
+                        'eHR1cmU8L1B1Ymxpc2hlckRpc3BsYXlOYW1lPgogICAgPERlc2NyaXB0aW9uPlByaXZhdGUgdW5pbnN0YWxsZWQgTWljcm9zb2Z0' +
+                        'IHBhY2thZ2UgdG9vbCB0ZXN0IG9ubHk8L0Rlc2NyaXB0aW9uPgogICAgPExvZ28+cmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVM' +
+                        'b2dvLnBuZzwvTG9nbz4KICA8L1Byb3BlcnRpZXM+CiAgPFJlc291cmNlcz48UmVzb3VyY2UgTGFuZ3VhZ2U9ImVuLXVzIi8+PC9S' +
+                        'ZXNvdXJjZXM+CiAgPERlcGVuZGVuY2llcz48VGFyZ2V0RGV2aWNlRmFtaWx5IE5hbWU9IldpbmRvd3MuRGVza3RvcCIgTWluVmVy' +
+                        'c2lvbj0iMTAuMC4yNjEwMC4wIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBNYXhWZXJzaW9uVGVzdGVkPSIx' +
+                        'MC4wLjI4MDAwLjAiLz48L0RlcGVuZGVuY2llcz4KICA8Q2FwYWJpbGl0aWVzPjxyZXNjYXA6Q2FwYWJpbGl0eSBOYW1lPSJydW5G' +
+                        'dWxsVHJ1c3QiLz48L0NhcGFiaWxpdGllcz4KICA8QXBwbGljYXRpb25zPgogICAgPEFwcGxpY2F0aW9uIElkPSJGaXh0dXJlIiBF' +
+                        'eGVjdXRhYmxlPSJiaW5cRmxpdHpQcml2YXRlRml4dHVyZS5leGUiCiAgICAgICAgICAgICAgICAgdWFwMTA6UnVudGltZUJlaGF2' +
+                        'aW9yPSJwYWNrYWdlZENsYXNzaWNBcHAiIHVhcDEwOlRydXN0TGV2ZWw9Im1lZGl1bUlMIj4KICAgICAgPHVhcDpWaXN1YWxFbGVt' +
+                        'ZW50cyBEaXNwbGF5TmFtZT0iRmxpdHogUHJpdmF0ZSBQYWNrYWdlIEZpeHR1cmUiIEJhY2tncm91bmRDb2xvcj0idHJhbnNwYXJl' +
+                        'bnQiCiAgICAgICAgICBEZXNjcmlwdGlvbj0iUHJpdmF0ZSB1bmluc3RhbGxlZCBNaWNyb3NvZnQgcGFja2FnZSB0b29sIHRlc3Qg' +
+                        'b25seSIKICAgICAgICAgIFNxdWFyZTQ0eDQ0TG9nbz0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIK' +
+                        'ICAgICAgICAgIFNxdWFyZTE1MHgxNTBMb2dvPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmUxNTB4MTUwTG9nby5wbmciLz4K' +
+                        'ICAgIDwvQXBwbGljYXRpb24+CiAgPC9BcHBsaWNhdGlvbnM+CjwvUGFja2FnZT4KAAAA//8DAFBLBwhR+KizxgYAALoGAABQSwME' +
+                        'FAAAAAAAAAAAAAj837oOAAAADgAAABsAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVOT1QtQS1SRUFMLVBFClBLAwQUAAAA' +
+                        'AAAAAAAALrILahAAAAAQAAAAIgAAAHJlc291cmNlcy9icmFuZC9tc2l4L1N0b3JlTG9nby5wbmdTWU5USEVUSUMtU1RPUkUKUEsD' +
+                        'BBQAAAAAAAAAAAAykEvgDQAAAA0AAAAoAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZ1NZTlRIRVRJ' +
+                        'Qy00NApQSwMEFAAAAAAAAAAAAP9YVekOAAAADgAAACoAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5w' +
+                        'bmdTWU5USEVUSUMtMTUwClBLAwQUAAAAAAAAAAAAxCcjyBwAAAAcAAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRPUklHSU5BTCBU' +
+                        'RVNUIE1BVEVSSUFMIE9OTFkKUEsDBBQAAAAIAAAAAAAKVECswQMAALwDAAAQAAAAQXBweEJsb2NrTWFwLnhtbAG8A0P8PEJsb2Nr' +
+                        'TWFwIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0' +
+                        'cDovL3d3dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIx' +
+                        'NzIyIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9IlEwT2FrRE1HZ1FDUXg3eXFmRVdhdysvTDE3eVVmUnRFZnlXM0xTeUUydXM9' +
+                        'IiBTaXplPSIxNzMyIi8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIgU2l6ZT0iMTQiIExm' +
+                        'aFNpemU9IjU3Ij48QmxvY2sgSGFzaD0idW9LMmQrRHJlT0VjWGpDZ1BERUJoK2h1RWNTQzFqTFRuSUdubXJoRFFWUT0iIFNpemU9' +
+                        'IjE0Ii8+PC9GaWxlPjxGaWxlIE5hbWU9InJlc291cmNlc1xicmFuZFxtc2l4XFN0b3JlTG9nby5wbmciIFNpemU9IjE2IiBMZmhT' +
+                        'aXplPSI2NCI+PEJsb2NrIEhhc2g9IjF5REIrRHNLU3ZuTDF1bUZTMXEyV25xRW1JM0tiek5tL0FHRXorOUpHNDQ9Ii8+PC9GaWxl' +
+                        'PjxGaWxlIE5hbWU9InJlc291cmNlc1xicmFuZFxtc2l4XFNxdWFyZTQ0eDQ0TG9nby5wbmciIFNpemU9IjEzIiBMZmhTaXplPSI3' +
+                        'MCI+PEJsb2NrIEhhc2g9ImVGaytzcnpYYTQrTmNOUlo1OTN2MzExVFk1WnRhd283WGNNNy9oTTNjWjg9Ii8+PC9GaWxlPjxGaWxl' +
+                        'IE5hbWU9InJlc291cmNlc1xicmFuZFxtc2l4XFNxdWFyZTE1MHgxNTBMb2dvLnBuZyIgU2l6ZT0iMTQiIExmaFNpemU9IjcyIj48' +
+                        'QmxvY2sgSGFzaD0iUVJYVEFRK1RTWWxsYTQ5VytGdU03YVN6bE44cFMyR29YbVNGQjJnU2ZoTT0iLz48L0ZpbGU+PEZpbGUgTmFt' +
+                        'ZT0ibm90aWNlc1xGSVhUVVJFLnR4dCIgU2l6ZT0iMjgiIExmaFNpemU9IjQ5Ij48QmxvY2sgSGFzaD0iZk5UOXM3THlTMGJTeEcy' +
+                        'REY3QUhSRDBkN3FaWURwWHpvcDdNUTJaa01PUT0iLz48L0ZpbGU+PC9CbG9ja01hcD5QSwMEFAAAAAgAAAAAAOBAGNu1AQAAsAEA' +
+                        'ABMAAABbQ29udGVudF9UeXBlc10ueG1sAbABT/48VHlwZXMgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9y' +
+                        'Zy9wYWNrYWdlLzIwMDYvY29udGVudC10eXBlcyI+PERlZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNh' +
+                        'dGlvbi94LW1zZG93bmxvYWQiLz48RGVmYXVsdCBFeHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZh' +
+                        'dWx0IEV4dGVuc2lvbj0idHh0IiBDb250ZW50VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5p' +
+                        'ZmVzdC54bWwiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFy' +
+                        'dE5hbWU9Ii9BcHB4QmxvY2tNYXAueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1s' +
+                        'Ii8+PC9UeXBlcz5QSwECFAAUAAgACAAAAAAAUfios8YGAAC6BgAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBL' +
+                        'AQIUABQAAAAAAAAAAAAI/N+6DgAAAA4AAAAbAAAAAAAAAAAAAAAAAAQHAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQSwEC' +
+                        'FAAUAAAAAAAAAAAALrILahAAAAAQAAAAIgAAAAAAAAAAAAAAAABLBwAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBu' +
+                        'Z1BLAQIUABQAAAAAAAAAAAAykEvgDQAAAA0AAAAoAAAAAAAAAAAAAAAAAJsHAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0' +
+                        'NHg0NExvZ28ucG5nUEsBAhQAFAAAAAAAAAAAAP9YVekOAAAADgAAACoAAAAAAAAAAAAAAAAA7gcAAHJlc291cmNlcy9icmFuZC9t' +
+                        'c2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQAAAAAAAAAAADEJyPIHAAAABwAAAATAAAAAAAAAAAAAAAAAEQIAABub3Rp' +
+                        'Y2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAAAAgAAAAAAApUQKzBAwAAvAMAABAAAAAAAAAAAAAAAAAAkQgAAEFwcHhCbG9ja01hcC54' +
+                        'bWxQSwECFAAUAAAACAAAAAAA4EAY27UBAACwAQAAEwAAAAAAAAAAAAAAAACADAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLBQYAAAAA' +
+                        'CAAIAEUCAABmDgAAAAA='
+                    ),4289,'21ebb3be0ea7328da25a27bf7bcefc8fcf9ba028cfbbbf400b68e5c05c8d3f25','RB_XML_ATTRS'),
+                    @('bad_manifest_block_hash',(
+                        'UEsDBBQACAAIAAAAAAAAAAAAAAAAAAAAAAAQAAAAQXBweE1hbmlmZXN0LnhtbAC6BkX5PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNv' +
+                        'ZGluZz0idXRmLTgiPz4KPFBhY2thZ2UgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC9tYW5pZmVzdC9m' +
+                        'b3VuZGF0aW9uL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgv' +
+                        'bWFuaWZlc3QvdWFwL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwMTA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20v' +
+                        'YXBweC9tYW5pZmVzdC91YXAvd2luZG93czEwLzEwIgogICAgICAgICB4bWxuczpyZXNjYXA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jv' +
+                        'c29mdC5jb20vYXBweC9tYW5pZmVzdC9mb3VuZGF0aW9uL3dpbmRvd3MxMC9yZXN0cmljdGVkY2FwYWJpbGl0aWVzIgogICAgICAg' +
+                        'ICBJZ25vcmFibGVOYW1lc3BhY2VzPSJ1YXAgdWFwMTAgcmVzY2FwIj4KICA8SWRlbnRpdHkgTmFtZT0iRmxpdHouUHJpdmF0ZVBh' +
+                        'Y2thZ2VGaXh0dXJlIiBQdWJsaXNoZXI9IkNOPUZsaXR6IFByaXZhdGUgRml4dHVyZSIKICAgICAgICAgICAgVmVyc2lvbj0iMS4w' +
+                        'LjAuMCIgUHJvY2Vzc29yQXJjaGl0ZWN0dXJlPSJ4NjQiLz4KICA8UHJvcGVydGllcz4KICAgIDxEaXNwbGF5TmFtZT5GbGl0eiBQ' +
+                        'cml2YXRlIFBhY2thZ2UgRml4dHVyZTwvRGlzcGxheU5hbWU+CiAgICA8UHVibGlzaGVyRGlzcGxheU5hbWU+U3ludGhldGljIEZp' +
+                        'eHR1cmU8L1B1Ymxpc2hlckRpc3BsYXlOYW1lPgogICAgPERlc2NyaXB0aW9uPlByaXZhdGUgdW5pbnN0YWxsZWQgTWljcm9zb2Z0' +
+                        'IHBhY2thZ2UgdG9vbCB0ZXN0IG9ubHk8L0Rlc2NyaXB0aW9uPgogICAgPExvZ28+cmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVM' +
+                        'b2dvLnBuZzwvTG9nbz4KICA8L1Byb3BlcnRpZXM+CiAgPFJlc291cmNlcz48UmVzb3VyY2UgTGFuZ3VhZ2U9ImVuLXVzIi8+PC9S' +
+                        'ZXNvdXJjZXM+CiAgPERlcGVuZGVuY2llcz48VGFyZ2V0RGV2aWNlRmFtaWx5IE5hbWU9IldpbmRvd3MuRGVza3RvcCIgTWluVmVy' +
+                        'c2lvbj0iMTAuMC4yNjEwMC4wIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBNYXhWZXJzaW9uVGVzdGVkPSIx' +
+                        'MC4wLjI4MDAwLjAiLz48L0RlcGVuZGVuY2llcz4KICA8Q2FwYWJpbGl0aWVzPjxyZXNjYXA6Q2FwYWJpbGl0eSBOYW1lPSJydW5G' +
+                        'dWxsVHJ1c3QiLz48L0NhcGFiaWxpdGllcz4KICA8QXBwbGljYXRpb25zPgogICAgPEFwcGxpY2F0aW9uIElkPSJGaXh0dXJlIiBF' +
+                        'eGVjdXRhYmxlPSJiaW5cRmxpdHpQcml2YXRlRml4dHVyZS5leGUiCiAgICAgICAgICAgICAgICAgdWFwMTA6UnVudGltZUJlaGF2' +
+                        'aW9yPSJwYWNrYWdlZENsYXNzaWNBcHAiIHVhcDEwOlRydXN0TGV2ZWw9Im1lZGl1bUlMIj4KICAgICAgPHVhcDpWaXN1YWxFbGVt' +
+                        'ZW50cyBEaXNwbGF5TmFtZT0iRmxpdHogUHJpdmF0ZSBQYWNrYWdlIEZpeHR1cmUiIEJhY2tncm91bmRDb2xvcj0idHJhbnNwYXJl' +
+                        'bnQiCiAgICAgICAgICBEZXNjcmlwdGlvbj0iUHJpdmF0ZSB1bmluc3RhbGxlZCBNaWNyb3NvZnQgcGFja2FnZSB0b29sIHRlc3Qg' +
+                        'b25seSIKICAgICAgICAgIFNxdWFyZTQ0eDQ0TG9nbz0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIK' +
+                        'ICAgICAgICAgIFNxdWFyZTE1MHgxNTBMb2dvPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmUxNTB4MTUwTG9nby5wbmciLz4K' +
+                        'ICAgIDwvQXBwbGljYXRpb24+CiAgPC9BcHBsaWNhdGlvbnM+CjwvUGFja2FnZT4KAAAA//8DAFBLBwhR+KizxgYAALoGAABQSwME' +
+                        'FAAAAAAAAAAAAAj837oOAAAADgAAABsAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVOT1QtQS1SRUFMLVBFClBLAwQUAAAA' +
+                        'AAAAAAAALrILahAAAAAQAAAAIgAAAHJlc291cmNlcy9icmFuZC9tc2l4L1N0b3JlTG9nby5wbmdTWU5USEVUSUMtU1RPUkUKUEsD' +
+                        'BBQAAAAAAAAAAAAykEvgDQAAAA0AAAAoAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZ1NZTlRIRVRJ' +
+                        'Qy00NApQSwMEFAAAAAAAAAAAAP9YVekOAAAADgAAACoAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5w' +
+                        'bmdTWU5USEVUSUMtMTUwClBLAwQUAAAAAAAAAAAAxCcjyBwAAAAcAAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRPUklHSU5BTCBU' +
+                        'RVNUIE1BVEVSSUFMIE9OTFkKUEsDBBQAAAAIAAAAAADHCk/etwMAALIDAAAQAAAAQXBweEJsb2NrTWFwLnhtbAGyA038PEJsb2Nr' +
+                        'TWFwIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0' +
+                        'cDovL3d3dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIx' +
+                        'NzIyIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9IkEwT2FrRE1HZ1FDUXg3eXFmRVdhdysvTDE3eVVmUnRFZnlXM0xTeUUydXM9' +
+                        'IiBTaXplPSIxNzMyIi8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIgU2l6ZT0iMTQiIExm' +
+                        'aFNpemU9IjU3Ij48QmxvY2sgSGFzaD0idW9LMmQrRHJlT0VjWGpDZ1BERUJoK2h1RWNTQzFqTFRuSUdubXJoRFFWUT0iLz48L0Zp' +
+                        'bGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dvLnBuZyIgU2l6ZT0iMTYiIExmaFNpemU9IjY0Ij48' +
+                        'QmxvY2sgSGFzaD0iMXlEQitEc0tTdm5MMXVtRlMxcTJXbnFFbUkzS2J6Tm0vQUdFeis5Skc0ND0iLz48L0ZpbGU+PEZpbGUgTmFt' +
+                        'ZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIgU2l6ZT0iMTMiIExmaFNpemU9IjcwIj48QmxvY2sg' +
+                        'SGFzaD0iZUZrK3NyelhhNCtOY05SWjU5M3YzMTFUWTVadGF3bzdYY003L2hNM2NaOD0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVz' +
+                        'b3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExvZ28ucG5nIiBTaXplPSIxNCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNo' +
+                        'PSJRUlhUQVErVFNZbGxhNDlXK0Z1TTdhU3psTjhwUzJHb1htU0ZCMmdTZmhNPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2Vz' +
+                        'XEZJWFRVUkUudHh0IiBTaXplPSIyOCIgTGZoU2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJmTlQ5czdMeVMwYlN4RzJERjdBSFJEMGQ3' +
+                        'cVpZRHBYem9wN01RMlprTU9RPSIvPjwvRmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAACAAAAAAA4EAY27UBAACwAQAAEwAAAFtDb250' +
+                        'ZW50X1R5cGVzXS54bWwBsAFP/jxUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2Uv' +
+                        'MjAwNi9jb250ZW50LXR5cGVzIj48RGVmYXVsdCBFeHRlbnNpb249ImV4ZSIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3gtbXNk' +
+                        'b3dubG9hZCIvPjxEZWZhdWx0IEV4dGVuc2lvbj0icG5nIiBDb250ZW50VHlwZT0iaW1hZ2UvcG5nIi8+PERlZmF1bHQgRXh0ZW5z' +
+                        'aW9uPSJ0eHQiIENvbnRlbnRUeXBlPSJ0ZXh0L3BsYWluIi8+PE92ZXJyaWRlIFBhcnROYW1lPSIvQXBweE1hbmlmZXN0LnhtbCIg' +
+                        'Q29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3ZuZC5tcy1hcHB4Lm1hbmlmZXN0K3htbCIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0Fw' +
+                        'cHhCbG9ja01hcC54bWwiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5ibG9ja21hcCt4bWwiLz48L1R5cGVz' +
+                        'PlBLAQIUABQACAAIAAAAAABR+KizxgYAALoGAAAQAAAAAAAAAAAAAAAAAAAAAABBcHB4TWFuaWZlc3QueG1sUEsBAhQAFAAAAAAA' +
+                        'AAAAAAj837oOAAAADgAAABsAAAAAAAAAAAAAAAAABAcAAGJpbi9GbGl0elByaXZhdGVGaXh0dXJlLmV4ZVBLAQIUABQAAAAAAAAA' +
+                        'AAAusgtqEAAAABAAAAAiAAAAAAAAAAAAAAAAAEsHAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nUEsBAhQAFAAA' +
+                        'AAAAAAAAADKQS+ANAAAADQAAACgAAAAAAAAAAAAAAAAAmwcAAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTQ0eDQ0TG9nby5w' +
+                        'bmdQSwECFAAUAAAAAAAAAAAA/1hV6Q4AAAAOAAAAKgAAAAAAAAAAAAAAAADuBwAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJl' +
+                        'MTUweDE1MExvZ28ucG5nUEsBAhQAFAAAAAAAAAAAAMQnI8gcAAAAHAAAABMAAAAAAAAAAAAAAAAARAgAAG5vdGljZXMvRklYVFVS' +
+                        'RS50eHRQSwECFAAUAAAACAAAAAAAxwpP3rcDAACyAwAAEAAAAAAAAAAAAAAAAACRCAAAQXBweEJsb2NrTWFwLnhtbFBLAQIUABQA' +
+                        'AAAIAAAAAADgQBjbtQEAALABAAATAAAAAAAAAAAAAAAAAHYMAABbQ29udGVudF9UeXBlc10ueG1sUEsFBgAAAAAIAAgARQIAAFwO' +
+                        'AAAAAA=='
+                    ),4279,'ad4bcc0515060435dfbad1a2f393fe7808d7f79b555c2360894715c10a149542','RB_BLOCKMAP_HASH'),
+                    @('wrong_content_type',(
+                        'UEsDBBQACAAIAAAAAAAAAAAAAAAAAAAAAAAQAAAAQXBweE1hbmlmZXN0LnhtbAC6BkX5PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNv' +
+                        'ZGluZz0idXRmLTgiPz4KPFBhY2thZ2UgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC9tYW5pZmVzdC9m' +
+                        'b3VuZGF0aW9uL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgv' +
+                        'bWFuaWZlc3QvdWFwL3dpbmRvd3MxMCIKICAgICAgICAgeG1sbnM6dWFwMTA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20v' +
+                        'YXBweC9tYW5pZmVzdC91YXAvd2luZG93czEwLzEwIgogICAgICAgICB4bWxuczpyZXNjYXA9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jv' +
+                        'c29mdC5jb20vYXBweC9tYW5pZmVzdC9mb3VuZGF0aW9uL3dpbmRvd3MxMC9yZXN0cmljdGVkY2FwYWJpbGl0aWVzIgogICAgICAg' +
+                        'ICBJZ25vcmFibGVOYW1lc3BhY2VzPSJ1YXAgdWFwMTAgcmVzY2FwIj4KICA8SWRlbnRpdHkgTmFtZT0iRmxpdHouUHJpdmF0ZVBh' +
+                        'Y2thZ2VGaXh0dXJlIiBQdWJsaXNoZXI9IkNOPUZsaXR6IFByaXZhdGUgRml4dHVyZSIKICAgICAgICAgICAgVmVyc2lvbj0iMS4w' +
+                        'LjAuMCIgUHJvY2Vzc29yQXJjaGl0ZWN0dXJlPSJ4NjQiLz4KICA8UHJvcGVydGllcz4KICAgIDxEaXNwbGF5TmFtZT5GbGl0eiBQ' +
+                        'cml2YXRlIFBhY2thZ2UgRml4dHVyZTwvRGlzcGxheU5hbWU+CiAgICA8UHVibGlzaGVyRGlzcGxheU5hbWU+U3ludGhldGljIEZp' +
+                        'eHR1cmU8L1B1Ymxpc2hlckRpc3BsYXlOYW1lPgogICAgPERlc2NyaXB0aW9uPlByaXZhdGUgdW5pbnN0YWxsZWQgTWljcm9zb2Z0' +
+                        'IHBhY2thZ2UgdG9vbCB0ZXN0IG9ubHk8L0Rlc2NyaXB0aW9uPgogICAgPExvZ28+cmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVM' +
+                        'b2dvLnBuZzwvTG9nbz4KICA8L1Byb3BlcnRpZXM+CiAgPFJlc291cmNlcz48UmVzb3VyY2UgTGFuZ3VhZ2U9ImVuLXVzIi8+PC9S' +
+                        'ZXNvdXJjZXM+CiAgPERlcGVuZGVuY2llcz48VGFyZ2V0RGV2aWNlRmFtaWx5IE5hbWU9IldpbmRvd3MuRGVza3RvcCIgTWluVmVy' +
+                        'c2lvbj0iMTAuMC4yNjEwMC4wIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBNYXhWZXJzaW9uVGVzdGVkPSIx' +
+                        'MC4wLjI4MDAwLjAiLz48L0RlcGVuZGVuY2llcz4KICA8Q2FwYWJpbGl0aWVzPjxyZXNjYXA6Q2FwYWJpbGl0eSBOYW1lPSJydW5G' +
+                        'dWxsVHJ1c3QiLz48L0NhcGFiaWxpdGllcz4KICA8QXBwbGljYXRpb25zPgogICAgPEFwcGxpY2F0aW9uIElkPSJGaXh0dXJlIiBF' +
+                        'eGVjdXRhYmxlPSJiaW5cRmxpdHpQcml2YXRlRml4dHVyZS5leGUiCiAgICAgICAgICAgICAgICAgdWFwMTA6UnVudGltZUJlaGF2' +
+                        'aW9yPSJwYWNrYWdlZENsYXNzaWNBcHAiIHVhcDEwOlRydXN0TGV2ZWw9Im1lZGl1bUlMIj4KICAgICAgPHVhcDpWaXN1YWxFbGVt' +
+                        'ZW50cyBEaXNwbGF5TmFtZT0iRmxpdHogUHJpdmF0ZSBQYWNrYWdlIEZpeHR1cmUiIEJhY2tncm91bmRDb2xvcj0idHJhbnNwYXJl' +
+                        'bnQiCiAgICAgICAgICBEZXNjcmlwdGlvbj0iUHJpdmF0ZSB1bmluc3RhbGxlZCBNaWNyb3NvZnQgcGFja2FnZSB0b29sIHRlc3Qg' +
+                        'b25seSIKICAgICAgICAgIFNxdWFyZTQ0eDQ0TG9nbz0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIK' +
+                        'ICAgICAgICAgIFNxdWFyZTE1MHgxNTBMb2dvPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmUxNTB4MTUwTG9nby5wbmciLz4K' +
+                        'ICAgIDwvQXBwbGljYXRpb24+CiAgPC9BcHBsaWNhdGlvbnM+CjwvUGFja2FnZT4KAAAA//8DAFBLBwhR+KizxgYAALoGAABQSwME' +
+                        'FAAAAAAAAAAAAAj837oOAAAADgAAABsAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVOT1QtQS1SRUFMLVBFClBLAwQUAAAA' +
+                        'AAAAAAAALrILahAAAAAQAAAAIgAAAHJlc291cmNlcy9icmFuZC9tc2l4L1N0b3JlTG9nby5wbmdTWU5USEVUSUMtU1RPUkUKUEsD' +
+                        'BBQAAAAAAAAAAAAykEvgDQAAAA0AAAAoAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZ1NZTlRIRVRJ' +
+                        'Qy00NApQSwMEFAAAAAAAAAAAAP9YVekOAAAADgAAACoAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5w' +
+                        'bmdTWU5USEVUSUMtMTUwClBLAwQUAAAAAAAAAAAAxCcjyBwAAAAcAAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRPUklHSU5BTCBU' +
+                        'RVNUIE1BVEVSSUFMIE9OTFkKUEsDBBQAAAAIAAAAAABNdamytwMAALIDAAAQAAAAQXBweEJsb2NrTWFwLnhtbAGyA038PEJsb2Nr' +
+                        'TWFwIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0' +
+                        'cDovL3d3dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIx' +
+                        'NzIyIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9IlEwT2FrRE1HZ1FDUXg3eXFmRVdhdysvTDE3eVVmUnRFZnlXM0xTeUUydXM9' +
+                        'IiBTaXplPSIxNzMyIi8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIgU2l6ZT0iMTQiIExm' +
+                        'aFNpemU9IjU3Ij48QmxvY2sgSGFzaD0idW9LMmQrRHJlT0VjWGpDZ1BERUJoK2h1RWNTQzFqTFRuSUdubXJoRFFWUT0iLz48L0Zp' +
+                        'bGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dvLnBuZyIgU2l6ZT0iMTYiIExmaFNpemU9IjY0Ij48' +
+                        'QmxvY2sgSGFzaD0iMXlEQitEc0tTdm5MMXVtRlMxcTJXbnFFbUkzS2J6Tm0vQUdFeis5Skc0ND0iLz48L0ZpbGU+PEZpbGUgTmFt' +
+                        'ZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dvLnBuZyIgU2l6ZT0iMTMiIExmaFNpemU9IjcwIj48QmxvY2sg' +
+                        'SGFzaD0iZUZrK3NyelhhNCtOY05SWjU5M3YzMTFUWTVadGF3bzdYY003L2hNM2NaOD0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVz' +
+                        'b3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExvZ28ucG5nIiBTaXplPSIxNCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNo' +
+                        'PSJRUlhUQVErVFNZbGxhNDlXK0Z1TTdhU3psTjhwUzJHb1htU0ZCMmdTZmhNPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2Vz' +
+                        'XEZJWFRVUkUudHh0IiBTaXplPSIyOCIgTGZoU2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJmTlQ5czdMeVMwYlN4RzJERjdBSFJEMGQ3' +
+                        'cVpZRHBYem9wN01RMlprTU9RPSIvPjwvRmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAACAAAAAAAyOMlpKcBAACiAQAAEwAAAFtDb250' +
+                        'ZW50X1R5cGVzXS54bWwBogFd/jxUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2Uv' +
+                        'MjAwNi9jb250ZW50LXR5cGVzIj48RGVmYXVsdCBFeHRlbnNpb249ImV4ZSIgQ29udGVudFR5cGU9InRleHQvcGxhaW4iLz48RGVm' +
+                        'YXVsdCBFeHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZhdWx0IEV4dGVuc2lvbj0idHh0IiBDb250' +
+                        'ZW50VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwiIENvbnRlbnRUeXBlPSJh' +
+                        'cHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9BcHB4QmxvY2tNYXAueG1s' +
+                        'IiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+PC9UeXBlcz5QSwECFAAUAAgACAAA' +
+                        'AAAAUfios8YGAAC6BgAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBLAQIUABQAAAAAAAAAAAAI/N+6DgAAAA4A' +
+                        'AAAbAAAAAAAAAAAAAAAAAAQHAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQSwECFAAUAAAAAAAAAAAALrILahAAAAAQAAAA' +
+                        'IgAAAAAAAAAAAAAAAABLBwAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBuZ1BLAQIUABQAAAAAAAAAAAAykEvgDQAA' +
+                        'AA0AAAAoAAAAAAAAAAAAAAAAAJsHAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExvZ28ucG5nUEsBAhQAFAAAAAAA' +
+                        'AAAAAP9YVekOAAAADgAAACoAAAAAAAAAAAAAAAAA7gcAAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBu' +
+                        'Z1BLAQIUABQAAAAAAAAAAADEJyPIHAAAABwAAAATAAAAAAAAAAAAAAAAAEQIAABub3RpY2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAA' +
+                        'AAgAAAAAAE11qbK3AwAAsgMAABAAAAAAAAAAAAAAAAAAkQgAAEFwcHhCbG9ja01hcC54bWxQSwECFAAUAAAACAAAAAAAyOMlpKcB' +
+                        'AACiAQAAEwAAAAAAAAAAAAAAAAB2DAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLBQYAAAAACAAIAEUCAABODgAAAAA='
+                    ),4265,'327e4b4730b7f6efa81545a1119f91809995eeca86bb080f795d9159b64ff511','RB_TYPES_DEFAULT')
+                )
+            }
+          FLITZ_PRIVATE_MSIX_MIXED_HARNESS: |2
+            # Strict mixed-profile synthetic readback tests. No real PE/PNG, no package
+            # tool, no extraction/installation, and no authority from fixture byte pins.
+            function RB-MixedTestExpected {
+                $expected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $expected.Add('AppxManifest.xml',@{bytes=1722L;sha256='43439a903306810090c7bcaa7c459ac3efcbd7bc947d1b447f25b72d2c84daeb'})
+                $expected.Add('bin/FlitzPrivateFixture.exe',@{bytes=14L;sha256='ba82b677e0eb78e11c5e30a03c310187e86e11c482d632d39c81a79ab8434154'})
+                $expected.Add('resources/brand/msix/StoreLogo.png',@{bytes=16L;sha256='d720c1f83b0a4af9cbd6e9854b5ab65a7a84988dca6f3366fc0184cfef491b8e'})
+                $expected.Add('resources/brand/msix/Square44x44Logo.png',@{bytes=13L;sha256='78593eb2bcd76b8f8d70d459e7ddefdf5d5363966d6b0a3b5dc33bfe1337719f'})
+                $expected.Add('resources/brand/msix/Square150x150Logo.png',@{bytes=14L;sha256='4115d3010f934989656b8f56f85b8ceda4b394df294b61a85e64850768127e13'})
+                $expected.Add('notices/FIXTURE.txt',@{bytes=28L;sha256='7cd4fdb3b2f24b46d2c46d8317b007443d1deea6580e95f3a29ecc43666430e4'})
+                return ,$expected
+            }
+            function RB-MixedRefusal([byte[]]$raw,$expected,[string]$reason,[bool]$legacy=$false) {
+                $caught=$false
+                try{
+                    if($legacy){$null=Observe-PrivateStoredMsix $raw $expected (RB-SHA $raw)}
+                    else{$null=Observe-PrivateThreeFootprintMsix $raw $expected (RB-SHA $raw)}
+                }catch{
+                    RB-Need ($_.Exception.Message-ceq$reason) 'RB_MIXED_TEST_REASON'
+                    $caught=$true
+                }
+                RB-Need $caught 'RB_MIXED_TEST_REFUSAL'
+            }
+            function Test-PrivateMixedMsix {
+                $expected=RB-MixedTestExpected
+                $vectors=(Get-PrivateMixedFixtureA)+(Get-PrivateMixedFixtureB)
+                RB-Need ($vectors.Count-eq6) 'RB_MIXED_TEST_ROSTER'
+                $raws=[Collections.Generic.Dictionary[string,byte[]]]::new([StringComparer]::Ordinal)
+                $positive=0;$refusals=0
+                foreach($row in $vectors){
+                    $raw=[Convert]::FromBase64String($row[1])
+                    RB-Need ($raw.LongLength-eq$row[2] -and (RB-SHA $raw)-ceq$row[3]) 'RB_MIXED_TEST_PIN'
+                    $raws.Add($row[0],$raw)
+                    if($row[4]-cne''){
+                        RB-MixedRefusal $raw $expected $row[4];$refusals++
+                    }else{
+                        $result=Observe-PrivateThreeFootprintMsix $raw $expected $row[3]
+                        $wide=$row[0]-ceq'zip64_entire'
+                        $sizeClass=if($wide){'ENTIRE'}else{'FULL_FLUSH_PLUS_FINAL_EMPTY'}
+                        RB-Need ($result.state-ceq'PRIVATE_THREE_FOOTPRINT_MSIX_READBACK' -and $result.zip64-eq$wide -and
+                                 $result.packageBytes-eq$row[2] -and $result.packageSHA256-ceq$row[3] -and $result.packageRoles-eq8 -and
+                                 $result.payloadRoles-eq6 -and $result.payloadBytes-eq1807L -and $result.blockMapBlocks-eq6 -and
+                                 $result.contentTypeDefaults-eq3 -and $result.contentTypeOverrides-eq2 -and
+                                 $result.storedRoles-eq5 -and $result.deflatedRoles-eq3 -and $result.manifestSizeRelation-ceq$sizeClass -and
+                                 $result.originalBoundedDecoder -and -not $result.signaturePresent -and -not $result.targetExecution -and
+                                 -not $result.install -and -not $result.sign -and -not $result.submit -and -not $result.export -and
+                                 $result.storeCertification-ceq'UNASSESSED') 'RB_MIXED_TEST_RECEIPT'
+                        $positive++
+                    }
+                }
+                foreach($row in @(
+                    @('zip32_flush',3686,8,0,'RB_FOOTPRINT_METHOD'),
+                    @('zip32_flush',3748,0,8,'RB_FOOTPRINT_METHOD'),
+                    @('zip32_flush',4140,8,0,'RB_FOOTPRINT_METHOD'),
+                    @('zip32_flush',4202,8,0,'RB_FOOTPRINT_METHOD'),
+                    @('zip32_flush',8,8,0,'RB_LOCAL_SHAPE'),
+                    @('zip32_flush',1788,198,197,'RB_DESCRIPTOR_SIZE'),
+                    @('zip32_flush',1853,78,79,'RB_BODY_CRC'),
+                    @('zip32_flush',46,0,7,'BTYPE'),
+                    @('zip64_entire',1801,191,190,'RB_DESCRIPTOR_SIZE')
+                )){
+                    $raw=[byte[]]$raws[$row[0]].Clone()
+                    RB-Need ($raw[$row[1]]-eq$row[2]) 'RB_MIXED_TEST_MUTATION'
+                    $raw[$row[1]]=[byte]$row[3]
+                    RB-MixedRefusal $raw $expected $row[4];$refusals++
+                }
+                $raw=[byte[]]$raws['zip32_flush'].Clone()
+                RB-Need ((RB-U32 $raw 3696)-eq1734L) 'RB_MIXED_TEST_MUTATION'
+                [Array]::Copy([byte[]]@(1,0,1,0),0,$raw,3696,4)
+                RB-MixedRefusal $raw $expected 'RB_CENTRAL_EXTENT';$refusals++
+                $badExpected=RB-MixedTestExpected
+                $badExpected['AppxManifest.xml'].sha256=('0'*64)
+                RB-MixedRefusal $raws['zip32_flush'] $badExpected 'RB_FOOTPRINT_MANIFEST_PIN';$refusals++
+                RB-MixedRefusal $raws['zip32_flush'] $expected 'RB_CENTRAL_SHAPE' $true;$refusals++
+                RB-Need ($positive-eq2 -and $refusals-eq16 -and $raws.Count-eq6) 'RB_MIXED_TEST_ROSTER'
+                Test-PrivateMixedBlockMapProfile $raws['zip32_flush'] $expected
+                Write-Host 'FLITZ_PRIVATE_MSIX_THREE_FOOTPRINT_PURE positive=2 refusals=16 zip32=1 zip64=1 stored=5 deflated=3 exact_manifest=1 external_decoder=0 package_tool=0 actual_package=0'
+            }
+            # Direct in-memory descriptive controls after a fully validated neutral
+            # fixture. Modified XML here is not an admitted package or payload relation.
+            function Test-PrivateMixedBlockMapProfile($raw,$expected) {
+                $caps=[Collections.Generic.Dictionary[string,long]]::new([StringComparer]::Ordinal)
+                foreach($name in $expected.Keys){$caps.Add($name,$expected[$name].bytes)}
+                $caps.Add('AppxBlockMap.xml',65536L);$caps.Add('[Content_Types].xml',65536L)
+                $terminal=RB-Terminal $raw 8
+                $files=RB-Entries $raw $terminal $caps $expected $true
+                $profile=RB-BlockMapProfile $files $expected
+                RB-Need ($profile.rootClass-ceq'BASE' -and $profile.rows.Count-eq6 -and $profile.rootChildren-eq6 -and $profile.unknownRows-eq0 -and -not $profile.strictAcceptance) 'RB_MIXED_PROFILE_BASE'
+                $byRole=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                foreach($row in $profile.rows){$byRole.Add($row.role,$row)}
+                RB-Need ($byRole['MANIFEST'].sizeAttributes-eq1 -and $byRole['MANIFEST'].manifestSizeRelation-ceq'FULL_FLUSH_PLUS_FINAL_EMPTY') 'RB_MIXED_PROFILE_MANIFEST'
+                foreach($row in $profile.rows){
+                    RB-Need ($row.blocks-eq1 -and $row.extraChildren-eq0 -and $row.wholeCount-eq0 -and $row.wholeClass-ceq'ABSENT') 'RB_MIXED_PROFILE_ROW'
+                    if($row.role-cne'MANIFEST'){RB-Need ($row.sizeAttributes-eq0 -and $row.manifestSizeRelation-ceq'NOT_APPLICABLE') 'RB_MIXED_PROFILE_STORED'}
+                }
+                $encoding=[Text.UTF8Encoding]::new($false,$true)
+                $xml=$encoding.GetString($files['AppxBlockMap.xml'].body)
+                $oldRoot='<BlockMap xmlns="http://schemas.microsoft.com/appx/2010/blockmap"'
+                $newRoot=$oldRoot+' xmlns:b4="http://schemas.microsoft.com/appx/2021/blockmap" IgnorableNamespaces="b4"'
+                RB-Need ($xml.IndexOf($oldRoot,[StringComparison]::Ordinal)-eq0) 'RB_MIXED_PROFILE_MUTATION'
+                $xml=$xml.Replace($oldRoot,$newRoot)
+                $exeHash=[Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($files['bin/FlitzPrivateFixture.exe'].body))
+                $oldBlock='<Block Hash="'+$exeHash+'"/></File>'
+                $newBlock='<Block Hash="'+$exeHash+'"/><b4:FileHash Hash="'+$exeHash+'"/></File>'
+                RB-Need ($xml.IndexOf($oldBlock,[StringComparison]::Ordinal)-ge0 -and $xml.IndexOf($oldBlock,[StringComparison]::Ordinal)-eq$xml.LastIndexOf($oldBlock,[StringComparison]::Ordinal)) 'RB_MIXED_PROFILE_MUTATION'
+                $xml=$xml.Replace($oldBlock,$newBlock)
+                $files['AppxBlockMap.xml'].body=$encoding.GetBytes($xml)
+                $profile=RB-BlockMapProfile $files $expected
+                $exe=@()
+                foreach($row in $profile.rows){if($row.role-ceq'EXE'){$exe+=,$row}}
+                RB-Need ($profile.rootClass-ceq'V4_NAMED' -and $profile.rows.Count-eq6 -and $profile.unknownRows-eq0 -and $exe.Count-eq1 -and $exe[0].wholeCount-eq1 -and $exe[0].wholeClass-ceq'KNOWN_MATCH' -and -not $profile.strictAcceptance) 'RB_MIXED_PROFILE_V4'
+                $caught=$false
+                try{$null=RB-Blocks $files $expected $true}
+                catch{RB-Need ($_.Exception.Message-ceq'RB_XML_ATTRS') 'RB_MIXED_PROFILE_STRICT_REASON';$caught=$true}
+                RB-Need $caught 'RB_MIXED_PROFILE_STRICT'
+                $xml=$xml.Replace('IgnorableNamespaces="b4"','IgnorableNamespaces="other"').Replace('</BlockMap>','<Unknown/></BlockMap>')
+                $files['AppxBlockMap.xml'].body=$encoding.GetBytes($xml)
+                $profile=RB-BlockMapProfile $files $expected
+                RB-Need ($profile.rootClass-ceq'OTHER' -and $profile.rows.Count-eq6 -and $profile.rootChildren-eq7 -and $profile.unknownRows-eq1 -and -not $profile.strictAcceptance) 'RB_MIXED_PROFILE_UNKNOWN'
+                Write-Host 'FLITZ_PRIVATE_MSIX_BLOCKMAP_PROFILE_PURE profiles=3 strict_v4_refusal=1 descriptive_only=1 actual_package=0'
+            }
         run: |2
-          # Closed original hosted synthetic DEFLATE reference; no direct, tool, package or owner path.
+          # Closed original hosted synthetic DEFLATE trace and exact three-footprint reader; no tool, actual package or owner path.
           Set-StrictMode -Version Latest
           $ErrorActionPreference='Stop'
           $ProgressPreference='SilentlyContinue'
@@ -487,7 +1873,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '4c654867f02680e1b57a0216be1787f76e69b97e' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq '2384b2f72cf1ed2f5ccfcca16823690955f6417c' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-deflate-reference-pure.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -498,29 +1884,69 @@ jobs:
                   [string]::Equals([Environment]::ProcessPath,[IO.Path]::Combine($pw,'pwsh.exe'),[StringComparison]::OrdinalIgnoreCase) -and
                   [string]::Equals([Management.Automation.PSObject].Assembly.Location,[IO.Path]::Combine($pw,'System.Management.Automation.dll'),[StringComparison]::OrdinalIgnoreCase)) 'SHELL_PATH'
               $script:phase='LITERAL'
-              $decoderText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_DECODER' 9153 '963c0201950b120891d62546621ffa3c6626f1c1e47399b9f42fb1939c50d5f3' 9349 '663dbd7739f65af911b0da995776914428d5c568517b47c7ead5c726d91a5986'
+              $decoderText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_DECODER' 12200 '5e2ec919a69606a7ab276020e348b5a5350a7685764ac7bd65ee3fb545a2d714' 12430 '532afa37d5f45f254b6afc00842e29882f138e4b7fb5f71aa81bc1f6a116f7c3'
               $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE' 8842 '393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8' 8977 'bb8af72d3bd644e23a9ad8538c05ae3bed424deb3bc2eff572f9bd4b2a1fe6d3'
-              foreach($name in @('FLITZ_PRIVATE_MSIX_DEFLATE_DECODER','FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE')){
+              $traceText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_TRACE' 4796 'ae33923925da651d833fcc237819974393a9ba65de77334befaa2bd56b11b904' 4873 '6d7221a9aadecea0becc9fd51f091cebffcd12c325c7ab710014a19f2d181966'
+              $readerText=Literal 'FLITZ_PRIVATE_MSIX_STORED_MIXED_READER' 26218 '615ab086e63aed17ada06c77ceae0dd5c5999d6415fafcc10c67bff7ab21b4a4' 26642 '0e9f9214b6593056307c25044b5b7d7728958cf646ca89fa4c5a4e0486292dad'
+              $legacyText=Literal 'FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE' 31621 '8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' 31970 '34a03ee376a2a8e73bec12b5c559d26b6c975b330bcfe7abf1581e73b5493f03'
+              $mixedAText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A' 21332 '630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' 21523 '78f6b94f9be9393ac0778a147b0c36fda65dfdbd74b7ddbc12bc5ae72d7061ab'
+              $mixedBText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B' 20593 'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' 20777 '6e468dba482cd107e2df095827d73892b4e99b661936747a15bf507db583ad6f'
+              $mixedHarnessText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS' 8561 'dcd0c8d099a01f46317a408b2cc7b600d815eb180064a7a627d92f620e1e6aad' 8682 'a135f54cd81c57cada545bff0a17a9f1036334ac05900439fe1bc5197323f6a3'
+              foreach($name in @('FLITZ_PRIVATE_MSIX_DEFLATE_DECODER','FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE','FLITZ_PRIVATE_MSIX_DEFLATE_TRACE','FLITZ_PRIVATE_MSIX_STORED_MIXED_READER','FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B','FLITZ_PRIVATE_MSIX_MIXED_HARNESS')){
                   [Environment]::SetEnvironmentVariable($name,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
                   Require ($null-eq[Environment]::GetEnvironmentVariable($name,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
               }
-              Verify-LiteralAst $decoderText @('DF-Need','DF-Read','DF-Tree','DF-Symbol','DF-FixedTrees','DF-DynamicTrees','DF-Length','DF-Distance','DF-DecodeMember')
+              Verify-LiteralAst $decoderText @('DF-Need','DF-Read','DF-Tree','DF-Symbol','DF-FixedTrees','DF-DynamicTrees','DF-Length','DF-Distance','DF-DecodeMember','DF-ClassifyFootprintSize')
               Verify-LiteralAst $fixtureText @('DF-TestRefusal','Test-PrivateDeflateReference')
-              Require ((Sha ($script:utf8.GetBytes($decoderText)))-ceq'963c0201950b120891d62546621ffa3c6626f1c1e47399b9f42fb1939c50d5f3' -and
-                       (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8') 'LITERAL_CANONICAL'
+              Verify-LiteralAst $traceText @('DF-TestTraceRefusal','Test-PrivateDeflateTrace')
+              Verify-LiteralAst $readerText @('RB-Need','RB-Span','RB-U16','RB-U32','RB-U64','RB-Name','RB-SHA','RB-CRC','RB-Extra','RB-Terminal','RB-Entries','RB-Xml','RB-Attrs','RB-Number','RB-BlockMapProfile','RB-Blocks','RB-Content','RB-ObservePrivateMsix','Observe-PrivateStoredMsix','Observe-PrivateThreeFootprintMsix')
+              Verify-LiteralAst $legacyText @('RB-PureFixtures')
+              Verify-LiteralAst $mixedAText @('Get-PrivateMixedFixtureA')
+              Verify-LiteralAst $mixedBText @('Get-PrivateMixedFixtureB')
+              Verify-LiteralAst $mixedHarnessText @('RB-MixedTestExpected','RB-MixedRefusal','Test-PrivateMixedMsix','Test-PrivateMixedBlockMapProfile')
+              Require ((Sha ($script:utf8.GetBytes($decoderText)))-ceq'5e2ec919a69606a7ab276020e348b5a5350a7685764ac7bd65ee3fb545a2d714' -and
+                       (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8' -and
+                       (Sha ($script:utf8.GetBytes($traceText)))-ceq'ae33923925da651d833fcc237819974393a9ba65de77334befaa2bd56b11b904' -and
+                       (Sha ($script:utf8.GetBytes($readerText)))-ceq'615ab086e63aed17ada06c77ceae0dd5c5999d6415fafcc10c67bff7ab21b4a4' -and
+                       (Sha ($script:utf8.GetBytes($legacyText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
+                       (Sha ($script:utf8.GetBytes($mixedAText)))-ceq'630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' -and
+                       (Sha ($script:utf8.GetBytes($mixedBText)))-ceq'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' -and
+                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'dcd0c8d099a01f46317a408b2cc7b600d815eb180064a7a627d92f620e1e6aad') 'LITERAL_CANONICAL'
               $script:phase='SHELL_STOCK'
               $shellChain=Dir-Chain $pw
               $shell=Open-Role PWSH (Join-Path $pw 'pwsh.exe') 1048576L 301344L 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
               $sma=Open-Role SMA (Join-Path $pw 'System.Management.Automation.dll') 33554432L 19674936L 'f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf'
               Repeat-Roles;Repeat-Chains $shellChain
               $script:phase='PURE'
-              # These are exact declaration-only literals. Sole pure fixture call.
+              # Eight exact declaration-only bounded sources. No tool/actual package.
               . ([ScriptBlock]::Create($decoderText))
               . ([ScriptBlock]::Create($fixtureText))
+              . ([ScriptBlock]::Create($traceText))
+              . ([ScriptBlock]::Create($readerText))
+              . ([ScriptBlock]::Create($legacyText))
+              . ([ScriptBlock]::Create($mixedAText))
+              . ([ScriptBlock]::Create($mixedBText))
+              . ([ScriptBlock]::Create($mixedHarnessText))
               $pure=Test-PrivateDeflateReference
               Require ($null-eq$pure -and $script:stockWatch.ElapsedMilliseconds-le420000) 'PURE_RESULT'
-              Require ((Sha ($script:utf8.GetBytes($decoderText)))-ceq'963c0201950b120891d62546621ffa3c6626f1c1e47399b9f42fb1939c50d5f3' -and
-                       (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8') 'LITERAL_REPEAT'
+              $tracePure=Test-PrivateDeflateTrace
+              Require ($null-eq$tracePure -and $script:stockWatch.ElapsedMilliseconds-le420000) 'TRACE_RESULT'
+              $legacyPure=RB-PureFixtures
+              Require ($legacyPure-is[hashtable] -and $legacyPure.Count-eq11 -and $legacyPure.state-ceq'PURE_STORED_MSIX_READER' -and
+                       $legacyPure.zipCases-eq4 -and $legacyPure.multiBlock-eq1 -and $legacyPure.crcKAT-eq1 -and $legacyPure.directedRefusals-eq19 -and
+                       $legacyPure.sourceRepeat -and -not $legacyPure.packageTool -and -not $legacyPure.targetExecution -and -not $legacyPure.install -and
+                       -not $legacyPure.sign -and -not $legacyPure.submit -and $script:stockWatch.ElapsedMilliseconds-le420000) 'LEGACY_RESULT'
+              Write-Host 'FLITZ_PRIVATE_MSIX_STORED_LEGACY_PURE positive=4 refusals=19 multi_block=1 crc=1 package_tool=0 actual_package=0'
+              $mixedPure=Test-PrivateMixedMsix
+              Require ($null-eq$mixedPure -and $script:stockWatch.ElapsedMilliseconds-le420000) 'MIXED_RESULT'
+              Require ((Sha ($script:utf8.GetBytes($decoderText)))-ceq'5e2ec919a69606a7ab276020e348b5a5350a7685764ac7bd65ee3fb545a2d714' -and
+                       (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8' -and
+                       (Sha ($script:utf8.GetBytes($traceText)))-ceq'ae33923925da651d833fcc237819974393a9ba65de77334befaa2bd56b11b904' -and
+                       (Sha ($script:utf8.GetBytes($readerText)))-ceq'615ab086e63aed17ada06c77ceae0dd5c5999d6415fafcc10c67bff7ab21b4a4' -and
+                       (Sha ($script:utf8.GetBytes($legacyText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
+                       (Sha ($script:utf8.GetBytes($mixedAText)))-ceq'630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' -and
+                       (Sha ($script:utf8.GetBytes($mixedBText)))-ceq'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' -and
+                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'dcd0c8d099a01f46317a408b2cc7b600d815eb180064a7a627d92f620e1e6aad') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
               Require ($script:directCount-eq0 -and -not $script:unknownDirect -and $script:held.Count-eq2) 'PURE_ROSTER'
               $decision=0
@@ -538,7 +1964,7 @@ jobs:
               $script:held.Clear()
           }
           if($decision-eq0 -and $script:closed){
-              Write-Host 'FLITZ_PRIVATE_MSIX_DEFLATE_PS_PURE PASS decoder=1 fixture=1 positive=15 refusals=24 extent_types=6 stock_repeat=1 direct=0 package=0 managed_dispose=1'
+              Write-Host 'FLITZ_PRIVATE_MSIX_REFERENCE_AND_READER_PURE PASS literals=8 deflate_positive=15 deflate_refusals=24 extent_types=6 trace_relations=9 trace_refusals=14 stored_positive=4 stored_refusals=19 mixed_positive=2 mixed_refusals=16 profiles=3 stock_repeat=1 direct=0 actual_package=0 managed_dispose=1'
               exit 0
           }
           Write-Host ("FLITZ_PRIVATE_MSIX_DEFLATE_PS HOLD direct=0 known_managed_dispose={0}" -f [int]$script:closed)
