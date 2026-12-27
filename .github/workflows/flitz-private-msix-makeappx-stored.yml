@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == '243f0e5a2328dddf815b7e808ec47e022868a861' &&
+      github.event.before == '6c1ddb1a191a1cdcd1af47e7c3a14e9eadd1ee78' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -116,8 +116,10 @@ jobs:
             }
             function RB-Terminal([byte[]]$raw,[long]$count) {
                 $end=$raw.LongLength-22
-                RB-Need ($end-ge0 -and (RB-U32 $raw $end)-eq101010256L -and (RB-U16 $raw ($end+4))-eq0 -and
-                         (RB-U16 $raw ($end+6))-eq0 -and (RB-U16 $raw ($end+20))-eq0) 'RB_EOCD'
+                RB-Need ($end-ge0 -and (RB-U32 $raw $end)-eq101010256L -and (RB-U16 $raw ($end+20))-eq0) 'RB_EOCD'
+                $disk=RB-U16 $raw ($end+4);$startDisk=RB-U16 $raw ($end+6)
+                $zeroDisks=($disk-eq0 -and $startDisk-eq0)
+                RB-Need ($zeroDisks -or ($disk-eq65535L -and $startDisk-eq65535L)) 'RB_EOCD'
                 $dn=RB-U16 $raw ($end+8);$n=RB-U16 $raw ($end+10);$size=RB-U32 $raw ($end+12);$at=RB-U32 $raw ($end+16)
                 $loc=$end-20;$zip64=$false
                 if($loc-ge0 -and (RB-U32 $raw $loc)-eq117853008L) {
@@ -132,6 +134,7 @@ jobs:
                              $size-in @($zs,4294967295L) -and $at-in @($za,4294967295L)) 'RB_ZIP64_SENTINEL'
                     $n=$zc;$size=$zs;$at=$za;$end=$z
                 }else{
+                    RB-Need $zeroDisks 'RB_EOCD'
                     RB-Need ($dn-eq$n -and $n-ne65535L -and $size-ne4294967295L -and $at-ne4294967295L) 'RB_ZIP32'
                 }
                 RB-Need ($n-eq$count -and $at-gt0 -and $size-gt0 -and $at-le$end -and $size-eq$end-$at) 'RB_CENTRAL_GEOMETRY'
@@ -648,6 +651,20 @@ jobs:
                     try{$null=Observe-PrivateStoredMsix $raw $pins $sha}catch{$got=$_.Exception.Message}
                     RB-Need ($got-ceq$reason) 'RB_TEST_REFUSAL'
                 }
+                # Both EOCD disk sentinels must resolve to the existing single-disk ZIP64 fields.
+                $v=[byte[]]$raws['z'].Clone();$e=$v.Length-22
+                for($i=4;$i-lt8;$i++){$v[$e+$i]=255}
+                $q=Observe-PrivateStoredMsix $v $expected (RB-SHA $v)
+                RB-Need ($q.zip64 -and $q.packageRoles-eq8 -and $q.storedRoles-eq8) 'RB_TEST_ZIP64_DISK'
+                $passed++
+                $v[$e+4]=0;Expect-Refusal $v (RB-SHA $v) $expected 'RB_EOCD';$refused++
+                $v=[byte[]]$raws['plain'].Clone();$e=$v.Length-22
+                for($i=4;$i-lt8;$i++){$v[$e+$i]=255}
+                Expect-Refusal $v (RB-SHA $v) $expected 'RB_EOCD';$refused++
+                $v=[byte[]]$raws['z'].Clone();$e=$v.Length-22
+                for($i=4;$i-lt8;$i++){$v[$e+$i]=255}
+                $v[$e-20-56+16]=1
+                Expect-Refusal $v (RB-SHA $v) $expected 'RB_ZIP64_EOCD';$refused++
                 foreach($t in @(@('badblock','RB_BLOCKMAP_HASH'),@('badmime','RB_TYPES_DEFAULT'),@('dtd','RB_XML_COMPLEXITY'))){
                     Expect-Refusal $raws[$t[0]] $fixtures[$t[0]].sha256 $expected $t[1];$refused++
                 }
@@ -696,7 +713,7 @@ jobs:
                 $got='';try{$null=RB-Blocks $f $pins}catch{$got=$_.Exception.Message}
                 RB-Need ($got-ceq'RB_BLOCKMAP_COUNT') 'RB_TEST_MULTI_SHORT';$refused++
                 foreach($name in $raws.Keys){RB-Need ((RB-SHA $raws[$name])-ceq$fixtures[$name].sha256) 'RB_TEST_REPEAT'}
-                RB-Need ($passed-eq3 -and $refused-eq16) 'RB_TEST_COUNTS'
+                RB-Need ($passed-eq4 -and $refused-eq19) 'RB_TEST_COUNTS'
                 return @{state='PURE_STORED_MSIX_READER';zipCases=$passed;multiBlock=1;crcKAT=1;directedRefusals=$refused;
                          sourceRepeat=$true;packageTool=$false;targetExecution=$false;install=$false;sign=$false;submit=$false}
             }
@@ -846,6 +863,17 @@ jobs:
                     (RB-U32 $raw ($lo+32))-eq8 -and (RB-U32 $raw ($lo+36))-eq0)
                 $version45=($signature -and (RB-U16 $raw ($lo+14))-eq45 -and ((RB-U16 $raw ($lo+12))-band255L)-ge45)
                 $central=$false;$flagsOk=0;$stored=0;$rows=0
+                $roleNames=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+                $roleNames.Add('AppxManifest.xml','MANIFEST')
+                $roleNames.Add('bin/FlitzPrivateFixture.exe','EXE')
+                $roleNames.Add('notices/FIXTURE.txt','NOTICE')
+                $roleNames.Add('resources/brand/msix/StoreLogo.png','LOGO_STORE')
+                $roleNames.Add('resources/brand/msix/Square44x44Logo.png','LOGO_44')
+                $roleNames.Add('resources/brand/msix/Square150x150Logo.png','LOGO_150')
+                $roleNames.Add('AppxBlockMap.xml','BLOCKMAP')
+                $roleNames.Add('[Content_Types].xml','CONTENT_TYPES')
+                $roleSeen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                $roleRows=[Collections.Generic.List[object]]::new();$roleShape=$true
                 if($signature){
                     $zSize=RB-U32 $raw ($lo+40);$zAt=RB-U32 $raw ($lo+48)
                     $central=((RB-U32 $raw ($lo+44))-eq0 -and (RB-U32 $raw ($lo+52))-eq0 -and $zAt-gt0 -and $zSize-gt0 -and $zAt-le$lo -and $zSize-eq$lo-$zAt)
@@ -855,8 +883,20 @@ jobs:
                             if($lo-$p-lt46 -or (RB-U32 $raw $p)-ne33639248L){break}
                             $n=RB-U16 $raw ($p+28);$x=RB-U16 $raw ($p+30);$c=RB-U16 $raw ($p+32)
                             if($n+$x+$c-gt$lo-$p-46){break}
-                            if(((RB-U16 $raw ($p+8))-band(-bnot 0x0808L))-eq0){$flagsOk++}
-                            if((RB-U16 $raw ($p+10))-eq0){$stored++}
+                            $flags=RB-U16 $raw ($p+8);$method=RB-U16 $raw ($p+10)
+                            $flagClass=if(($flags-band(-bnot 0x0808L))-eq0){$flagsOk++;'ALLOWED'}else{'OTHER'}
+                            $methodClass=if($method-eq0){$stored++;'STORED'}elseif($method-eq8){'DEFLATE'}else{'OTHER'}
+                            try{
+                                $name=RB-Name $raw ($p+46) $n $roleNames
+                                if(!$roleSeen.Add($name)){$roleShape=$false}
+                                else{
+                                    $cmp=RB-U32 $raw ($p+20);$plain=RB-U32 $raw ($p+24)
+                                    $cmpClass=if($cmp-eq4294967295L){'ZIP64'}elseif($cmp-gt0 -and $cmp-le$raw.LongLength){'FINITE'}else{'OTHER'}
+                                    $plainClass=if($plain-eq4294967295L){'ZIP64'}elseif($plain-gt0 -and $plain-le2097152L){'FINITE'}else{'OTHER'}
+                                    $roleRows.Add(@{label=$roleNames[$name];method=$methodClass;flags=$flagClass;
+                                        descriptor=[int](($flags-band8L)-ne0);compressed=$cmpClass;plain=$plainClass})
+                                }
+                            }catch{$roleShape=$false}
                             $rows++;$p+=46+$n+$x+$c
                         }
                         $central=($rows-eq8 -and $p-eq$lo)
@@ -864,6 +904,12 @@ jobs:
                 }
                 Write-Host ("FLITZ_PRIVATE_MSIX_ZIP64_DIAG single_disk={0} position={1} signature={2} adjacent56={3} size44={4} disks_zero={5} entries_eight={6} version45={7} central_exact={8} rows={9} flags_allowed={10} stored={11} admission=NO" -f
                     [int]$single,[int]$position,[int]$signature,[int]$adjacent,[int]$size44,[int]$disksZero,[int]$entriesEight,[int]$version45,[int]$central,$rows,$flagsOk,$stored)
+                if($central -and $roleShape -and $roleSeen.Count-eq8 -and $roleRows.Count-eq8){
+                    foreach($row in $roleRows){
+                        Write-Host ("FLITZ_PRIVATE_MSIX_METHOD_ROLE role={0} method={1} flags={2} descriptor={3} compressed_field={4} plain_field={5} admission=NO" -f
+                            $row.label,$row.method,$row.flags,$row.descriptor,$row.compressed,$row.plain)
+                    }
+                }else{Write-Host 'FLITZ_PRIVATE_MSIX_METHOD_ROLE_ROSTER HOLD admission=NO'}
                 Require ((Sha $raw)-ceq$sha) 'EOCD_DIAG_CUSTODY'
             }
             function Invoke-PrivatePackageTool($shellChain) {
@@ -1211,7 +1257,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '243f0e5a2328dddf815b7e808ec47e022868a861' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq '6c1ddb1a191a1cdcd1af47e7c3a14e9eadd1ee78' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -1222,9 +1268,9 @@ jobs:
                   [string]::Equals([Environment]::ProcessPath,[IO.Path]::Combine($pw,'pwsh.exe'),[StringComparison]::OrdinalIgnoreCase) -and
                   [string]::Equals([Management.Automation.PSObject].Assembly.Location,[IO.Path]::Combine($pw,'System.Management.Automation.dll'),[StringComparison]::OrdinalIgnoreCase)) 'SHELL_PATH'
               $script:phase='LITERAL'
-              $readerText=Literal 'FLITZ_PRIVATE_MSIX_READER' 18841 'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' 19161 'b2acbe049213bd14fe57ad803b94196c6496b0038e6443f8e238e87b28a811e4'
-              $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_FIXTURES' 30859 'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' 31194 '58545910886a40a774b8c39958df9afce889ec512d8a364c453ec024e58d1ebc'
-              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 25544 '28408e1b5864698d2bfb0b2c19505236f0f01d7416e5e215cec7bcd71ca26470' 25896 '409142320765de8279180be7fce0405f93c5ab0b64d393a8b037e8112b2efac4'
+              $readerText=Literal 'FLITZ_PRIVATE_MSIX_READER' 18992 '033196d0fcbfe011ac8e55aaee6636f32aa33e3ebf82aaceb7e93d507344167d' 19315 '082206660c9e6be8a0aa26f66e6467ec150d5099bd71f81995204289185e4c0c'
+              $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_FIXTURES' 31621 '8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' 31970 '34a03ee376a2a8e73bec12b5c559d26b6c975b330bcfe7abf1581e73b5493f03'
+              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 27669 '1eb2332bf6f3c21fc84b60a54c67a33ff0f43ad4e898c2325f99bc98082fd971' 28050 'def006b7fa2de8776db94a8ebf9887165e5289159d9e661c07955193e8735452'
               foreach($n in @('FLITZ_PRIVATE_MSIX_READER','FLITZ_PRIVATE_MSIX_FIXTURES','FLITZ_PRIVATE_MSIX_TOOL')){
                   [Environment]::SetEnvironmentVariable($n,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
                   Require ($null-eq[Environment]::GetEnvironmentVariable($n,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
@@ -1244,15 +1290,15 @@ jobs:
               . ([ScriptBlock]::Create($readerText))
               . ([ScriptBlock]::Create($fixtureText))
               $pure=RB-PureFixtures
-              Require ($pure.state-ceq'PURE_STORED_MSIX_READER' -and $pure.zipCases-eq3 -and $pure.multiBlock-eq1 -and
-                       $pure.crcKAT-eq1 -and $pure.directedRefusals-eq16 -and $pure.sourceRepeat -and
+              Require ($pure.state-ceq'PURE_STORED_MSIX_READER' -and $pure.zipCases-eq4 -and $pure.multiBlock-eq1 -and
+                       $pure.crcKAT-eq1 -and $pure.directedRefusals-eq19 -and $pure.sourceRepeat -and
                        -not $pure.packageTool -and -not $pure.targetExecution -and -not $pure.install -and
                        -not $pure.sign -and -not $pure.submit) 'PURE_RESULT'
-              Require ((Sha ($script:utf8.GetBytes($readerText)))-ceq'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' -and
-                       (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' -and
-                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'28408e1b5864698d2bfb0b2c19505236f0f01d7416e5e215cec7bcd71ca26470') 'LITERAL_REPEAT'
+              Require ((Sha ($script:utf8.GetBytes($readerText)))-ceq'033196d0fcbfe011ac8e55aaee6636f32aa33e3ebf82aaceb7e93d507344167d' -and
+                       (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
+                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'1eb2332bf6f3c21fc84b60a54c67a33ff0f43ad4e898c2325f99bc98082fd971') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
-              Write-Host 'FLITZ_PRIVATE_MSIX_READBACK_PURE zip=3 multi_block=1 crc=1 refusals=16 exact_source=1 package_tool=0'
+              Write-Host 'FLITZ_PRIVATE_MSIX_READBACK_PURE zip=4 multi_block=1 crc=1 refusals=19 exact_source=1 package_tool=0'
               if($pureOnly){
                   Require ($script:directCount-eq0 -and $script:held.Count-eq2) 'PURE_ROSTER'
                   $decision=0
@@ -1280,7 +1326,7 @@ jobs:
           }
           if($decision-eq0 -and $script:closed){
               if($pureOnly){
-                  Write-Host 'FLITZ_PRIVATE_MSIX_PURE PASS reader=1 fixture=1 zip=3 multi=1 refusals=16 direct=0 package=0 managed_dispose=1'
+                  Write-Host 'FLITZ_PRIVATE_MSIX_PURE PASS reader=1 fixture=1 zip=4 multi=1 refusals=19 direct=0 package=0 managed_dispose=1'
               }else{
                   Write-Host ("FLITZ_PRIVATE_MSIX_MAKEAPPX PASS direct=2 default_validation=1 stored=8 payload=6 package_bytes={0} package_sha256={1} zip64={2} blocks={3} types_defaults={4} types_overrides={5} held_repeat=1 managed_dispose=1 target_execution=0 sign=0 install=0 submit=0 export=0" -f
                       $receipt.packageBytes,$receipt.packageSHA256,[int]$receipt.zip64,$receipt.blockMapBlocks,
