@@ -221,7 +221,103 @@ jobs:
         run: |
           set -euo pipefail
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-          "$HOME/go/bin/actionlint" -color
+          # GitHub's standard ubuntu-26.04 x64 image is GA; Actionlint
+          # 1.7.12 predates the label. Admit that one documented label
+          # only for the exact observed workflow. All other YAML uses
+          # the unchanged normal checker and all its diagnostics.
+          known_label_path='.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml'
+          label_admitted=false
+          if [[ "$GITHUB_REPOSITORY" == strmt7/FlitzZip && -f "$known_label_path" &&
+                ! -L "$known_label_path" && ! -e .github/actionlint.yml &&
+                ! -L .github/actionlint.yml && ! -e .github/actionlint.yaml &&
+                ! -L .github/actionlint.yaml ]] &&
+             [[ "$(git ls-files --stage -- "$known_label_path")" == \
+                "100644 d35bb061eeb877549bbbc5bd67aaf9beaec1ce09 0"$'\t'"$known_label_path" ]] &&
+             [[ "$(wc -c < "$known_label_path")" == 32321 ]]; then
+            label_body=$(sha256sum -- "$known_label_path")
+            if [[ "${label_body%% *}" == 19bf27f78df48916948ac084a23d62a6b2e848e5d8f97153aadaa726f17172d2 ]]; then
+              label_admitted=true
+            fi
+          fi
+          if [[ "$label_admitted" != true ]]; then
+            # A changed/absent target or repository config is never
+            # granted the extension. Preserve the original broad check.
+            "$HOME/go/bin/actionlint" -color
+            exit $?
+          fi
+
+          umask 077
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          scratch=$(mktemp -d "$RUNNER_TEMP/flitz-actionlint-label.XXXXXXXX")
+          retire_label_scratch() {
+            local status=$?
+            trap - EXIT
+            if ! rm -f -- "$scratch/tracked" "$scratch/tracked-yaml" "$scratch/working-yaml" \
+              "$scratch/ordinary.yml" "$scratch/label.yml" || ! rmdir -- "$scratch"; then
+              printf '%s\n' 'HOLD: exact label config scratch did not retire.' >&2
+              exit 78
+            fi
+            exit "$status"
+          }
+          trap retire_label_scratch EXIT
+          test -d .github
+          test ! -L .github
+          test -d .github/workflows
+          test ! -L .github/workflows
+          git ls-files -z -- .github/workflows > "$scratch/tracked"
+          mapfile -d '' -t tracked < "$scratch/tracked"
+          files=()
+          for p in "${tracked[@]}"; do
+            case "$p" in
+              .github/workflows/*.yml|.github/workflows/*.yaml) ;;
+              *) continue ;;
+            esac
+            test -f "$p"
+            test ! -L "$p"
+            files+=("$p")
+          done
+          (( ${#files[@]} > 1 && ${#files[@]} <= 256 ))
+          printf '%s\0' "${files[@]}" | LC_ALL=C sort -z > "$scratch/tracked-yaml"
+          find .github/workflows ! -type d \( -name '*.yml' -o -name '*.yaml' \) -print0 |
+            LC_ALL=C sort -z > "$scratch/working-yaml"
+          # Actionlint's normal recursive walk must see exactly the
+          # same YAML roster; no extra or omitted workflow is admitted.
+          cmp -s -- "$scratch/tracked-yaml" "$scratch/working-yaml" || exit 78
+
+          split_lint_roster() {
+            local name
+            ordinary_files=()
+            label_files=()
+            for name in "${files[@]}"; do
+              if [[ "$name" == "$known_label_path" ]]; then
+                label_files+=("$name")
+              else
+                ordinary_files+=("$name")
+              fi
+            done
+            (( ${#label_files[@]} == 1 && ${#ordinary_files[@]} > 0 &&
+               ${#label_files[@]} + ${#ordinary_files[@]} == ${#files[@]} ))
+          }
+          fold_lint_status() {
+            local ordinary=$1 label=$2
+            if (( ordinary > 1 )); then return "$ordinary"; fi
+            if (( label > 1 )); then return "$label"; fi
+            if (( ordinary != 0 || label != 0 )); then return 1; fi
+            return 0
+          }
+          split_lint_roster || exit 78
+          printf '%s\n' '{}' > "$scratch/ordinary.yml"
+          printf '%s\n' 'self-hosted-runner:' '  labels:' '    - ubuntu-26.04' > "$scratch/label.yml"
+          ordinary_rc=0
+          label_rc=0
+          "$HOME/go/bin/actionlint" -color -config-file "$scratch/ordinary.yml" \
+            -- "${ordinary_files[@]}" || ordinary_rc=$?
+          "$HOME/go/bin/actionlint" -color -config-file "$scratch/label.yml" \
+            -- "${label_files[@]}" || label_rc=$?
+          printf 'actionlint_official_label_extension=ubuntu-26.04 ordinary=%s label=1 ordinary_exit=%s label_exit=%s\n' \
+            "${#ordinary_files[@]}" "$ordinary_rc" "$label_rc"
+          fold_lint_status "$ordinary_rc" "$label_rc"
       - name: Run zizmor
         shell: bash
         env:
