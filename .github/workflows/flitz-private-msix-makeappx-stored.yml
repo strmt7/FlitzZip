@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == 'ba2de1398df644096d3a1bff4e97961a60c1426a' &&
+      github.event.before == '243f0e5a2328dddf815b7e808ec47e022868a861' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -808,6 +808,64 @@ jobs:
                          (Sha $raw)-ceq$image.sha) 'PE_MANIFEST_REPEAT'
                 Write-Host 'FLITZ_PRIVATE_MSIX_PE x64=1 gui=1 aslr=1 nx=1 high_entropy=1 manifest_as_invoker=1 uiaccess=0 unsigned=1'
             }
+            function Show-EocdDiagnostic([byte[]]$raw,[string]$sha) {
+                # Metadata only: terminal signature candidates within ZIP's 16-bit comment bound.
+                # No package bytes, names, flags values, comments, or payloads are exported.
+                Require ($raw.LongLength-ge22 -and $raw.LongLength-le2097152 -and (Sha $raw)-ceq$sha) 'EOCD_DIAG_CUSTODY'
+                $last=$raw.LongLength-22;$first=[Math]::Max(0L,$last-65535L);$signatures=0;$terminals=0;$selected=-1L
+                for($i=$last;$i-ge$first;$i--){
+                    if((($last-$i)-band1023L)-eq0){Require ($script:stockWatch.ElapsedMilliseconds-le420000) 'STOCK_DEADLINE'}
+                    if($raw[$i]-eq80 -and $raw[$i+1]-eq75 -and $raw[$i+2]-eq5 -and $raw[$i+3]-eq6){
+                        $signatures++
+                        if((RB-U16 $raw ($i+20))-eq$last-$i){$terminals++;$selected=$i}
+                    }
+                }
+                $tailSignature=((RB-U32 $raw $last)-eq101010256L)
+                $state=if($terminals-eq1){'UNIQUE_TERMINAL'}elseif($terminals-eq0){'ABSENT_TERMINAL'}else{'AMBIGUOUS_TERMINAL'}
+                Write-Host ("FLITZ_PRIVATE_MSIX_EOCD_DIAG state={0} bytes={1} scanned={2} signatures={3} terminals={4} fixed_tail_signature={5} admission=NO" -f
+                    $state,$raw.LongLength,($last-$first+1),$signatures,$terminals,[int]$tailSignature)
+                if($terminals-ne1){Require ((Sha $raw)-ceq$sha) 'EOCD_DIAG_CUSTODY';return}
+                $disk=RB-U16 $raw ($selected+4);$startDisk=RB-U16 $raw ($selected+6)
+                $entriesDisk=RB-U16 $raw ($selected+8);$entries=RB-U16 $raw ($selected+10)
+                $size=RB-U32 $raw ($selected+12);$at=RB-U32 $raw ($selected+16)
+                $diskClass=if($disk-eq0 -and $startDisk-eq0){'BOTH_ZERO'}elseif($disk-eq65535 -and $startDisk-eq65535){'BOTH_SENTINEL'}else{'OTHER'}
+                $entryClass=if($entriesDisk-eq8 -and $entries-eq8){'BOTH_EIGHT'}elseif($entriesDisk-eq65535 -and $entries-eq65535){'BOTH_SENTINEL'}else{'OTHER'}
+                $cdClass=if($size-eq4294967295L -and $at-eq4294967295L){'BOTH_SENTINEL'}elseif($size-gt0 -and $at-gt0 -and $at-le$selected -and $size-eq$selected-$at){'CONTIGUOUS_ZIP32'}else{'OTHER'}
+                $loc=$selected-20;$locator=($loc-ge0 -and (RB-U32 $raw $loc)-eq117853008L)
+                Write-Host ("FLITZ_PRIVATE_MSIX_EOCD_FIELDS disk={0} entries={1} central={2} comment_bytes={3} locator={4} admission=NO" -f
+                    $diskClass,$entryClass,$cdClass,($last-$selected),[int]$locator)
+                if(!$locator){Require ((Sha $raw)-ceq$sha) 'EOCD_DIAG_CUSTODY';return}
+                $lo=RB-U32 $raw ($loc+8);$hi=RB-U32 $raw ($loc+12)
+                $single=((RB-U32 $raw ($loc+4))-eq0 -and (RB-U32 $raw ($loc+16))-eq1)
+                $position=($hi-eq0 -and $lo-ge0 -and $lo-le$loc-56)
+                $signature=($position -and (RB-U32 $raw $lo)-eq101075792L)
+                $adjacent=($position -and $lo+56-eq$loc)
+                $size44=($signature -and (RB-U32 $raw ($lo+4))-eq44 -and (RB-U32 $raw ($lo+8))-eq0)
+                $disksZero=($signature -and (RB-U32 $raw ($lo+16))-eq0 -and (RB-U32 $raw ($lo+20))-eq0)
+                $entriesEight=($signature -and (RB-U32 $raw ($lo+24))-eq8 -and (RB-U32 $raw ($lo+28))-eq0 -and
+                    (RB-U32 $raw ($lo+32))-eq8 -and (RB-U32 $raw ($lo+36))-eq0)
+                $version45=($signature -and (RB-U16 $raw ($lo+14))-eq45 -and ((RB-U16 $raw ($lo+12))-band255L)-ge45)
+                $central=$false;$flagsOk=0;$stored=0;$rows=0
+                if($signature){
+                    $zSize=RB-U32 $raw ($lo+40);$zAt=RB-U32 $raw ($lo+48)
+                    $central=((RB-U32 $raw ($lo+44))-eq0 -and (RB-U32 $raw ($lo+52))-eq0 -and $zAt-gt0 -and $zSize-gt0 -and $zAt-le$lo -and $zSize-eq$lo-$zAt)
+                    if($central -and $entriesEight){
+                        $p=$zAt
+                        for($row=0;$row-lt8;$row++){
+                            if($lo-$p-lt46 -or (RB-U32 $raw $p)-ne33639248L){break}
+                            $n=RB-U16 $raw ($p+28);$x=RB-U16 $raw ($p+30);$c=RB-U16 $raw ($p+32)
+                            if($n+$x+$c-gt$lo-$p-46){break}
+                            if(((RB-U16 $raw ($p+8))-band(-bnot 0x0808L))-eq0){$flagsOk++}
+                            if((RB-U16 $raw ($p+10))-eq0){$stored++}
+                            $rows++;$p+=46+$n+$x+$c
+                        }
+                        $central=($rows-eq8 -and $p-eq$lo)
+                    }else{$central=$false}
+                }
+                Write-Host ("FLITZ_PRIVATE_MSIX_ZIP64_DIAG single_disk={0} position={1} signature={2} adjacent56={3} size44={4} disks_zero={5} entries_eight={6} version45={7} central_exact={8} rows={9} flags_allowed={10} stored={11} admission=NO" -f
+                    [int]$single,[int]$position,[int]$signature,[int]$adjacent,[int]$size44,[int]$disksZero,[int]$entriesEight,[int]$version45,[int]$central,$rows,$flagsOk,$stored)
+                Require ((Sha $raw)-ceq$sha) 'EOCD_DIAG_CUSTODY'
+            }
             function Invoke-PrivatePackageTool($shellChain) {
                     $script:phase='TOOL_STOCK'
                     $vc='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
@@ -982,6 +1040,7 @@ jobs:
                     $script:phase='READBACK'
                     $archive=Open-Role PRIVATE_PACKAGE $package 2097152L
                     $raw=Collect-Exact $archive 2097152L
+                    Show-EocdDiagnostic $raw $archive.sha
                     $receipt=Observe-PrivateStoredMsix $raw $expected $archive.sha
                     Require ($receipt.state-ceq'PRIVATE_STORED_MSIX_READBACK' -and $receipt.payloadRoles-eq6 -and
                              $receipt.packageRoles-eq8 -and $receipt.storedRoles-eq8 -and $receipt.deflatedRoles-eq0 -and
@@ -1152,7 +1211,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq 'ba2de1398df644096d3a1bff4e97961a60c1426a' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq '243f0e5a2328dddf815b7e808ec47e022868a861' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -1165,7 +1224,7 @@ jobs:
               $script:phase='LITERAL'
               $readerText=Literal 'FLITZ_PRIVATE_MSIX_READER' 18841 'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' 19161 'b2acbe049213bd14fe57ad803b94196c6496b0038e6443f8e238e87b28a811e4'
               $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_FIXTURES' 30859 'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' 31194 '58545910886a40a774b8c39958df9afce889ec512d8a364c453ec024e58d1ebc'
-              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 21094 '837a591f429a353cb131f2f3c6a93451767066bf3da83256808090ae3b09a1f4' 21387 'aa9f9019415bac9ebd725748f5614e048752a4d62c89f5fd8c0207191e5339cf'
+              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 25544 '28408e1b5864698d2bfb0b2c19505236f0f01d7416e5e215cec7bcd71ca26470' 25896 '409142320765de8279180be7fce0405f93c5ab0b64d393a8b037e8112b2efac4'
               foreach($n in @('FLITZ_PRIVATE_MSIX_READER','FLITZ_PRIVATE_MSIX_FIXTURES','FLITZ_PRIVATE_MSIX_TOOL')){
                   [Environment]::SetEnvironmentVariable($n,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
                   Require ($null-eq[Environment]::GetEnvironmentVariable($n,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
@@ -1174,7 +1233,7 @@ jobs:
                   'RB-Need','RB-Span','RB-U16','RB-U32','RB-U64','RB-Name','RB-SHA','RB-CRC','RB-Extra','RB-Terminal',
                   'RB-Entries','RB-Xml','RB-Attrs','RB-Number','RB-Blocks','RB-Content','Observe-PrivateStoredMsix')
               Verify-LiteralAst $fixtureText @('RB-PureFixtures')
-              Verify-LiteralAst $toolText @('Collect-Exact','Write-Exact','Show-Direct','Stage-Roster','PE-Rva','PE-Directory','Verify-FixtureImage','Invoke-PrivatePackageTool')
+              Verify-LiteralAst $toolText @('Collect-Exact','Write-Exact','Show-Direct','Stage-Roster','PE-Rva','PE-Directory','Verify-FixtureImage','Show-EocdDiagnostic','Invoke-PrivatePackageTool')
               $script:phase='SHELL_STOCK'
               $shellChain=Dir-Chain $pw
               $shell=Open-Role PWSH (Join-Path $pw 'pwsh.exe') 1048576L 301344L 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
@@ -1191,7 +1250,7 @@ jobs:
                        -not $pure.sign -and -not $pure.submit) 'PURE_RESULT'
               Require ((Sha ($script:utf8.GetBytes($readerText)))-ceq'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' -and
                        (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' -and
-                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'837a591f429a353cb131f2f3c6a93451767066bf3da83256808090ae3b09a1f4') 'LITERAL_REPEAT'
+                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'28408e1b5864698d2bfb0b2c19505236f0f01d7416e5e215cec7bcd71ca26470') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
               Write-Host 'FLITZ_PRIVATE_MSIX_READBACK_PURE zip=3 multi_block=1 crc=1 refusals=16 exact_source=1 package_tool=0'
               if($pureOnly){
