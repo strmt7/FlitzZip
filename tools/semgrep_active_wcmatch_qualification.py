@@ -57,6 +57,30 @@ def need(ok: bool, label: str) -> None:
         raise Hold(label)
 
 
+class MemberHold(Hold):
+    """Finite exact normalized-member refusal, with no member name or body."""
+
+    def __init__(self, lane: str, ordinal: int, field: int):
+        super().__init__("exact normalized member")
+        self.lane = lane
+        self.ordinal = ordinal
+        self.field = field
+
+
+def member_field(ok: bool, info_prefix: str, ordinal: int, field: int) -> bool:
+    if not ok:
+        if (
+            info_prefix in (ACTIVE_INFO, NEW_INFO)
+            and type(ordinal) is int
+            and 0 <= ordinal < MEMBER_CAP
+            and type(field) is int
+            and 0 <= field <= 13
+        ):
+            raise MemberHold("input" if info_prefix == ACTIVE_INFO else "output", ordinal, field)
+        raise Hold("exact normalized member")
+    return True
+
+
 def file_extent(stream: BinaryIO) -> int:
     stream.seek(0, io.SEEK_END)
     extent = stream.tell()
@@ -126,24 +150,24 @@ def roster(stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str) -> dict
     prefixes: dict[str, str] = {}
     total = 0
     local_at = 0
-    for row in entries:
+    for ordinal, row in enumerate(entries):
         name = row.filename
         mode = row.external_attr >> 16
         need(
-            ordinary_name(name, info_prefix)
-            and row.orig_filename == name
-            and name.casefold() not in folded
-            and row.create_system == 3
-            and mode in ORDINARY
-            and row.external_attr == mode << 16
-            and row.date_time == DATE
-            and row.flag_bits == 0
-            and row.compress_type == zipfile.ZIP_STORED
-            and row.compress_size == row.file_size
-            and not row.is_dir()
-            and row.extra == row.comment == b""
-            and 0 <= row.file_size <= CAP - total
-            and row.header_offset == local_at,
+            member_field(ordinary_name(name, info_prefix), info_prefix, ordinal, 0)
+            and member_field(row.orig_filename == name, info_prefix, ordinal, 1)
+            and member_field(name.casefold() not in folded, info_prefix, ordinal, 2)
+            and member_field(row.create_system == 3, info_prefix, ordinal, 3)
+            and member_field(mode in ORDINARY, info_prefix, ordinal, 4)
+            and member_field(row.external_attr == mode << 16, info_prefix, ordinal, 5)
+            and member_field(row.date_time == DATE, info_prefix, ordinal, 6)
+            and member_field(row.flag_bits == 0, info_prefix, ordinal, 7)
+            and member_field(row.compress_type == zipfile.ZIP_STORED, info_prefix, ordinal, 8)
+            and member_field(row.compress_size == row.file_size, info_prefix, ordinal, 9)
+            and member_field(not row.is_dir(), info_prefix, ordinal, 10)
+            and member_field(row.extra == row.comment == b"", info_prefix, ordinal, 11)
+            and member_field(0 <= row.file_size <= CAP - total, info_prefix, ordinal, 12)
+            and member_field(row.header_offset == local_at, info_prefix, ordinal, 13),
             "exact normalized member",
         )
         folded.add(name.casefold())
