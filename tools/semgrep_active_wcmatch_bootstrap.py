@@ -69,6 +69,12 @@ PYTHON = Path("/usr/bin/python3.14")
 WORK = Path("/home/runner/work/FlitzZip/FlitzZip")
 TEMP = Path("/home/runner/work/_temp")
 EMPTY_INIT = Path("/usr/lib/python3.14/urllib/__init__.py")
+COMPRESSION_EMPTY_INITS = frozenset(
+    {
+        Path("/usr/lib/python3.14/compression/__init__.py"),
+        Path("/usr/lib/python3.14/compression/_common/__init__.py"),
+    }
+)
 EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 MODULE = "semgrep_active_wcmatch_qualification"
 TEST = "semgrep_active_wcmatch_qualification_pure_tests"
@@ -265,8 +271,121 @@ def protected_parent(path):
         need(stat.S_ISDIR(row.st_mode) and row.st_uid == row.st_gid == 0 and not row.st_mode & 0o7022)
 
 
+def compression_empty_shape(path, row):
+    return (
+        path in COMPRESSION_EMPTY_INITS
+        and stat.S_ISREG(row.st_mode)
+        and row.st_uid == row.st_gid == 0
+        and row.st_nlink == 1
+        and not row.st_mode & 0o7022
+        and row.st_size == 0
+    )
+
+
+def compression_empty_relation(path, row, held, named, relative, observed):
+    expected = mark(row)
+    return compression_empty_shape(path, row) and held == named == relative == expected and observed == EMPTY_SHA
+
+
+def protected_compression_empty(path, deadline):
+    global STOCK_DETAIL
+    STOCK_DETAIL = "file-path"
+    need(path in COMPRESSION_EMPTY_INITS and path.resolve(strict=True) == path)
+    STOCK_DETAIL = "file-parent"
+    protected_parent(path.parent)
+    parents = path.parent.parts
+    need(5 <= len(parents) <= 6 and parents[0] == "/")
+    slots = [None] * (len(parents) + 1)
+    marks = [None] * len(parents)
+    names = [None] * len(parents)
+    current = Path("/")
+    result = None
+    close_ok = True
+    try:
+        for index, name in enumerate(parents):
+            live(deadline)
+            if index == 0:
+                slots[index] = os.open("/", DIR_FLAGS)
+            else:
+                need(name not in (".", "..") and "/" not in name)
+                current = current / name
+                slots[index] = os.open(name, DIR_FLAGS, dir_fd=slots[index - 1])
+            row = os.fstat(slots[index])
+            stamp = mark(row)
+            need(
+                stat.S_ISDIR(row.st_mode)
+                and row.st_uid == row.st_gid == 0
+                and not row.st_mode & 0o7022
+                and stamp == mark(current.lstat())
+                and fcntl.fcntl(slots[index], fcntl.F_GETFD) == fcntl.FD_CLOEXEC
+            )
+            if index:
+                need(stamp == mark(os.stat(name, dir_fd=slots[index - 1], follow_symlinks=False)))
+            marks[index] = stamp
+            names[index] = current
+        STOCK_DETAIL = "file-admission"
+        prior = path.lstat()
+        need(
+            compression_empty_shape(path, prior)
+            and mark(prior) == mark(os.stat(path.name, dir_fd=slots[-2], follow_symlinks=False))
+        )
+        STOCK_DETAIL = "file-open"
+        slots[-1] = os.open(path.name, READ_FLAGS, dir_fd=slots[-2])
+        need(mark(os.fstat(slots[-1])) == mark(prior) and fcntl.fcntl(slots[-1], fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+        STOCK_DETAIL = "file-eof-close"
+        live(deadline)
+        data = os.read(slots[-1], 1)
+        need(type(data) is bytes and data == b"")
+        observed = hashlib.sha256(data).hexdigest()
+        STOCK_DETAIL = "file-repeat"
+        need(
+            compression_empty_relation(
+                path,
+                prior,
+                mark(os.fstat(slots[-1])),
+                mark(path.lstat()),
+                mark(os.stat(path.name, dir_fd=slots[-2], follow_symlinks=False)),
+                observed,
+            )
+        )
+        for index, name in enumerate(parents):
+            live(deadline)
+            need(mark(os.fstat(slots[index])) == marks[index] and mark(names[index].lstat()) == marks[index])
+            if index:
+                need(mark(os.stat(name, dir_fd=slots[index - 1], follow_symlinks=False)) == marks[index])
+        need(path.resolve(strict=True) == path)
+        result = (mark(prior), observed)
+    finally:
+        for index in range(len(slots) - 1, -1, -1):
+            fd = slots[index]
+            slots[index] = None
+            if fd is None:
+                continue
+            try:
+                os.close(fd)
+            except BaseException:
+                close_ok = False
+                continue
+            try:
+                fcntl.fcntl(fd, fcntl.F_GETFD)
+            except OSError as error:
+                if error.errno != errno.EBADF:
+                    close_ok = False
+            except BaseException:
+                close_ok = False
+            else:
+                close_ok = False
+        need(close_ok)
+    need(result is not None and mark(path.lstat()) == result[0])
+    protected_parent(path.parent)
+    need(all(mark(name.lstat()) == stamp for name, stamp in zip(names, marks, strict=True)))
+    return result
+
+
 def protected_file(path, deadline):
     global STOCK_DETAIL
+    if path in COMPRESSION_EMPTY_INITS:
+        return protected_compression_empty(path, deadline)
     STOCK_DETAIL = "file-path"
     need(path.is_relative_to(Path("/usr")) and path.resolve(strict=True) == path)
     STOCK_DETAIL = "file-parent"
@@ -349,7 +468,7 @@ def stock_snapshot(stage, deadline):
             need(path.is_absolute() and not parts[5].endswith(" (deleted)"))
             paths.add(path.resolve(strict=True))
     STOCK_DETAIL = "file-roster"
-    need(EMPTY_INIT in paths and 1 <= len(paths) <= 256)
+    need(EMPTY_INIT in paths and paths >= COMPRESSION_EMPTY_INITS and 1 <= len(paths) <= 256)
     result = {}
     total = 0
     for ordinal, path in enumerate(sorted(paths)):
