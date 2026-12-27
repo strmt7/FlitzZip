@@ -1402,7 +1402,7 @@ jobs:
   ruff-format-crawl4ai-fixed7-r1:
     name: "Exact previously verified Ruff private isolated Crawl4AI fixed7 format and no-fix"
     if: >-
-      github.event.before == '725d70d433bb00341dc44505da5e3f632c0ed3af' &&
+      github.event.before == 'e95a1f4b402ce88f4362a1bc4fbe2e45a8f74512' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -1423,7 +1423,7 @@ jobs:
       - name: Format and check exact seven-role isolated Crawl4AI source candidate without source invocation
         shell: bash
         env:
-          FLITZ_EXPECTED_BEFORE: '725d70d433bb00341dc44505da5e3f632c0ed3af'
+          FLITZ_EXPECTED_BEFORE: 'e95a1f4b402ce88f4362a1bc4fbe2e45a8f74512'
           FLITZ_RUFF_TOKEN: ${{ github.token }}
           FLITZ_RUFF_EVENT_PATH_HELPER: |2
             """Closed one-push immutable commit-path relation for Flitz hosted actors.
@@ -2129,9 +2129,22 @@ jobs:
                         hashlib.sha256(header + raw).hexdigest())
 
 
-            def exact_source(raw, pin):
-                need(type(raw) is bytes and 0 < len(raw) <= SOURCE_CAP and raw.endswith(b"\n")
-                     and all(c == 9 or c == 10 or 32 <= c <= 126 for c in raw), "SOURCE_ASCII_LF")
+            def fixed_source_text(raw, label, reason):
+                need(type(label) is str and label in {row[0] for row in BLOB_ROLES}
+                     and type(raw) is bytes and 0 < len(raw) <= SOURCE_CAP and raw.endswith(b"\n"), reason)
+                if label == "CRAWL_TOOL_TEST":
+                    # Exact originally pinned fixture has one U+00FC and no other non-ASCII bytes.
+                    expected = b"\xc3\xbc"
+                    need(raw.count(expected) == 1, reason)
+                    remaining = raw.replace(expected, b"", 1)
+                    need(all(c == 9 or c == 10 or 32 <= c <= 126 for c in remaining), reason)
+                    return raw.decode("utf-8", "strict")
+                need(all(c == 9 or c == 10 or 32 <= c <= 126 for c in raw), reason)
+                return raw.decode("ascii", "strict")
+
+
+            def exact_source(raw, pin, label):
+                fixed_source_text(raw, label, "SOURCE_FIXED_TEXT_LF")
                 need((len(raw), hashlib.sha256(raw).hexdigest(), *native_blob(raw)) == tuple(pin), "SOURCE_PIN")
 
 
@@ -2154,7 +2167,7 @@ jobs:
                 need(re.fullmatch(r"[A-Za-z0-9+/=]+", encoded) is not None, "BLOB_ENCODING")
                 body = base64.b64decode(encoded, validate=True)
                 need(base64.b64encode(body).decode("ascii") == encoded, "BLOB_CANONICAL")
-                exact_source(body, (extent, digest, git1, git256))
+                exact_source(body, (extent, digest, git1, git256), role[0])
                 return body
 
 
@@ -2168,23 +2181,24 @@ jobs:
                 path.chmod(mode)
 
 
-            def snapshot(path):
+            def snapshot(path, label):
                 holder = Held(path, SOURCE_CAP)
                 try:
                     raw = holder.read(0, holder.size)
-                    need(len(raw) == holder.size and raw.endswith(b"\n")
-                         and all(c == 9 or c == 10 or 32 <= c <= 126 for c in raw), "FORMATTED_SOURCE")
+                    need(len(raw) == holder.size, "FORMATTED_SOURCE")
+                    fixed_source_text(raw, label, "FORMATTED_SOURCE")
                     holder.repeat()
                     return raw, holder.mark
                 finally:
                     holder.close()
 
 
-            def syntax_and_comments(raw):
-                text = raw.decode("ascii")
+            def syntax_and_comments(raw, label):
+                text = fixed_source_text(raw, label, "FORMATTED_SOURCE")
                 tree = ast.parse(text, mode="exec", type_comments=True, feature_version=(3, 12))
                 comments = tuple(token.string for token in tokenize.tokenize(io.BytesIO(raw).readline)
                                  if token.type == tokenize.COMMENT)
+          FLITZ_RUFF_ACTOR_3: |2
                 return ast.dump(tree, annotate_fields=True, include_attributes=False), comments
 
 
@@ -2196,7 +2210,6 @@ jobs:
                 indexes = {value: i for i, value in enumerate(alphabet)}
                 need(0 < len(alphabet) <= 256, "RECIPE_ALPHABET")
                 old_lines, new_lines = old.splitlines(keepends=True), new.splitlines(keepends=True)
-          FLITZ_RUFF_ACTOR_3: |2
                 need(0 < len(old_lines) <= 4000 and 0 < len(new_lines) <= 4000, "RECIPE_LINES")
                 offsets = [0]
                 for line in old_lines:
@@ -2244,9 +2257,9 @@ jobs:
 
             def role_receipt(role, old, selected):
                 label, relative, extent, digest, git1, git256 = role
-                exact_source(old, (extent, digest, git1, git256))
-                prior_ast, prior_comments = syntax_and_comments(old)
-                selected_ast, selected_comments = syntax_and_comments(selected)
+                exact_source(old, (extent, digest, git1, git256), label)
+                prior_ast, prior_comments = syntax_and_comments(old, label)
+                selected_ast, selected_comments = syntax_and_comments(selected, label)
                 need(prior_ast == selected_ast and prior_comments == selected_comments, "FORMAT_SEMANTICS")
                 git_a, git_b = native_blob(selected)
                 receipt = {"role": label, "path": relative, "oldBytes": extent, "oldSha256": digest,
@@ -2424,12 +2437,12 @@ jobs:
                         create_body(source_path, body, 0o400)
                         held = Held(source_path, SOURCE_CAP)
                         holders.append(held)
-                        exact_source(held.read(0, held.size), role[2:])
+                        exact_source(held.read(0, held.size), role[2:], label)
                         input_holders[label], originals[label] = held, body
                         path = project / relative
                         create_body(path, body, 0o600)
                         paths[label] = path
-                        need(snapshot(path)[0] == body, "COPY_ORIGINAL")
+                        need(snapshot(path, label)[0] == body, "COPY_ORIGINAL")
                     del token, scope
                     need(set(paths) == set(originals) == set(input_holders) == {row[0] for row in BLOB_ROLES}, "SOURCE_ROSTER")
                     PHASE = "STYLE"
@@ -2439,8 +2452,8 @@ jobs:
                     style = Held(config, 4096)
                     holders.append(style)
                     need((style.size, style.sha) == STYLE_PIN, "STYLE_HELD")
-                    for raw in originals.values():
-                        syntax_and_comments(raw)
+                    for label, raw in originals.items():
+                        syntax_and_comments(raw, label)
                     PHASE = "DOWNLOAD_EXACT"
                     ra = fetch(work / RUFF_NAME, RUFF, holders)
                     license_ = fetch(work / "ruff-LICENSE", LICENSE, holders)
@@ -2482,6 +2495,7 @@ jobs:
                             need(stock_path(role) == held.path, "RUNTIME_ALIAS_REPEAT")
                     def direct(role, argv, accepted=(0,)):
                         check_held()
+          FLITZ_RUFF_ACTOR_4: |2
                         output, receipt = command(role, argv, work, project, env, accepted)
                         need(receipt["stderrBytes"] == 0, "DIRECT_STDERR")
                         receipts.append(receipt)
@@ -2495,21 +2509,20 @@ jobs:
                     need(raw == b"ruff 0.17.8\n", "RUFF_VERSION")
                     explicit = ["--config", config, "--no-cache", *(paths[row[0]] for row in BLOB_ROLES)]
                     PHASE = "FORMAT1"
-          FLITZ_RUFF_ACTOR_4: |2
                     direct("FORMAT1", loader_prefix + [executable, "format", *explicit])
-                    first = {name: snapshot(path) for name, path in paths.items()}
+                    first = {name: snapshot(path, name) for name, path in paths.items()}
                     for name, (raw, _) in first.items():
-                        need(syntax_and_comments(originals[name]) == syntax_and_comments(raw), "FORMAT_SEMANTICS")
+                        need(syntax_and_comments(originals[name], name) == syntax_and_comments(raw, name), "FORMAT_SEMANTICS")
                     PHASE = "FORMAT2"
                     direct("FORMAT2", loader_prefix + [executable, "format", *explicit])
-                    second = {name: snapshot(path) for name, path in paths.items()}
+                    second = {name: snapshot(path, name) for name, path in paths.items()}
                     need(all(second[name][0] == first[name][0] for name in paths), "FORMAT_IDEMPOTENT")
                     PHASE = "FORMAT_CHECK"
                     direct("FORMAT_CHECK", loader_prefix + [executable, "format", "--check", *explicit])
-                    need(all(snapshot(path) == second[name] for name, path in paths.items()), "FORMAT_CHECK_MUTATION")
+                    need(all(snapshot(path, name) == second[name] for name, path in paths.items()), "FORMAT_CHECK_MUTATION")
                     PHASE = "NOFIX"
                     raw, rc = direct("NOFIX", loader_prefix + [executable, "check", "--no-fix", "--output-format=json", *explicit], (0, 1))
-                    need(all(snapshot(path) == second[name] for name, path in paths.items()), "NOFIX_MUTATION")
+                    need(all(snapshot(path, name) == second[name] for name, path in paths.items()), "NOFIX_MUTATION")
                     findings = lint_receipt(raw, rc, paths, {name: row[0] for name, row in second.items()})
                     PHASE = "FINAL_REPEAT"
                     need(DIRECT_COUNT == len(DIRECT_ROLES) == len(receipts) and not DIRECT_UNKNOWN, "DIRECT_ROSTER")
@@ -2567,9 +2580,9 @@ jobs:
           del helper_body, helper, helper_name
           pins = (
               ("FLITZ_RUFF_ACTOR_1", 15494, "bb3d5ad9a2f9433da4a69e8c1d765608930d8eace1515cd7be9d24ddbbf2e6cb"),
-              ("FLITZ_RUFF_ACTOR_2", 15467, "bf8838cc8a26a703cd5f93bee73946b0e38ae99a7bd91e550faac058a5aaa437"),
-              ("FLITZ_RUFF_ACTOR_3", 15477, "bb834c4b232f9b361875ea97ac66b0c42c0ddb283a090e01c4151717715d6523"),
-              ("FLITZ_RUFF_ACTOR_4", 3326, "28f44f81607d3cb68b415b61a16399334cef51eb6c676615f90705f0ef9a62db"),
+              ("FLITZ_RUFF_ACTOR_2", 15487, "e858c6531333f3d8d11779034bf511e910cbca3968e94e3b744478c7074d3c35"),
+              ("FLITZ_RUFF_ACTOR_3", 15429, "d82c15d4fbebf0c61ca1e3739e394d89cb89f4baaf17a840093d2f16ea3d1c40"),
+              ("FLITZ_RUFF_ACTOR_4", 4052, "c4d4512d7bb62c57c422e09269a3b3585dbc52a79b3457829580264e0738d9d6"),
           )
           parts = []
           for name, extent, digest in pins:
@@ -2578,7 +2591,7 @@ jobs:
                   raise SystemExit(78)
               parts.append(raw)
           body = b"".join(parts)
-          if len(body) != 49764 or hashlib.sha256(body).hexdigest() != "2918c079b530f166eb733b91d5ffb7662eb4803032ec20a19006626d100bb410":
+          if len(body) != 50462 or hashlib.sha256(body).hexdigest() != "f1a7a9fd4ec3f941d66fe0cea27da9d9ddc0d491a3f779123b5cdfd0a1ed335e":
               raise SystemExit(78)
           exec(compile(body, "<flitz-ruff-crawl4ai-fixed7-r1>", "exec", dont_inherit=True, optimize=0),
                {"__name__": "__main__"})
