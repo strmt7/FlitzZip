@@ -804,12 +804,47 @@ function Test-ZstdSyntheticRelation {
         }
         return $text.ToString()
     }
-    function Assert-ZstdSyntheticRefusal([scriptblock]$Action,[string]$Expected) {
+    # A nested invocation inherits its own function's parameter scope before
+    # the fixture scope. Keep the expected reason distinct from $expected,
+    # the outer object/source relation consumed by the test scriptblocks.
+    [int[]]$pureRefusalCounter=@(0)
+    $pureKnownCauses=@(
+        '_ZSTD_GRAPH_DEFINE','_ZSTD_GRAPH_DLL','_ZSTD_GRAPH_GROUP','_ZSTD_GRAPH_ROLE',
+        '_ZSTD_STAGED_NOTICE_JOIN','_ZSTD_STAGED_RUNTIME_JOIN',
+        '_ZSTD_TRACKING_COMPILE_COUNT','_ZSTD_TRACKING_COMPILE_OUTPUT','_ZSTD_TRACKING_COMPILE_ROOT',
+        '_ZSTD_TRACKING_EMPTY_GROUP','_ZSTD_TRACKING_LINE','_ZSTD_TRACKING_LINES',
+        '_ZSTD_TRACKING_LINK_DUPLICATE','_ZSTD_TRACKING_LINK_GROUPS','_ZSTD_TRACKING_LINK_INPUT',
+        '_ZSTD_TRACKING_LINK_JOIN','_ZSTD_TRACKING_LINK_OUTPUT','_ZSTD_TRACKING_LINK_ROOT',
+        '_ZSTD_TRACKING_OBJECT','_ZSTD_TRACKING_PATH','_ZSTD_TRACKING_ROW_CAP','_ZSTD_TRACKING_UNKNOWN_LOCAL')
+    function Assert-ZstdSyntheticRefusal([scriptblock]$Action,[string]$ExpectedCause) {
+        $testOrdinal=$pureRefusalCounter[0]
+        Assert-ZstdRelationGate ($testOrdinal -ge 0 -and $testOrdinal -lt 24 -and
+            $ExpectedCause -cin $pureKnownCauses) '_ZSTD_PURE_ORDINAL'
+        $pureRefusalCounter[0]=$testOrdinal+1
         $refused=$false
         try { $null=& $Action }
         catch {
-            Assert-ZstdRelationGate ($_.Exception.Message -ceq $Expected) '_ZSTD_PURE_CAUSE'
+            if ($_.Exception.Message -cne $ExpectedCause) {
+                $actualCause=if ($_.Exception.Message -cin $pureKnownCauses) {$_.Exception.Message} else {'UNCLASSIFIED'}
+                $actualClass=switch -CaseSensitive ($_.Exception.GetType().Name) {
+                    'RuntimeException' {'RUNTIME';break}
+                    'PropertyNotFoundException' {'PROPERTY';break}
+                    'MethodInvocationException' {'METHOD';break}
+                    'ArgumentException' {'ARGUMENT';break}
+                    'InvalidOperationException' {'INVALID_OPERATION';break}
+                    default {'OTHER'}
+                }
+                Write-Information -InformationAction Continue -MessageData (
+                    'FLITZ_STORE_CLASSIC_ZSTD_PURE_REFUSAL HOLD ordinal={0} expected={1} actual={2} class={3}' -f
+                    $testOrdinal,$ExpectedCause,$actualCause,$actualClass)
+            }
+            Assert-ZstdRelationGate ($_.Exception.Message -ceq $ExpectedCause) '_ZSTD_PURE_CAUSE'
             $refused=$true
+        }
+        if (!$refused) {
+            Write-Information -InformationAction Continue -MessageData (
+                'FLITZ_STORE_CLASSIC_ZSTD_PURE_REFUSAL HOLD ordinal={0} expected={1} actual=ACCEPTED class=NONE' -f
+                $testOrdinal,$ExpectedCause)
         }
         Assert-ZstdRelationGate $refused '_ZSTD_PURE_ACCEPTED'
     }
@@ -992,6 +1027,7 @@ function Test-ZstdSyntheticRelation {
     $bad=Copy-ZstdSyntheticValue $observation
     $bad.roles=@($bad.roles[0..3])
     Assert-ZstdSyntheticRefusal {Get-ZstdStagedReceipt $fake $bad $fakeContext} '_ZSTD_STAGED_RUNTIME_JOIN'
+    Assert-ZstdRelationGate ($pureRefusalCounter[0] -eq 24) '_ZSTD_PURE_ORDINAL'
     return [ordered]@{graphPositive=1;trackingPositive=6;stagePositive=1;compileC=37;compileCXX=3;resource=1;
         compileResourceGroups=82;linkGroups=2;parserRefusals=5;compileRefusals=7;linkRefusals=6;graphRefusals=4;stageRefusals=2;
         targetIo=$false;process=$false;package=$false}
