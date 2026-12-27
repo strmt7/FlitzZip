@@ -2,7 +2,7 @@
 # Dormant source: parent must be rebound to the actual exact Stage A source commit.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '0000000000000000000000000000000000000000'
+$ExpectedParent = '310e7c77845a35d851768591937b5629ccb1d28c'
 $stageClassicActorOutcome = 255
 $StockRoles = @(
     ,@('CMAKE','C:\Program Files\CMake\bin\cmake.exe',14083144L,'c89a6846728928b703cf93db6028965087b1671e308ebaf3bc267cb6da7ef9f7')

@@ -23,7 +23,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
       toJSON(github.event.repository.private) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '310e7c77845a35d851768591937b5629ccb1d28c' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.created) == 'false' &&
@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:STORECLASSIC_BEFORE -cne '0000000000000000000000000000000000000000' -or
+          if ($env:STORECLASSIC_BEFORE -cne '310e7c77845a35d851768591937b5629ccb1d28c' -or
               $env:STORECLASSIC_BEFORE -cnotmatch '\A[0-9a-f]{40}\z' -or
               $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
               $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'push' -or
@@ -74,9 +74,9 @@ jobs:
           $stageClassicWrapperPath = Join-Path $env:GITHUB_WORKSPACE 'tools/native_qualification/observe_original_store_classic_graph.ps1'
           $stageClassicWrapperBefore = Get-Item -LiteralPath $stageClassicWrapperPath -Force
           $stageClassicWrapperExtent = 36212
-          $stageClassicWrapperStrong = '08a6dc95d3f14d75e4fb93335238bb12061d6f5d5ba7ebd741f7f18f5a532720'
+          $stageClassicWrapperStrong = '8104a0e35e46fb4c1a93fe84539647d203d5ee21c42254701d2f3de6ca58d671'
           $stageClassicWrapperLfExtent = 35670
-          $stageClassicWrapperLfStrong = '616cb517a6631dcd69343c877a11b43eeb039623b9bead692f5cf110b83e6679'
+          $stageClassicWrapperLfStrong = '49ff30b3e85abd0e62827a9f2ed8ff97f9af9ebb601e70e133cc113821bf14ff'
           if ($stageClassicWrapperBefore.PSIsContainer -or
               (([uint32]$stageClassicWrapperBefore.Attributes -band 0x455e40) -ne 0) -or
               $stageClassicWrapperBefore.Length -ne $stageClassicWrapperExtent) { throw 'HOLD: Store classic fixed actor file.' }
