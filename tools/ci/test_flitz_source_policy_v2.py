@@ -5,6 +5,7 @@ No filesystem, process, real Git, scanner, actual receipt or execution authority
 
 import copy
 import hashlib
+import json
 import unittest
 from dataclasses import replace
 
@@ -520,6 +521,397 @@ class ShadowTests(unittest.TestCase):
             f.base,
             (f.first,),
         )
+
+
+def fs_canonical(value):
+    return (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
+
+
+class FsProjectionFixture:
+    def __init__(self, extra=None, policy_change=None):
+        self.files = {
+            subject.LICENSE: b"Historical grants; unchanged.\n",
+            subject.FS_HELPER: b"Exact helper proof source\n",
+            subject.FS_VERIFIER: b"Exact verifier proof source\n",
+            "README.md": b"historic doc\n",
+            "src/file.cpp": b"historic material\n",
+            "third_party/locked.cpp": b"historic locked\n",
+            "data/other.txt": b"historic other\n",
+        }
+        self.roles = {
+            subject.LICENSE: "GATE_INPUT",
+            subject.FS_V1: "GATE_INPUT",
+            subject.FS_HELPER: "OTHER_SELECTED",
+            subject.FS_VERIFIER: "OTHER_SELECTED",
+            "README.md": "DOC_ONLY",
+            "src/file.cpp": "MATERIAL",
+            "third_party/locked.cpp": "LOCKED_EXCLUDED",
+            "data/other.txt": "OTHER_SELECTED",
+        }
+        self.files.update(extra or {})
+        self.roles.update({p: "OTHER_SELECTED" for p in (extra or {})})
+        policy = {
+            "schema": "flitz-fs-clang-public-push-route-policy/1",
+            "rows": [[p, "100644", role] for p, role in sorted(self.roles.items())],
+            "transition": {
+                "before_shape_sha256": "1" * 64,
+                "current_shape_sha256": hashlib.sha256(
+                    fs_canonical([[p, "100644", "blob"] for p in sorted(self.roles)])
+                ).hexdigest(),
+                "added": [subject.FS_HELPER],
+                "removed": [],
+                "mode_changes": [],
+            },
+        }
+        if policy_change is not None:
+            policy_change(policy)
+        self.files[subject.FS_V1] = json.dumps(policy, indent=2, ensure_ascii=True).encode("ascii")
+        self.base = snapshot(self.files, set(subject.FS_FIXED_BODIES), "sha1")
+        records = []
+        counts = {}
+        dirs = {""}
+        unique = {}
+        for p, mode, native, size in self.base.rows:
+            tags = ["rights_notice"] if p == subject.LICENSE else ["other_tracked"]
+            if p.endswith(".cpp"):
+                tags = ["native_source"] + (["vendored"] if p.startswith("third_party/") else [])
+            elif p.startswith("tools/"):
+                tags = {
+                    ".ps1": ["script_source", "tooling"],
+                    ".py": ["python_source", "tooling"],
+                    ".json": ["tooling"],
+                }.get("." + p.rsplit(".", 1)[-1], ["tooling"])
+            for tag in tags:
+                counts[tag] = counts.get(tag, 0) + 1
+            dirs.update("/".join(p.split("/")[:i]) for i in range(1, len(p.split("/"))))
+            unique[native] = size
+            records.append(
+                {
+                    "path": p,
+                    "mode": mode,
+                    "native": native,
+                    "classes": tags,
+                    "bytes": size,
+                    "sha256": hashlib.sha256(self.files[p]).hexdigest(),
+                }
+            )
+        self.census = {
+            "schema": "flitz-native-source-census/1",
+            "repository": subject.FS_REPO,
+            "format": "sha1",
+            "head": self.base.head,
+            "ref": "refs/heads/main",
+            "tree": self.base.tree,
+            "treeObjects": len(dirs),
+            "trackedLeaves": len(records),
+            "uniqueBlobs": len(unique),
+            "uniqueBytes": sum(unique.values()),
+            "roleBytes": sum(row["bytes"] for row in records),
+            "classCounts": counts,
+            "rows": records,
+            "analyzerCoverage": "UNASSESSED",
+            "rawTransport": "NO",
+        }
+        self.relation = {
+            "schema": "flitz-native-current-held-snapshot/1",
+            "state": "HELD_SNAPSHOT_RELATION",
+            "repository": subject.FS_REPO,
+            "objectFormat": "sha1",
+            "head": self.base.head,
+            "tree": self.base.tree,
+            "run": "123",
+            "attempt": 1,
+            "receiptSHA256": "2" * 64,
+            "censusSHA256": None,
+            "privateLeaves": 37,
+            "privateBytes": 1234,
+            "sourceLeaves": 10,
+            "sourceBytes": 567,
+            "declaredDistinctObjects": 54,
+            "physicalAuthority": "EXTERNAL_PRECONDITION",
+            "sourceAuthority": "EXTERNAL_PRECONDITION",
+            "actualCoverage": "UNASSESSED",
+            "scannerExecution": False,
+            "invocationAuthorized": False,
+            "uploadAuthorized": False,
+            "newSkipAuthorized": False,
+        }
+        self.history = {
+            "schema": "flitz-fs-v1-historical-source-anchor/1",
+            "repository": subject.FS_REPO,
+            "objectFormat": "sha1",
+            "head": "3" * 40,
+            "tree": "4" * 40,
+            "v1PolicySHA256": "5" * 64,
+            "recordSHA256": "6" * 64,
+        }
+
+    def inputs(self):
+        census = dict(self.census)
+        census["censusSHA256"] = hashlib.sha256(fs_canonical(census)).hexdigest()
+        relation = dict(self.relation)
+        relation["censusSHA256"] = census["censusSHA256"]
+        raw = fs_canonical(census)
+        held_raw = fs_canonical(relation)
+        history_raw = fs_canonical(self.history)
+        names = ("DOC_ONLY", "GATE_INPUT", "LOCKED_EXCLUDED", "MATERIAL", "OTHER_SELECTED")
+        approval = subject.FsShadowApproval(
+            subject.FS_REPO,
+            "sha1",
+            self.base.head,
+            self.base.tree,
+            "123",
+            1,
+            hashlib.sha256(held_raw).hexdigest(),
+            census["censusSHA256"],
+            hashlib.sha256(raw).hexdigest(),
+            "2" * 64,
+            hashlib.sha256(history_raw).hexdigest(),
+            "6" * 64,
+            tuple((p, *pins(b, "sha1")) for p, b in self.base.held_bodies),
+            tuple(sum(role == name for role in self.roles.values()) for name in names),
+        )
+        return approval, held_raw, raw, self.base.commit, history_raw, self.base.held_bodies
+
+
+class FsSameJobProjectionTests(unittest.TestCase):
+    def assert_hold(self, reason, inputs):
+        with self.assertRaisesRegex(subject.Hold, "^" + reason + "$"):
+            subject.project_fs_v1_shadow(*inputs)
+
+    def test_exact_v1_and_synthetic_generation_without_actual_genesis(self):
+        f = FsProjectionFixture()
+        a, *raw = f.inputs()
+        result = subject.project_fs_v1_shadow(a, *raw)
+        self.assertEqual(result["head"], f.base.head)
+        self.assertEqual(result["tree"], f.base.tree)
+        self.assertEqual(result["trackedLeaves"], 8)
+        self.assertEqual(result["treeObjects"], 6)
+        self.assertEqual(
+            result["v1Counts"],
+            {"DOC_ONLY": 1, "GATE_INPUT": 2, "LOCKED": 1, "MATERIAL": 1, "OTHER_SELECTED": 3},
+        )
+        self.assertEqual(result["actualManifest"], "V2_MANIFEST_ABSENT")
+        self.assertEqual(result["actualV2Authority"], "HOLD")
+        self.assertEqual(result["syntheticGeneration"], 2)
+        self.assertEqual(result["syntheticLastDiff"], 3)
+        self.assertEqual(result["syntheticMissingManifest"], "CONTROL_ROSTER")
+        self.assertEqual(result["physicalAuthority"], "EXTERNAL_PRECONDITION")
+        self.assertEqual(result["sourceAuthority"], "EXTERNAL_PRECONDITION")
+        self.assertEqual((result["coverage"], result["rights"]), ("UNASSESSED", "UNASSESSED"))
+        for flag in (
+            "scannerExecution",
+            "invocationAuthorized",
+            "uploadAuthorized",
+            "newSkipAuthorized",
+            "historicalRearm",
+        ):
+            self.assertIs(result[flag], False)
+        roots = (f.base.tree, result["syntheticGenesisTree"], result["syntheticAppendTree"])
+        self.assertEqual(len(set(roots)), 3)
+        # Independently express the proposed full manifest and expected native
+        # trees, rather than accepting two merely different synthetic IDs.
+        retained = [
+            [p, "100644", "LOCKED" if role == "LOCKED_EXCLUDED" else role]
+            for p, role in sorted(f.roles.items())
+            if role != "OTHER_SELECTED"
+        ]
+        doc = {
+            "schema": "flitz-source-policy/2",
+            "repository": subject.FS_REPO,
+            "objectFormat": "sha1",
+            "generation": 1,
+            "previous": None,
+            "genesis": {
+                "commit": f.base.head,
+                "tree": f.base.tree,
+                "v1PolicySHA256": hashlib.sha256(f.files[subject.FS_V1]).hexdigest(),
+                "historicalSHA256": a.historical_sha256,
+                "verifierSHA256": hashlib.sha256(f.files[subject.FS_VERIFIER]).hexdigest(),
+                "licensePin": pins(f.files[subject.LICENSE], "sha1"),
+            },
+            "retained": {
+                "special": retained,
+                "executionPins": [[subject.FS_HELPER, *pins(f.files[subject.FS_HELPER], "sha1")]],
+            },
+            "enrollment": {
+                "authority": "SHADOW_ONLY",
+                "default": "OTHER_SELECTED",
+                "unknown": "HOLD_OR_FULL",
+                "materialChange": False,
+                "executionChange": False,
+                "historicalRearm": False,
+            },
+            "notices": [],
+            "lastTransition": {
+                "kind": "GENESIS_SHADOW",
+                "added": [subject.MANIFEST],
+                "changed": [],
+                "removed": [],
+                "noticeIndex": None,
+            },
+        }
+        files = f.files | {subject.MANIFEST: fs_canonical(doc)}
+        first_tree = tree({p: ("100644", oid(b, "sha1"), len(b)) for p, b in files.items()}, "sha1")
+        self.assertEqual(first_tree, result["syntheticGenesisTree"])
+        first_commit_raw = (
+            f"tree {first_tree}\nparent {f.base.head}\n"
+            "author Flitz Shadow <shadow@example.invalid> 0 +0000\n"
+            "committer Flitz Shadow <shadow@example.invalid> 0 +0000\n\n"
+            "Pure synthetic projection only\n"
+        ).encode("ascii")
+        manifest1 = files[subject.MANIFEST]
+        appended_notice = notice([subject.FS_PROBE])
+        files[subject.LICENSE] += appended_notice
+        files[subject.FS_PROBE] = b"FLITZ M2 PROJECTION ONLY\n"
+        doc.update(
+            generation=2,
+            previous={
+                "generation": 1,
+                "blob": oid(manifest1, "sha1"),
+                "sha256": hashlib.sha256(manifest1).hexdigest(),
+                "commit": oid(first_commit_raw, "sha1", "commit"),
+                "tree": first_tree,
+            },
+            notices=[
+                {
+                    "kind": "ORIGINAL_ONLY_CONDITIONAL",
+                    "paths": [subject.FS_PROBE],
+                    "noticePin": pins(appended_notice, "sha1"),
+                    "sourcePins": [[subject.FS_PROBE, *pins(files[subject.FS_PROBE], "sha1")]],
+                }
+            ],
+            lastTransition={
+                "kind": "APPEND_ORIGINAL_OTHER",
+                "added": [subject.FS_PROBE],
+                "changed": [],
+                "removed": [],
+                "noticeIndex": 0,
+            },
+        )
+        files[subject.MANIFEST] = fs_canonical(doc)
+        second_tree = tree({p: ("100644", oid(b, "sha1"), len(b)) for p, b in files.items()}, "sha1")
+        self.assertEqual(second_tree, result["syntheticAppendTree"])
+        self.assertEqual(result, subject.project_fs_v1_shadow(a, *raw))
+        self.assertNotIn("Historical grants", str(result))
+        self.assertNotIn(subject.FS_HELPER, str(result))
+
+    def test_foreign_context_and_prior_observer_are_not_authority(self):
+        f = FsProjectionFixture()
+        values = f.inputs()
+        for change in (
+            {"repository": "strmt7/FlitzZip"},
+            {"object_format": "sha256"},
+            {"attempt": True},
+            {"run": "0123"},
+            {"head": "0" * 64},
+        ):
+            with self.subTest(change=change):
+                self.assert_hold("FS_CONTEXT", (replace(values[0], **change), *values[1:]))
+        self.assert_hold("FS_RELATION_BINDING", (replace(values[0], observer_sha256="7" * 64), *values[1:]))
+        for key, value in (
+            ("run", "124"),
+            ("attempt", True),
+            ("physicalAuthority", "ACTUAL"),
+            ("scannerExecution", True),
+        ):
+            q = FsProjectionFixture()
+            q.relation[key] = value
+            self.assert_hold("FS_RELATION_BINDING", q.inputs())
+
+    def test_stale_census_body_commit_and_historical_binding(self):
+        f = FsProjectionFixture()
+        a, relation, census, commit, history, fixed = f.inputs()
+        self.assert_hold("FS_RELATION_BINDING", (a, relation + b" ", census, commit, history, fixed))
+        self.assert_hold("FS_CENSUS_BINDING", (a, relation, census + b" ", commit, history, fixed))
+        self.assert_hold("COMMIT_BODY", (a, relation, census, commit + b" ", history, fixed))
+        self.assert_hold("FS_HISTORY_BINDING", (a, relation, census, commit, history + b" ", fixed))
+        self.assert_hold(
+            "FS_HISTORY_BINDING",
+            (replace(a, historical_proof_sha256="7" * 64), relation, census, commit, history, fixed),
+        )
+
+    def test_closed_native_rows_and_census_arithmetic(self):
+        for key, value, reason in (
+            ("mode", "120000", "FS_CENSUS_ROW"),
+            ("bytes", True, "FS_CENSUS_ROW"),
+            ("path", {"bad": ["nested"]}, "FS_CENSUS_ROW"),
+            ("classes", ["outside"], "FS_CENSUS_CLASS"),
+            ("native", "f" * 40, "FS_CENSUS_TREE"),
+        ):
+            f = FsProjectionFixture()
+            f.census["rows"][0][key] = value
+            self.assert_hold(reason, f.inputs())
+        for key in ("treeObjects", "trackedLeaves", "uniqueBlobs", "uniqueBytes", "roleBytes"):
+            f = FsProjectionFixture()
+            f.census[key] += 1
+            self.assert_hold("FS_CENSUS_SUMMARY", f.inputs())
+        f = FsProjectionFixture()
+        f.census["rows"].reverse()
+        self.assert_hold("FS_CENSUS_ORDER", f.inputs())
+
+    def test_fixed_source_body_native_strong_and_roster(self):
+        f = FsProjectionFixture()
+        a, *raw = f.inputs()
+        fixed = raw[-1]
+        helper_at = next(i for i, row in enumerate(fixed) if row[0] == subject.FS_HELPER)
+        broken = list(fixed)
+        broken[helper_at] = (subject.FS_HELPER, b"tampered proof\n")
+        self.assert_hold("FS_FIXED_BINDING", (a, *raw[:-1], tuple(broken)))
+        self.assert_hold("FS_FIXED_ROSTER", (a, *raw[:-1], fixed[:-1]))
+        self.assert_hold("FS_FIXED_ROSTER", (a, *raw[:-1], tuple(reversed(fixed))))
+        self.assert_hold("FS_FIXED_ALIAS", FsProjectionFixture({"dup.txt": f.files[subject.FS_HELPER]}).inputs())
+
+    def test_v1_roster_roles_and_exact_shape(self):
+        def wrong_role(doc):
+            for row in doc["rows"]:
+                if row[0] == subject.FS_HELPER:
+                    row[2] = "MATERIAL"
+
+        def wrong_path(doc):
+            doc["rows"][0][0] = "wrong.md"
+
+        def wrong_shape(doc):
+            doc["transition"]["current_shape_sha256"] = "0" * 64
+
+        def wrong_removed(doc):
+            doc["transition"]["removed"] = ["README.md"]
+
+        for change, reason in (
+            (wrong_role, "FS_V1_COUNTS"),
+            (wrong_path, "FS_V1_ROW"),
+            (wrong_shape, "FS_V1_TRANSITION"),
+            (wrong_removed, "FS_V1_TRANSITION"),
+        ):
+            self.assert_hold(reason, FsProjectionFixture(policy_change=change).inputs())
+        f = FsProjectionFixture()
+        a, *raw = f.inputs()
+        self.assert_hold("FS_V1_COUNTS", (replace(a, expected_counts=(0, 2, 1, 1, 4)), *raw))
+
+    def test_actual_manifest_and_reserved_synthetic_probe_are_not_overwritten(self):
+        self.assert_hold("FS_ACTUAL_MANIFEST_PRESENT", FsProjectionFixture({subject.MANIFEST: b"present"}).inputs())
+        self.assert_hold("FS_PROBE_PRESENT", FsProjectionFixture({subject.FS_PROBE: b"already exists"}).inputs())
+
+    def test_closed_resource_limits_and_approval_types(self):
+        f = FsProjectionFixture()
+        a, *raw = f.inputs()
+        self.assert_hold("FS_EXPECTED_COUNTS", (replace(a, expected_counts=(True, 2, 1, 1, 3)), *raw))
+        self.assert_hold("FS_APPROVAL_PIN", (replace(a, relation_sha256="x"), *raw))
+        f.relation["privateBytes"] = subject.MAX_SOURCE + 1
+        self.assert_hold("FS_RELATION_CAP", f.inputs())
+        f = FsProjectionFixture()
+        a, relation, census, commit, history, fixed = f.inputs()
+        self.assert_hold("FS_CENSUS_JSON", (a, relation, b"x" * (subject.FS_CENSUS_CAP + 1), commit, history, fixed))
+        cap = subject.FS_FIXED_CAP
+        try:
+            subject.FS_FIXED_CAP = sum(len(b) for _, b in fixed)
+            self.assertEqual(
+                subject.project_fs_v1_shadow(a, relation, census, commit, history, fixed)["syntheticGeneration"], 2
+            )
+            subject.FS_FIXED_CAP -= 1
+            self.assert_hold("FS_FIXED_CAP", (a, relation, census, commit, history, fixed))
+        finally:
+            subject.FS_FIXED_CAP = cap
 
 
 if __name__ == "__main__":
