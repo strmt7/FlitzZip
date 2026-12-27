@@ -21,6 +21,11 @@ set(_huffman_probe
 flitzzip_generate_zstd_huffman_probe(
   "${FLITZZIP_ZSTD_LIBRARY_DIR}/decompress/huf_decompress.c"
   "${_huffman_probe}")
+include("${FLITZZIP_SOURCE_ROOT}/tests/zstd/ZstdCVE2026124851Probe.cmake")
+set(_zstd_cve_probe "${CMAKE_CURRENT_BINARY_DIR}/tests/zstd_cve_2026_124851_probe.c")
+flitzzip_generate_zstd_cve_2026_124851_probe(
+  "${FLITZZIP_ZSTD_LIBRARY_DIR}/decompress/zstd_decompress_block.c"
+  "${_zstd_cve_probe}")
 add_executable(
   flitzzip_zstd_bounds_tests
   "${FLITZZIP_SOURCE_ROOT}/tests/cpp/test_main.cpp"
@@ -29,7 +34,8 @@ add_executable(
   "${FLITZZIP_SOURCE_ROOT}/tests/cpp/test_zstd_fse_table.cpp"
   "${FLITZZIP_SOURCE_ROOT}/tests/cpp/test_zstd_match_progress.cpp"
   "${_raw_block_probe}"
-  "${_huffman_probe}")
+  "${_huffman_probe}"
+  "${_zstd_cve_probe}")
 target_include_directories(
   flitzzip_zstd_bounds_tests
   PRIVATE "${FLITZZIP_SOURCE_ROOT}/tests/cpp"

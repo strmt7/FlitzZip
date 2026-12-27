@@ -68,6 +68,29 @@ fixtures additionally cover the helper's drift, idempotence and interrupted-writ
 boundaries. FlitzZip currently uses the standard allocator; attacker-triggerable
 reachability through a custom allocator is not established by these tests.
 
+## Modern Decompression Memory Disclosure Backport
+
+The pinned v1.5.7 source is in the affected release range of
+[CVE-2026-124851](https://www.cve.org/CVERecord?id=CVE-2026-124851).
+FlitzZip carries the two corresponding corrections from the upstream
+[fix commit](https://github.com/meta/zstd/commit/0c9d297531a9f15a717ff24604afc0843b3b1427)
+into its generated modern decompression block. Literal padding is zeroed only
+on the three owned-literal paths; the already borrowed raw-input path is
+unchanged. The retained external dictionary and current prefix share the
+frame window after streaming wrap. The complete generated block is
+`28efa165c91f86132b205dd93da74dd72b72ae4783d45b4d19ccd967419dfc65`.
+Both fresh source and the exact preceding generated identity migrate to this
+one reviewed result. Unknown bytes remain rejected.
+
+The private generated-helper regression checks four literal-buffer layouts
+and nine streaming-history cases. The native codec and sanitizer regressions
+remain required; this source backport is not a claim that external scanners
+recognize a modified release or that every v1.6.0 fix is present. The original
+v1.5.7 archive, explicit legacy v0.5-v0.7 compatibility and loaded version
+10507 remain unchanged. The full v1.6.0 migration is a separately qualified
+step. Meta's upstream BSD/GPLv2 dual licensing and original notices are
+retained; the library continues under the existing BSD selection.
+
 ## Private Header Inclusion
 
 The extracted `dictBuilder/cover.h` and `compress/hist.h` now receive ordinary

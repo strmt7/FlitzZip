@@ -758,26 +758,64 @@ function(flitzzip_patch_zstd_literals source_dir)
   set(source "${source_dir}/lib/decompress/zstd_decompress_block.c")
   set(original_hash
       "9cb8bcb07aeb87e4717a9c8a86d20832dc525dde2c1b72efdaaab7c937f43b87")
-  set(patched_hash
+  set(prior_hash
       "9bfbc4cd0e92c2f51c5caefc62adb07d538371f166858dcdaf99c2a10d145490")
+  set(patched_hash
+      "28efa165c91f86132b205dd93da74dd72b72ae4783d45b4d19ccd967419dfc65")
+  set(literal_fragment "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdLiteralsDecoder.c")
+  set(continuity_fragment "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdContinuityWindow.c")
+  if(NOT CMAKE_SCRIPT_MODE_FILE)
+    set_property(
+      DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+      "${literal_fragment}" "${continuity_fragment}")
+  endif()
+  # Cached generated source is not proof that the currently selected recipe
+  # fragments still have the exact reviewed bodies.
+  if(NOT EXISTS "${literal_fragment}" OR IS_DIRECTORY "${literal_fragment}"
+     OR NOT EXISTS "${continuity_fragment}" OR IS_DIRECTORY "${continuity_fragment}")
+    message(FATAL_ERROR "Zstandard CVE fragment identity mismatch")
+  endif()
+  file(SHA256 "${literal_fragment}" literal_hash)
+  file(SHA256 "${continuity_fragment}" continuity_hash)
+  if(NOT literal_hash STREQUAL
+     "ad466e6be88c1063f06ba88572b2c9a80df1da32379e90b2263eef266070079d"
+     OR NOT continuity_hash STREQUAL
+         "a68fca408f89e3eb6f96b492d25ad11a10c42cb803e6acb6ad63dbcc99896ee9")
+    message(FATAL_ERROR "Zstandard CVE fragment identity mismatch")
+  endif()
   file(SHA256 "${source}" actual_hash)
   if(actual_hash STREQUAL patched_hash)
     return()
-  endif()
-  if(NOT actual_hash STREQUAL original_hash)
+  elseif(actual_hash STREQUAL original_hash)
+    set(begin_marker "/*! ZSTD_decodeLiteralsBlock() :")
+  elseif(actual_hash STREQUAL prior_hash)
+    set(begin_marker
+        "/* This fragment restructures the pinned Zstandard 1.5.7 literal decoder.")
+  else()
     message(FATAL_ERROR "Zstandard patch source identity mismatch: ${source}")
   endif()
   file(READ "${source}" content)
-  string(FIND "${content}" "/*! ZSTD_decodeLiteralsBlock() :" begin)
+  string(FIND "${content}" "${begin_marker}" begin)
   string(FIND "${content}" "/* Hidden declaration for fullbench */" end)
   if(begin LESS 0 OR end LESS_EQUAL begin)
     message(FATAL_ERROR "Zstandard literal decoder boundary mismatch")
   endif()
   string(SUBSTRING "${content}" 0 ${begin} prefix)
   string(SUBSTRING "${content}" ${end} -1 suffix)
-  file(READ "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdLiteralsDecoder.c" fragment)
+  file(READ "${literal_fragment}" fragment)
   string(CONCAT content "${prefix}" "${fragment}" "\n" "${suffix}")
-  flitzzip_write_verified_zstd_patch("${source}" "${original_hash}"
+  # CVE-2026-124851 affects both literal padding and the retained external
+  # dictionary extent after streaming wrap. Publish them as one identity.
+  string(FIND "${content}" "ZSTD_ALLOW_POINTER_OVERFLOW_ATTR\nvoid ZSTD_checkContinuity(" begin)
+  string(FIND "${content}" "\n\nsize_t ZSTD_decompressBlock_deprecated" end)
+  if(begin LESS 0 OR end LESS_EQUAL begin)
+    message(FATAL_ERROR "Zstandard continuity boundary mismatch")
+  endif()
+  string(SUBSTRING "${content}" 0 ${begin} prefix)
+  string(SUBSTRING "${content}" ${end} -1 suffix)
+  file(READ "${continuity_fragment}" fragment)
+  string(CONCAT content "${prefix}" "${fragment}" "${suffix}")
+  flitzzip_write_verified_zstd_patch("${source}" "${actual_hash}"
                                      "${patched_hash}" "${content}")
 endfunction()
 

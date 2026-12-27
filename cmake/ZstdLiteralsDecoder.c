@@ -1,6 +1,27 @@
 /* This fragment restructures the pinned Zstandard 1.5.7 literal decoder.
  * Its enclosing generated source retains the upstream dual-license notice. */
 
+/* CVE-2026-124851: upstream 0c9d297531a9f15a717ff24604afc0843b3b1427.
+ * Retain Meta's BSD/GPLv2 dual licensing and enclosing generated notice. */
+/**
+ * Zeros the bytes directly after the decompressed literals so that over-reads
+ * only read zeros, rather than potentially uninitialized memory, or bytes from
+ * prior decompressions.
+ */
+static void ZSTD_zeroLiteralsBufferPadding(ZSTD_DCtx* dctx, size_t litSize)
+{
+    if (dctx->litBufferLocation == ZSTD_split) {
+        BYTE* const litBufferEnd = dctx->litBuffer + litSize - ZSTD_LITBUFFEREXTRASIZE;
+        assert(litBufferEnd == dctx->litBufferEnd);
+        ZSTD_memset(litBufferEnd, 0, WILDCOPY_OVERLENGTH);
+        ZSTD_memset(dctx->litExtraBuffer + ZSTD_LITBUFFEREXTRASIZE, 0, WILDCOPY_OVERLENGTH);
+    } else {
+        BYTE* const litBufferEnd = dctx->litBuffer + litSize;
+        assert(litBufferEnd == dctx->litBufferEnd);
+        ZSTD_memset(litBufferEnd, 0, WILDCOPY_OVERLENGTH);
+    }
+}
+
 typedef struct {
     size_t lhSize;
     size_t litSize;
@@ -142,6 +163,7 @@ static size_t ZSTD_decodeCompressedLiterals(ZSTD_DCtx* dctx, const BYTE* istart,
         assert(dctx->litBufferEnd <= (BYTE*)dst + blockSizeMax);
     }
     RETURN_ERROR_IF(HUF_isError(hufSuccess), corruption_detected, "");
+    ZSTD_zeroLiteralsBufferPadding(dctx, header.litSize);
     dctx->litPtr = dctx->litBuffer;
     dctx->litSize = header.litSize;
     dctx->litEntropy = 1;
@@ -173,6 +195,7 @@ static size_t ZSTD_decodeRawLiterals(ZSTD_DCtx* dctx, const BYTE* istart, size_t
         } else {
             ZSTD_memcpy(dctx->litBuffer, istart + header.lhSize, header.litSize);
         }
+        ZSTD_zeroLiteralsBufferPadding(dctx, header.litSize);
         dctx->litPtr = dctx->litBuffer;
         dctx->litSize = header.litSize;
         return header.lhSize + header.litSize;
@@ -203,6 +226,7 @@ static size_t ZSTD_decodeRleLiterals(ZSTD_DCtx* dctx, const BYTE* istart, size_t
     } else {
         ZSTD_memset(dctx->litBuffer, istart[header.lhSize], header.litSize);
     }
+    ZSTD_zeroLiteralsBufferPadding(dctx, header.litSize);
     dctx->litPtr = dctx->litBuffer;
     dctx->litSize = header.litSize;
     return header.lhSize + 1;
