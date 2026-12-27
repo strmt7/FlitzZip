@@ -2287,7 +2287,6 @@ jobs:
             )
 
 
-
             class Hold(ValueError):
                 """Fixed refusal; never carry caller text."""
 
@@ -2771,7 +2770,6 @@ jobs:
                 return True
 
 
-
             SDK_IDNA_ROLES = ("IDNA", "STRINGPREP", "UNICODEDATA_BUILTIN_CP")
             SDK_IDNA_ADD_ORDER = ("IDNA", "STRINGPREP")
             SDK_BASE_STOCK_SHA = "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
@@ -3022,10 +3020,10 @@ jobs:
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_3" 19455 efdcbf573726990df8b534b5e9f3a756ac9921309bb277b5348a5eb53ffb2e01
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_4" 19477 dc41afb03b2b2af7e7e49b321bb4a8b67c0bd5585d79bd4f345d980bfa4fd107
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_5" 4530 868df5d14cd300c424dd57d8f7da59e3210eaebf2477a14ca431cf68e99e46dc
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 19425 0353faef4421a734f9a12bd1ffcf99a90252a2a7a32fcc4949edcdae0f24c27e
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 14581 7835269bf83f39abf623ed530a411ca209ba22e5ce8a649a31247346709fc8af
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 19424 2eb65af9b1ef0fac15525ccc0fffe7b6b031894451a393bb1194627441b19ecc
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 14580 d7be2dfe31b5029fc1689c2bf48d6aeb5c3f5b9cbc72f2b5c42a9cd6f66151be
           piece_digest "$child" 81711 97929fc4674ab510dac00f5bb9809d39f514c752dc3a87e3539465b08ea59525
-          piece_digest "$parent" 34006 d43fadd37df3b7e27dc6438a7339dd64b6746435f66642ed9cba4336f967cc5a
+          piece_digest "$parent" 34004 2d1f15c1751064191c287666716fcd9c7d384ffc967a2bfe448699267890b5f8
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-sdk-t1-t2-watchdog-XXXXXXXX") || hold private-stage
