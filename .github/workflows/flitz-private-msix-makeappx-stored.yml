@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Exercise exact private stored MSIX readback source only"
     if: >-
-      github.event.before == 'c9c8f082623de5166104e8df7dd015245e3f37a2' &&
+      github.event.before == '102ec91bcb21cd19db120007e9ff4e2910bd6513' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -1136,7 +1136,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq 'c9c8f082623de5166104e8df7dd015245e3f37a2' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq '102ec91bcb21cd19db120007e9ff4e2910bd6513' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -1151,7 +1151,7 @@ jobs:
               $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_FIXTURES' 30859 'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' 31194 '58545910886a40a774b8c39958df9afce889ec512d8a364c453ec024e58d1ebc'
               $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 20284 'bc0f43b6dee960c12cd39ecd72750e6ac4ea2ae3a3aedfff3a97457f633985ba' 20570 'fc4453518c75f062c997cd657e310c150ddce6fb93015b27508ee902c8302500'
               foreach($n in @('FLITZ_PRIVATE_MSIX_READER','FLITZ_PRIVATE_MSIX_FIXTURES','FLITZ_PRIVATE_MSIX_TOOL')){
-                  [Environment]::SetEnvironmentVariable($n,$null,[EnvironmentVariableTarget]::Process)
+                  [Environment]::SetEnvironmentVariable($n,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
                   Require ($null-eq[Environment]::GetEnvironmentVariable($n,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
               }
               Verify-LiteralAst $readerText @(
