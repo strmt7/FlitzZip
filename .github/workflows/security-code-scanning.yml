@@ -820,6 +820,10 @@ jobs:
             BOOTSTRAP="tools/semgrep_active_wcmatch_bootstrap.py"
             SOURCE=(52331,"bfb72c10432b690ad7b526aaf2ee5c85297b389403d68e40e6ccd554d1aa031b")
             ACTOR=(10161,"61a147fc100770e19bb3d9c18d701960cf4b1b7815f20d99fd2d8dde0b7e0603")
+            ACTIVE=("semgrep-1.185.0+flitzzip.security1-"
+                    "cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314-none-manylinux_2_34_x86_64.whl")
+            ACTIVE_SHA="1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab"
+            ACTIVE_CAP=512*MIB
             STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
             READ=os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK
             DIR=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC
@@ -985,6 +989,25 @@ jobs:
                     need(pinned==want and mark(p.lstat())==m and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
                     self.files[p]=(fd,m,parent,want)
                     return raw,m
+                def active_extent(self):
+                    # The producer manifest's bytes field is the upstream compressed input,
+                    # not this distinct, SHA-pinned, active derived ZIP_STORED object.
+                    # Hold a read-only independent descriptor without a flock: the child owns
+                    # its existing exclusive flock. No body is collected or exported.
+                    p=TEMP/"semgrep-distribution"/ACTIVE
+                    parent=self.directory(p.parent);need(p not in self.files and len(self.fds)<64)
+                    need(bounded_names(parent,2)=={ACTIVE,"receipt.json"})
+                    prior=mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))
+                    fd=self.add(os.open(p.name,READ,dir_fd=parent));m=mark(os.fstat(fd))
+                    need(stat.S_ISREG(m[2])and tuple(m[3:5])==self.owner and m[5]==1 and not m[2]&0o7022
+                         and 0<m[6]<=ACTIVE_CAP and m==prior==mark(p.lstat())
+                         and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
+                    self.identity(m);pinned,raw=read_same(fd,m,self.deadline)
+                    need(raw is None and pinned==(m[6],ACTIVE_SHA)and mark(p.lstat())==m
+                         and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m
+                         and bounded_names(parent,2)=={ACTIVE,"receipt.json"})
+                    self.files[p]=(fd,m,parent,pinned)
+                    return pinned,parent
                 def repeat(self):
                     for p,(fd,m,parent)in self.dirs.items():
                         need(mark(os.fstat(fd))[:6]==m[:6]==mark(p.lstat())[:6])
@@ -1100,7 +1123,9 @@ jobs:
                 raise Hold()
             def exact(r,expected):
                 need(all(type(r[k])is type(v)and r[k]==v for k,v in expected.items()))
-            def child_result(raw,rc):
+            def child_result(raw,rc,active_pin):
+                need(type(active_pin)is tuple and len(active_pin)==2 and type(active_pin[0])is int
+                     and 0<active_pin[0]<=ACTIVE_CAP and type(active_pin[1])is str and active_pin[1]==ACTIVE_SHA)
                 prefix=b"FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R3 "
                 need(raw.startswith(prefix)and raw.endswith(b"\n")and raw.count(b"\n")==1)
                 body=raw[len(prefix):-1]
@@ -1125,7 +1150,7 @@ jobs:
                       "known_sealed_close":True,"source_mutation_probe":"NO","active_body_read":"YES","candidate_actual_derived":"YES",
                       "new_network":"NO","artifact_upload":"NO","scanner_change":"NO","policy_applied":"NO","distribution_rights":"UNASSESSED",
                       "candidate_filename":"semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl",
-                      "source_bytes":72302138,"source_sha256":"1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab",
+                      "source_bytes":active_pin[0],"source_sha256":ACTIVE_SHA,
                       "edited_metadata_members":3,"added_notice_members":1,"publisher_notice_bytes":26526,
                       "publisher_notice_sha256":"20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331","engine_mode":0o100755,"wcmatch":"13.0.2","bracex":"3.4","target_python":"3.14.8",
                       "supplier_execution":"NO","install":"NO","activation":"NO","successor":"NO"}
@@ -1157,11 +1182,13 @@ jobs:
                              for fd,v in zip(dirs,expected,strict=True))
                          and bounded_names(dirs[0],3)=={"home","tmp"}and not bounded_names(dirs[1],1)and not bounded_names(dirs[2],1))
                     PHASE="source";raw,_=held.file(WORK/BOOTSTRAP,SOURCE,held.owner,0o644)
+                    active_pin,distfd=held.active_extent()
                     need(raw.endswith(b"\n")and b"\r" not in raw and b"\0" not in raw)
                     held.repeat();PHASE="sealed";fd,reader,path,m=seal_source(held,raw)
                     PHASE="direct";output,rc=direct(reader,stage,len(raw),held.deadline)
-                    PHASE="typed";typed=child_result(output,rc)
+                    PHASE="typed";typed=child_result(output,rc,active_pin)
                     PHASE="repeat";verify_seal(held,fd,reader,path,m,raw);held.repeat()
+                    need(bounded_names(distfd,2)=={ACTIVE,"receipt.json"})
                     names=bounded_names(dirs[0],4);want={"home","tmp"};candidate="semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl"
                     need(names==want|{candidate}if rc==0 else names in(want,want|{candidate}))
                     need(all(mark(os.fstat(fd))==v and not bounded_names(fd,1)for fd,v in zip(dirs[1:],expected[1:],strict=True)))
@@ -1309,9 +1336,9 @@ jobs:
           verify_sources
           verify_parent_literal() {
             local digest
-            [[ "${#FLITZ_R3_PARENT_SOURCE}" == 21986 ]] || hold parent-extent
+            [[ "${#FLITZ_R3_PARENT_SOURCE}" == 23783 ]] || hold parent-extent
             read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_PARENT_SOURCE" | /usr/bin/gnusha256sum) || hold parent-digest
-            [[ "$digest" == cbf72541dbbc326944dab388177cb32af1afdac4d55614a684b86abaa2442648 ]] || hold parent-digest
+            [[ "$digest" == 2f317ecded686c19fd16e011f2cdae5506b789c692fd2f9df9dad9fb85b5e670 ]] || hold parent-digest
           }
           verify_parent_literal
           readonly FLITZ_R3_PARENT_SOURCE
