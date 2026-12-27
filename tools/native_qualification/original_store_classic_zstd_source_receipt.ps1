@@ -374,7 +374,7 @@ function Read-ZstdTrackingText([string]$Path,[long]$Cap) {
     return $receipt
 }
 
-function Convert-ZstdTrackingGroups([string]$Text) {
+function Convert-ZstdTrackingGroup([string]$Text) {
     # Microsoft read/write tlog grammar: caret roots, pipe-separated full
     # paths, one following path per row. This is intentionally narrower than
     # an arbitrary MSBuild log parser and never resolves or opens its paths.
@@ -458,7 +458,7 @@ function Get-ZstdTargetTracking([string]$Build) {
             Assert-ZstdRelationGate ($member.Count -eq 1 -and $total -lt 33554432L) '_ZSTD_TRACKING_NUMBER'
             $role=Read-ZstdTrackingText (Join-Path $root $member[0]) ([Math]::Min(8388608L,33554432L-$total))
             $total+=$role.bytes
-            $part=Convert-ZstdTrackingGroups $role.content
+            $part=Convert-ZstdTrackingGroup $role.content
             Assert-ZstdRelationGate ($aggregate.Count+$part.Count -le 256) '_ZSTD_TRACKING_GROUP_CAP'
             foreach ($group in $part) { $aggregate.Add($group) }
             $pins.Add([ordered]@{role=$expected;bytes=$role.bytes;sha256=$role.sha256;mark=$role.mark})
@@ -470,7 +470,7 @@ function Get-ZstdTargetTracking([string]$Build) {
     return [ordered]@{pins=$pins.ToArray();groups=$groups;bytes=$total;directoryMark=$before}
 }
 
-function Get-ZstdExpectedObjectRows([string]$Repo,[string]$Build,$Context) {
+function Get-ZstdExpectedObjectRow([string]$Repo,[string]$Build,$Context) {
     $sourceRoot=Join-Path $Build 'zstd-v1.5.7-source\zstd-1.5.7'
     $objectRoot=Join-Path $Build 'libzstd_shared.dir\Release'
     $rows=[Collections.Generic.List[object]]::new()
@@ -843,7 +843,7 @@ function Test-ZstdSyntheticRelation {
     $model=[ordered]@{source=[ordered]@{compileRoles=$roles.ToArray();resourceRole=$resource;
         projectSourceLF=$local.ToArray();expectedDefinitions=$defines}}
     $context=[ordered]@{model=$model;expected=$upstream}
-    $expected=Get-ZstdExpectedObjectRows $repo $build $context
+    $expected=Get-ZstdExpectedObjectRow $repo $build $context
     $readGroups=[Collections.Generic.List[object]]::new()
     $writeGroups=[Collections.Generic.List[object]]::new()
     $rcRead=$null;$rcWrite=$null
@@ -881,14 +881,14 @@ function Test-ZstdSyntheticRelation {
     $graph=Get-ZstdGraphCompileReceipt $repo $build $context $target
     $readText=Convert-ZstdSyntheticTracking $readGroups.ToArray()
     $writeText=Convert-ZstdSyntheticTracking $writeGroups.ToArray()
-    $parsedRead=Convert-ZstdTrackingGroups $readText
-    $parsedWrite=Convert-ZstdTrackingGroups $writeText
-    $parsedRcRead=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @($rcRead))
-    $parsedRcWrite=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @($rcWrite))
+    $parsedRead=Convert-ZstdTrackingGroup $readText
+    $parsedWrite=Convert-ZstdTrackingGroup $writeText
+    $parsedRcRead=Convert-ZstdTrackingGroup (Convert-ZstdSyntheticTracking @($rcRead))
+    $parsedRcWrite=Convert-ZstdTrackingGroup (Convert-ZstdSyntheticTracking @($rcWrite))
     $dll=Join-Path $build 'Release\libzstd.dll'
-    $linkInput=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @([ordered]@{
+    $linkInput=Convert-ZstdTrackingGroup (Convert-ZstdSyntheticTracking @([ordered]@{
         roots=$objectRoots.ToArray();rows=@('C:\fixture\stock\kernel32.lib')}))
-    $linkOutput=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @([ordered]@{
+    $linkOutput=Convert-ZstdTrackingGroup (Convert-ZstdSyntheticTracking @([ordered]@{
         roots=$objectRoots.ToArray();rows=@($dll,(Join-Path $build 'Release\libzstd.lib'))}))
     $resultRead=Test-ZstdCompileTracking $parsedRead $expected $false $false $repo $context
     $resultWrite=Test-ZstdCompileTracking $parsedWrite $expected $false $true $repo $context
@@ -903,11 +903,11 @@ function Test-ZstdSyntheticRelation {
         $resultRcRead.sourceRoots -eq 1 -and $resultRcWrite.objectOutputs -eq 1 -and
         $linkRead.objectResources -eq 41 -and $linkWrite.dllOutputs -eq 1) '_ZSTD_PURE_POSITIVE'
     # Five parser refusals. Each independently leaves its other inputs intact.
-    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ($readText.Replace([string][char]13,''))} '_ZSTD_TRACKING_LINE'
-    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ($readText.Substring(0,$readText.Length-1))} '_ZSTD_TRACKING_LINES'
-    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ('relative'+[char]13+[char]10+'relative'+[char]13+[char]10)} '_ZSTD_TRACKING_ROW_CAP'
-    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ('^relative'+[char]13+[char]10+'relative'+[char]13+[char]10)} '_ZSTD_TRACKING_PATH'
-    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ('^C:\fixture\a.c'+[char]13+[char]10+'^C:\fixture\b.c'+[char]13+[char]10+'C:\fixture\b.obj'+[char]13+[char]10)} '_ZSTD_TRACKING_EMPTY_GROUP'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroup ($readText.Replace([string][char]13,''))} '_ZSTD_TRACKING_LINE'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroup ($readText.Substring(0,$readText.Length-1))} '_ZSTD_TRACKING_LINES'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroup ('relative'+[char]13+[char]10+'relative'+[char]13+[char]10)} '_ZSTD_TRACKING_ROW_CAP'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroup ('^relative'+[char]13+[char]10+'relative'+[char]13+[char]10)} '_ZSTD_TRACKING_PATH'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroup ('^C:\fixture\a.c'+[char]13+[char]10+'^C:\fixture\b.c'+[char]13+[char]10+'C:\fixture\b.obj'+[char]13+[char]10)} '_ZSTD_TRACKING_EMPTY_GROUP'
     # Seven compile/RC relation refusals.
     Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking @($parsedWrite[0],$parsedWrite[0]) $expected $false $true $repo $context} '_ZSTD_TRACKING_COMPILE_ROOT'
     Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking @($parsedWrite[0]) $expected $false $true $repo $context} '_ZSTD_TRACKING_COMPILE_COUNT'
