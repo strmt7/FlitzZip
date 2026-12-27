@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '25818a77ffa69678bf757bd8b71c2710f6b1935d'
+$ExpectedParent = '6215ba7e2856dfedf4542000358a56e8184f968d'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -30,7 +30,7 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',91103L,'0a539bb85557cd3cbd838d6546fb0c0fe9463681c75f3521517a4cd06f37075f')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',96451L,'601e71eca7c00d1684552c6697f3d523adf97d5277142d8c2aaac6d8f172703f')
     ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'7c5bb9fc6c997ac04d6ee333d1d46b86a20267b43aa63946477b5347edf6086e')
 )
 $ClassicPhysicalInputRoles = @(
