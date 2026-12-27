@@ -1416,3 +1416,19 @@ authorize wheel redistribution, or activate the 0.9.7 dependency lock.
 ### Private Semgrep candidate wheel observation source
 
 Only newly authored, copyrightable first-party expression in the bounded private wheel-observation addition to `.github/workflows/security-code-scanning.yml` is subject to the Flitz Non-Commercial Source License, and only to the extent its copyright is owned by Flitz. Existing historical grants and contributor rights remain unchanged. Third-party wheel contents, publisher metadata, dependency lock facts, license texts and notices are not relicensed by this entry. This source qualification grants no commercial title, patent clearance, vendor redistribution permission, Store admission, or authority to install or activate a dependency.
+
+## Original Crawl4AI source-worker separation and regression contract
+
+The existing first-party source worker in `tools/crawl4ai_097_source_build.py` is
+relocated to `tools/crawl4ai_097_source_worker.py` without changing the prior
+license or historical grants for that expression. Under the existing Flitz
+original-owner terms, only newly authored, copyrightable original expression
+owned by Efstratios Mitridis in the worker-body admission, direct-import tests,
+and corresponding fixed source-contract job is governed by those terms.
+
+This change does not acquire or execute a publisher archive, alter the active
+0.9.5 launcher or lock, install or activate Crawl4AI 0.9.7, or change any
+third-party license or distribution right. Publisher source, notices,
+dependency facts and independent historical grants remain separate. The
+protected ordinary source contracts remain synthetic and do not establish
+runtime, product redistribution, title, signing, Store admission or fee rights.
