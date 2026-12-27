@@ -82,13 +82,13 @@ ACTOR_LEAF = "tools/semgrep_active_wcmatch_held.py"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        23309,
-        "ac02d9ae6d121d38b1d6faf36a149d4fdc9dbcd952f69814cf723657e3913987",
+        24041,
+        "607bf07df1e65eeb939dfde90d25c88809c65c7b1c97608b21be4acaf00602fe",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        19369,
-        "c2d7f861cfacc226a0540be1ebab773d39393ee695a6598b4923e10296281861",
+        20423,
+        "a7895854c16d8bbb67bedca51d7c4f0c33a0c5b20b5e22fcfdf49af3cb9bf399",
     ),
     (
         ".github/requirements/semgrep-distribution.json",
@@ -117,7 +117,7 @@ SEALS = 0x002F
 ANON_NAME = "flitz-r3-held-original-source"
 SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
-ARCHIVE_PIN = (52483, "4416bd68935b30ebc9981e5d66afef8b6d2027ae248efec8c7f0169157752421")
+ARCHIVE_PIN = (54269, "88efcd6cd0abd23ecfc2e4c26628940a3a93069f2429b0a0aa151ebeb5470016")
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1
@@ -1116,7 +1116,14 @@ def main():
                     in (
                         "unassessed",
                         "data-shape",
-                        "data-scheme",
+                        "data-scheme-purelib-semdep",
+                        "data-scheme-purelib-semgrep",
+                        "data-scheme-purelib-other",
+                        "data-scheme-platlib",
+                        "data-scheme-headers",
+                        "data-scheme-scripts",
+                        "data-scheme-data",
+                        "data-scheme-other",
                         "data-root",
                         "direct-shape",
                         "info-shape",
@@ -1312,8 +1319,9 @@ except BaseException:
         fixed = {"unentered", "outer-guard", "actor-observation", "actor-hold", "returned-sticky"}
         member_pattern = (
             r"q-9-member-(?:input|output)-(?:0|[1-9][0-9]{0,2}|[1-3][0-9]{3}|"
-            r"40[0-8][0-9]|409[0-5])-field-(?:0(?:-class-(?:data-shape|data-scheme|data-root|"
-            r"direct-shape|info-shape|path-shape))?|[1-9]|1[0-3])"
+            r"40[0-8][0-9]|409[0-5])-field-(?:0(?:-class-(?:data-shape|"
+            r"data-scheme-(?:purelib-(?:semdep|semgrep|other)|platlib|headers|scripts|data|other)|"
+            r"data-root|direct-shape|info-shape|path-shape))?|[1-9]|1[0-3])"
         )
         if type(detail) is str and (
             detail in fixed
