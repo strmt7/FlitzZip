@@ -1297,3 +1297,7 @@ terms remain unchanged. This bounded explicit classic candidate graph and
 first-party synthetic fixture observation does not establish complete format
 parity, dynamic loader closure, commercial title, patent, Windows signing,
 installation, packaging or Store eligibility. No submission is authorized.
+
+### Original Store Stage B fixed Python stock body hashes
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the fixed ordinary Python stock body-pin observer and its bounded one-event workflow is designated under the existing owner-original terms, to the extent the project owner holds the applicable rights. Installed CPython bodies, existing source, runtime and license terms are not newly designated or redistributed. This distinct observation binds measured nominal roles to same-held bounded body hashes and known managed retirement only. It does not invoke Python, a compiler or loader, authorize installation, packaging, signing, Store eligibility, publication or submission, or establish native identity, effective access, stock bytecode execution, tool or runtime redistribution rights, or alter any existing grant.
