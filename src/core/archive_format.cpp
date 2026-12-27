@@ -2,6 +2,7 @@
 
 #include "core/archive_index.hpp"
 #include "core/archive_history_index.hpp"
+#include "core/result.hpp"
 
 #include <algorithm>
 #include <array>
@@ -16,6 +17,12 @@ namespace flitzzip {
 namespace {
 
 constexpr std::size_t kArchiveProbeBytes = 0x8806U;
+
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+constexpr bool kWimOperationsAvailable = false;
+#else
+constexpr bool kWimOperationsAvailable = true;
+#endif
 
 constexpr std::array<ArchiveFormatInfo, 38> kFormatRegistry{{
     {ArchiveFormat::Unknown, "unknown", "Unknown archive", "", false, false, false, false},
@@ -51,7 +58,8 @@ constexpr std::array<ArchiveFormatInfo, 38> kFormatRegistry{{
     {ArchiveFormat::Xxe, "xxe", "XXEncode (.xxe)", ".xxe", false, true, false, true},
     {ArchiveFormat::Uue, "uue", "UUencode (.uue)", ".uue,.uu", false, true, false, true},
     {ArchiveFormat::Lha, "lha", "LHA/LZH (.lha)", ".lha,.lzh", false, true, false, true},
-    {ArchiveFormat::Wim, "wim", "Windows Imaging (.wim)", ".wim", false, true, false, true},
+    {ArchiveFormat::Wim, "wim", "Windows Imaging (.wim)", ".wim", false, kWimOperationsAvailable, false,
+     kWimOperationsAvailable},
     {ArchiveFormat::SplitWim, "swm", "Split WIM (.swm)", ".swm", false, false, false, false},
     {ArchiveFormat::Xar, "xar", "XAR (.xar)", ".xar", false, true, false, true},
     {ArchiveFormat::Deb, "deb", "Debian package (.deb)", ".deb", false, true, false, true, true},
@@ -104,7 +112,7 @@ constexpr auto kFormatExtensionRegistry = std::to_array<ArchiveFormatExtensionIn
     {ArchiveFormat::Uue, ".uu", "UUencode (.uu)", false, true},
     {ArchiveFormat::Lha, ".lha", "LHA/LZH (.lha)", false, true},
     {ArchiveFormat::Lha, ".lzh", "LHA/LZH (.lzh)", false, true},
-    {ArchiveFormat::Wim, ".wim", "Windows Imaging (.wim)", false, true},
+    {ArchiveFormat::Wim, ".wim", "Windows Imaging (.wim)", false, kWimOperationsAvailable},
     {ArchiveFormat::SplitWim, ".swm", "Split WIM (.swm)", false, false},
     {ArchiveFormat::Xar, ".xar", "XAR (.xar)", false, true},
     {ArchiveFormat::Deb, ".deb", "Debian package (.deb)", false, true},
@@ -569,6 +577,15 @@ ArchiveFormat detect_by_extension(const std::filesystem::path& path) {
 }
 
 }  // namespace
+
+bool store_candidate_disables_archive_format(ArchiveFormat format) noexcept {
+    return !kWimOperationsAvailable && (format == ArchiveFormat::Wim || format == ArchiveFormat::SplitWim);
+}
+
+void require_store_candidate_archive_format_available(ArchiveFormat format) {
+    if (store_candidate_disables_archive_format(format))
+        throw ArchiveError("WIM/ESD support is not available in this Store candidate");
+}
 
 // Purpose: Return the static registry of real archive/container formats known to FlitzZip.
 // Inputs: None.

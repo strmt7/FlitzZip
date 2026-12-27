@@ -418,6 +418,10 @@ void MainWindow::run_security_review(const std::vector<std::filesystem::path>& s
         for (const auto& source : sources) {
             stage = SecurityReviewStage::Archive;
             const auto pinned = pin_source_file(source);
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+            const auto format = detect_archive_format(pinned.path());
+            require_store_candidate_archive_format_available(format);
+#endif
             const auto source_name = path_diagnostic_utf8(pinned.path().filename());
             const auto source_path = path_diagnostic_utf8(pinned.path());
             progress.set_current(source_name);
@@ -444,7 +448,9 @@ void MainWindow::run_security_review(const std::vector<std::filesystem::path>& s
                 }
             }
             stage = SecurityReviewStage::Archive;
+#if !defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) || !FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
             const auto format = detect_archive_format(pinned.path());
+#endif
             const auto stats = validate_detected_archive(
                 format, pinned.path(), gpu_required,
                 [this](const ProgressSnapshot& snapshot) { publish_progress_snapshot_or_cancel(snapshot); },

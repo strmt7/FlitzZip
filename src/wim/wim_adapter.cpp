@@ -721,6 +721,17 @@ bool decode_classic_wim_chunk(classic_wim::Codec codec, classic_wim::View packed
     return false;
 }
 
+// The distinct security-reference verifier reports impossible XPRESS geometry
+// through the existing checked stream refusal, without entering Cabinet.
+bool decode_classic_wim_security_reference_chunk(classic_wim::Codec codec, classic_wim::View packed,
+                                                 std::span<classic_wim::Byte> output) {
+    if (codec == classic_wim::Codec::xpress &&
+        !wim_detail::cabinet_xpress_geometry_allowed(packed.size(), output.size())) {
+        return false;
+    }
+    return decode_classic_wim_chunk(codec, packed, output);
+}
+
 // Retain the production path policy for every long or short component.
 // Raw metadata has independently checked UTF16 scalar and component syntax.
 bool classic_unicode_component(std::string_view name) {
@@ -1171,7 +1182,7 @@ read_streamed_classic_security_reference_totals(const PinnedSourceFile& source, 
             [&source](std::uint64_t offset, std::span<classic_wim::Byte> scratch) {
                 return source.exact_read_at(offset, scratch);
             },
-            decode_classic_wim_chunk,
+            decode_classic_wim_security_reference_chunk,
             [&] {
                 require_current();
                 invoke_archive_checkpoint(checkpoint);

@@ -84,6 +84,11 @@ std::span<const ArchiveFormatExtensionInfo> archive_format_extension_registry();
 // Outputs: Returns registry metadata; unknown inputs map to the unknown entry.
 const ArchiveFormatInfo& archive_format_info(ArchiveFormat format);
 
+// The explicit Store candidate recognizes WIM/SWM but offers no WIM/ESD operations.
+// Other build profiles retain their existing behavior. No filesystem access.
+bool store_candidate_disables_archive_format(ArchiveFormat format) noexcept;
+void require_store_candidate_archive_format_available(ArchiveFormat format);
+
 // Purpose: Look up extension-specific display metadata by exact extension.
 // Inputs: `extension` is a case-insensitive supported extension such as `.zip` or `.tar.gz`.
 // Outputs: Returns the matching row, or an unknown row when the extension is not registered.

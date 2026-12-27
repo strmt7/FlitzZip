@@ -132,6 +132,10 @@ void MainWindow::launch_extract_job(ExtractJobRequest captured) {
                 const auto& archive = request.archives[index];
                 const auto& output = request.outputs[index];
                 const auto archive_source = pin_source_file(archive);
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+                const auto archive_format = detect_archive_format(archive_source.path());
+                require_store_candidate_archive_format_available(archive_format);
+#endif
                 if (request.integrity) {
                     const auto hash = hash_path(archive_source.path(), IntegrityMode::Sha256);
                     append_history_entry("Security", path_diagnostic_utf8(archive.filename()),
@@ -148,7 +152,9 @@ void MainWindow::launch_extract_job(ExtractJobRequest captured) {
                 auto progress_callback = [this](const ProgressSnapshot& snapshot) {
                     publish_progress_snapshot_or_cancel(snapshot);
                 };
+#if !defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) || !FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
                 const auto archive_format = detect_archive_format(archive_source.path());
+#endif
                 OperationStats stats;
                 const auto extraction_start = std::chrono::steady_clock::now();
                 std::function<void(const std::filesystem::path&)> inspect_output;

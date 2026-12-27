@@ -355,6 +355,8 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
 
 // Resolve a concrete format or leave unsupported and synthetic format tokens unrouted.
 const ArchiveRoute* route_for(ArchiveFormat format) {
+    if (store_candidate_disables_archive_format(format))
+        return nullptr;
     const auto match = std::ranges::find(kArchiveRoutes, format, &ArchiveRoute::format);
     return match == kArchiveRoutes.end() ? nullptr : &*match;
 }
@@ -392,6 +394,7 @@ ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
 
 OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, const Path& output,
                                  const CompressOptions& options, const ProgressCallback& progress) {
+    require_store_candidate_archive_format_available(format);
     if (options.history && format != ArchiveFormat::FlitzZip) {
         throw ArchiveError("CPU history mode is available only for native FLZIP creation");
     }
@@ -437,6 +440,7 @@ OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, c
 
 OperationStats extract_archive_as(ArchiveFormat format, const Path& archive, const Path& destination,
                                   const ArchiveExtractionOptions& options, const ProgressCallback& progress) {
+    require_store_candidate_archive_format_available(format);
     if (format == ArchiveFormat::Unknown) {
         throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(archive));
     }
