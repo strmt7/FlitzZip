@@ -487,7 +487,7 @@ function Invoke-ClassicBuildReceipt([string]$Repo,$ZstdContext=$null) {
     $zstdProjectBefore=$null
     if ($null -ne $ZstdContext) {
         $graph=Read-Graph $Build $ZstdContext ([ref]$zstdGraphBefore)
-        $zstdExpected=Get-ZstdExpectedObjectRows $Repo $Build $ZstdContext
+        $zstdExpected=Get-ZstdExpectedObjectRow $Repo $Build $ZstdContext
         $zstdPatchedBefore=Get-ZstdPatchedSourceReceipt $Repo $Build $ZstdContext $true
         $zstdProjectBefore=Get-ZstdTargetProject $Build $zstdExpected
     } else { $graph=Read-Graph $Build }

@@ -30,7 +30,7 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',64566L,'7e63959c01c1958d7c3eb995b4cd678245dd2e38046e78d0ca089f1090dc261f')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',64551L,'dfb319c308af48c35cd46b573655edbab486ca7e69775327c1a91d20f1f32099')
     ,@('tools/native_qualification/zstd_same_build_source_relation.json',57713L,'a931aa189978d08629559289cea8f1eb18cbe514e1f99470273573569cfd595d')
 )
 $ClassicPhysicalInputRoles = @(
@@ -792,12 +792,12 @@ function Invoke-ClassicPythonDirect([string]$exe,[string[]]$arguments,[string]$c
 function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
     $pin=if ($Role -ceq 'graph') {
         [ordered]@{path='tools/native_qualification/original_store_classic_graph_core.ps1'
-            rawBytes=36950;rawSha='4769990d686c703cea4daf83ca5e74427397857589e7a06b9c1b3e2bf7a16818'
-            canonicalBytes=36393;canonicalSha='d45476325cb02b79189a01f315989a50b15fbe0fa3d9de52ae4914f890b9e5fc'}
+            rawBytes=36949;rawSha='6999de19803988cbb026d3164ab6194025252fc425602e5e7258871defe1a862'
+            canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=64566;rawSha='7e63959c01c1958d7c3eb995b4cd678245dd2e38046e78d0ca089f1090dc261f'
-            canonicalBytes=63568;canonicalSha='357a53107c4fdd800e21f5fe694253d822b3072f9a5f55cfc449f7852d788332'}
+            rawBytes=64551;rawSha='dfb319c308af48c35cd46b573655edbab486ca7e69775327c1a91d20f1f32099'
+            canonicalBytes=63553;canonicalSha='fedf12865c6ddf948846400e0abb2cce815cf043c4a5b108aa60dd07d95a27bd'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
@@ -840,8 +840,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                     'Assert-ZstdRelationGate', 'Read-ZstdFixedRole', 'Read-ZstdRelationText',
                     'Get-ZstdExpectedSourceSet', 'Get-ZstdProjectSourceReceipt', 'Get-ZstdOwnedDirectoryReceipt',
                     'Test-ZstdSourceRoster', 'Test-ZstdNoticePresence', 'Get-ZstdPatchedSourceReceipt',
-                    'Get-ZstdGraphCompileReceipt', 'Read-ZstdTrackingText', 'Convert-ZstdTrackingGroups',
-                    'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRows', 'Get-ZstdTargetProject',
+                    'Get-ZstdGraphCompileReceipt', 'Read-ZstdTrackingText', 'Convert-ZstdTrackingGroup',
+                    'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRow', 'Get-ZstdTargetProject',
                     'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Test-ZstdLinkTracking',
                     'Get-ZstdObjectReceipt', 'Get-ZstdEvidenceDigest', 'Get-ZstdBuildTrackingReceipt',
                     'Get-ZstdStagedReceipt','Test-ZstdSyntheticRelation'
