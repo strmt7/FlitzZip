@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '66da06b57aa589d38972fb1bb0b2f4e7d206288d' &&
+      github.event.before == '088cec2c990684e117dcc7be8d013303375f3de5' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -689,6 +689,22 @@ jobs:
                     "TAR_UID",
                     "TERMS_GEOMETRY",
                     "TERMS_MISSING",
+                    "TERMS_TEXT_EXTENT",
+                    "TERMS_TEXT_MODE",
+                    "TERMS_UTF8",
+                    "TERMS_CONTROL",
+                    "TERMS_LINES",
+                    "TERMS_ROWS",
+                    "TERMS_EMPTY_SECTION",
+                    "TERMS_PRIMARY",
+                    "TERMS_NORMALIZED",
+                    "TERMS_STATE",
+                    "TERMS_ROLE",
+                    "TERMS_PIN",
+                    "TERMS_ARCHIVE",
+                    "TERMS_INVENTORY",
+                    "TERMS_RECEIPT_BOUND",
+                    "TERMS_OBSERVATION_UNKNOWN",
                     "UNEXPECTED_LINK",
                 )
             )
@@ -1057,6 +1073,7 @@ jobs:
                     tls.sendall(t1_REQUEST)
                     state["phase"] = "headers"
                     extent, prefix = t1_read_head(tls, deadline, admit_headers)
+                    t1_need(extent == t3_ARCHIVE_BYTES)
                     state["headersAccepted"] = True
                     state["phase"] = "stage"
                     t1_remaining(deadline)
@@ -1110,7 +1127,7 @@ jobs:
                     t1_need(state["transfer"] == extent and not prefix)
                     state["framedEOF"] = True
                     received = (a.hexdigest(), b.hexdigest())
-                    t1_need(received[0] == t1_SHA512_EXPECTED)
+                    t1_need(received == (t1_SHA512_EXPECTED, t3_ARCHIVE_SHA256))
                     got = t1_file_hash(writer, extent, deadline)
                     t1_need(got == received and os.fstat(writer).st_size == extent)
                     state["phase"] = "seal"
@@ -1166,6 +1183,7 @@ jobs:
                         and writer is None
                         and reader is not None
                     )
+          FLITZ_DEVSKIM_SDK_CHILD_3: |2
                     t1_need(not audit.bad and audit.expected is None and all(n == 1 for n in audit.counts.values()))
                     t1_need(t1_identity(os.fstat(basefd)) == base_identity and received is not None and got == received)
                     # Exact T1 digest remains evidence if T2 later refuses, but the
@@ -1174,8 +1192,9 @@ jobs:
                     state["phase"] = "inert"
                     state["inertReason"] = "INERT_UNKNOWN"
                     t1_remaining(deadline)
-          FLITZ_DEVSKIM_SDK_CHILD_3: |2
-                    inventory = inspect(t1_BorrowedFDReader(reader, deadline), state["transfer"], deadline=deadline)
+                    t1_need(inspect is t3_inspect_archive)
+                    inventory = inspect(t1_BorrowedFDReader(reader, deadline), state["transfer"],
+                                        archive_sha256=received[1], deadline=deadline)
                     t1_remaining(deadline)
                     state["phase"] = "inert-verify"
                     state["inertReason"] = "INERT_VERIFICATION_HOLD"
@@ -1399,6 +1418,24 @@ jobs:
                         t2_need(not any(self.take(pad)), "TAR_PADDING")
                     return digest.digest(), bytes(gathered)
 
+                def fixed_terms_body(self, name, size):
+                    # Separate from GNU metadata collection; only two exact root FILE roles.
+                    matches = [row for row in t3_TERMS if row[0] == name] if type(name) is bytes else []
+                    t2_need(len(matches) == 1 and type(size) is int and size == matches[0][1], "TERMS_ROLE")
+                    gathered = bytearray()
+                    digest = hashlib.sha256()
+                    left = size
+                    while left:
+                        piece = self.take(min(t2_CHUNK, left))
+                        digest.update(piece)
+                        gathered += piece
+                        left -= len(piece)
+                    pad = (-size) % t2_BLOCK
+                    if pad:
+                        t2_need(not any(self.take(pad)), "TAR_PADDING")
+                    t2_need(len(gathered) == size and digest.hexdigest() == matches[0][2], "TERMS_PIN")
+                    return digest.digest(), bytes(gathered)
+
 
             def t2_parse_header(header):
                 t2_need(len(header) == t2_BLOCK and header != t2_ZERO_BLOCK, "TAR_HEADER")
@@ -1481,7 +1518,240 @@ jobs:
                                          "LONG_LINK_RESOLVED" if long_target else "LINK_RESOLVED")
 
 
-            def t2_inspect_archive(reader, compressed_extent, decoded_cap=t2_MAX_DECODED, deadline=None):
+            # Fixed original terms core from the separately tested exact source; only identifier namespace changed.
+            t3_TERMS = (
+                (b"LICENSE.txt", 1116,
+                 "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"),
+                (b"ThirdPartyNotices.txt", 92819,
+                 "a23b002c46aefb09cc66525318ccb6db0023f1cee96c35918a13bdb0242b6896"),
+            )
+            t3_ARCHIVE_BYTES = 243163691
+            t3_ARCHIVE_SHA256 = "503f51433c556f1e9c7dacfd2f30d0c77fa4a4d0d9fb0d80859255a15f7fd56f"
+            t3_INVENTORY_BYTES = 532
+            t3_INVENTORY_SHA256 = "cd187d39fdc47e08aafa38b0a18e651f2017c97d5f858889f2c13c8645891c4d"
+            t3_MAX_TEXT = 92819
+            t3_MAX_LINES = 10000
+            t3_MAX_LINE = 8192
+            t3_MAX_ROWS = 128
+            t3_MAX_RECEIPT = 49152
+            # Source ordinal 0: runtime v10.0.16; 1: ASP.NET Core v10.0.16;
+            # 2: SDK root v10.0.405; 3: SDK NetAnalyzers v10.0.405.
+            # Exact published text section extent/hash only, no supplier text or inferred grant.
+            t3_PRIMARY = (
+                (0, 0, 361, "b26ebf0842639cfbb167369871c5066cbf573a81a43e351a25c3e256fc66ff43"),
+                (0, 1, 234, "dd6b49f15c8337ff6713f9845d2a008b9de5d6c2ae41334832eebe1de3a3dbfd"),
+                (0, 2, 309, "8a31036c14b8d1bfd57eb7ccfe310706c24f8bab61ce96955109ed012ca2c0f7"),
+                (0, 3, 1796, "efa92d47e4612103c32c7ab90ca5e14f3fc7b6ba6cf3585723856f4d2fde3176"),
+                (0, 4, 5062, "b667899426587f9d4e5a41f5c6ae1d1f4e99455365370f4109a7ad39cf5ddae8"),
+                (0, 5, 1013, "df7ef1852b7426871c339cc59457009c22b5bb753e2bf070f04d29bde2b9b4aa"),
+                (0, 6, 310, "339a8169fd28cb35707a00fe4171dd0383a62f9fbf0136c27a36ee5250519762"),
+                (0, 7, 1212, "83f347521df2eb7ebadafc02c00f406361d4eb5a36cc16d62b44c8b7479ac703"),
+                (0, 8, 1186, "5cdbba9a9c859bdb66290fe7fba46da60721d56ba1c82d0969734eeb62a417ac"),
+                (0, 9, 383, "33e9f6eef67e72cc5af8768639002d098ca7cd813472fb84bc72a3de17d686dc"),
+                (0, 10, 1354, "711a321100c4a36af05e1934938cbddffb6488be22e347c430f9bcc7a5373eb9"),
+                (0, 11, 2239, "327d63b186665c86b25ed07b0e89d4f6d3c11e03e6b446cb46840e463fd26a5a"),
+                (0, 12, 1924, "6c8410cde8b09b7a158161cf2973f79d6a9b64a576da9d779e40d18a39fee734"),
+                (0, 13, 559, "4d5169e7d908f88b9f4fa9965cf7cdec59b9003e356ad23ea34d40749cb5cb02"),
+                (0, 14, 4160, "34beef7aba14607f780d7fa3fa0f663bb2320fdef28460461d02ab3dc7716f2c"),
+                (0, 15, 1213, "00490c24eb23580c5de76ac7b5eef1e8c1617952983d8efcb77cb7a3d0ddefb3"),
+                (0, 16, 1537, "1f72f8e942d65418dd824edd9c61902ab8eb312b53560d13071039ed6b054413"),
+                (0, 17, 1432, "7ff087f722e91adf375e05150ab0439e151efdc4223d896e121291ddcf2ef0ea"),
+                (0, 18, 3993, "24f10f52c8fd745d776fa1c222456daeecc42b36565fbead536efbf4f49739fb"),
+                (0, 19, 1724, "2eba46a658d8d85afce85bb4799f0ddfe29ab57a26e680a0fba1925cd197c903"),
+                (0, 20, 207, "440a4654ccadd2aee3f6c38dfc43bd24884b2c13358485ee476aeb4c648bd543"),
+                (0, 21, 206, "4d4264564339102cd4888b5a21399f112d29e6f1fe580df4d4bca46873bd274e"),
+                (0, 22, 1106, "71ec21994bcb3599b34aae2a5f53b3b15a17a7f23ca77f24dbf92736fff55e23"),
+                (0, 23, 1200, "1b9ab748e3825ee124c5b158c892eb72d2fec36bc6861e5f59f89db1a431e79a"),
+                (0, 24, 1643, "388bece23f1f9a472fa73ecf3a451fd47e2a05506eeaa2f7775726083ea1e41d"),
+                (0, 25, 1617, "6e89e4e9af3f8a8b7d856e9f776d98e64212a9dbc03a8bb5c608e54f8a6ae9c8"),
+                (0, 26, 1957, "08a9a528439eb50090b78333fb705637417d33c462c49a6800541fe7f37881d7"),
+                (0, 27, 405, "7351ab5416e904998d4ecb5787b960bef7c6957a48cdd4c6ab02167f3e986822"),
+                (0, 28, 801, "9e3b7b326c24c8bdebff4fe1a5ea73240020cfc6b99a499ec39848c200ff7353"),
+                (0, 29, 1480, "171db349465e99e085010c03edcef71f0ad04ef00c0b9d00124aa4567b8493fd"),
+                (0, 30, 1193, "8050830dd30d07ebc2c21365f1704659b9cdbd60deb7b59dff4b6b697649fd3a"),
+                (0, 31, 1170, "13a2ef03bbd45aaa46d8800b6152b5969cc6f7f227a37f3bad6b879d2ab2ebf8"),
+                (0, 32, 1369, "9831b7cfc05a501076ff28428f0c00ba63f3a669ea4b3ce8bf1171f9742b6a4a"),
+                (0, 33, 1149, "fcf7409b7226a250fbd4417eb5862b5c30bcf8ba70b5bca97f719b6156fba24a"),
+                (0, 34, 735, "d8e99296e643679f81482e6036df72cd88e961aceb4261ff79827036342df195"),
+                (0, 35, 1261, "85160efcbafee06e6bdfbf8f0e8fc8ba96d372d2a36c7eec97c6eb5413a6652d"),
+                (0, 36, 1145, "e662747d4aacd8a24ab60c83df65fc20bce975dfed6eb3e8797107d3a826d930"),
+                (0, 37, 1157, "20e61275d0165a06be2a257826461ab045d78132e4fae45270beb6f8b9e2a95f"),
+                (0, 38, 1189, "7bce0e0ef130972dbdbcf35a081e6ccd2fa72022e80ef69035ababac9432c456"),
+                (0, 39, 404, "d189062ec0adc8916c08ffe25ca49612fb25a218d2f8f8c98bd03f75c4512804"),
+                (0, 40, 1157, "8239d1e7884cf49b62c2970e6403856785328d62fd488816982f9643c051d9ac"),
+                (0, 41, 719, "25e89434aee7387dc564bc7080260288ca630e0067d7c232ed63d4ed60c59fe4"),
+                (0, 42, 1829, "249aaeaa2576e83eadc78ff8984b08792a4be83a04f36a91d2b6fa7d4d33bc18"),
+                (0, 43, 6893, "0b49f02c74637023cf65c3dc343e6d1458fed83057fb6764ea0f92733b2eb669"),
+                (0, 44, 1150, "46abbd56aabbf25aa5217be72c25954fcd4040565e1c47b76e891093d40f228d"),
+                (0, 45, 204, "01edd3a4ff42fa18e4e8bdb33d4e485aa689e66ad46ad778e835daad280b4cb2"),
+                (0, 46, 1382, "f28f50db5bc4d3a2d12609dca7fa2e9d94c94f7ea5ebac22c1e263601bb03e1c"),
+                (0, 47, 637, "92bd887f883a361113119d892bacaf518c823b6fb05413706a3c4716312dd6e7"),
+                (0, 48, 1586, "7a98b356efafa9aae9ef12f037a582b1b37ebc3f04172a38108c7e9036e74699"),
+                (0, 49, 1162, "c1657ae1809f5ab0ff748b264313df862c44173e0a1db75b90e61b7e743db728"),
+                (0, 50, 1455, "d9f0df7c56d720bd46c6091db8297d2a0d6b24e8aea379135c412716baf667db"),
+                (0, 51, 267, "e80044b10ae09a0c91e54c7bb45792d5b2c06614ff7e6a8f6d7d41b1c852f2a0"),
+          FLITZ_DEVSKIM_SDK_CHILD_4: |2
+                (0, 52, 1791, "39a4ef2baafc46b2463b97fccbd76a750716960304769711a24dc7760d0c52d2"),
+                (0, 53, 420, "10b4ef4531f11668c8869fb455561c98ec910dfebd594afa7ffa4ddd07ffccba"),
+                (0, 54, 1229, "86442c8636b5d2573214a946894f218b9fa6d7ec13f727f9ff72b15348089d0c"),
+                (0, 55, 1696, "2b17d1ab3b72e87210e17a81da99b7727bceff4b23f7b05703f498ad390b6aa0"),
+                (0, 56, 1341, "de6fe60079d040c20493d3c6d8a62867ba2f82196eb4e00f6a01ff69dd42a5b9"),
+                (0, 57, 1285, "5a340ce9423a5f7db3a536319225b8779d5e8c4094bc08a8341bdd13f3cf5f9b"),
+                (0, 58, 2087, "826d42a6048ef03dea55830b0b1dd732504c13e7a4b7713cbf340d9855cad96d"),
+                (1, 0, 355, "e58a3ba0a99b44ab5f2e5f2f33f78e08fb94e4ade11b470a38343055863de747"),
+                (1, 1, 1190, "de2137de7141f6e0a598acddea3f27917c9528dbfe642ef1e9696faf226b94c3"),
+                (1, 2, 1163, "5cdd5241504288d5e3cbcf58df248460b67ce8d6acc5076b0873e7e17e7a9f9c"),
+                (1, 3, 1162, "71e09ed08f8bec0f5d3a9262674b03198eea9449b71a47714863a42cb2246989"),
+                (1, 4, 1128, "1160ecbe573297a67dc76056b160a806d09eea182df5a03379fc8acb01713125"),
+                (1, 5, 2480, "beaf15b6329425d2bced279ebfff9686d68474fde189cac56c188b669ed270d0"),
+                (1, 6, 1149, "fcf7409b7226a250fbd4417eb5862b5c30bcf8ba70b5bca97f719b6156fba24a"),
+                (1, 7, 47011, "15ab1470af1d8ad60281ed9fca8d22816e600c12c1d32589321ff68d36aadd6a"),
+                (2, 0, 393, "3a2394d7723d623632931e0e0a3d7c0a78c694da9509421548e625df33c59966"),
+                (3, 0, 12240, "3c0fb3886d91ecc27614772c4ba71f4fa863f7335f143fb3923014187bbb083a"),
+            )
+            t3_HEAD = re.compile(r"^(?:License notice for |License for |Third party notice for )", re.ASCII | re.I)
+            t3_DIVIDER = re.compile(r"-{8,128}", re.ASCII)
+            t3_MARKERS = (
+                r"\bmit\s+license\b|\bpermission is hereby granted\b",
+                r"\bapache\s+license\b",
+                r"\bbsd\s+license\b|\bredistribution and use in source and binary forms\b",
+                r"\bgnu general public license\b|\bgpl\b",
+                r"\bgnu lesser general public license\b|\blgpl\b",
+                r"\bgnu affero general public license\b|\bagpl\b",
+                r"\bmozilla public license\b|\bmpl\b",
+                r"\bmicrosoft public license\b|\bms-pl\b",
+                r"\bmicrosoft reciprocal license\b|\bms-rl\b",
+                r"\bunicode\b",
+                r"\bzlib\b",
+                r"\bopenssl\b",
+                r"\bpublic domain\b",
+                r"\bnon[- ]commercial\b|\bnot for commercial\b",
+                r"\broyalt(?:y|ies)\b",
+                r"\bfees?\b",
+                r"\bpatents?\b",
+                r"\bsource code\b",
+                r"\bcopyright\b",
+            )
+            t3_MARKS = tuple(re.compile(value, re.I | re.ASCII) for value in t3_MARKERS)
+
+
+            class t3_TermsError(ValueError):
+                """Finite fail-closed observation reason; never contains member text."""
+
+
+            def t3_need(ok, reason):
+                if not ok:
+                    raise t3_TermsError(reason)
+
+
+            def t3_digest(value):
+                return hashlib.sha256(value).hexdigest()
+
+
+            def t3_canonical(value):
+                return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+            def t3_primary_matches(extent, sha256):
+                return [[source, ordinal] for source, ordinal, size, sha in t3_PRIMARY
+                        if (size, sha) == (extent, sha256)]
+
+
+            def t3_marked(text):
+                return sum(1 << i for i, pattern in enumerate(t3_MARKS) if pattern.search(text))
+
+
+            def t3_text_rows(raw, split_sections):
+                t3_need(type(raw) is bytes and 0 < len(raw) <= t3_MAX_TEXT, "TERMS_TEXT_EXTENT")
+                t3_need(type(split_sections) is bool, "TERMS_TEXT_MODE")
+                try:
+                    value = raw.decode("utf-8", errors="strict")
+                except UnicodeDecodeError:
+                    raise t3_TermsError("TERMS_UTF8") from None
+                bom = value.startswith("\ufeff")
+                if bom:
+                    value = value[1:]
+                crlf = value.count("\r\n")
+                lf = value.count("\n") - crlf
+                value = value.replace("\r\n", "\n")
+                t3_need(bool(value) and all(ch in "\t\n" or
+                     (ord(ch) >= 32 and not 127 <= ord(ch) <= 159 and ch != "\ufeff")
+                     for ch in value), "TERMS_CONTROL")
+                # LF-only split, not Unicode splitlines: exact normalized section identity.
+                lines = value.split("\n")
+                t3_need(len(lines) <= t3_MAX_LINES and all(len(line.encode("utf-8")) <= t3_MAX_LINE
+                     for line in lines), "TERMS_LINES")
+                starts = [0]
+                if split_sections:
+                    for i in range(1, len(lines) - 1):
+                        if t3_HEAD.match(lines[i]) and t3_DIVIDER.fullmatch(lines[i + 1]):
+                            t3_need(len(starts) < t3_MAX_ROWS, "TERMS_ROWS")
+                            starts.append(i)
+                sections = []
+                for i, start in enumerate(starts):
+                    end = starts[i + 1] if i + 1 < len(starts) else len(lines)
+                    section = "\n".join(lines[start:end])
+                    if i + 1 < len(starts):
+                        section += "\n"
+                    t3_need(bool(section), "TERMS_EMPTY_SECTION")
+                    b = section.encode("utf-8")
+                    sha = t3_digest(b)
+                    known = t3_primary_matches(len(b), sha) if split_sections else []
+                    t3_need(len(known) <= 2, "TERMS_PRIMARY")
+                    sections.append({"ordinal": i, "bytes": len(b), "sha256": sha,
+                                     "markerMask": t3_marked(section), "primaryMatches": known})
+                normalized = value.encode("utf-8")
+                t3_need(sum(row["bytes"] for row in sections) == len(normalized)
+                     and len(normalized) == len(raw) - crlf - (3 if bom else 0), "TERMS_NORMALIZED")
+                return {"normalizedBytes": len(normalized), "normalizedSHA256": t3_digest(normalized),
+                        "bom": bom, "lf": lf, "crlf": crlf, "sections": sections}
+
+
+            class t3_FixedTerms:
+                """Collect only predeclared exact root FILE members from the qualified stream."""
+
+                def __init__(self):
+                    self._rows = {}
+                    self._failed = False
+                    self._finished = False
+
+                def add(self, name, kind, value):
+                    t3_need(not self._failed and not self._finished, "TERMS_STATE")
+                    self._failed = True
+                    matches = [row for row in t3_TERMS if row[0] == name] if type(name) is bytes else []
+                    t3_need(len(matches) == 1 and type(kind) is str and kind == "FILE"
+                         and name not in self._rows, "TERMS_ROLE")
+                    _, extent, sha = matches[0]
+                    t3_need(type(value) is bytes and len(value) == extent and t3_digest(value) == sha,
+                         "TERMS_PIN")
+                    # No raw member retained. Caller owns the short-lived bounded collection.
+                    self._rows[name] = t3_text_rows(value, name == b"ThirdPartyNotices.txt")
+                    self._failed = False
+
+                def finish(self, archive_bytes, archive_sha256, inventory):
+                    t3_need(not self._failed and not self._finished, "TERMS_STATE")
+                    self._failed = True
+                    t3_need(type(archive_bytes) is int and archive_bytes == t3_ARCHIVE_BYTES
+                         and type(archive_sha256) is str and archive_sha256 == t3_ARCHIVE_SHA256,
+                         "TERMS_ARCHIVE")
+                    t3_need(type(inventory) is dict, "TERMS_INVENTORY")
+                    encoded = t3_canonical(inventory)
+                    t3_need(len(encoded) == t3_INVENTORY_BYTES and t3_digest(encoded) == t3_INVENTORY_SHA256,
+                         "TERMS_INVENTORY")
+                    t3_need(tuple(sorted(self._rows)) == tuple(sorted(row[0] for row in t3_TERMS)),
+                         "TERMS_MISSING")
+                    result = {"scope": "FIXED_TERMS_SECTION_OBSERVATION_NO_RIGHTS",
+                              "members": [self._rows[row[0]] for row in t3_TERMS],
+                              "licenseRootIdentity": "EXACT_OFFICIAL_ROOT_LICENSE_SHA256",
+                              "rights": "UNASSESSED"}
+                    t3_need(len(t3_canonical(result)) <= t3_MAX_RECEIPT, "TERMS_RECEIPT_BOUND")
+                    self._finished = True
+                    return result
+
+
+            def t2_inspect_archive(reader, compressed_extent, decoded_cap=t2_MAX_DECODED, deadline=None,
+                                   fixed_terms=None):
+                t2_need(fixed_terms is None or type(fixed_terms) is t3_FixedTerms, "TERMS_STATE")
                 t2_tick(deadline)
                 blocks = t2_Blocks(t2_gzip_chunks(reader, compressed_extent, decoded_cap, deadline), deadline)
                 paths = t2_Paths()
@@ -1536,7 +1806,16 @@ jobs:
                         if kind == "DIR":
                             t2_need(size == 0, "DIR_GEOMETRY")
                     pending_name = pending_link = None
-                    digest, _ = blocks.body(size)
+                    if fixed_terms is not None and any(name == row[0] for row in t3_TERMS):
+                        t2_need(kind == "FILE", "TERMS_ROLE")
+                        digest, value = blocks.fixed_terms_body(name, size)
+                        try:
+                            fixed_terms.add(name, kind, value)
+                        finally:
+                            # The sole short-lived raw terms reference is not exported.
+                            del value
+                    else:
+                        digest, _ = blocks.body(size)
                     paths.add(name, kind, (kind, mode, size, digest, resolved))
                     counts[kind] += 1
                 while True:
@@ -1583,6 +1862,23 @@ jobs:
                     "inventorySha256": ledger.hexdigest(),
                     "scope": "INERT_STRUCTURE_NO_RIGHTS",
                 }
+
+
+            def t3_inspect_archive(reader, compressed_extent, *, archive_sha256, deadline):
+                t2_need(type(compressed_extent) is int and compressed_extent == t3_ARCHIVE_BYTES
+                        and type(archive_sha256) is str and archive_sha256 == t3_ARCHIVE_SHA256, "TERMS_ARCHIVE")
+                fixed = t3_FixedTerms()
+                try:
+                    inventory = t2_inspect_archive(reader, compressed_extent, deadline=deadline, fixed_terms=fixed)
+                    t2_tick(deadline)
+                    inventory["termsObservation"] = fixed.finish(compressed_extent, archive_sha256, inventory)
+                    t2_tick(deadline)
+                    return inventory
+                except t3_TermsError as error:
+                    if (type(error) is t3_TermsError and len(error.args) == 1 and type(error.args[0]) is str
+                            and error.args[0] in t1_T2_REFUSALS):
+                        raise t2_Refusal(error.args[0]) from None
+                    raise t2_Refusal("TERMS_OBSERVATION_UNKNOWN") from None
 
 
             # The additional standard-library imports still occur only after exact previous
@@ -1637,7 +1933,6 @@ jobs:
                     or loaded.__spec__.origin != "built-in"
                     or loaded.__spec__.loader is not frozen.BuiltinImporter
                     or loaded.__spec__.submodule_search_locations is not None
-          FLITZ_DEVSKIM_SDK_CHILD_4: |2
                 ):
                     return "BUILTIN_PREVIOUS_OTHER"
                 return "BUILTIN_EXACT_ALREADY_LOADED"
@@ -1734,6 +2029,7 @@ jobs:
                     need(spec.submodule_search_locations is None)
                     SPEC_DETAIL = "BUILTIN_ABSENCE"
                     need(frozen.BuiltinImporter.find_spec(name) is None)
+          FLITZ_DEVSKIM_SDK_CHILD_5: |2
                     SPEC_DETAIL = "FROZEN_ABSENCE"
                     need(frozen.FrozenImporter.find_spec(name) is None)
                     previous = sys.modules.get(name)
@@ -1954,6 +2250,62 @@ jobs:
                 return after, added, roles, unicode_binding
 
 
+            def t3_verify_inventory(inventory):
+                # Called only after the closed base T2 field/types/counts checks.
+                # Parent also independently validates the fixed prior inventory bytes/hash.
+                base = {key: value for key, value in inventory.items() if key != "termsObservation"}
+                encoded = json.dumps(base, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+                need(len(encoded) == 532 and hashlib.sha256(encoded).hexdigest() == t3_INVENTORY_SHA256)
+                value = inventory["termsObservation"]
+                need(type(value) is dict
+                     and set(value) == {"scope", "members", "licenseRootIdentity", "rights"}
+                     and value["scope"] == "FIXED_TERMS_SECTION_OBSERVATION_NO_RIGHTS"
+                     and value["licenseRootIdentity"] == "EXACT_OFFICIAL_ROOT_LICENSE_SHA256"
+                     and value["rights"] == "UNASSESSED"
+                     and type(value["members"]) is list and len(value["members"]) == 2)
+                for role, member in enumerate(value["members"]):
+                    name, raw_extent, raw_sha = t3_TERMS[role]
+                    need(inventory["terms"][name.decode("ascii")] == {"bytes": raw_extent, "sha256": raw_sha})
+                    need(type(member) is dict and set(member) == {
+                        "normalizedBytes", "normalizedSHA256", "bom", "lf", "crlf", "sections"
+                    } and type(member["normalizedBytes"]) is int and 0 < member["normalizedBytes"] <= raw_extent
+                         and type(member["normalizedSHA256"]) is str
+                         and re.fullmatch(r"[a-f0-9]{64}", member["normalizedSHA256"])
+                         and type(member["bom"]) is bool
+                         and type(member["lf"]) is int and 0 <= member["lf"] <= 9999
+                         and type(member["crlf"]) is int and 0 <= member["crlf"] <= 9999
+                         and member["lf"] + member["crlf"] <= min(9999, member["normalizedBytes"])
+                         and member["normalizedBytes"] + member["crlf"] + (3 if member["bom"] else 0) == raw_extent)
+                    if not member["bom"] and member["crlf"] == 0:
+                        need(member["normalizedSHA256"] == raw_sha)
+                    sections = member["sections"]
+                    need(type(sections) is list and 1 <= len(sections) <= (1 if role == 0 else 128))
+                    total = 0
+                    for ordinal, row in enumerate(sections):
+                        need(type(row) is dict and set(row) == {
+                            "ordinal", "bytes", "sha256", "markerMask", "primaryMatches"
+                        } and type(row["ordinal"]) is int and row["ordinal"] == ordinal
+                             and type(row["bytes"]) is int and 0 < row["bytes"] <= member["normalizedBytes"] - total
+                             and type(row["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+                             and type(row["markerMask"]) is int and 0 <= row["markerMask"] < (1 << 19)
+                             and type(row["primaryMatches"]) is list and len(row["primaryMatches"]) <= 2)
+                        matches = []
+                        if role == 1:
+                            for source, primary_ordinal, extent, digest in t3_PRIMARY:
+                                if extent == row["bytes"] and digest == row["sha256"]:
+                                    matches.append([source, primary_ordinal])
+                        need(all(type(pair) is list and len(pair) == 2
+                                 and all(type(number) is int for number in pair)
+                                 for pair in row["primaryMatches"])
+                             and row["primaryMatches"] == matches)
+                        total += row["bytes"]
+                    need(total == member["normalizedBytes"])
+                    if len(sections) == 1:
+                        need(sections[0]["sha256"] == member["normalizedSHA256"])
+                need(len(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
+                     <= 49152)
+
+
             def validate_inert_transfer(receipt, counts):
                 """Fixed typed shape; never return archive paths or contents."""
                 need(
@@ -1996,7 +2348,8 @@ jobs:
                     or (
                         receipt["archiveVerified"] and receipt["networkClose"]
                         and receipt["sha512"] == t1_SHA512_EXPECTED
-                        and type(receipt["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])
+                        and type(receipt["sha256"]) is str and receipt["sha256"] == t3_ARCHIVE_SHA256
+                        and receipt["transfer"] == t3_ARCHIVE_BYTES
                     )
                 )
                 if receipt["status"] == "HOLD":
@@ -2004,17 +2357,17 @@ jobs:
                     return False
                 need(
                     receipt["phase"] == "complete" and receipt["inertReason"] == "INERT_OBSERVED"
-                    and 0 < receipt["transfer"] <= t1_CAP
+                    and receipt["transfer"] == t3_ARCHIVE_BYTES
                     and all(receipt[key] for key in ("requestEntered", "headersAccepted", "created", "framedEOF",
                                                     "archiveVerified", "inertObserved", "networkClose", "fileClose"))
-                    and receipt["sha512"] == t1_SHA512_EXPECTED and type(receipt["sha256"]) is str
+                    and receipt["sha512"] == t1_SHA512_EXPECTED and receipt["sha256"] == t3_ARCHIVE_SHA256
                     and all(value == 1 for value in counts.values())
                 )
                 inventory = receipt["inventory"]
                 need(
                     type(inventory) is dict
                     and set(inventory) == {"compressedBytes", "decodedBytes", "headers", "members", "counts",
-                                          "terms", "likelyTerms", "inventorySha256", "scope"}
+                                          "terms", "likelyTerms", "inventorySha256", "scope", "termsObservation"}
                     and inventory["scope"] == "INERT_STRUCTURE_NO_RIGHTS"
                     and type(inventory["compressedBytes"]) is int and inventory["compressedBytes"] == receipt["transfer"]
                     and type(inventory["decodedBytes"]) is int and 0 < inventory["decodedBytes"] <= t2_MAX_DECODED
@@ -2035,6 +2388,7 @@ jobs:
                         and type(term["bytes"]) is int and 0 < term["bytes"] <= 16 * MIB
                         and type(term["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", term["sha256"])
                     )
+                t3_verify_inventory(inventory)
                 return True
 
 
@@ -2042,8 +2396,8 @@ jobs:
             SDK_TRANSFER_IDNA_FILES = 72
             SDK_TRANSFER_IDNA_BYTES = 24304277
             SDK_TRANSFER_IDNA_SHA = "30164a06c4dadc64523922c701f45b997b8b6144c85652f67e9901014b542fd8"
-          FLITZ_DEVSKIM_SDK_CHILD_5: |2
             SDK_TRANSFER_IDNA_ROWS = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"},{"bytes":7468968,"role":"UNICODEDATA_BUILTIN_CP","sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"}]
+          FLITZ_DEVSKIM_SDK_CHILD_6: |2
             SDK_TRANSFER_IDNA_ADDED = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"}]
 
 
@@ -2291,7 +2645,7 @@ jobs:
                     transfer_invoked = True
                     try:
                         transfer_receipt = t1_transport(
-                            context, basefd, base[BASE], dl, permit, _a1, t2_inspect_archive, t2_Refusal, _b19
+                            context, basefd, base[BASE], dl, permit, _a1, t3_inspect_archive, t2_Refusal, _b19
                         )
                     finally:
                         TRANSFER_AUDIT = None
@@ -2421,7 +2775,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (93623, "3da8cfbf06e9f7ac44666eb1f57561028d0ab7c8f2892407fd503ba66f7de7f4")
+            SOURCE_PIN = (112811, "6a14bd800438a382b522e113d9d1cd431d2018691f453e8ca1f0409d0b2b8f9d")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-sdk-t1-t2-watchdog-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2557,6 +2911,22 @@ jobs:
                     "TAR_UID",
                     "TERMS_GEOMETRY",
                     "TERMS_MISSING",
+                    "TERMS_TEXT_EXTENT",
+                    "TERMS_TEXT_MODE",
+                    "TERMS_UTF8",
+                    "TERMS_CONTROL",
+                    "TERMS_LINES",
+                    "TERMS_ROWS",
+                    "TERMS_EMPTY_SECTION",
+                    "TERMS_PRIMARY",
+                    "TERMS_NORMALIZED",
+                    "TERMS_STATE",
+                    "TERMS_ROLE",
+                    "TERMS_PIN",
+                    "TERMS_ARCHIVE",
+                    "TERMS_INVENTORY",
+                    "TERMS_RECEIPT_BOUND",
+                    "TERMS_OBSERVATION_UNKNOWN",
                     "UNEXPECTED_LINK",
                 )
             )
@@ -2914,6 +3284,7 @@ jobs:
                                         receipt["cause"] = "OUTPUT_CAP"
                                         raise Hold()
                                 else:
+          FLITZ_DEVSKIM_SDK_PARENT_2: |2
                                     eof.add(role)
                                     finished = True
                             if finished:
@@ -2923,7 +3294,6 @@ jobs:
                                 known_close = close_pipe(stream) and known_close
                                 need(known_close)
                     receipt["inputComplete"] = sent == len(body)
-          FLITZ_DEVSKIM_SDK_PARENT_2: |2
                     receipt["dualEOF"] = eof == {1, 2}
                     status = await_status(child, pidfd, deadline)
                     if status is None:
@@ -2982,6 +3352,143 @@ jobs:
                 raise Hold()
 
 
+            # Exact public archive and two measured archive root terms member identities.
+            t3_ARCHIVE_BYTES = 243163691
+            t3_ARCHIVE_SHA256 = "503f51433c556f1e9c7dacfd2f30d0c77fa4a4d0d9fb0d80859255a15f7fd56f"
+            t3_INVENTORY_SHA256 = "cd187d39fdc47e08aafa38b0a18e651f2017c97d5f858889f2c13c8645891c4d"
+            t3_TERMS = (
+                (b"LICENSE.txt", 1116, "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310"),
+                (b"ThirdPartyNotices.txt", 92819, "a23b002c46aefb09cc66525318ccb6db0023f1cee96c35918a13bdb0242b6896"),
+            )
+            t3_PRIMARY = (
+                (0, 0, 361, "b26ebf0842639cfbb167369871c5066cbf573a81a43e351a25c3e256fc66ff43"),
+                (0, 1, 234, "dd6b49f15c8337ff6713f9845d2a008b9de5d6c2ae41334832eebe1de3a3dbfd"),
+                (0, 2, 309, "8a31036c14b8d1bfd57eb7ccfe310706c24f8bab61ce96955109ed012ca2c0f7"),
+                (0, 3, 1796, "efa92d47e4612103c32c7ab90ca5e14f3fc7b6ba6cf3585723856f4d2fde3176"),
+                (0, 4, 5062, "b667899426587f9d4e5a41f5c6ae1d1f4e99455365370f4109a7ad39cf5ddae8"),
+                (0, 5, 1013, "df7ef1852b7426871c339cc59457009c22b5bb753e2bf070f04d29bde2b9b4aa"),
+                (0, 6, 310, "339a8169fd28cb35707a00fe4171dd0383a62f9fbf0136c27a36ee5250519762"),
+                (0, 7, 1212, "83f347521df2eb7ebadafc02c00f406361d4eb5a36cc16d62b44c8b7479ac703"),
+                (0, 8, 1186, "5cdbba9a9c859bdb66290fe7fba46da60721d56ba1c82d0969734eeb62a417ac"),
+                (0, 9, 383, "33e9f6eef67e72cc5af8768639002d098ca7cd813472fb84bc72a3de17d686dc"),
+                (0, 10, 1354, "711a321100c4a36af05e1934938cbddffb6488be22e347c430f9bcc7a5373eb9"),
+                (0, 11, 2239, "327d63b186665c86b25ed07b0e89d4f6d3c11e03e6b446cb46840e463fd26a5a"),
+                (0, 12, 1924, "6c8410cde8b09b7a158161cf2973f79d6a9b64a576da9d779e40d18a39fee734"),
+                (0, 13, 559, "4d5169e7d908f88b9f4fa9965cf7cdec59b9003e356ad23ea34d40749cb5cb02"),
+                (0, 14, 4160, "34beef7aba14607f780d7fa3fa0f663bb2320fdef28460461d02ab3dc7716f2c"),
+                (0, 15, 1213, "00490c24eb23580c5de76ac7b5eef1e8c1617952983d8efcb77cb7a3d0ddefb3"),
+                (0, 16, 1537, "1f72f8e942d65418dd824edd9c61902ab8eb312b53560d13071039ed6b054413"),
+                (0, 17, 1432, "7ff087f722e91adf375e05150ab0439e151efdc4223d896e121291ddcf2ef0ea"),
+                (0, 18, 3993, "24f10f52c8fd745d776fa1c222456daeecc42b36565fbead536efbf4f49739fb"),
+                (0, 19, 1724, "2eba46a658d8d85afce85bb4799f0ddfe29ab57a26e680a0fba1925cd197c903"),
+                (0, 20, 207, "440a4654ccadd2aee3f6c38dfc43bd24884b2c13358485ee476aeb4c648bd543"),
+                (0, 21, 206, "4d4264564339102cd4888b5a21399f112d29e6f1fe580df4d4bca46873bd274e"),
+                (0, 22, 1106, "71ec21994bcb3599b34aae2a5f53b3b15a17a7f23ca77f24dbf92736fff55e23"),
+                (0, 23, 1200, "1b9ab748e3825ee124c5b158c892eb72d2fec36bc6861e5f59f89db1a431e79a"),
+                (0, 24, 1643, "388bece23f1f9a472fa73ecf3a451fd47e2a05506eeaa2f7775726083ea1e41d"),
+                (0, 25, 1617, "6e89e4e9af3f8a8b7d856e9f776d98e64212a9dbc03a8bb5c608e54f8a6ae9c8"),
+                (0, 26, 1957, "08a9a528439eb50090b78333fb705637417d33c462c49a6800541fe7f37881d7"),
+                (0, 27, 405, "7351ab5416e904998d4ecb5787b960bef7c6957a48cdd4c6ab02167f3e986822"),
+                (0, 28, 801, "9e3b7b326c24c8bdebff4fe1a5ea73240020cfc6b99a499ec39848c200ff7353"),
+                (0, 29, 1480, "171db349465e99e085010c03edcef71f0ad04ef00c0b9d00124aa4567b8493fd"),
+                (0, 30, 1193, "8050830dd30d07ebc2c21365f1704659b9cdbd60deb7b59dff4b6b697649fd3a"),
+                (0, 31, 1170, "13a2ef03bbd45aaa46d8800b6152b5969cc6f7f227a37f3bad6b879d2ab2ebf8"),
+                (0, 32, 1369, "9831b7cfc05a501076ff28428f0c00ba63f3a669ea4b3ce8bf1171f9742b6a4a"),
+                (0, 33, 1149, "fcf7409b7226a250fbd4417eb5862b5c30bcf8ba70b5bca97f719b6156fba24a"),
+                (0, 34, 735, "d8e99296e643679f81482e6036df72cd88e961aceb4261ff79827036342df195"),
+                (0, 35, 1261, "85160efcbafee06e6bdfbf8f0e8fc8ba96d372d2a36c7eec97c6eb5413a6652d"),
+                (0, 36, 1145, "e662747d4aacd8a24ab60c83df65fc20bce975dfed6eb3e8797107d3a826d930"),
+                (0, 37, 1157, "20e61275d0165a06be2a257826461ab045d78132e4fae45270beb6f8b9e2a95f"),
+                (0, 38, 1189, "7bce0e0ef130972dbdbcf35a081e6ccd2fa72022e80ef69035ababac9432c456"),
+                (0, 39, 404, "d189062ec0adc8916c08ffe25ca49612fb25a218d2f8f8c98bd03f75c4512804"),
+                (0, 40, 1157, "8239d1e7884cf49b62c2970e6403856785328d62fd488816982f9643c051d9ac"),
+                (0, 41, 719, "25e89434aee7387dc564bc7080260288ca630e0067d7c232ed63d4ed60c59fe4"),
+                (0, 42, 1829, "249aaeaa2576e83eadc78ff8984b08792a4be83a04f36a91d2b6fa7d4d33bc18"),
+                (0, 43, 6893, "0b49f02c74637023cf65c3dc343e6d1458fed83057fb6764ea0f92733b2eb669"),
+                (0, 44, 1150, "46abbd56aabbf25aa5217be72c25954fcd4040565e1c47b76e891093d40f228d"),
+                (0, 45, 204, "01edd3a4ff42fa18e4e8bdb33d4e485aa689e66ad46ad778e835daad280b4cb2"),
+                (0, 46, 1382, "f28f50db5bc4d3a2d12609dca7fa2e9d94c94f7ea5ebac22c1e263601bb03e1c"),
+                (0, 47, 637, "92bd887f883a361113119d892bacaf518c823b6fb05413706a3c4716312dd6e7"),
+                (0, 48, 1586, "7a98b356efafa9aae9ef12f037a582b1b37ebc3f04172a38108c7e9036e74699"),
+                (0, 49, 1162, "c1657ae1809f5ab0ff748b264313df862c44173e0a1db75b90e61b7e743db728"),
+                (0, 50, 1455, "d9f0df7c56d720bd46c6091db8297d2a0d6b24e8aea379135c412716baf667db"),
+                (0, 51, 267, "e80044b10ae09a0c91e54c7bb45792d5b2c06614ff7e6a8f6d7d41b1c852f2a0"),
+                (0, 52, 1791, "39a4ef2baafc46b2463b97fccbd76a750716960304769711a24dc7760d0c52d2"),
+                (0, 53, 420, "10b4ef4531f11668c8869fb455561c98ec910dfebd594afa7ffa4ddd07ffccba"),
+                (0, 54, 1229, "86442c8636b5d2573214a946894f218b9fa6d7ec13f727f9ff72b15348089d0c"),
+                (0, 55, 1696, "2b17d1ab3b72e87210e17a81da99b7727bceff4b23f7b05703f498ad390b6aa0"),
+                (0, 56, 1341, "de6fe60079d040c20493d3c6d8a62867ba2f82196eb4e00f6a01ff69dd42a5b9"),
+                (0, 57, 1285, "5a340ce9423a5f7db3a536319225b8779d5e8c4094bc08a8341bdd13f3cf5f9b"),
+                (0, 58, 2087, "826d42a6048ef03dea55830b0b1dd732504c13e7a4b7713cbf340d9855cad96d"),
+                (1, 0, 355, "e58a3ba0a99b44ab5f2e5f2f33f78e08fb94e4ade11b470a38343055863de747"),
+                (1, 1, 1190, "de2137de7141f6e0a598acddea3f27917c9528dbfe642ef1e9696faf226b94c3"),
+                (1, 2, 1163, "5cdd5241504288d5e3cbcf58df248460b67ce8d6acc5076b0873e7e17e7a9f9c"),
+                (1, 3, 1162, "71e09ed08f8bec0f5d3a9262674b03198eea9449b71a47714863a42cb2246989"),
+                (1, 4, 1128, "1160ecbe573297a67dc76056b160a806d09eea182df5a03379fc8acb01713125"),
+                (1, 5, 2480, "beaf15b6329425d2bced279ebfff9686d68474fde189cac56c188b669ed270d0"),
+                (1, 6, 1149, "fcf7409b7226a250fbd4417eb5862b5c30bcf8ba70b5bca97f719b6156fba24a"),
+                (1, 7, 47011, "15ab1470af1d8ad60281ed9fca8d22816e600c12c1d32589321ff68d36aadd6a"),
+                (2, 0, 393, "3a2394d7723d623632931e0e0a3d7c0a78c694da9509421548e625df33c59966"),
+                (3, 0, 12240, "3c0fb3886d91ecc27614772c4ba71f4fa863f7335f143fb3923014187bbb083a"),
+            )
+
+
+            def t3_verify_inventory(inventory):
+                # Called only after the closed base T2 field/types/counts checks.
+                # Parent also independently validates the fixed prior inventory bytes/hash.
+                base = {key: value for key, value in inventory.items() if key != "termsObservation"}
+                encoded = json.dumps(base, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+                need(len(encoded) == 532 and hashlib.sha256(encoded).hexdigest() == t3_INVENTORY_SHA256)
+                value = inventory["termsObservation"]
+                need(type(value) is dict
+                     and set(value) == {"scope", "members", "licenseRootIdentity", "rights"}
+                     and value["scope"] == "FIXED_TERMS_SECTION_OBSERVATION_NO_RIGHTS"
+                     and value["licenseRootIdentity"] == "EXACT_OFFICIAL_ROOT_LICENSE_SHA256"
+                     and value["rights"] == "UNASSESSED"
+                     and type(value["members"]) is list and len(value["members"]) == 2)
+                for role, member in enumerate(value["members"]):
+                    name, raw_extent, raw_sha = t3_TERMS[role]
+                    need(inventory["terms"][name.decode("ascii")] == {"bytes": raw_extent, "sha256": raw_sha})
+                    need(type(member) is dict and set(member) == {
+                        "normalizedBytes", "normalizedSHA256", "bom", "lf", "crlf", "sections"
+                    } and type(member["normalizedBytes"]) is int and 0 < member["normalizedBytes"] <= raw_extent
+                         and type(member["normalizedSHA256"]) is str
+                         and re.fullmatch(r"[a-f0-9]{64}", member["normalizedSHA256"])
+                         and type(member["bom"]) is bool
+                         and type(member["lf"]) is int and 0 <= member["lf"] <= 9999
+                         and type(member["crlf"]) is int and 0 <= member["crlf"] <= 9999
+                         and member["lf"] + member["crlf"] <= min(9999, member["normalizedBytes"])
+                         and member["normalizedBytes"] + member["crlf"] + (3 if member["bom"] else 0) == raw_extent)
+                    if not member["bom"] and member["crlf"] == 0:
+                        need(member["normalizedSHA256"] == raw_sha)
+                    sections = member["sections"]
+                    need(type(sections) is list and 1 <= len(sections) <= (1 if role == 0 else 128))
+                    total = 0
+                    for ordinal, row in enumerate(sections):
+                        need(type(row) is dict and set(row) == {
+                            "ordinal", "bytes", "sha256", "markerMask", "primaryMatches"
+                        } and type(row["ordinal"]) is int and row["ordinal"] == ordinal
+                             and type(row["bytes"]) is int and 0 < row["bytes"] <= member["normalizedBytes"] - total
+                             and type(row["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+                             and type(row["markerMask"]) is int and 0 <= row["markerMask"] < (1 << 19)
+                             and type(row["primaryMatches"]) is list and len(row["primaryMatches"]) <= 2)
+                        matches = []
+                        if role == 1:
+                            for source, primary_ordinal, extent, digest in t3_PRIMARY:
+                                if extent == row["bytes"] and digest == row["sha256"]:
+                                    matches.append([source, primary_ordinal])
+                        need(all(type(pair) is list and len(pair) == 2
+                                 and all(type(number) is int for number in pair)
+                                 for pair in row["primaryMatches"])
+                             and row["primaryMatches"] == matches)
+                        total += row["bytes"]
+                    need(total == member["normalizedBytes"])
+                    if len(sections) == 1:
+                        need(sections[0]["sha256"] == member["normalizedSHA256"])
+                need(len(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
+                     <= 49152)
+
+
             def validate_inert_transfer(receipt, counts):
                 """Fixed typed shape; never return archive paths or contents."""
                 need(
@@ -3024,7 +3531,8 @@ jobs:
                     or (
                         receipt["archiveVerified"] and receipt["networkClose"]
                         and receipt["sha512"] == t1_SHA512_EXPECTED
-                        and type(receipt["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])
+                        and type(receipt["sha256"]) is str and receipt["sha256"] == t3_ARCHIVE_SHA256
+                        and receipt["transfer"] == t3_ARCHIVE_BYTES
                     )
                 )
                 if receipt["status"] == "HOLD":
@@ -3032,17 +3540,17 @@ jobs:
                     return False
                 need(
                     receipt["phase"] == "complete" and receipt["inertReason"] == "INERT_OBSERVED"
-                    and 0 < receipt["transfer"] <= t1_CAP
+                    and receipt["transfer"] == t3_ARCHIVE_BYTES
                     and all(receipt[key] for key in ("requestEntered", "headersAccepted", "created", "framedEOF",
                                                     "archiveVerified", "inertObserved", "networkClose", "fileClose"))
-                    and receipt["sha512"] == t1_SHA512_EXPECTED and type(receipt["sha256"]) is str
+                    and receipt["sha512"] == t1_SHA512_EXPECTED and receipt["sha256"] == t3_ARCHIVE_SHA256
                     and all(value == 1 for value in counts.values())
                 )
                 inventory = receipt["inventory"]
                 need(
                     type(inventory) is dict
                     and set(inventory) == {"compressedBytes", "decodedBytes", "headers", "members", "counts",
-                                          "terms", "likelyTerms", "inventorySha256", "scope"}
+                                          "terms", "likelyTerms", "inventorySha256", "scope", "termsObservation"}
                     and inventory["scope"] == "INERT_STRUCTURE_NO_RIGHTS"
                     and type(inventory["compressedBytes"]) is int and inventory["compressedBytes"] == receipt["transfer"]
                     and type(inventory["decodedBytes"]) is int and 0 < inventory["decodedBytes"] <= t2_MAX_DECODED
@@ -3063,6 +3571,7 @@ jobs:
                         and type(term["bytes"]) is int and 0 < term["bytes"] <= 16 * MIB
                         and type(term["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", term["sha256"])
                     )
+                t3_verify_inventory(inventory)
                 return True
 
 
@@ -3096,6 +3605,7 @@ jobs:
             SDK_TRANSFER_IDNA_BYTES = 24304277
             SDK_TRANSFER_IDNA_SHA = "30164a06c4dadc64523922c701f45b997b8b6144c85652f67e9901014b542fd8"
             SDK_TRANSFER_IDNA_ROWS = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"},{"bytes":7468968,"role":"UNICODEDATA_BUILTIN_CP","sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"}]
+          FLITZ_DEVSKIM_SDK_PARENT_3: |2
             SDK_TRANSFER_IDNA_ADDED = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"}]
 
 
@@ -3178,9 +3688,9 @@ jobs:
                     and transfer["inertObserved"] is False and transfer["inventory"] is None
                     and all(transfer[key] is True for key in ("requestEntered", "headersAccepted", "created", "framedEOF",
                                                             "archiveVerified", "networkClose", "fileClose"))
-                    and type(transfer["transfer"]) is int and 0 < transfer["transfer"] <= t1_CAP
+                    and type(transfer["transfer"]) is int and transfer["transfer"] == t3_ARCHIVE_BYTES
                     and transfer["sha512"] == t1_SHA512_EXPECTED and type(transfer["sha256"]) is str
-                    and re.fullmatch(r"[a-f0-9]{64}", transfer["sha256"])
+                    and transfer["sha256"] == t3_ARCHIVE_SHA256
                     and set(counts) == AUDIT_KEYS and all(type(value) is int and value == 1 for value in counts.values())
                     and result["transferDiagnostic"] == {key: transfer[key] for key in TRANSFER_DIAGNOSTIC_FIELDS}
                     and all(result[name] == transfer[name] for name in ("requestEntered", "headersAccepted", "created", "transfer"))
@@ -3201,8 +3711,8 @@ jobs:
                 if not (
                     phase == "child-hold" and type(projection) is dict and projection.get("state") == "HOLD"
                     and projection.get("t1Verified") is True and type(projection.get("t1ArchiveBytes")) is int
-                    and 0 < projection["t1ArchiveBytes"] <= t1_CAP and type(projection.get("t1ArchiveSHA256")) is str
-                    and re.fullmatch(r"[a-f0-9]{64}", projection["t1ArchiveSHA256"])
+                    and projection["t1ArchiveBytes"] == t3_ARCHIVE_BYTES
+                    and type(projection.get("t1ArchiveSHA256")) is str and projection["t1ArchiveSHA256"] == t3_ARCHIVE_SHA256
                     and source_repeat is True and stock_repeat is True and known_close is True
                     and type(transport) is dict and transport.get("knownClose") is True and transport.get("created") is True
                     and transport.get("retired") is True and transport.get("dualEOF") is True
@@ -3264,7 +3774,6 @@ jobs:
                         if t1 is not None:
                             summary.update(t1)
                     return summary
-          FLITZ_DEVSKIM_SDK_PARENT_3: |2
                 need(
                     result["state"] == "CANDIDATE_INERT_ONLY" and result["phase"] == "complete"
                     and result["stockRepeat"] is True and result["knownLocalClose"] is True and result["auditProbe"] == 1
@@ -3367,7 +3876,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-inert-qualification.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 66da06b57aa589d38972fb1bb0b2f4e7d206288d &&
+          "$EXPECTED_PARENT" == 088cec2c990684e117dcc7be8d013303375f3de5 &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
           protected(){
           local p="$1" u m n
@@ -3408,22 +3917,23 @@ jobs:
           read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
-          readonly FLITZ_DEVSKIM_SDK_CHILD_1 FLITZ_DEVSKIM_SDK_CHILD_2 FLITZ_DEVSKIM_SDK_CHILD_3 FLITZ_DEVSKIM_SDK_CHILD_4 FLITZ_DEVSKIM_SDK_CHILD_5
+          readonly FLITZ_DEVSKIM_SDK_CHILD_1 FLITZ_DEVSKIM_SDK_CHILD_2 FLITZ_DEVSKIM_SDK_CHILD_3 FLITZ_DEVSKIM_SDK_CHILD_4 FLITZ_DEVSKIM_SDK_CHILD_5 FLITZ_DEVSKIM_SDK_CHILD_6
           readonly FLITZ_DEVSKIM_SDK_PARENT_1 FLITZ_DEVSKIM_SDK_PARENT_2 FLITZ_DEVSKIM_SDK_PARENT_3
-          child="$FLITZ_DEVSKIM_SDK_CHILD_1$FLITZ_DEVSKIM_SDK_CHILD_2$FLITZ_DEVSKIM_SDK_CHILD_3$FLITZ_DEVSKIM_SDK_CHILD_4$FLITZ_DEVSKIM_SDK_CHILD_5"
+          child="$FLITZ_DEVSKIM_SDK_CHILD_1$FLITZ_DEVSKIM_SDK_CHILD_2$FLITZ_DEVSKIM_SDK_CHILD_3$FLITZ_DEVSKIM_SDK_CHILD_4$FLITZ_DEVSKIM_SDK_CHILD_5$FLITZ_DEVSKIM_SDK_CHILD_6"
           parent="$FLITZ_DEVSKIM_SDK_PARENT_1$FLITZ_DEVSKIM_SDK_PARENT_2$FLITZ_DEVSKIM_SDK_PARENT_3"
           readonly child parent
           source_digests(){
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_1" 19455 8c51d7d25cdb427f78dd8bfdd0291ead6e0cdf77f4a2a4a1f29a94674006d9c3
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_2" 19452 027b62a1547123cf7a40d717a2a937f5720a1d4f53244cee0494d437c6551f83
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_3" 19499 d802ca17569f19ab188180d84f08af6963965a8cd7f5334cb392640a8d2ba104
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_4" 19208 4202edd8ab7e62cd1798052c32b96536b5a0e6fe08350acac87b48346a1f33d3
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_5" 16009 62813f941f920160485844dcbe3d38f5f43a2f5f9b7e4aeeadf82f88df46ff2e
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 19458 89f9ef3700ef055393f9d025fe184b52c9f4b71df666cba12353c2f7041432ba
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 19497 9d1b03a6422645b2176e39cc700950de624fbdee2c49dbb04a81a58329655b4e
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_3" 4018 e6c6fabcab1940cf78716bca39d5f48f316c6ce317be520a2891d8400dd10177
-          piece_digest "$child" 93623 3da8cfbf06e9f7ac44666eb1f57561028d0ab7c8f2892407fd503ba66f7de7f4
-          piece_digest "$parent" 42973 1fd1373839ec78de2892de0b0d4d25528282f652b35053a274c845435786f16a
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_2" 19416 2549f4d9f457e722098cf631c936588b49896b256da6585bde43c4dfdb653a9d
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_3" 19422 0ee2e78a9851fa86aa2a052459f39cba8b620ced7a3efbd592d1f9bb65853cc5
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_4" 19466 60c3cf278577f1a7ee2f48c95fa642131be6297b2018d3d1e4df470ee51d1e55
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_5" 19414 c8cdf1e01e148fccf9584a2f1cbd3af8067bb623f331e08d910bb6bc09277e3d
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_6" 15638 873358d7162db5d1011ab482e70959f3d860882e6aa6d57f6009111141681ab0
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 19468 a769cdbfed637ee13abf0ab2b951d76f4083f2d52508d16cb942d312aed8afd2
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 19353 1a4c7e264b1d3bf2ba7ebbc65d7c2c0473cfdfc0fe1ed0179e1319adda7a1f64
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_3" 14742 c704ae2ab9736f519741cee5e11d101caad0779ae12fb3e0209514054b8b469d
+          piece_digest "$child" 112811 6a14bd800438a382b522e113d9d1cd431d2018691f453e8ca1f0409d0b2b8f9d
+          piece_digest "$parent" 53563 56578a5613e0d80f8736ef0b7d04b0bb2f0c7315323bd0c92e2eed0934f4c80a
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-sdk-t1-t2-watchdog-XXXXXXXX") || hold private-stage
@@ -3440,9 +3950,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 93623 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 112811 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 3da8cfbf06e9f7ac44666eb1f57561028d0ab7c8f2892407fd503ba66f7de7f4 ]] || hold private-source
+          [[ "$digest" == 6a14bd800438a382b522e113d9d1cd431d2018691f453e8ca1f0409d0b2b8f9d ]] || hold private-source
           }
           stage_source
           rc=0
