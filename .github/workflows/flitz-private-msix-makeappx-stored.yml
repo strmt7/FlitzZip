@@ -14,9 +14,9 @@ concurrency:
 
 jobs:
   observe:
-    name: "Observe exact private MSIX stock only"
+    name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == '2c0b1695b34a6cbdbd39af20b1cfba078af63886' &&
+      github.event.before == 'ba2de1398df644096d3a1bff4e97961a60c1426a' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -30,7 +30,7 @@ jobs:
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha
     runs-on: windows-2025-vs2026
-    timeout-minutes: 5
+    timeout-minutes: 8
     permissions: {}
     env:
       REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
@@ -40,7 +40,7 @@ jobs:
       PUSH_BEFORE: ${{ github.event.before }}
       PUSH_CREATED: ${{ toJSON(github.event.created) }}
     steps:
-      - name: "Observe fixed MSIX stock after genuine pure reader controls"
+      - name: "Compile and MakeAppx pack exact private synthetic fixture"
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         env:
           FLITZ_PRIVATE_MSIX_READER: |2
@@ -808,7 +808,7 @@ jobs:
                          (Sha $raw)-ceq$image.sha) 'PE_MANIFEST_REPEAT'
                 Write-Host 'FLITZ_PRIVATE_MSIX_PE x64=1 gui=1 aslr=1 nx=1 high_entropy=1 manifest_as_invoker=1 uiaccess=0 unsigned=1'
             }
-            function Observe-PrivatePackageStock($shellChain) {
+            function Invoke-PrivatePackageTool($shellChain) {
                     $script:phase='TOOL_STOCK'
                     $vc='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
                     $bin=Join-Path $vc 'bin\Hostx64\x64'
@@ -834,24 +834,165 @@ jobs:
                       @('SDK_LICENSE',(Join-Path $sdk 'Licenses\10.0.26100.0\sdk_license.rtf'),1048576L,248573L,'0f4a26ac9dc50066f8a1bfeaaf3f092d1b9e4791df5487b9f3c31e7c3dc4d7f5'),
                       @('SDK_NOTICES',(Join-Path $sdk 'Licenses\10.0.26100.0\sdk_third_party_notices.rtf'),1048576L,22279L,'ebb6640a8246b39b70322c5cec9aad7a71e86ea7b86c9c604d3a7f3ff1b30e89'),
                       @('MAKEAPPX',(Join-Path $sdkBin 'makeappx.exe'),1048576L,584144L,'58d5e69fd0322f960afbe34afed0eda66a5d001811ee838d1c7165130c3d55e5'),
-                      @('C2',(Join-Path $bin 'c2.dll'),67108864L,0L,''),
-                      @('CVTRES',(Join-Path $bin 'cvtres.exe'),16777216L,0L,''),
-                      @('RC',(Join-Path $sdkBin 'rc.exe'),16777216L,0L,''),
-                      @('MT',(Join-Path $sdkBin 'mt.exe'),16777216L,0L,'')
+                      @('C2',(Join-Path $bin 'c2.dll'),67108864L,12683576L,'edec5bd39cd78cf31137e7a387f94753dc69b5a1ed5a16725a61aa1bfbe67580'),
+                      @('CVTRES',(Join-Path $bin 'cvtres.exe'),16777216L,46536L,'3ff5863a972cfffd3761161d1ae70c2f663723e84c8c37b3a66661c765207c97'),
+                      @('RC',(Join-Path $sdkBin 'rc.exe'),16777216L,55736L,'9e2ee68da28b3318f50a9f1008d64567a9b402bda384a007a9b71a3f16bd011b'),
+                      @('MT',(Join-Path $sdkBin 'mt.exe'),16777216L,1976744L,'fa74dd31612c78de40169599640fb955ef9ccb9f2dfabf80f100022ff1b8bc22')
                     )
                     $roles=@{}
                     foreach($v in $spec){$q=Open-Role $v[0] $v[1] $v[2] $v[3] $v[4];$roles.Add($v[0],$q)}
-                    Require ($roles.Count-eq11 -and $script:held.Count-eq13) 'STOCK_ROSTER'
+                    Require ($roles.Count-eq11 -and $script:held.Count-eq13 -and $script:heldBytes-eq52561419L) 'STOCK_ROSTER'
                     Pe-X64 $roles.CL;Pe-X64 $roles.LINK;Pe-X64 $roles.MAKEAPPX
                     Pe-X64 $roles.C1XX $true;Pe-X64 $roles.C2 $true
                     Pe-X64 $roles.CVTRES;Pe-X64 $roles.RC;Pe-X64 $roles.MT
                     Repeat-Roles;Repeat-Chains $chains;Repeat-Chains $shellChain
-                    Require ($roles.Count-eq11 -and $script:held.Count-eq13 -and $script:directCount-eq0 -and
-                             -not $script:unknownDirect -and $script:heldBytes-gt0 -and $script:heldBytes-le201326592L) 'STOCK_ONLY_ROSTER'
-                    Repeat-Roles;Repeat-Chains $chains;Repeat-Chains $shellChain
-                    $script:phase='STOCK_ONLY'
-                    return @{state='PRIVATE_MSIX_STOCK_ONLY';stockRoles=11;heldRoles=13;heldBytes=$script:heldBytes;
-                             sourceRepeat=$true;direct=0;package=$false;targetExecution=$false;sign=$false;install=$false;submit=$false}
+                    $script:phase='STAGE'
+                    $stage=Join-Path $temp 'flitz-private-stored-msix-tool-fixture'
+                    Require (-not (Test-Path -LiteralPath $stage)) 'STAGE_ABSENCE'
+                    $null=New-Item -ItemType Directory -Path $stage
+                    $payload=Join-Path $stage 'payload'
+                    $null=New-Item -ItemType Directory -Path $payload
+                    $dirs=@('bin','resources','resources\brand','resources\brand\msix','notices')
+                    foreach($dir in $dirs){$null=New-Item -ItemType Directory -Path (Join-Path $payload $dir)}
+                    $stageChain=Dir-Chain $stage;$payloadChain=[Collections.Generic.List[object]]::new()
+                    foreach($q in (Dir-Chain $payload)){$payloadChain.Add($q)}
+                    foreach($dir in $dirs){foreach($q in (Dir-Chain (Join-Path $payload $dir))){$payloadChain.Add($q)}}
+                    $outerDirs=@('payload')+@($dirs | ForEach-Object {'payload\'+$_})
+                    $source=@'
+            // Original private fixture, never launched or distributed.
+            #define WIN32_LEAN_AND_MEAN
+            #define NOMINMAX
+            #include <windows.h>
+            int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) { return 0; }
+            '@ + [string][char]10
+                    $manifest=@'
+            <?xml version="1.0" encoding="utf-8"?>
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+                     xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+                     xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+                     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+                     IgnorableNamespaces="uap uap10 rescap">
+              <Identity Name="Flitz.PrivatePackageFixture" Publisher="CN=Flitz Private Fixture"
+                        Version="1.0.0.0" ProcessorArchitecture="x64"/>
+              <Properties>
+                <DisplayName>Flitz Private Package Fixture</DisplayName>
+                <PublisherDisplayName>Synthetic Fixture</PublisherDisplayName>
+                <Description>Private uninstalled Microsoft package tool test only</Description>
+                <Logo>resources\brand\msix\StoreLogo.png</Logo>
+              </Properties>
+              <Resources><Resource Language="en-us"/></Resources>
+              <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0"
+                                                MaxVersionTested="10.0.28000.0"/></Dependencies>
+              <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+              <Applications>
+                <Application Id="Fixture" Executable="bin\FlitzPrivateFixture.exe"
+                             uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+                  <uap:VisualElements DisplayName="Flitz Private Package Fixture" BackgroundColor="transparent"
+                      Description="Private uninstalled Microsoft package tool test only"
+                      Square44x44Logo="resources\brand\msix\Square44x44Logo.png"
+                      Square150x150Logo="resources\brand\msix\Square150x150Logo.png"/>
+                </Application>
+              </Applications>
+            </Package>
+            '@ + [string][char]10
+                    $notice=@'
+            Original Flitz private engineering fixture only. No product, Store identity, install, distribution, or license grant. The existing original Flitz logo geometry is retained; no Microsoft SDK binary or third-party source is included as a payload role. The native executable is an unlaunched privately built stock-tool test ingredient, not a shipping program.
+            '@ + [string][char]10
+                    # PowerShell multiline literals can arrive LF or CRLF; exact single LF source.
+                    $source=$source.Replace(([string][char]13+[string][char]10),[string][char]10)
+                    $manifest=$manifest.Replace(([string][char]13+[string][char]10),[string][char]10)
+                    $notice=$notice.Replace(([string][char]13+[string][char]10),[string][char]10)
+                    $src=Join-Path $stage 'fixture.cpp';$obj=Join-Path $stage 'fixture.obj'
+                    $exe=Join-Path $payload 'bin\FlitzPrivateFixture.exe'
+                    $package=Join-Path $stage 'fixture.msix'
+                    Write-Exact $src ($script:utf8.GetBytes($source)) 191L 'c74f5bb201f03c59c27514f38cc6a8f3c7d791ee784e29afbb0ccc3b3dba9c5c'
+                    $sourceRole=Open-Role SOURCE $src 4096L 191L 'c74f5bb201f03c59c27514f38cc6a8f3c7d791ee784e29afbb0ccc3b3dba9c5c'
+                    $expected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                    $manifestPath=Join-Path $payload 'AppxManifest.xml'
+                    Write-Exact $manifestPath ($script:utf8.GetBytes($manifest)) 1722L '43439a903306810090c7bcaa7c459ac3efcbd7bc947d1b447f25b72d2c84daeb'
+                    $manifestRole=Open-Role MANIFEST $manifestPath 4096L 1722L '43439a903306810090c7bcaa7c459ac3efcbd7bc947d1b447f25b72d2c84daeb'
+                    $expected.Add('AppxManifest.xml',@{bytes=[long]$manifestRole.mark.bytes;sha256=$manifestRole.sha})
+                    $noticePath=Join-Path $payload 'notices\FIXTURE.txt'
+                    Write-Exact $noticePath ($script:utf8.GetBytes($notice)) 357L 'fa683f37e56aa9e9ea92969f180b2b83f5d8ec362fefdd0d078930634b24b2ce'
+                    $noticeRole=Open-Role NOTICE $noticePath 4096L 357L 'fa683f37e56aa9e9ea92969f180b2b83f5d8ec362fefdd0d078930634b24b2ce'
+                    $expected.Add('notices/FIXTURE.txt',@{bytes=[long]$noticeRole.mark.bytes;sha256=$noticeRole.sha})
+                    $assets=@(
+                  @('resources\brand\msix\Square150x150Logo.png',502L,'dee1ec857c89635f8a02e64e48ee096d427ce9b534d28196a99651f1f2ca23bb',(
+                      'iVBORw0KGgoAAAANSUhEUgAAAJYAAACWCAYAAAA8AXHiAAABvUlEQVR42u3bsQ2AMBAEQRdC6JBa' +
+                      '6ZYYioC37mFO2gbeEyExhpmZmZmZmZmZmZm9v23ul3KDSnBBBRdU6oHLA8EFlfJxeRC4oFI+Lg8A' +
+                      'F1TKx+XgcEGlfFwODBdUysfloCrB5ZgCS2AJLAcVWAJLYK3pPKYeBBZYYIEFFlhggQUWWGCBBRZY' +
+                      'YIEFFlhggQUWWGCBBRZYYIEFFlhggQUWWGCBBRZYYIEFFlhggQUWWGCBBRZYYIEFFlhgrT28H1bB' +
+                      'ElhggQUWWGAJLLDAAgsssAQWWGD58v5R7GCBBRZYYIEFFlhggQUWWGCBBRZYYIEFFlhggQUWWGCB' +
+                      'BRZYYIEFFlhggQUWWGCBBRZYYIEFFlhggQWWv3T8pQMWGGCBBRZYYIElsMACCyywwBJYYIEFFlhg' +
+                      'CSywwAILLLAEFlhggQUWWAILLLDAAgssgQUWWGCBBZbAAgsssMACS2CBBRZYYIElsMACCyywwBJY' +
+                      'YIEFFlhgCSywwBJYYAksgSWwwBJYAktgwaViVHCpDBVcUJXPoaGCS31QwQUVXOqHCi6o4FI/VHBB' +
+                      'BZf6oYILKrjUDxVcUJmZmZmZmZmZmZn9djcChcl2GA+CjwAAAABJRU5ErkJggg=='
+                    )),
+                  @('resources\brand\msix\Square44x44Logo.png',161L,'525e9fb6b4b3d34f72a17785499b579f303168b43f8c532e526bb1eb8b0f78b3',(
+                      'iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAYAAAAehFoBAAAAaElEQVR42u3ZsQ2AMAwEwAxCmZJZ' +
+                      '2ZaajEAoUPzKvfT9FZYLuzWRuRz9fFY2CvsJXQU7ha6GfUUDrwbfV/+twMDAwMXAcXsYuMoMAwMD' +
+                      '7wq2h4GBgYGB88Fua9uB4w7akS+DyKeM7JwBRLGRov2V9P8AAAAASUVORK5CYII='
+                    )),
+                  @('resources\brand\msix\StoreLogo.png',168L,'c1fa0e19dfe6161203a61803e7e54b20766a4a3ba0f50bf1479661b169986578',(
+                      'iVBORw0KGgoAAAANSUhEUgAAADIAAAAyCAYAAAAeP4ixAAAAb0lEQVR42u3auw3AMAgFQA+S0mVm' +
+                      'zbap4xHykyww9yQGuAqkR2si87P1/Yo0SyA+YaIiXmGiIx5hsiBuMSAZIefRpw0ICAgISD3IMgsR' +
+                      'JPuJAgICAgJij4CAgICAgICAqBVA9Iia3Qpde90XDpF/GSZvyuGKBKA9AAAAAElFTkSuQmCC'
+                    ))
+                    )
+                    $ordinal=0
+                    foreach($a in $assets){
+                        $data=[Convert]::FromBase64String($a[3])
+                        Require ([Convert]::ToBase64String($data)-ceq$a[3]) 'ASSET_ENCODING'
+                        $path=Join-Path $payload $a[0];Write-Exact $path $data $a[1] $a[2]
+                        $r=Open-Role ('LOGO_'+$ordinal) $path 4096L $a[1] $a[2]
+                        $expected.Add($a[0].Replace('\','/'),@{bytes=[long]$r.mark.bytes;sha256=$r.sha});$ordinal++
+                    }
+                    $preFiles=@('AppxManifest.xml','notices\FIXTURE.txt','resources\brand\msix\StoreLogo.png',
+                                'resources\brand\msix\Square44x44Logo.png','resources\brand\msix\Square150x150Logo.png')
+                    Stage-Roster $payload $preFiles $dirs
+                    $outerPre=@('fixture.cpp')+@($preFiles | ForEach-Object {'payload\'+$_})
+                    Stage-Roster $stage $outerPre $outerDirs
+                    Repeat-Roles;Repeat-Chains $payloadChain
+                    $script:phase='COMPILE'
+                    $common=@{SystemRoot='C:\Windows';WINDIR='C:\Windows';SystemDrive='C:';PATH=($bin+';C:\Windows\System32;C:\Windows');TEMP=$stage;TMP=$stage;VSLANG='1033'}
+                    $compiler=$common.Clone();$compiler['LIB']=($vclib+';'+$ucrt+';'+$um);$compiler['LIBPATH']=''
+                    $compiler['PATH']=$bin+';'+$sdkBin+';C:\Windows\System32;C:\Windows'
+                    $argv=[Collections.Generic.List[string]]::new()
+                    foreach($x in @('/nologo','/std:c++20','/EHsc','/permissive-','/W4','/WX','/MT','/X','/DUNICODE','/D_UNICODE')){$argv.Add($x)}
+                    foreach($include in $includes){$argv.Add('/I'+$include)}
+                    foreach($x in @(('/Fo'+$obj),('/Fe'+$exe),$src,'/link','/SUBSYSTEM:WINDOWS','/INCREMENTAL:NO',
+                                    '/DYNAMICBASE','/HIGHENTROPYVA','/NXCOMPAT','/MANIFEST:EMBED',
+                                    "/MANIFESTUAC:level='asInvoker' uiAccess='false'")){$argv.Add($x)}
+                    $build=Invoke-Fixed $roles.CL.path ($argv.ToArray()) $stage $compiler 120000
+                    Show-Direct COMPILE $build
+                    Require ($build.code-eq0 -and ($build.stdout+$build.stderr)-cnotmatch '(?i)\bwarning [A-Z]+\d{4}:') 'COMPILE_RESULT'
+                    $image=Open-Role FIXTURE_EXE $exe 1048576L;Pe-X64 $image;Verify-FixtureImage $image
+                    $expected.Add('bin/FlitzPrivateFixture.exe',@{bytes=[long]$image.mark.bytes;sha256=$image.sha})
+                    $allFiles=$preFiles+@('bin\FlitzPrivateFixture.exe')
+                    Stage-Roster $payload $allFiles $dirs
+                    $outerPacked=@('fixture.cpp','fixture.obj')+@($allFiles | ForEach-Object {'payload\'+$_})
+                    Stage-Roster $stage $outerPacked $outerDirs
+                    Require ($expected.Count-eq6 -and $script:held.Count-eq20 -and -not (Test-Path -LiteralPath $package)) 'PREPACK_ROSTER'
+                    Repeat-Roles;Repeat-Chains $shellChain;Repeat-Chains $chains;Repeat-Chains $stageChain;Repeat-Chains $payloadChain
+                    $script:phase='PACK'
+                    $packer=$common.Clone();$packer['PATH']=$sdkBin+';C:\Windows\System32;C:\Windows'
+                    $pack=Invoke-Fixed $roles.MAKEAPPX.path @('pack','/no','/h','SHA256','/nc','/d',$payload,'/p',$package) $stage $packer 180000
+                    Show-Direct MAKEAPPX $pack
+                    Require ($pack.code-eq0) 'MAKEAPPX_RESULT'
+                    $script:phase='READBACK'
+                    $archive=Open-Role PRIVATE_PACKAGE $package 2097152L
+                    $raw=Collect-Exact $archive 2097152L
+                    $receipt=Observe-PrivateStoredMsix $raw $expected $archive.sha
+                    Require ($receipt.state-ceq'PRIVATE_STORED_MSIX_READBACK' -and $receipt.payloadRoles-eq6 -and
+                             $receipt.packageRoles-eq8 -and $receipt.storedRoles-eq8 -and $receipt.deflatedRoles-eq0 -and
+                             -not $receipt.signaturePresent -and -not $receipt.targetExecution -and -not $receipt.install -and
+                             -not $receipt.sign -and -not $receipt.submit -and -not $receipt.export) 'READBACK_RESULT'
+                    Require ((Sha (Collect-Exact $archive 2097152L))-ceq$archive.sha) 'PACKAGE_REPEAT'
+                    Stage-Roster $payload $allFiles $dirs
+                    Stage-Roster $stage ($outerPacked+@('fixture.msix')) $outerDirs
+                    Repeat-Roles;Repeat-Chains $shellChain;Repeat-Chains $chains;Repeat-Chains $stageChain;Repeat-Chains $payloadChain
+                    Require ($script:directCount-eq2 -and $script:held.Count-eq21 -and $script:unknownDirect-eq$false) 'FINAL_ROSTER'
+                    return ,$receipt
             }
         run: |2
           # Closed original hosted synthetic package fixture; no checkout, target launch, supplier or owner path.
@@ -911,7 +1052,7 @@ jobs:
               try{
                   $left=$extent
                   while($left -gt 0){
-                      Require ($script:stockWatch.ElapsedMilliseconds-le90000) 'STOCK_DEADLINE'
+                      Require ($script:stockWatch.ElapsedMilliseconds-le420000) 'STOCK_DEADLINE'
                       $take=[int][Math]::Min($left,$buf.Length)
                       $stream.ReadExactly($buf,0,$take);$hash.AppendData($buf,0,$take);$left-=$take
                   }
@@ -1011,7 +1152,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '2c0b1695b34a6cbdbd39af20b1cfba078af63886' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq 'ba2de1398df644096d3a1bff4e97961a60c1426a' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -1024,7 +1165,7 @@ jobs:
               $script:phase='LITERAL'
               $readerText=Literal 'FLITZ_PRIVATE_MSIX_READER' 18841 'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' 19161 'b2acbe049213bd14fe57ad803b94196c6496b0038e6443f8e238e87b28a811e4'
               $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_FIXTURES' 30859 'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' 31194 '58545910886a40a774b8c39958df9afce889ec512d8a364c453ec024e58d1ebc'
-              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 10362 '615adc3bba51c46e70086fcacc6f14aab50d41bd52fa03fc9d231e46746bafe1' 10514 'c99761c020b4d44f924067210b6827095c9a22a233108e1d2e4df5bb6357b99c'
+              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 21094 '837a591f429a353cb131f2f3c6a93451767066bf3da83256808090ae3b09a1f4' 21387 'aa9f9019415bac9ebd725748f5614e048752a4d62c89f5fd8c0207191e5339cf'
               foreach($n in @('FLITZ_PRIVATE_MSIX_READER','FLITZ_PRIVATE_MSIX_FIXTURES','FLITZ_PRIVATE_MSIX_TOOL')){
                   [Environment]::SetEnvironmentVariable($n,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
                   Require ($null-eq[Environment]::GetEnvironmentVariable($n,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
@@ -1033,7 +1174,7 @@ jobs:
                   'RB-Need','RB-Span','RB-U16','RB-U32','RB-U64','RB-Name','RB-SHA','RB-CRC','RB-Extra','RB-Terminal',
                   'RB-Entries','RB-Xml','RB-Attrs','RB-Number','RB-Blocks','RB-Content','Observe-PrivateStoredMsix')
               Verify-LiteralAst $fixtureText @('RB-PureFixtures')
-              Verify-LiteralAst $toolText @('Collect-Exact','Write-Exact','Show-Direct','Stage-Roster','PE-Rva','PE-Directory','Verify-FixtureImage','Observe-PrivatePackageStock')
+              Verify-LiteralAst $toolText @('Collect-Exact','Write-Exact','Show-Direct','Stage-Roster','PE-Rva','PE-Directory','Verify-FixtureImage','Invoke-PrivatePackageTool')
               $script:phase='SHELL_STOCK'
               $shellChain=Dir-Chain $pw
               $shell=Open-Role PWSH (Join-Path $pw 'pwsh.exe') 1048576L 301344L 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
@@ -1050,7 +1191,7 @@ jobs:
                        -not $pure.sign -and -not $pure.submit) 'PURE_RESULT'
               Require ((Sha ($script:utf8.GetBytes($readerText)))-ceq'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' -and
                        (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' -and
-                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'615adc3bba51c46e70086fcacc6f14aab50d41bd52fa03fc9d231e46746bafe1') 'LITERAL_REPEAT'
+                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'837a591f429a353cb131f2f3c6a93451767066bf3da83256808090ae3b09a1f4') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
               Write-Host 'FLITZ_PRIVATE_MSIX_READBACK_PURE zip=3 multi_block=1 crc=1 refusals=16 exact_source=1 package_tool=0'
               if($pureOnly){
@@ -1060,11 +1201,7 @@ jobs:
                   $script:phase='TOOL_LITERAL'
                   $toolBlock=[ScriptBlock]::Create($toolText)
                   . $toolBlock
-                  $stock=Observe-PrivatePackageStock $shellChain
-                  Require ($stock.state-ceq'PRIVATE_MSIX_STOCK_ONLY' -and $stock.stockRoles-eq11 -and
-                           $stock.heldRoles-eq13 -and $stock.heldBytes-eq$script:heldBytes -and $stock.sourceRepeat -and
-                           $stock.direct-eq0 -and -not $stock.package -and -not $stock.targetExecution -and
-                           -not $stock.sign -and -not $stock.install -and -not $stock.submit -and $script:directCount-eq0) 'STOCK_ONLY_RESULT'
+                  $receipt=Invoke-PrivatePackageTool $shellChain
                   $decision=0
               }
           }catch{
@@ -1086,7 +1223,9 @@ jobs:
               if($pureOnly){
                   Write-Host 'FLITZ_PRIVATE_MSIX_PURE PASS reader=1 fixture=1 zip=3 multi=1 refusals=16 direct=0 package=0 managed_dispose=1'
               }else{
-                  Write-Host ("FLITZ_PRIVATE_MSIX_STOCK_ONLY PASS stock=11 shell=2 held=13 bytes={0} exact_prior=9 observed_new=4 direct=0 compiler=0 package=0 target_execution=0 sign=0 install=0 submit=0 held_repeat=1 managed_dispose=1" -f $stock.heldBytes)
+                  Write-Host ("FLITZ_PRIVATE_MSIX_MAKEAPPX PASS direct=2 default_validation=1 stored=8 payload=6 package_bytes={0} package_sha256={1} zip64={2} blocks={3} types_defaults={4} types_overrides={5} held_repeat=1 managed_dispose=1 target_execution=0 sign=0 install=0 submit=0 export=0" -f
+                      $receipt.packageBytes,$receipt.packageSHA256,[int]$receipt.zip64,$receipt.blockMapBlocks,
+                      $receipt.contentTypeDefaults,$receipt.contentTypeOverrides)
               }
               exit 0
           }
