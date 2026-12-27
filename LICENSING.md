@@ -1192,3 +1192,22 @@ at [`LICENSES/AGPL-3.0-historical-root.txt`](LICENSES/AGPL-3.0-historical-root.t
 The complete uncustomized license text at `LICENSES/AGPL-3.0.txt` differs
 only in those two example lines. The historical attribution and preceding
 application grant are preserved.
+
+### Bounded original-classic Store candidate derivative
+
+The additional profile-selection, path-admission and directed fixture changes in
+`CMakeLists.txt`, `src/core/archive_format.hpp`,
+`src/core/archive_format.cpp`, `src/core/archive_operations.cpp`,
+`src/core/archive_inspection.cpp`, `src/cli/main.cpp`,
+`src/app/main_window_extract_jobs.cpp`,
+`src/app/main_window_page_clicks.cpp`,
+`src/app/main_window_archive_support.cpp`, `src/wim/wim_adapter.cpp`,
+`tests/cpp/test_wim_original_only.cpp` and
+`docs/development/original-store-classic-wim-candidate.md` are new original work subject
+only to the owner-held rights and scope described in this licensing record.
+This does not replace existing application, historical AGPL or third-party
+grants, attribution, source-offer obligations or prior license text. The
+private derivative intends a legacy-disabled classic WIM build with bounded
+ordinary operations; it grants no vendor compatibility, patent, signing,
+installation, package, commercial distribution, certification or Store
+authority.

@@ -213,7 +213,7 @@ std::optional<ArchiveInspection> inspect_archive_with_requirement(const std::fil
     const auto source = pin_source_file(archive_path);
 #if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
     const auto format = detect_archive_format(source.path());
-    require_store_candidate_archive_format_available(format);
+    require_store_candidate_archive_path_available(format, source.path());
     invoke_archive_checkpoint(checkpoint);
 #else
     invoke_archive_checkpoint(checkpoint);

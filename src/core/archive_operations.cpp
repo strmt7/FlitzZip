@@ -440,7 +440,7 @@ OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, c
 
 OperationStats extract_archive_as(ArchiveFormat format, const Path& archive, const Path& destination,
                                   const ArchiveExtractionOptions& options, const ProgressCallback& progress) {
-    require_store_candidate_archive_format_available(format);
+    require_store_candidate_archive_path_available(format, archive);
     if (format == ArchiveFormat::Unknown) {
         throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(archive));
     }

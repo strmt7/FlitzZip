@@ -43,6 +43,12 @@ namespace u = flitz::research::wim_streamed_unicode_fixture;
 namespace fs = std::filesystem;
 using Bytes = std::vector<w::Byte>;
 
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE
+constexpr bool kStoreClassicCandidate = true;
+#else
+constexpr bool kStoreClassicCandidate = false;
+#endif
+
 void need(bool accepted, const char* reason) {
     if (!accepted)
         throw std::runtime_error(reason);
@@ -183,7 +189,8 @@ void run_tests(const fs::path& root) {
                               std::uint64_t logical) {
         module_absent();
         const auto label = std::to_string(positives);
-        const auto archive = root / ("positive-" + label + ".wim");
+        const auto suffix = kStoreClassicCandidate && positives == 0U ? ".WIM" : ".wim";
+        const auto archive = root / ("positive-" + label + suffix);
         const auto direct_out = root / ("direct-" + label);
         const auto generic_out = root / ("generic-" + label);
         const auto explicit_out = root / ("explicit-" + label);
@@ -193,6 +200,11 @@ void run_tests(const fs::path& root) {
         check_inventory(flitzzip::inspect_wim(archive), bytes.size(), logical, regular, third);
         const auto generic = flitzzip::inspect_archive(archive);
         need(generic.format == flitzzip::ArchiveFormat::Wim, "ordinary product detected WIM");
+        if constexpr (kStoreClassicCandidate) {
+            const auto& row = flitzzip::archive_format_extension_info_for_path(generic.format, archive);
+            need(row.format == generic.format && row.can_extract && !row.can_create,
+                 "classic Store candidate WIM path metadata");
+        }
         check_inventory(generic.inventory, bytes.size(), logical, regular, third);
         check_inventory(flitzzip::inspect_wim_with_backend(archive, {}, explicit_inspect), bytes.size(), logical,
                         regular, third);
@@ -297,6 +309,55 @@ void run_tests(const fs::path& root) {
     held_oversized.require_held_source_current();
     need(held_oversized.refers_to_same_file(oversized), "oversized rejected source identity");
     need(positives == 5U && refused == 4U, "exact ordinary original-only cohort");
+
+    if constexpr (kStoreClassicCandidate) {
+        constexpr auto wim = flitzzip::ArchiveFormat::Wim;
+        constexpr auto split = flitzzip::ArchiveFormat::SplitWim;
+        const auto split_support = flitzzip::archive_operation_support(split);
+        need(!flitzzip::store_candidate_disables_archive_format(wim) &&
+                 flitzzip::store_candidate_disables_archive_format(split) &&
+                 !split_support.inspect && !split_support.create && !split_support.verify &&
+                 !split_support.extract && !split_support.extract_member &&
+                 flitzzip::archive_verifier_for(split) == nullptr &&
+                 flitzzip::archive_format_extension_info_for_extension(".wim").can_extract &&
+                 !flitzzip::archive_format_extension_info_for_extension(".esd").can_extract &&
+                 !flitzzip::archive_format_extension_info_for_extension(".swm").can_extract,
+             "classic Store candidate operation and extension roster");
+        constexpr std::string_view alias_reason = "Original classic Store candidate supports only standalone .wim input";
+        std::size_t aliases = 0U;
+        for (const auto suffix : {".esd", ".SWM", ".zip", ".wimx"}) {
+            const auto archive = root / (std::string("unsupported") + suffix);
+            write_fixture(archive, mixed);
+            const auto detected = flitzzip::detect_archive_format(archive);
+            const auto expected = std::string_view(suffix) == ".SWM" ? split : wim;
+            need(detected == expected, "classic Store candidate synthetic alias detection");
+            const auto& row = flitzzip::archive_format_extension_info_for_path(detected, archive);
+            const auto& explicit_row = flitzzip::archive_format_extension_info_for_path(wim, archive);
+            need(!row.can_extract && !row.can_create && !explicit_row.can_extract && !explicit_row.can_create &&
+                     row.format == (detected == split ? split : flitzzip::ArchiveFormat::Unknown) &&
+                     explicit_row.format == flitzzip::ArchiveFormat::Unknown,
+                 "classic Store candidate unsupported alias path metadata");
+            flitzzip::ArchiveExtractionOptions options;
+            options.native.overwrite = true;
+            const auto before = callbacks;
+            requires_refusal([&] { (void)flitzzip::inspect_wim(archive, checkpoint); }, alias_reason);
+            requires_refusal([&] { (void)flitzzip::inspect_archive(archive, {}, checkpoint); }, alias_reason);
+            requires_refusal([&] { (void)flitzzip::verify_wim(archive, progress); }, alias_reason);
+            requires_refusal([&] { (void)verifier(archive, {}, progress); }, alias_reason);
+            requires_refusal([&] { (void)flitzzip::extract_wim(archive, sentinel_root, true, progress); }, alias_reason);
+            requires_refusal(
+                [&] { (void)flitzzip::extract_archive_as(wim, archive, sentinel_root, options, progress); },
+                alias_reason);
+            requires_refusal(
+                [&] { (void)flitzzip::extract_archive_as(detected, archive, sentinel_root, options, progress); },
+                alias_reason);
+            need(callbacks == before, "classic Store alias refused before callback");
+            preserved();
+            cold(archive, mixed);
+            ++aliases;
+        }
+        need(aliases == 4U, "exact classic Store synthetic alias roster");
+    }
     module_absent();
 }
 }  // namespace
@@ -308,11 +369,19 @@ int main() {
             flitzzip::reserve_file_publish_target(fs::temp_directory_path() / "flitz-wim-original-only-engineering");
         run_tests(reservation.directory);
         module_absent();
-        std::puts(
-            "FLITZ_WIM_ORIGINAL_ONLY_ENGINEERING state=PASS positive_archives=5 ordinary_inspect=5 generic_inspect=5 "
-            "explicit_inspect=5 ordinary_verify=5 generic_verify=5 explicit_verify=5 ordinary_extract=5 "
-            "generic_extract=5 explicit_extract=5 refused_archives=4 ordinary_generic_refusals=24 "
-            "legacy_disabled_refusals=3 legacy_module=ABSENT install=NO shipping=NO");
+        if constexpr (kStoreClassicCandidate) {
+            std::puts("FLITZ_WIM_ORIGINAL_STORE_CLASSIC_CANDIDATE state=PASS positive_archives=5 "
+                      "ordinary_inspect=5 generic_inspect=5 explicit_inspect=5 ordinary_verify=5 generic_verify=5 "
+                      "explicit_verify=5 ordinary_extract=5 generic_extract=5 explicit_extract=5 refused_archives=4 "
+                      "ordinary_generic_refusals=24 aliases=4 alias_refusals=28 alias_callbacks=0 alias_metadata=8 "
+                      "legacy_disabled_refusals=3 legacy_module=ABSENT parity=NO acl_apply=NO install=NO shipping=NO");
+        } else {
+            std::puts(
+                "FLITZ_WIM_ORIGINAL_ONLY_ENGINEERING state=PASS positive_archives=5 ordinary_inspect=5 generic_inspect=5 "
+                "explicit_inspect=5 ordinary_verify=5 generic_verify=5 explicit_verify=5 ordinary_extract=5 "
+                "generic_extract=5 explicit_extract=5 refused_archives=4 ordinary_generic_refusals=24 "
+                "legacy_disabled_refusals=3 legacy_module=ABSENT install=NO shipping=NO");
+        }
         return 0;
     } catch (const std::exception& error) {
         std::fprintf(stderr, "%s\n", error.what());

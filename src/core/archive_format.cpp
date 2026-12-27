@@ -18,8 +18,23 @@ namespace {
 
 constexpr std::size_t kArchiveProbeBytes = 0x8806U;
 
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE
+#if !defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) || FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE != 1
+#error The Store classic profile requires the explicit Store candidate
+#endif
+#if !defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) || FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE != 1
+#error The Store classic profile requires the explicit original WIM backend
+#endif
+#if !defined(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING) || FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING != 0
+#error The Store classic profile requires the legacy WIM backend disabled
+#endif
+constexpr bool kStoreClassicCandidate = true;
+#else
+constexpr bool kStoreClassicCandidate = false;
+#endif
+
 #if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
-constexpr bool kWimOperationsAvailable = false;
+constexpr bool kWimOperationsAvailable = kStoreClassicCandidate;
 #else
 constexpr bool kWimOperationsAvailable = true;
 #endif
@@ -579,12 +594,22 @@ ArchiveFormat detect_by_extension(const std::filesystem::path& path) {
 }  // namespace
 
 bool store_candidate_disables_archive_format(ArchiveFormat format) noexcept {
-    return !kWimOperationsAvailable && (format == ArchiveFormat::Wim || format == ArchiveFormat::SplitWim);
+    return (kStoreClassicCandidate && format == ArchiveFormat::SplitWim) ||
+           (!kWimOperationsAvailable && (format == ArchiveFormat::Wim || format == ArchiveFormat::SplitWim));
 }
 
 void require_store_candidate_archive_format_available(ArchiveFormat format) {
-    if (store_candidate_disables_archive_format(format))
+    if (store_candidate_disables_archive_format(format)) {
+        if constexpr (kStoreClassicCandidate)
+            throw ArchiveError("Original classic Store candidate supports only standalone .wim input");
         throw ArchiveError("WIM/ESD support is not available in this Store candidate");
+    }
+}
+
+void require_store_candidate_archive_path_available(ArchiveFormat format, const std::filesystem::path& path) {
+    require_store_candidate_archive_format_available(format);
+    if (kStoreClassicCandidate && format == ArchiveFormat::Wim && !has_ascii_filename_suffix(path, ".wim"))
+        throw ArchiveError("Original classic Store candidate supports only standalone .wim input");
 }
 
 // Purpose: Return the static registry of real archive/container formats known to FlitzZip.
@@ -629,10 +654,14 @@ const ArchiveFormatExtensionInfo& canonical_extension_info_for_format(ArchiveFor
 
 // Purpose: Look up the extension-specific display metadata for a detected archive path.
 // Inputs: `format` is the detected format and `archive_path` supplies the actual filename extension.
-// Outputs: Returns the matching extension row, or the canonical row when the path was detected by magic only.
+// Outputs: Returns the matching extension row, or the canonical row for magic-only detection,
+// except for unsupported WIM aliases in the explicit Store classic candidate.
 const ArchiveFormatExtensionInfo& archive_format_extension_info_for_path(ArchiveFormat format,
                                                                          const std::filesystem::path& archive_path) {
     if (format == ArchiveFormat::Unknown || format == ArchiveFormat::Auto) {
+        return kUnknownExtensionInfo;
+    }
+    if (kStoreClassicCandidate && format == ArchiveFormat::Wim && !has_ascii_filename_suffix(archive_path, ".wim")) {
         return kUnknownExtensionInfo;
     }
     for (const auto& info : kFormatExtensionRegistry) {

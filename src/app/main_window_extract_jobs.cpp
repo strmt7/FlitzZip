@@ -134,7 +134,7 @@ void MainWindow::launch_extract_job(ExtractJobRequest captured) {
                 const auto archive_source = pin_source_file(archive);
 #if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
                 const auto archive_format = detect_archive_format(archive_source.path());
-                require_store_candidate_archive_format_available(archive_format);
+                require_store_candidate_archive_path_available(archive_format, archive_source.path());
 #endif
                 if (request.integrity) {
                     const auto hash = hash_path(archive_source.path(), IntegrityMode::Sha256);

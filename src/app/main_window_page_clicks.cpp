@@ -420,7 +420,7 @@ void MainWindow::run_security_review(const std::vector<std::filesystem::path>& s
             const auto pinned = pin_source_file(source);
 #if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
             const auto format = detect_archive_format(pinned.path());
-            require_store_candidate_archive_format_available(format);
+            require_store_candidate_archive_path_available(format, pinned.path());
 #endif
             const auto source_name = path_diagnostic_utf8(pinned.path().filename());
             const auto source_path = path_diagnostic_utf8(pinned.path());
