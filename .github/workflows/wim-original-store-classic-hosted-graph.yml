@@ -1,0 +1,159 @@
+name: FlitzZip original-classic Store candidate graph
+
+# One-event private original-classic engineering validation. No install or package.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-store-classic-hosted-graph.yml'
+      - 'tools/native_qualification/observe_original_store_classic_graph.ps1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-store-classic-graph-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify-store-classic:
+    name: Qualify explicit original-classic Store source graph
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    env:
+      EXPECTED_MAIN: ${{ github.sha }}
+      STORECLASSIC_BEFORE: ${{ github.event.before }}
+      STORECLASSIC_CREATED: ${{ toJSON(github.event.created) }}
+      STORECLASSIC_DELETED: ${{ toJSON(github.event.deleted) }}
+      STORECLASSIC_FORCED: ${{ toJSON(github.event.forced) }}
+      STORECLASSIC_AFTER: ${{ github.event.after }}
+      STORECLASSIC_PUBLIC: ${{ toJSON(github.event.repository.private) == 'false' }}
+    steps:
+      - name: Checkout exact push revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Observe fixed original-classic source graph and synthetic fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:STORECLASSIC_BEFORE -cne '0000000000000000000000000000000000000000' -or
+              $env:STORECLASSIC_BEFORE -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'push' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-hosted-graph.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:EXPECTED_MAIN -or $env:GITHUB_SHA -cne $env:EXPECTED_MAIN -or
+              $env:STORECLASSIC_PUBLIC -cne 'true' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:STORECLASSIC_CREATED -cne 'false' -or $env:STORECLASSIC_DELETED -cne 'false' -or
+              $env:STORECLASSIC_FORCED -cne 'false' -or $env:STORECLASSIC_AFTER -cne $env:EXPECTED_MAIN -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win25-vs2026' -or
+              $env:ImageVersion -cne '20261213.340.1' -or [Environment]::OSVersion.Version.Build -ne 26100 -or
+              $PSVersionTable.PSEdition -cne 'Core' -or $PSVersionTable.PSVersion.ToString() -cne '7.6.11') {
+              throw 'HOLD: Store classic fixed actor event.'
+          }
+          $stageClassicWrapperPath = Join-Path $env:GITHUB_WORKSPACE 'tools/native_qualification/observe_original_store_classic_graph.ps1'
+          $stageClassicWrapperBefore = Get-Item -LiteralPath $stageClassicWrapperPath -Force
+          $stageClassicWrapperExtent = 36212
+          $stageClassicWrapperStrong = '08a6dc95d3f14d75e4fb93335238bb12061d6f5d5ba7ebd741f7f18f5a532720'
+          $stageClassicWrapperLfExtent = 35670
+          $stageClassicWrapperLfStrong = '616cb517a6631dcd69343c877a11b43eeb039623b9bead692f5cf110b83e6679'
+          if ($stageClassicWrapperBefore.PSIsContainer -or
+              (([uint32]$stageClassicWrapperBefore.Attributes -band 0x455e40) -ne 0) -or
+              $stageClassicWrapperBefore.Length -ne $stageClassicWrapperExtent) { throw 'HOLD: Store classic fixed actor file.' }
+          # PSIsContainer is a provider-added note, not a DirectoryInfo CLR property.
+          # Reobserve every exact nominal parent through the provider; keep the old unsafe mask.
+          $stageClassicWrapperDepth = 0
+          try {
+              $stageClassicWrapperParentPath = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($stageClassicWrapperBefore.FullName))
+          } catch { throw 'HOLD: Store classic fixed actor ancestor depth=0 code=1.' }
+          if ([string]::IsNullOrEmpty($stageClassicWrapperParentPath)) { throw 'HOLD: Store classic fixed actor ancestor depth=0 code=1.' }
+          while (![string]::IsNullOrEmpty($stageClassicWrapperParentPath)) {
+              $stageClassicWrapperDepth++
+              if ($stageClassicWrapperDepth -gt 32) { throw ('HOLD: Store classic fixed actor ancestor depth={0} code=2.' -f $stageClassicWrapperDepth) }
+              try {
+                  $stageClassicWrapperParent = Get-Item -LiteralPath $stageClassicWrapperParentPath -Force
+              } catch { throw ('HOLD: Store classic fixed actor ancestor depth={0} code=3.' -f $stageClassicWrapperDepth) }
+              if ($stageClassicWrapperParent -isnot [IO.DirectoryInfo] -or !$stageClassicWrapperParent.PSIsContainer -or
+                  (([uint32]$stageClassicWrapperParent.Attributes -band 0x10) -eq 0)) {
+                  throw ('HOLD: Store classic fixed actor ancestor depth={0} code=4.' -f $stageClassicWrapperDepth)
+              }
+              if (![string]::Equals($stageClassicWrapperParent.FullName, $stageClassicWrapperParentPath, [StringComparison]::OrdinalIgnoreCase)) {
+                  throw ('HOLD: Store classic fixed actor ancestor depth={0} code=5.' -f $stageClassicWrapperDepth)
+              }
+              if (([uint32]$stageClassicWrapperParent.Attributes -band 0x455e40) -ne 0) {
+                  throw ('HOLD: Store classic fixed actor ancestor depth={0} code=6.' -f $stageClassicWrapperDepth)
+              }
+              try {
+                  $stageClassicWrapperNextParent = [IO.Path]::GetDirectoryName($stageClassicWrapperParentPath)
+              } catch { throw ('HOLD: Store classic fixed actor ancestor depth={0} code=7.' -f $stageClassicWrapperDepth) }
+              if ([string]::Equals($stageClassicWrapperNextParent, $stageClassicWrapperParentPath, [StringComparison]::OrdinalIgnoreCase)) {
+                  throw ('HOLD: Store classic fixed actor ancestor depth={0} code=7.' -f $stageClassicWrapperDepth)
+              }
+              $stageClassicWrapperParentPath = $stageClassicWrapperNextParent
+          }
+          $stageClassicWrapperRaw = [byte[]]::new($stageClassicWrapperExtent)
+          $stageClassicWrapperStream = [IO.File]::Open($stageClassicWrapperPath,[IO.FileMode]::Open,
+              [IO.FileAccess]::Read,[IO.FileShare]::Read)
+          try {
+              if ($stageClassicWrapperStream.Length -ne $stageClassicWrapperExtent) { throw 'HOLD: Store classic actor extent.' }
+              $stageClassicWrapperStream.ReadExactly($stageClassicWrapperRaw,0,$stageClassicWrapperRaw.Length)
+              if ($stageClassicWrapperStream.ReadByte() -ne -1 -or
+                  [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageClassicWrapperRaw)).ToLowerInvariant() -cne
+                  $stageClassicWrapperStrong) { throw 'HOLD: Store classic actor digest.' }
+              $stageClassicWrapperStream.Position = 0
+              if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageClassicWrapperStream)).ToLowerInvariant() -cne
+                  $stageClassicWrapperStrong -or $stageClassicWrapperStream.ReadByte() -ne -1) { throw 'HOLD: Store classic actor repeat.' }
+              $stageClassicWrapperAfter = Get-Item -LiteralPath $stageClassicWrapperPath -Force
+              if ($stageClassicWrapperAfter.Length -ne $stageClassicWrapperExtent -or
+                  $stageClassicWrapperAfter.Attributes -ne $stageClassicWrapperBefore.Attributes -or
+                  $stageClassicWrapperAfter.CreationTimeUtc -ne $stageClassicWrapperBefore.CreationTimeUtc -or
+                  $stageClassicWrapperAfter.LastWriteTimeUtc -ne $stageClassicWrapperBefore.LastWriteTimeUtc) {
+                  throw 'HOLD: Store classic actor stable metadata.'
+              }
+              $stageClassicWrapperText = [Text.UTF8Encoding]::new($false,$true).GetString($stageClassicWrapperRaw)
+              if ($stageClassicWrapperText.Contains([char]0) -or $stageClassicWrapperText.Contains([char]0xfeff) -or
+                  $stageClassicWrapperText -cmatch '(?<!\r)\n|\r(?!\n)') { throw 'HOLD: Store classic actor CRLF source.' }
+              $stageClassicWrapperText = $stageClassicWrapperText.Replace(([string][char]13 + [char]10),[string][char]10)
+              $stageClassicWrapperLfRaw = [Text.UTF8Encoding]::new($false,$true).GetBytes($stageClassicWrapperText)
+              try {
+                  if ($stageClassicWrapperLfRaw.Length -ne $stageClassicWrapperLfExtent -or
+                      [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageClassicWrapperLfRaw)).ToLowerInvariant() -cne
+                      $stageClassicWrapperLfStrong) { throw 'HOLD: Store classic canonical actor digest.' }
+              } finally { [Array]::Clear($stageClassicWrapperLfRaw,0,$stageClassicWrapperLfRaw.Length) }
+              $stageClassicWrapperTokens = $null; $stageClassicWrapperErrors = $null
+              $null = [System.Management.Automation.Language.Parser]::ParseInput(
+                  $stageClassicWrapperText,[ref]$stageClassicWrapperTokens,[ref]$stageClassicWrapperErrors)
+              if ($stageClassicWrapperErrors.Count -ne 0) { throw 'HOLD: Store classic actor parser.' }
+              $stageClassicWrapperSelected = [ScriptBlock]::Create($stageClassicWrapperText)
+          } finally {
+              try { [Array]::Clear($stageClassicWrapperRaw,0,$stageClassicWrapperRaw.Length) }
+              finally { $stageClassicWrapperStream.Dispose() }
+              $stageClassicWrapperText = $null
+              $stageClassicWrapperTokens = $null
+              $stageClassicWrapperErrors = $null
+          }
+          $stageClassicActorOutcome = 255
+          $global:LASTEXITCODE = 255
+          . $stageClassicWrapperSelected
+          if ($stageClassicActorOutcome -ne 0 -or $LASTEXITCODE -ne 0) { throw 'HOLD: Store classic actor did not complete.' }
+          exit 0

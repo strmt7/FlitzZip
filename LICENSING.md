@@ -10,7 +10,7 @@ material he owns in these two development files:
 This notice covers no other files. It excludes third-party or derived
 material, datasets, separate tools and dependencies. It does not apply to
 the FlitzZip application or its binary packages, and does not change the
-[application's AGPL-3.0 terms](LICENSE) or any
+[application's AGPL-3.0 terms](LICENSES/AGPL-3.0.txt) or any
 [third-party terms and notices](docs/third-party.md).
 
 Rights granted independently under other terms or applicable law are
@@ -1233,8 +1233,9 @@ signing, installation or submission authorization.
 The newly authored original census transport and bounded inert raw-history
 observation expression in
 `.github/workflows/flitz-private-history-raw-census.yml` is designated under
-the existing root `LICENSE` only to the extent Efstratios Mitridis holds the
-applicable rights. Earlier and independent grants, signed historical
+the [Flitz Noncommercial License](LICENSES/Flitz-Noncommercial-1.0.txt)
+only to the extent Efstratios Mitridis holds the applicable rights. Earlier
+and independent grants, signed historical
 objects, author and committer provenance, supplier code, third-party
 notices, stock toolchain and provider terms remain unchanged. This isolated
 standard public hosted census reads only the exact admitted public
@@ -1283,3 +1284,16 @@ formatter and publisher material keep their independently applicable terms.
 This fixed read-only formatting observation is not commercial title, patent,
 tool redistribution, release artifact or Store eligibility, and authorizes no
 package, installation, signing or submission.
+
+### Original classic Store candidate graph observation
+
+Subject to the ownership and scope limitations above, newly authored original
+expression in `tools/native_qualification/observe_original_store_classic_graph.ps1`
+and `.github/workflows/wim-original-store-classic-hosted-graph.yml`, to the extent
+owned by Efstratios Mitridis, is designated under the Flitz Noncommercial
+License. Existing application expression, independent grants, historical
+engineering routes, third-party notices, stock compiler, SDK and provider
+terms remain unchanged. This bounded explicit classic candidate graph and
+first-party synthetic fixture observation does not establish complete format
+parity, dynamic loader closure, commercial title, patent, Windows signing,
+installation, packaging or Store eligibility. No submission is authorized.
