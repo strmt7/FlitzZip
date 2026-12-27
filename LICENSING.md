@@ -1077,3 +1077,20 @@ format facts, Microsoft interfaces/SDK/runtime terms and all third-party rights 
 unaffected. This separate engineering verification-only source path is not a default,
 restore path, security/ACL application, stock-image compatibility, historical format
 replacement, signing, distribution, Store or commercial entitlement.
+
+## Original private Gitleaks tracked locator observation
+
+Only newly authored, copyrightable original expression owned by Efstratios
+Mitridis in the following additions is covered by the project's existing
+original-owner terms:
+
+- [`tools/gitleaks_report_observation.py`](tools/gitleaks_report_observation.py)
+- [`tools/test_gitleaks_report_observation.py`](tools/test_gitleaks_report_observation.py)
+- [`.github/workflows/security-code-scanning.yml`](.github/workflows/security-code-scanning.yml)
+
+Publisher rule identifiers, Git and Gitleaks interfaces, protocol facts,
+source identities, existing independently licensed material, raw reports,
+previous grants, tools and combined works are excluded. Existing AGPL and
+third-party obligations remain unchanged. No ownership, commercial package
+eligibility, secret validity, scan completeness or new third-party grant is
+implied.

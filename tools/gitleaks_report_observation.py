@@ -1,24 +1,315 @@
 """Bounded private Gitleaks report presence/count observation, not a scan gate.
 
-The existing scanner and its exit remain unchanged. No report body, path, digest,
-finding field, credential, match, or raw exception is ever emitted. A nonzero
-scanner result with a report can still be a partial scan. No completeness or
-secret validity claim is derived from this metadata.
+The existing scanner and exit remain unchanged. The count receipt remains unchanged.
+An explicitly requested locator may emit only independently tracked path/rule/native
+commit/coordinates. No report body, digest, credential, match, raw exception or
+completeness/secret validity claim is emitted. A report may be partial.
 """
 
+import contextlib
 import errno
+import fcntl
 import json
 import math
 import os
 import re
+import select
+import signal
 import stat
+import subprocess
 import sys
+import time
 from pathlib import Path
 
 MAX_REPORT = 16 * 1024 * 1024
 MAX_FINDINGS = 10000
 MAX_FIELDS = 128
 REPORTS = {"git": "gitleaks-git.json", "dir": "gitleaks-dir.json"}
+# Exact default v8.30.1 rule IDs; repository policy only narrows generic-api-key.
+# No report-supplied rule value is exported without exact membership.
+RULE_IDS = frozenset(
+    (
+        "1password-secret-key",
+        "1password-service-account-token",
+        "adafruit-api-key",
+        "adobe-client-id",
+        "adobe-client-secret",
+        "age-secret-key",
+        "airtable-api-key",
+        "airtable-personnal-access-token",
+        "algolia-api-key",
+        "alibaba-access-key-id",
+        "alibaba-secret-key",
+        "anthropic-admin-api-key",
+        "anthropic-api-key",
+        "artifactory-api-key",
+        "artifactory-reference-token",
+        "asana-client-id",
+        "asana-client-secret",
+        "atlassian-api-token",
+        "authress-service-client-access-key",
+        "aws-access-token",
+        "aws-amazon-bedrock-api-key-long-lived",
+        "aws-amazon-bedrock-api-key-short-lived",
+        "azure-ad-client-secret",
+        "beamer-api-token",
+        "bitbucket-client-id",
+        "bitbucket-client-secret",
+        "bittrex-access-key",
+        "bittrex-secret-key",
+        "cisco-meraki-api-key",
+        "clickhouse-cloud-api-secret-key",
+        "clojars-api-token",
+        "cloudflare-api-key",
+        "cloudflare-global-api-key",
+        "cloudflare-origin-ca-key",
+        "codecov-access-token",
+        "cohere-api-token",
+        "coinbase-access-token",
+        "confluent-access-token",
+        "confluent-secret-key",
+        "contentful-delivery-api-token",
+        "curl-auth-header",
+        "curl-auth-user",
+        "databricks-api-token",
+        "datadog-access-token",
+        "defined-networking-api-token",
+        "digitalocean-access-token",
+        "digitalocean-pat",
+        "digitalocean-refresh-token",
+        "discord-api-token",
+        "discord-client-id",
+        "discord-client-secret",
+        "doppler-api-token",
+        "droneci-access-token",
+        "dropbox-api-token",
+        "dropbox-long-lived-api-token",
+        "dropbox-short-lived-api-token",
+        "duffel-api-token",
+        "dynatrace-api-token",
+        "easypost-api-token",
+        "easypost-test-api-token",
+        "etsy-access-token",
+        "facebook-access-token",
+        "facebook-page-access-token",
+        "facebook-secret",
+        "fastly-api-token",
+        "finicity-api-token",
+        "finicity-client-secret",
+        "finnhub-access-token",
+        "flickr-access-token",
+        "flutterwave-encryption-key",
+        "flutterwave-public-key",
+        "flutterwave-secret-key",
+        "flyio-access-token",
+        "frameio-api-token",
+        "freemius-secret-key",
+        "freshbooks-access-token",
+        "gcp-api-key",
+        "generic-api-key",
+        "github-app-token",
+        "github-fine-grained-pat",
+        "github-oauth",
+        "github-pat",
+        "github-refresh-token",
+        "gitlab-cicd-job-token",
+        "gitlab-deploy-token",
+        "gitlab-feature-flag-client-token",
+        "gitlab-feed-token",
+        "gitlab-incoming-mail-token",
+        "gitlab-kubernetes-agent-token",
+        "gitlab-oauth-app-secret",
+        "gitlab-pat",
+        "gitlab-pat-routable",
+        "gitlab-ptt",
+        "gitlab-rrt",
+        "gitlab-runner-authentication-token",
+        "gitlab-runner-authentication-token-routable",
+        "gitlab-scim-token",
+        "gitlab-session-cookie",
+        "gitter-access-token",
+        "gocardless-api-token",
+        "grafana-api-key",
+        "grafana-cloud-api-token",
+        "grafana-service-account-token",
+        "harness-api-key",
+        "hashicorp-tf-api-token",
+        "hashicorp-tf-password",
+        "heroku-api-key",
+        "heroku-api-key-v2",
+        "hubspot-api-key",
+        "huggingface-access-token",
+        "huggingface-organization-api-token",
+        "infracost-api-token",
+        "intercom-api-key",
+        "intra42-client-secret",
+        "jfrog-api-key",
+        "jfrog-identity-token",
+        "jwt",
+        "jwt-base64",
+        "kraken-access-token",
+        "kubernetes-secret-yaml",
+        "kucoin-access-token",
+        "kucoin-secret-key",
+        "launchdarkly-access-token",
+        "linear-api-key",
+        "linear-client-secret",
+        "linkedin-client-id",
+        "linkedin-client-secret",
+        "lob-api-key",
+        "lob-pub-api-key",
+        "looker-client-id",
+        "looker-client-secret",
+        "mailchimp-api-key",
+        "mailgun-private-api-token",
+        "mailgun-pub-key",
+        "mailgun-signing-key",
+        "mapbox-api-token",
+        "mattermost-access-token",
+        "maxmind-license-key",
+        "messagebird-api-token",
+        "messagebird-client-id",
+        "microsoft-teams-webhook",
+        "netlify-access-token",
+        "new-relic-browser-api-token",
+        "new-relic-insert-key",
+        "new-relic-user-api-id",
+        "new-relic-user-api-key",
+        "notion-api-token",
+        "npm-access-token",
+        "nuget-config-password",
+        "nytimes-access-token",
+        "octopus-deploy-api-key",
+        "okta-access-token",
+        "openai-api-key",
+        "openshift-user-token",
+        "perplexity-api-key",
+        "pkcs12-file",
+        "plaid-api-token",
+        "plaid-client-id",
+        "plaid-secret-key",
+        "planetscale-api-token",
+        "planetscale-oauth-token",
+        "planetscale-password",
+        "postman-api-token",
+        "prefect-api-token",
+        "private-key",
+        "privateai-api-token",
+        "pulumi-api-token",
+        "pypi-upload-token",
+        "rapidapi-access-token",
+        "readme-api-token",
+        "rubygems-api-token",
+        "scalingo-api-token",
+        "sendbird-access-id",
+        "sendbird-access-token",
+        "sendgrid-api-token",
+        "sendinblue-api-token",
+        "sentry-access-token",
+        "sentry-org-token",
+        "sentry-user-token",
+        "settlemint-application-access-token",
+        "settlemint-personal-access-token",
+        "settlemint-service-access-token",
+        "shippo-api-token",
+        "shopify-access-token",
+        "shopify-custom-access-token",
+        "shopify-private-app-access-token",
+        "shopify-shared-secret",
+        "sidekiq-secret",
+        "sidekiq-sensitive-url",
+        "slack-app-token",
+        "slack-bot-token",
+        "slack-config-access-token",
+        "slack-config-refresh-token",
+        "slack-legacy-bot-token",
+        "slack-legacy-token",
+        "slack-legacy-workspace-token",
+        "slack-user-token",
+        "slack-webhook-url",
+        "snyk-api-token",
+        "sonar-api-token",
+        "sourcegraph-access-token",
+        "square-access-token",
+        "squarespace-access-token",
+        "stripe-access-token",
+        "sumologic-access-id",
+        "sumologic-access-token",
+        "telegram-bot-api-token",
+        "travisci-access-token",
+        "twilio-api-key",
+        "twitch-api-token",
+        "twitter-access-secret",
+        "twitter-access-token",
+        "twitter-api-key",
+        "twitter-api-secret",
+        "twitter-bearer-token",
+        "typeform-api-token",
+        "vault-batch-token",
+        "vault-service-token",
+        "yandex-access-token",
+        "yandex-api-key",
+        "yandex-aws-access-token",
+        "zendesk-secret-key",
+    )
+)
+MAX_LOCATORS = 16
+MAX_LOCATOR_PATH = 512
+LOCATOR_GIT = Path("/usr/bin/git")
+LOCATOR_REPOSITORY = "strmt7/FlitzZip"
+LOCATOR_BASE = (
+    "--no-pager",
+    "--no-replace-objects",
+    "--no-lazy-fetch",
+    "--no-optional-locks",
+    "--literal-pathspecs",
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "core.hooksPath=/dev/null",
+    "-c",
+    "core.fsmonitor=false",
+)
+LOCATOR_ENV = {
+    "PATH": "/usr/bin:/bin",
+    "HOME": "/nonexistent",
+    "LANG": "C",
+    "LC_ALL": "C",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_CONFIG_SYSTEM": "/dev/null",
+    "GIT_CONFIG_GLOBAL": "/dev/null",
+    "GIT_NO_REPLACE_OBJECTS": "1",
+    "GIT_NO_LAZY_FETCH": "1",
+    "GIT_OPTIONAL_LOCKS": "0",
+    "GIT_LITERAL_PATHSPECS": "1",
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_PROTOCOL_FROM_USER": "0",
+}
+LOCATOR_REASONS = frozenset(
+    (
+        "LOCATOR_COUNT",
+        "LOCATOR_RULE",
+        "LOCATOR_PATH",
+        "LOCATOR_COORDINATES",
+        "LOCATOR_NATIVE",
+        "LOCATOR_SYMLINK",
+        "LOCATOR_DUPLICATE",
+        "LOCATOR_EVENT",
+        "LOCATOR_GIT_STOCK",
+        "LOCATOR_GIT_CONFIG",
+        "LOCATOR_GIT_CONTEXT",
+        "LOCATOR_GIT_OUTPUT",
+        "LOCATOR_GIT_RETIRE",
+        "LOCATOR_GIT_DEADLINE",
+        "LOCATOR_GIT_COMMAND",
+        "LOCATOR_TREE",
+        "LOCATOR_INDEX",
+        "LOCATOR_WORKTREE",
+        "LOCATOR_REPORT_REPEAT",
+        "LOCATOR_UNCLASSIFIED",
+        "REPORT_UNASSESSED",
+    )
+)
 REASONS = frozenset(
     {
         "LANE",
@@ -360,7 +651,452 @@ def receipt(lane: str, scanner_rc: int, state: str, count: int | None, reason: s
     }
 
 
-def observe(root: Path, lane: str, scanner_rc: int, token: str) -> dict:
+class LocatorRefusal(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code if code in LOCATOR_REASONS else "LOCATOR_UNCLASSIFIED")
+        self.code = code if code in LOCATOR_REASONS else "LOCATOR_UNCLASSIFIED"
+
+
+def locator_need(ok: bool, code: str) -> None:
+    if not ok:
+        raise LocatorRefusal(code)
+
+
+def locator_path(value: str) -> str:
+    locator_need(type(value) is str and 0 < len(value) <= MAX_LOCATOR_PATH, "LOCATOR_PATH")
+    # Go WalkDir normally returns a clean relative path; allow exactly one explicit ./.
+    path = value[2:] if value.startswith("./") else value
+    parts = path.split("/")
+    locator_need(
+        1 <= len(parts) <= 32
+        and all(
+            re.fullmatch(r"[A-Za-z0-9._+@()-]{1,128}", part) is not None
+            and part not in (".", "..")
+            and part.lower() != ".git"
+            for part in parts
+        ),
+        "LOCATOR_PATH",
+    )
+    return path
+
+
+def native_commit(value: str) -> str:
+    locator_need(
+        type(value) is str and re.fullmatch(r"[0-9a-f]{40}", value) is not None and value != "0" * 40, "LOCATOR_NATIVE"
+    )
+    return value
+
+
+def locator_rows(lane: str, raw: bytes, count: int, event: str) -> list[dict]:
+    # The existing private parser validates the complete report before projection.
+    locator_need(
+        report_count(lane, raw) == count and type(count) is int and 0 <= count <= MAX_LOCATORS, "LOCATOR_COUNT"
+    )
+    event = native_commit(event)
+    if count == 0:
+        return []
+    report = json.loads(raw.decode("utf-8"), object_pairs_hook=strict_pairs, parse_constant=reject_constant)
+    result = []
+    seen = set()
+    for row in report:
+        rule = row["RuleID"]
+        locator_need(rule in RULE_IDS, "LOCATOR_RULE")
+        locator_need(row["SymlinkFile"] == "", "LOCATOR_SYMLINK")
+        path = locator_path(row["File"])
+        commit = native_commit(row["Commit"]) if lane == "git" else event
+        a, b, c, d = (row["StartLine"], row["EndLine"], row["StartColumn"], row["EndColumn"])
+        locator_need(
+            1 <= a <= b <= 2147483647 and 1 <= c <= 2147483647 and 1 <= d <= 2147483647 and (a < b or c <= d),
+            "LOCATOR_COORDINATES",
+        )
+        key = rule, path, commit, a, b, c, d
+        locator_need(key not in seen, "LOCATOR_DUPLICATE")
+        seen.add(key)
+        result.append(
+            {
+                "ruleId": rule,
+                "path": path,
+                "nativeCommit": commit,
+                "startLine": a,
+                "endLine": b,
+                "startColumn": c,
+                "endColumn": d,
+            }
+        )
+    locator_need(len(result) == count, "LOCATOR_COUNT")
+    return result
+
+
+def git_config(raw: bytes) -> None:
+    """Closed local checkout grammar; no include, helper, promisor or protocol overrides."""
+    locator_need(
+        type(raw) is bytes
+        and 0 < len(raw) <= 16384
+        and raw.endswith(b"\n")
+        and raw.count(b"\n") <= 128
+        and b"\r" not in raw
+        and b"\0" not in raw
+        and b"\\" not in raw
+        and all(x in (9, 10) or 32 <= x <= 126 for x in raw),
+        "LOCATOR_GIT_CONFIG",
+    )
+    sections = {
+        b"core": {
+            b"repositoryformatversion": {b"0"},
+            b"filemode": {b"true", b"false"},
+            b"bare": {b"false"},
+            b"logallrefupdates": {b"true"},
+            b"symlinks": {b"true", b"false"},
+            b"ignorecase": {b"false"},
+            b"sparsecheckout": {b"false"},
+            b"sparsecheckoutcone": {b"false"},
+        },
+        b'remote "origin"': {
+            b"url": {b"https://github.com/strmt7/FlitzZip", b"https://github.com/strmt7/FlitzZip.git"},
+            b"fetch": {
+                b"+refs/heads/*:refs/remotes/origin/*",
+                b"+refs/heads/main:refs/remotes/origin/main",
+                b"+refs/tags/*:refs/tags/*",
+            },
+        },
+        b'branch "main"': {b"remote": {b"origin"}, b"merge": {b"refs/heads/main"}},
+        b"gc": {b"auto": {b"0"}},
+        b"maintenance": {b"auto": {b"false", b"0"}},
+        b'http "https://github.com/"': {},
+    }
+    section = None
+    opened = set()
+    seen = set()
+    for line in raw.split(b"\n"):
+        line = line.strip(b" \t")
+        if not line:
+            continue
+        if line.startswith(b"["):
+            locator_need(
+                line.endswith(b"]") and line[1:-1] in sections and line[1:-1] not in opened, "LOCATOR_GIT_CONFIG"
+            )
+            section = line[1:-1]
+            opened.add(section)
+            continue
+        match = re.fullmatch(rb"([A-Za-z]+)[ \t]*=[ \t]*([^ \t]+)", line)
+        locator_need(section is not None and match is not None, "LOCATOR_GIT_CONFIG")
+        key, value = match.group(1).lower(), match.group(2)
+        locator_need(key in sections[section] and value in sections[section][key], "LOCATOR_GIT_CONFIG")
+        identity = section, key, value if key == b"fetch" else None
+        locator_need(identity not in seen, "LOCATOR_GIT_CONFIG")
+        seen.add(identity)
+    locator_need(
+        (b"core", b"repositoryformatversion", None) in seen
+        and (b"core", b"bare", None) in seen
+        and (b'remote "origin"', b"url", None) in seen,
+        "LOCATOR_GIT_CONFIG",
+    )
+
+
+def protected_git() -> tuple:
+    locator_need(
+        sys.platform == "linux" and os.geteuid() > 0 and LOCATOR_GIT.resolve(strict=True) == LOCATOR_GIT,
+        "LOCATOR_GIT_STOCK",
+    )
+    rows = []
+    for path in (*reversed(LOCATOR_GIT.parents), LOCATOR_GIT):
+        row = path.lstat()
+        locator_need(
+            row.st_uid == row.st_gid == 0
+            and not row.st_mode & 0o7022
+            and not os.access(path, os.W_OK, effective_ids=True, follow_symlinks=False),
+            "LOCATOR_GIT_STOCK",
+        )
+        if path == LOCATOR_GIT:
+            locator_need(
+                stat.S_ISREG(row.st_mode)
+                and row.st_nlink == 1
+                and 0 < row.st_size <= 64 * 1024 * 1024
+                and os.access(path, os.X_OK, effective_ids=True, follow_symlinks=False),
+                "LOCATOR_GIT_STOCK",
+            )
+        else:
+            locator_need(stat.S_ISDIR(row.st_mode) and row.st_nlink >= 1, "LOCATOR_GIT_STOCK")
+        rows.append((path, mark(row)))
+    return tuple(rows)
+
+
+def private_config(path: Path) -> tuple:
+    row = path.lstat()
+    locator_need(
+        stat.S_ISREG(row.st_mode)
+        and row.st_uid == os.geteuid()
+        and row.st_nlink == 1
+        and not row.st_mode & 0o7022
+        and 0 < row.st_size <= 16384,
+        "LOCATOR_GIT_CONFIG",
+    )
+    stamp = mark(row)
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        locator_need(mark(os.fstat(fd)) == stamp, "LOCATOR_GIT_CONFIG")
+        raw = read_exact(fd, row.st_size)
+        os.lseek(fd, 0, os.SEEK_SET)
+        locator_need(
+            read_exact(fd, row.st_size) == raw and mark(os.fstat(fd)) == stamp == mark(path.lstat()),
+            "LOCATOR_GIT_CONFIG",
+        )
+        git_config(raw)
+    finally:
+        os.close(fd)
+        locator_need(closed(fd), "LOCATOR_GIT_RETIRE")
+    # The raw local config is private, compared only inside this process.
+    return stamp, raw
+
+
+def git_context(root: Path) -> tuple:
+    locator_need(root.is_absolute() and root.resolve(strict=True) == root, "LOCATOR_GIT_CONTEXT")
+    git = root / ".git"
+    rows = []
+    for path in (root, git, git / "objects", git / "objects/info", git / "objects/pack", git / "refs"):
+        row = path.lstat()
+        locator_need(directory_ok(row) and path.resolve(strict=True) == path, "LOCATOR_GIT_CONTEXT")
+        rows.append((path, mark(row)))
+    for relative in (
+        "commondir",
+        "config.worktree",
+        "shallow",
+        "info/grafts",
+        "objects/info/alternates",
+        "objects/info/http-alternates",
+        "index.lock",
+    ):
+        locator_need(not os.path.lexists(git / relative), "LOCATOR_GIT_CONTEXT")
+    for relative in ("HEAD", "index"):
+        path = git / relative
+        row = path.lstat()
+        locator_need(
+            stat.S_ISREG(row.st_mode) and row.st_uid == os.geteuid() and row.st_nlink == 1 and not row.st_mode & 0o7022,
+            "LOCATOR_GIT_CONTEXT",
+        )
+        rows.append((path, mark(row)))
+    return tuple(rows), private_config(git / "config")
+
+
+def worktree_metadata(root: Path, relative: str) -> tuple:
+    locator_need(locator_path(relative) == relative, "LOCATOR_PATH")
+    path = root
+    result = []
+    components = relative.split("/")
+    for index, name in enumerate(components):
+        path = path / name
+        row = path.lstat()
+        locator_need(row.st_uid == os.geteuid() and not row.st_mode & 0o7022, "LOCATOR_WORKTREE")
+        if index + 1 == len(components):
+            locator_need(stat.S_ISREG(row.st_mode) and row.st_nlink == 1, "LOCATOR_WORKTREE")
+        else:
+            locator_need(stat.S_ISDIR(row.st_mode), "LOCATOR_WORKTREE")
+        result.append((path, mark(row)))
+    locator_need(path.resolve(strict=True) == path, "LOCATOR_WORKTREE")
+    return tuple(result)
+
+
+def git_args(args: tuple[str, ...]) -> None:
+    locator_need(type(args) is tuple and all(type(value) is str for value in args), "LOCATOR_GIT_COMMAND")
+    if args in (
+        ("rev-parse", "--verify", "HEAD^{commit}"),
+        ("rev-parse", "--show-object-format"),
+        ("rev-parse", "--is-shallow-repository"),
+    ):
+        return
+    if len(args) == 3 and args[:2] == ("rev-parse", "--verify"):
+        locator_need(args[2].endswith("^{commit}"), "LOCATOR_GIT_COMMAND")
+        native_commit(args[2][:-9])
+        return
+    if len(args) == 4 and args[:2] == ("merge-base", "--is-ancestor"):
+        native_commit(args[2])
+        native_commit(args[3])
+        return
+    if len(args) == 7 and args[:4] == ("ls-tree", "-r", "-z", "--full-tree") and args[5] == "--":
+        native_commit(args[4])
+        locator_need(locator_path(args[6]) == args[6], "LOCATOR_GIT_COMMAND")
+        return
+    if len(args) == 5 and args[:4] == ("ls-files", "--stage", "-z", "--"):
+        locator_need(locator_path(args[4]) == args[4], "LOCATOR_GIT_COMMAND")
+        return
+    raise LocatorRefusal("LOCATOR_GIT_COMMAND")
+
+
+def git_output(root: Path, context: tuple, stock: tuple, args: tuple[str, ...], deadline: float) -> bytes:
+    """One direct read-only Git child, privately bounded stdout and known retirement."""
+    git_args(args)
+    locator_need(
+        hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal") and time.monotonic() < deadline,
+        "LOCATOR_GIT_DEADLINE",
+    )
+    locator_need(protected_git() == stock and git_context(root) == context, "LOCATOR_GIT_CONTEXT")
+    child = None
+    pidfd = None
+    natural = False
+    close_ok = True
+    output = bytearray()
+    end = min(deadline, time.monotonic() + 5)
+    try:
+        locator_need(time.monotonic() < end, "LOCATOR_GIT_DEADLINE")
+        child = subprocess.Popen(
+            (str(LOCATOR_GIT), *LOCATOR_BASE, "--git-dir=" + str(root / ".git"), "--work-tree=" + str(root), *args),
+            cwd=root,
+            env=LOCATOR_ENV,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            shell=False,
+            close_fds=True,
+        )
+        pidfd = os.pidfd_open(child.pid, 0)
+        locator_need(
+            fcntl.fcntl(pidfd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC and child.stdout is not None, "LOCATOR_GIT_RETIRE"
+        )
+        fd = child.stdout.fileno()
+        os.set_blocking(fd, False)
+        poller = select.poll()
+        poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
+        while True:
+            remaining = end - time.monotonic()
+            locator_need(remaining > 0, "LOCATOR_GIT_DEADLINE")
+            if not poller.poll(max(1, min(250, math.ceil(remaining * 1000)))):
+                continue
+            try:
+                data = os.read(fd, min(4096, 1025 - len(output)))
+            except BlockingIOError:
+                continue
+            if not data:
+                break
+            output.extend(data)
+            locator_need(len(output) <= 1024, "LOCATOR_GIT_OUTPUT")
+        remaining = end - time.monotonic()
+        locator_need(remaining > 0, "LOCATOR_GIT_DEADLINE")
+        rc = child.wait(timeout=remaining)
+        natural = True
+        locator_need(rc == 0, "LOCATOR_GIT_COMMAND")
+    except subprocess.TimeoutExpired:
+        raise LocatorRefusal("LOCATOR_GIT_DEADLINE") from None
+    finally:
+        if child is not None:
+            if not natural:
+                try:
+                    # Only the still-held direct child identity may be retired on refusal.
+                    if child.poll() is None and pidfd is not None:
+                        with contextlib.suppress(ProcessLookupError):
+                            signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+                    # Still require the direct wait below.
+                    child.wait(timeout=2)
+                except (OSError, subprocess.TimeoutExpired):
+                    close_ok = False
+            if child.stdout is not None:
+                try:
+                    fd = child.stdout.fileno()
+                    child.stdout.close()
+                    close_ok = closed(fd) and close_ok
+                except (ValueError, OSError):
+                    close_ok = False
+        if pidfd is not None:
+            try:
+                os.close(pidfd)
+                close_ok = closed(pidfd) and close_ok
+            except OSError:
+                close_ok = False
+        locator_need(close_ok, "LOCATOR_GIT_RETIRE")
+    locator_need(natural and protected_git() == stock and git_context(root) == context, "LOCATOR_GIT_CONTEXT")
+    return bytes(output)
+
+
+def tree_member(raw: bytes, path: str) -> tuple[bytes, bytes]:
+    locator_need(locator_path(path) == path and type(raw) is bytes and len(raw) <= 1024, "LOCATOR_TREE")
+    match = re.fullmatch(rb"(100644|100755) blob ([0-9a-f]{40})\t" + re.escape(path.encode("ascii")) + rb"\0", raw)
+    locator_need(match is not None and match.group(2) != b"0" * 40, "LOCATOR_TREE")
+    return match.group(1), match.group(2)
+
+
+def index_member(raw: bytes, path: str, expected: tuple[bytes, bytes]) -> None:
+    locator_need(locator_path(path) == path and type(raw) is bytes and len(raw) <= 1024, "LOCATOR_INDEX")
+    match = re.fullmatch(rb"(100644|100755) ([0-9a-f]{40}) 0\t" + re.escape(path.encode("ascii")) + rb"\0", raw)
+    locator_need(match is not None and match.groups() == expected, "LOCATOR_INDEX")
+
+
+def prove_rows(lane: str, event: str, rows: list[dict], query, working) -> None:
+    head = (event + "\n").encode("ascii")
+    locator_need(
+        query(("rev-parse", "--verify", "HEAD^{commit}")) == head
+        and query(("rev-parse", "--show-object-format")) == b"sha1\n"
+        and query(("rev-parse", "--is-shallow-repository")) == b"false\n",
+        "LOCATOR_EVENT",
+    )
+    checked = {event}
+    for row in rows:
+        path, commit = row["path"], row["nativeCommit"]
+        if commit not in checked:
+            locator_need(
+                query(("rev-parse", "--verify", commit + "^{commit}")) == (commit + "\n").encode("ascii"),
+                "LOCATOR_NATIVE",
+            )
+            locator_need(query(("merge-base", "--is-ancestor", commit, event)) == b"", "LOCATOR_NATIVE")
+            checked.add(commit)
+        meta = working(path) if lane == "dir" else None
+        member = tree_member(query(("ls-tree", "-r", "-z", "--full-tree", commit, "--", path)), path)
+        if lane == "dir":
+            locator_need(commit == event, "LOCATOR_NATIVE")
+            index_member(query(("ls-files", "--stage", "-z", "--", path)), path, member)
+            locator_need(working(path) == meta, "LOCATOR_WORKTREE")
+    locator_need(query(("rev-parse", "--verify", "HEAD^{commit}")) == head, "LOCATOR_EVENT")
+
+
+def locator_receipt(
+    lane: str, scanner_rc: int, count: int | None, state: str, reason: str, rows: list[dict] | None = None
+) -> dict:
+    return {
+        "lane": lane,
+        "scannerRc": scanner_rc,
+        "scannerExitPreserved": True,
+        "reportedCount": count,
+        "state": state,
+        "reason": reason,
+        "coverage": "UNASSESSED",
+        "rows": [] if rows is None else rows,
+    }
+
+
+def observe_locator(root: Path, lane: str, scanner_rc: int, raw: bytes, count: int) -> dict:
+    if count == 0:
+        return locator_receipt(lane, scanner_rc, count, "NO_ROWS", "NO_REPORTED_ROWS")
+    try:
+        locator_need(scanner_rc == 1 and count <= MAX_LOCATORS, "LOCATOR_COUNT")
+        locator_need(
+            os.environ.get("GITHUB_REPOSITORY") == LOCATOR_REPOSITORY
+            and os.environ.get("GITHUB_WORKSPACE") == str(root),
+            "LOCATOR_EVENT",
+        )
+        event = native_commit(os.environ.get("GITHUB_SHA"))
+        rows = locator_rows(lane, raw, count, event)
+        stock = protected_git()
+        context = git_context(root)
+        deadline = time.monotonic() + 20
+        prove_rows(
+            lane,
+            event,
+            rows,
+            lambda args: git_output(root, context, stock, args, deadline),
+            lambda path: worktree_metadata(root, path),
+        )
+        locator_need(
+            time.monotonic() < deadline and protected_git() == stock and git_context(root) == context,
+            "LOCATOR_GIT_CONTEXT",
+        )
+        return locator_receipt(lane, scanner_rc, count, "LOCATORS_OBSERVED", "TRACKED_PATH_METADATA_ONLY", rows)
+    except LocatorRefusal as exc:
+        return locator_receipt(lane, scanner_rc, count, "HOLD", exc.code)
+    except (OSError, ValueError, RecursionError, OverflowError, TypeError, IndexError):
+        return locator_receipt(lane, scanner_rc, count, "HOLD", "LOCATOR_UNCLASSIFIED")
+
+
+def observe_pair(
+    root: Path, lane: str, scanner_rc: int, token: str, *, locators: bool = False
+) -> tuple[dict, dict | None]:
     need(type(lane) is str and lane in REPORTS, "LANE")
     need(type(scanner_rc) is int and 0 <= scanner_rc <= 255, "SCANNER_RC")
     try:
@@ -370,17 +1106,36 @@ def observe(root: Path, lane: str, scanner_rc: int, token: str) -> dict:
             raw = private_report(dirs, lane)
             count = report_count(lane, raw)
             dirs.repeat()
+            locator = None
+            if locators:
+                try:
+                    locator = observe_locator(root, lane, scanner_rc, raw, count)
+                except Exception:
+                    locator = locator_receipt(lane, scanner_rc, count, "HOLD", "LOCATOR_UNCLASSIFIED")
+                try:
+                    locator_need(private_report(dirs, lane) == raw, "LOCATOR_REPORT_REPEAT")
+                except (Refusal, LocatorRefusal, OSError, ValueError):
+                    locator = locator_receipt(lane, scanner_rc, count, "HOLD", "LOCATOR_REPORT_REPEAT")
+                dirs.repeat()
         if scanner_rc == 0:
             relation = "RC0_COUNT0" if count == 0 else "RC0_POSITIVE_UNEXPECTED"
         elif scanner_rc == 1:
             relation = "RC1_REPORTED_MATCHES" if count else "RC1_NO_REPORTED_MATCHES"
         else:
             relation = "OTHER_EXIT"
-        return receipt(lane, scanner_rc, "REPORT_OBSERVED", count, relation)
+        return receipt(lane, scanner_rc, "REPORT_OBSERVED", count, relation), locator
     except Refusal as exc:
-        return receipt(lane, scanner_rc, "HOLD", None, exc.code)
+        return receipt(lane, scanner_rc, "HOLD", None, exc.code), (
+            locator_receipt(lane, scanner_rc, None, "HOLD", "REPORT_UNASSESSED") if locators else None
+        )
     except (OSError, ValueError, RecursionError, OverflowError, TypeError):
-        return receipt(lane, scanner_rc, "HOLD", None, "UNCLASSIFIED")
+        return receipt(lane, scanner_rc, "HOLD", None, "UNCLASSIFIED"), (
+            locator_receipt(lane, scanner_rc, None, "HOLD", "REPORT_UNASSESSED") if locators else None
+        )
+
+
+def observe(root: Path, lane: str, scanner_rc: int, token: str) -> dict:
+    return observe_pair(root, lane, scanner_rc, token)[0]
 
 
 def main(argv: list[str]) -> int:
@@ -390,14 +1145,27 @@ def main(argv: list[str]) -> int:
             return 0
         except Exception:
             return 78
-    if len(argv) == 4 and argv[0] == "after" and argv[1] in REPORTS:
+    if len(argv) in (4, 5) and argv[0] == "after" and argv[1] in REPORTS:
+        locators = len(argv) == 5 and argv[4] == "locators"
+        if len(argv) == 5 and not locators:
+            return 78
         if re.fullmatch(r"0|[1-9][0-9]{0,2}", argv[2]) is None or int(argv[2]) > 255:
             return 78
         try:
-            result = observe(Path.cwd(), argv[1], int(argv[2]), argv[3])
+            result, locator = observe_pair(Path.cwd(), argv[1], int(argv[2]), argv[3], locators=locators)
         except Exception:
             result = receipt(argv[1], int(argv[2]), "HOLD", None, "UNCLASSIFIED")
+            locator = locator_receipt(argv[1], int(argv[2]), None, "HOLD", "REPORT_UNASSESSED") if locators else None
         print("GITLEAKS_REPORT_OBSERVATION " + canonical_token(result), flush=True)
+        if locators:
+            if type(locator) is not dict:
+                locator = locator_receipt(argv[1], int(argv[2]), None, "HOLD", "REPORT_UNASSESSED")
+            rendered = canonical_token(locator)
+            if len(rendered) > 32768:
+                rendered = canonical_token(
+                    locator_receipt(argv[1], int(argv[2]), result["reportedCount"], "HOLD", "LOCATOR_COUNT")
+                )
+            print("GITLEAKS_LOCATOR_OBSERVATION " + rendered, flush=True)
         return 0
     return 78
 
