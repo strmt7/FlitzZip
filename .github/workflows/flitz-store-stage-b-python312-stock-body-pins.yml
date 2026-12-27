@@ -1,0 +1,449 @@
+name: FlitzZip Stage B Python 3.12.10 stock body pins
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/flitz-store-stage-b-python312-stock-body-pins.yml
+permissions: {}
+concurrency:
+  group: flitz-store-stage-b-python312-stock-body-pins
+  cancel-in-progress: false
+jobs:
+  observe:
+    name: Observe fixed Python stock body hashes
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.event.repository.private == false &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.after == github.sha &&
+      github.run_attempt == 1 &&
+      github.event.before == '9cf74a48cef45be977bfe995946666508547667c'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 5
+    steps:
+      - name: Hash fixed installed Python roles without execution
+        shell: pwsh
+        env:
+          STAGEB_PYBODY_BEFORE: ${{ github.event.before }}
+          STAGEB_PYBODY_AFTER: ${{ github.event.after }}
+          STAGEB_PYBODY_CREATED: ${{ github.event.created }}
+          STAGEB_PYBODY_DELETED: ${{ github.event.deleted }}
+          STAGEB_PYBODY_FORCED: ${{ github.event.forced }}
+          STAGEB_PYBODY_PUBLIC: ${{ github.event.repository.private == false }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $ExpectedParent = '9cf74a48cef45be977bfe995946666508547667c'
+          $roles = @(
+              @(0,'required-native','python.exe'),
+              @(1,'required-native','python312.dll'),
+              @(2,'required-native','DLLs\_elementtree.pyd'),
+              @(3,'required-native','DLLs\pyexpat.pyd'),
+              @(4,'required-native','DLLs\_hashlib.pyd'),
+              @(5,'required-native','DLLs\libcrypto-3.dll'),
+              @(6,'optional-companion','python3.dll'),
+              @(7,'optional-companion','vcruntime140.dll'),
+              @(8,'optional-companion','vcruntime140_1.dll'),
+              @(9,'optional-companion','DLLs\libssl-3.dll'),
+              @(10,'optional-companion','LICENSE.txt'),
+              @(11,'required-source','Lib\hashlib.py'),
+              @(12,'required-source','Lib\re\__init__.py'),
+              @(13,'required-source','Lib\re\_compiler.py'),
+              @(14,'required-source','Lib\re\_parser.py'),
+              @(15,'required-source','Lib\re\_constants.py'),
+              @(16,'required-source','Lib\re\_casefix.py'),
+              @(17,'required-source','Lib\struct.py'),
+              @(18,'required-source','Lib\xml\__init__.py'),
+              @(19,'required-source','Lib\xml\etree\__init__.py'),
+              @(20,'required-source','Lib\xml\etree\ElementTree.py'),
+              @(21,'required-source','Lib\xml\etree\ElementPath.py'),
+              @(22,'required-source','Lib\xml\parsers\__init__.py'),
+              @(23,'required-source','Lib\xml\parsers\expat.py'),
+              @(24,'required-source','Lib\dataclasses.py'),
+              @(25,'required-source','Lib\pathlib.py'),
+              @(26,'required-source','Lib\json\__init__.py'),
+              @(27,'required-source','Lib\json\decoder.py'),
+              @(28,'required-source','Lib\json\encoder.py'),
+              @(29,'required-source','Lib\json\scanner.py'),
+              @(30,'required-source','Lib\os.py'),
+              @(31,'required-source','Lib\stat.py'),
+              @(32,'required-source','Lib\ntpath.py'),
+              @(33,'required-source','Lib\genericpath.py'),
+              @(34,'required-source','Lib\fnmatch.py'),
+              @(35,'required-source','Lib\urllib\parse.py'),
+              @(36,'required-source','Lib\ipaddress.py'),
+              @(37,'required-source','Lib\enum.py'),
+              @(38,'required-source','Lib\types.py'),
+              @(39,'required-source','Lib\functools.py'),
+              @(40,'required-source','Lib\collections\__init__.py'),
+              @(41,'required-source','Lib\collections\abc.py'),
+              @(42,'required-source','Lib\_collections_abc.py'),
+              @(43,'required-source','Lib\abc.py'),
+              @(44,'required-source','Lib\copy.py'),
+              @(45,'required-source','Lib\copyreg.py'),
+              @(46,'required-source','Lib\keyword.py'),
+              @(47,'required-source','Lib\inspect.py'),
+              @(48,'required-source','Lib\dis.py'),
+              @(49,'required-source','Lib\opcode.py'),
+              @(50,'required-source','Lib\linecache.py'),
+              @(51,'required-source','Lib\token.py'),
+              @(52,'required-source','Lib\tokenize.py'),
+              @(53,'required-source','Lib\contextlib.py'),
+              @(54,'required-source','Lib\weakref.py'),
+              @(55,'required-source','Lib\warnings.py'),
+              @(56,'required-source','Lib\io.py'),
+              @(57,'required-source','Lib\codecs.py'),
+              @(58,'required-source','Lib\encodings\__init__.py'),
+              @(59,'required-source','Lib\encodings\aliases.py'),
+              @(60,'required-source','Lib\encodings\utf_8.py'),
+              @(61,'absent-shadow','python312.zip'),
+              @(62,'absent-shadow','python312._pth'),
+              @(63,'absent-shadow','python._pth'),
+              @(64,'absent-shadow','pyvenv.cfg'),
+              @(65,'absent-shadow','Lib\sitecustomize.py'),
+              @(66,'absent-shadow','Lib\usercustomize.py'),
+              @(67,'absent-parent-shadow','pyvenv.cfg')
+          )
+          $priorShape = @(
+              ,@(0,$true,104952L,32,6)
+              ,@(1,$true,6945272L,32,6)
+              ,@(2,$true,135160L,32,7)
+              ,@(3,$true,205304L,32,7)
+              ,@(4,$true,68976L,32,7)
+              ,@(5,$true,5231472L,32,7)
+              ,@(6,$true,70376L,32,6)
+              ,@(7,$true,120400L,32,6)
+              ,@(8,$true,49776L,32,6)
+              ,@(9,$true,794992L,32,7)
+              ,@(10,$true,36874L,32,6)
+              ,@(11,$true,9602L,32,7)
+              ,@(12,$true,16700L,32,8)
+              ,@(13,$true,27169L,32,8)
+              ,@(14,$true,42281L,32,8)
+              ,@(15,$true,6150L,32,8)
+              ,@(16,$true,5550L,32,8)
+              ,@(17,$true,272L,32,7)
+              ,@(18,$true,577L,32,8)
+              ,@(19,$true,1638L,32,9)
+              ,@(20,$true,76102L,32,9)
+              ,@(21,$true,14420L,32,9)
+              ,@(22,$true,175L,32,9)
+              ,@(23,$true,256L,32,9)
+              ,@(24,$true,63673L,32,7)
+              ,@(25,$true,52487L,32,7)
+              ,@(26,$true,14379L,32,8)
+              ,@(27,$true,12882L,32,8)
+              ,@(28,$true,16518L,32,8)
+              ,@(29,$true,2507L,32,8)
+              ,@(30,$true,41980L,32,7)
+              ,@(31,$true,5680L,32,7)
+              ,@(32,$true,32762L,32,7)
+              ,@(33,$true,5468L,32,7)
+              ,@(34,$true,6184L,32,7)
+              ,@(35,$true,46938L,32,8)
+              ,@(36,$true,81504L,32,7)
+              ,@(37,$true,83648L,32,7)
+              ,@(38,$true,11326L,32,7)
+              ,@(39,$true,38949L,32,7)
+              ,@(40,$true,53970L,32,8)
+              ,@(41,$true,122L,32,8)
+              ,@(42,$true,33262L,32,7)
+              ,@(43,$true,6726L,32,7)
+              ,@(44,$true,8704L,32,7)
+              ,@(45,$true,7831L,32,7)
+              ,@(46,$true,1137L,32,7)
+              ,@(47,$true,130558L,32,7)
+              ,@(48,$true,31032L,32,7)
+              ,@(49,$true,13667L,32,7)
+              ,@(50,$true,5985L,32,7)
+              ,@(51,$true,2654L,32,7)
+              ,@(52,$true,22164L,32,7)
+              ,@(53,$true,28437L,32,7)
+              ,@(54,$true,22187L,32,7)
+              ,@(55,$true,22507L,32,7)
+              ,@(56,$true,3681L,32,7)
+              ,@(57,$true,37999L,32,7)
+              ,@(58,$true,6058L,32,8)
+              ,@(59,$true,16228L,32,8)
+              ,@(60,$true,1047L,32,8)
+              ,@(61,$false,0L,0,6)
+              ,@(62,$false,0L,0,6)
+              ,@(63,$false,0L,0,6)
+              ,@(64,$false,0L,0,6)
+              ,@(65,$false,0L,0,7)
+              ,@(66,$false,0L,0,7)
+              ,@(67,$false,0L,0,5)
+          )
+          function Assert-Metadata([bool]$Ok) {
+              if (!$Ok) { throw 'METADATA_GATE' }
+          }
+          function Get-FullPath([string]$Path) {
+              Assert-Metadata (![string]::IsNullOrWhiteSpace($Path) -and $Path.Length -le 1024)
+              Assert-Metadata ($Path -cmatch '\A[A-Za-z]:\\(?:[^<>:"/\\|?*\x00-\x1f]+\\?)*\z' -and
+                  !$Path.EndsWith(' ') -and $Path -cnotmatch '(?:\A|\\)\.{1,2}(?:\\|\z)')
+              foreach ($component in $Path.Substring(3).Split('\')) {
+                  Assert-Metadata ($component -cnotmatch '[ .]\z')
+              }
+              return [IO.Path]::GetFullPath($Path)
+          }
+          function Test-ExactPath([string]$A, [string]$B) {
+              return [string]::Equals((Get-FullPath $A),(Get-FullPath $B),[StringComparison]::OrdinalIgnoreCase)
+          }
+          function Get-DirectoryMark([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $row = Get-Item -LiteralPath $fixed -Force
+              Assert-Metadata ($row -is [IO.DirectoryInfo] -and $row.PSIsContainer -eq $true -and
+                  (Test-ExactPath $row.FullName $fixed) -and
+                  (([uint32]$row.Attributes -band 0x10) -ne 0) -and
+                  (([uint32]$row.Attributes -band 0x455e40) -eq 0))
+              return ('{0}:{1}:{2}' -f [uint32]$row.Attributes,$row.CreationTimeUtc.Ticks,$row.LastWriteTimeUtc.Ticks)
+          }
+          function Get-ParentReceipt([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $roster = [Collections.Generic.List[string]]::new()
+              $parent = [IO.Path]::GetDirectoryName($fixed)
+              while (![string]::IsNullOrEmpty($parent)) {
+                  Assert-Metadata ($roster.Count -lt 32)
+                  $roster.Add((Get-FullPath $parent))
+                  $next = [IO.Path]::GetDirectoryName($parent)
+                  Assert-Metadata ($next -cne $parent)
+                  $parent = $next
+              }
+              Assert-Metadata ($roster.Count -ge 1 -and
+                  (Test-ExactPath $roster[$roster.Count-1] ([IO.Path]::GetPathRoot($fixed))))
+              $mark = [Collections.Generic.List[string]]::new()
+              for ($i = $roster.Count-1; $i -ge 0; --$i) {
+                  $mark.Add((Get-DirectoryMark $roster[$i]))
+              }
+              return ,$mark.ToArray()
+          }
+          function Get-LiteralAttributeReceipt([string]$Path) {
+              try {
+                  $raw = [IO.File]::GetAttributes($Path)
+                  return [ordered]@{ present = $true; attributes = [uint32]$raw }
+              } catch {
+                  $ex = $_.Exception
+                  for ($i = 0; $i -lt 3 -and $ex -is [System.Management.Automation.MethodInvocationException]; ++$i) {
+                      Assert-Metadata ($null -ne $ex.InnerException)
+                      $ex = $ex.InnerException
+                  }
+                  if ($ex -is [IO.FileNotFoundException]) {
+                      return [ordered]@{ present = $false; attributes = [uint32]0 }
+                  }
+                  throw
+              }
+          }
+          function Get-LeafReceipt([string]$Path,[string]$Kind,[int]$Ordinal) {
+              $pathFixed = Get-FullPath $Path
+              $parents = Get-ParentReceipt $pathFixed
+              Assert-Metadata ($parents.Count -ge 1)
+              $pre = Get-LiteralAttributeReceipt $pathFixed
+              if (!$pre.present) {
+                  Assert-Metadata ($Kind -cin @('optional-companion','absent-shadow','absent-parent-shadow'))
+                  Assert-Metadata (($parents | ConvertTo-Json -Compress) -ceq
+                      ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
+                  $post = Get-LiteralAttributeReceipt $pathFixed
+                  Assert-Metadata (!$post.present -and
+                      (($parents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress)))
+                  return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; present = $false; bytes = 0
+                      attributes = 0; created = 0; modified = 0; parentDepth = $parents.Count }
+              }
+              Assert-Metadata ($Kind -cin @('required-native','optional-companion','required-source'))
+              $item = Get-Item -LiteralPath $pathFixed -Force
+              Assert-Metadata ($item -is [IO.FileInfo] -and $item.PSIsContainer -eq $false -and
+                  (Test-ExactPath $item.FullName $pathFixed) -and
+                  $pre.attributes -eq [uint32]$item.Attributes -and
+                  (($pre.attributes -band 0x455e50) -eq 0))
+              $length = [long]$item.Length
+              $created = $item.CreationTimeUtc.Ticks
+              $modified = $item.LastWriteTimeUtc.Ticks
+              Assert-Metadata ($length -gt 0 -and $length -le 67108864)
+              Assert-Metadata (($parents | ConvertTo-Json -Compress) -ceq
+                  ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
+              $post = Get-LiteralAttributeReceipt $pathFixed
+              $again = Get-Item -LiteralPath $pathFixed -Force
+              Assert-Metadata ($post.present -and $post.attributes -eq $pre.attributes -and
+                  $again -is [IO.FileInfo] -and $again.PSIsContainer -eq $false -and
+                  (Test-ExactPath $again.FullName $pathFixed) -and
+                  [uint32]$again.Attributes -eq $pre.attributes -and
+                  [long]$again.Length -eq $length -and $again.CreationTimeUtc.Ticks -eq $created -and
+                  $again.LastWriteTimeUtc.Ticks -eq $modified -and
+                  (($parents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress)))
+              return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; present = $true; bytes = $length
+                  attributes = $pre.attributes; created = $created; modified = $modified; parentDepth = $parents.Count }
+          }
+          function Get-RoleReceipt([string]$Root) {
+              $out = [Collections.Generic.List[object]]::new()
+              $total = [long]0
+              $rootParents = Get-ParentReceipt $Root
+              $rootMark = Get-DirectoryMark $Root
+              foreach ($row in $roles) {
+                  $script:ordinal = [int]$row[0]
+                  $kind = [string]$row[1]
+                  $relative = [string]$row[2]
+                  Assert-Metadata ($relative -cmatch '\A[A-Za-z0-9_.-]+(?:\\[A-Za-z0-9_.-]+)*\z' -and
+                      $relative -cnotmatch '(?:\A|\\)\.{1,2}(?:\\|\z)')
+                  $base = if ($kind -ceq 'absent-parent-shadow') { [IO.Path]::GetDirectoryName($Root) } else { $Root }
+                  $fixed = Get-FullPath ([IO.Path]::Combine($base,$relative))
+                  Assert-Metadata ($fixed.StartsWith($base+'\',[StringComparison]::OrdinalIgnoreCase))
+                  $receipt = Get-LeafReceipt $fixed $kind $script:ordinal
+                  Assert-Metadata ($receipt.bytes -ge 0 -and $receipt.bytes -le 268435456-$total)
+                  $total += [long]$receipt.bytes
+                  $out.Add($receipt)
+              }
+              Assert-Metadata ($out.Count -eq 68 -and
+                  (($rootParents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $Root) | ConvertTo-Json -Compress)) -and
+                  (Get-DirectoryMark $Root) -ceq $rootMark)
+              return [ordered]@{ rows = $out.ToArray(); nominalBytes = $total }
+          }
+          function Assert-PriorShape($Observation) {
+              Assert-Metadata ($Observation.rows.Count -eq 68 -and $priorShape.Count -eq 68 -and
+                  $Observation.nominalBytes -eq 14937287L)
+              for ($i=0; $i -lt 68; ++$i) {
+                  $row = $Observation.rows[$i]; $prior = $priorShape[$i]
+                  $script:ordinal = $i
+                  Assert-Metadata ($prior[0] -eq $i -and $row.ordinal -eq $i -and
+                      $row.roleClass -ceq [string]$roles[$i][1] -and $row.present -eq $prior[1] -and
+                      $row.bytes -eq $prior[2] -and $row.attributes -eq $prior[3] -and $row.parentDepth -eq $prior[4])
+              }
+          }
+          function Get-StockRootDigest([string]$Root) {
+              $raw = [Text.UTF8Encoding]::new($false,$true).GetBytes((Get-FullPath $Root).ToUpperInvariant())
+              try { return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant() }
+              finally { [Array]::Clear($raw,0,$raw.Length) }
+          }
+          function Get-HeldStockPin([string]$Path,[string]$Kind,[int]$Ordinal,$Expected) {
+              Assert-Metadata ($Expected.present -and $Kind -cin @('required-native','optional-companion','required-source') -and
+                  $Expected.bytes -gt 0 -and $Expected.bytes -le 67108864L)
+              $pre = Get-LeafReceipt $Path $Kind $Ordinal
+              $preText = ConvertTo-Json -InputObject $pre -Compress
+              Assert-Metadata ($preText -ceq (ConvertTo-Json -InputObject $Expected -Compress))
+              $parents = Get-ParentReceipt $Path
+              $script:attemptedBodies++
+              try { $stream = [IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read) }
+              catch { $script:closeKnown = $false; throw }
+              try {
+                  $script:openedBodies++
+                  Assert-Metadata ($stream.Length -eq [long]$Expected.bytes -and
+                      (ConvertTo-Json -InputObject (Get-LeafReceipt $Path $Kind $Ordinal) -Compress) -ceq $preText)
+                  $first = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+                  Assert-Metadata ($stream.Position -eq [long]$Expected.bytes -and $stream.ReadByte() -eq -1)
+                  $stream.Position = 0
+                  $second = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+                  Assert-Metadata ($stream.Position -eq [long]$Expected.bytes -and $stream.ReadByte() -eq -1 -and
+                      $first -ceq $second -and $stream.Length -eq [long]$Expected.bytes -and
+                      (ConvertTo-Json -InputObject (Get-LeafReceipt $Path $Kind $Ordinal) -Compress) -ceq $preText -and
+                      (ConvertTo-Json -InputObject $parents -Compress) -ceq
+                          (ConvertTo-Json -InputObject (Get-ParentReceipt $Path) -Compress))
+              } finally {
+                  try { $stream.Dispose() } catch { $script:closeKnown = $false; throw }
+              }
+              Assert-Metadata ((ConvertTo-Json -InputObject (Get-LeafReceipt $Path $Kind $Ordinal) -Compress) -ceq $preText -and
+                  (ConvertTo-Json -InputObject $parents -Compress) -ceq
+                      (ConvertTo-Json -InputObject (Get-ParentReceipt $Path) -Compress))
+              $script:completedBodies++
+              return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; bytes = [long]$Expected.bytes; sha256 = $first }
+          }
+          $phase = 'event'
+          $script:ordinal = -1
+          $script:attemptedBodies = 0
+          $script:openedBodies = 0
+          $script:completedBodies = 0
+          $script:closeKnown = $true
+          try {
+              Assert-Metadata ($ExpectedParent -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:STAGEB_PYBODY_BEFORE -ceq $ExpectedParent -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:STAGEB_PYBODY_PUBLIC -ceq 'true' -and
+                  $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:STAGEB_PYBODY_CREATED -ceq 'false' -and $env:STAGEB_PYBODY_DELETED -ceq 'false' -and
+                  $env:STAGEB_PYBODY_FORCED -ceq 'false' -and $env:STAGEB_PYBODY_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq
+                      'strmt7/FlitzZip/.github/workflows/flitz-store-stage-b-python312-stock-body-pins.yml@refs/heads/main' -and
+                  $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:ImageOS -ceq 'win25-vs2026' -and
+                  $env:ImageVersion -ceq '20261213.340.1' -and [Environment]::OSVersion.Version.Build -eq 26100 -and
+                  $PSVersionTable.PSEdition -ceq 'Core' -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11')
+              $phase = 'root'
+              $toolcache = Get-FullPath $env:RUNNER_TOOL_CACHE
+              Assert-Metadata ((Test-ExactPath $toolcache $env:AGENT_TOOLSDIRECTORY) -and
+                  !$toolcache.EndsWith('\') -and $toolcache.Length -le 512)
+              $root = Get-FullPath ([IO.Path]::Combine($toolcache,'Python','3.12.10','x64'))
+              $rootChain = Get-ParentReceipt $root
+              $rootMark = Get-DirectoryMark $root
+              $roleNames = @($roles | ForEach-Object {
+                  $prefix = if ([string]$_[1] -ceq 'absent-parent-shadow') { 'parent:' } else { 'root:' }
+                  ($prefix + [string]$_[2]).ToLowerInvariant()
+              })
+              Assert-Metadata ($roles.Count -eq 68 -and @($roleNames | Sort-Object -Unique).Count -eq 68)
+              $phase = 'first'
+              $first = Get-RoleReceipt $root
+              Assert-PriorShape $first
+              $phase = 'second'
+              $second = Get-RoleReceipt $root
+              Assert-PriorShape $second
+              $phase = 'body-preflight'
+              Assert-Metadata (($first | ConvertTo-Json -Depth 6 -Compress) -ceq
+                  ($second | ConvertTo-Json -Depth 6 -Compress) -and
+                  ($rootChain | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $root) | ConvertTo-Json -Compress) -and
+                  (Get-DirectoryMark $root) -ceq $rootMark)
+              $rootDigest = Get-StockRootDigest $root
+              $selected = [Collections.Generic.List[object]]::new()
+              $reserved = 0L
+              foreach ($row in $first.rows) {
+                  if (!$row.present) { continue }
+                  $script:ordinal = [int]$row.ordinal
+                  Assert-Metadata ($row.roleClass -cin @('required-native','optional-companion','required-source') -and
+                      $row.bytes -gt 0 -and $row.bytes -le 67108864L -and $row.bytes -le 268435456L-$reserved)
+                  $reserved += [long]$row.bytes
+                  $selected.Add($row)
+              }
+              Assert-Metadata ($selected.Count -eq 61 -and $reserved -eq 14937287L -and
+                  $reserved*2L -le 536870912L)
+              $phase = 'body'
+              $pins = [Collections.Generic.List[object]]::new()
+              foreach ($row in $selected) {
+                  $script:ordinal = [int]$row.ordinal
+                  $role = $roles[$script:ordinal]
+                  Assert-Metadata ($role[0] -eq $script:ordinal -and [string]$role[1] -ceq $row.roleClass)
+                  $relative = [string]$role[2]
+                  $fixed = Get-FullPath ([IO.Path]::Combine($root,$relative))
+                  Assert-Metadata ($fixed.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase))
+                  $pins.Add((Get-HeldStockPin $fixed $row.roleClass $script:ordinal $row))
+              }
+              $phase = 'final-repeat'
+              $last = Get-RoleReceipt $root
+              Assert-PriorShape $last
+              Assert-Metadata (($last | ConvertTo-Json -Depth 6 -Compress) -ceq ($first | ConvertTo-Json -Depth 6 -Compress) -and
+                  ($rootChain | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $root) | ConvertTo-Json -Compress) -and
+                  (Get-DirectoryMark $root) -ceq $rootMark -and (Get-StockRootDigest $root) -ceq $rootDigest -and
+                  $script:attemptedBodies -eq 61 -and $script:openedBodies -eq 61 -and $script:completedBodies -eq 61 -and $pins.Count -eq 61 -and $script:closeKnown)
+              $receipt = [ordered]@{ state = 'OBSERVED_STAGE_B_PYTHON312_ORDINARY_STOCK_BODY_PINS'
+                  priorNominalMarkerSha256 = '350d249408b9fe884a40a19bc574ba938da7f015149413d8310abd0b11233640'
+                  roles = 68; present = 61; requiredNative = 6; optionalCompanion = 5; requiredSource = 50; absentShadow = 7
+                  rootRelation = 'EXACT_TOOLCACHE_SUFFIX'; rootPathSha256 = $rootDigest; nominalPasses = 3
+                  nominalBytes = $reserved; bodyPasses = 2; bodyReadBytes = $reserved*2L
+                  attempted = $script:attemptedBodies; opened = $script:openedBodies; completed = $script:completedBodies; closeKnown = $script:closeKnown
+                  pins = $pins.ToArray(); python = 'NO'; compiler = 'NO'; loader = 'NO'
+                  nativeIdentity = 'UNASSESSED'; stockBytecode = 'UNASSESSED'; effectiveAcl = 'UNASSESSED'
+                  rights = 'UNASSESSED'; successor = 'NO' }
+              $json = $receipt | ConvertTo-Json -Depth 6 -Compress
+              Assert-Metadata ($json.Length -le 32768)
+              Write-Output ('FLITZ_STORE_STAGE_B_PYTHON312_BODY_PINS ' + $json)
+          } catch {
+              $label = if ($phase -cin @('event','root','first','second','body-preflight','body','final-repeat')) { $phase } else { 'unknown' }
+              $where = if ($script:ordinal -ge -1 -and $script:ordinal -lt 68) { $script:ordinal } else { -1 }
+              Write-Output ('FLITZ_STORE_STAGE_B_PYTHON312_BODY_PINS ' + (@{ state = 'HOLD'; phase = $label
+                  ordinal = $where; attempted = $script:attemptedBodies; opened = $script:openedBodies; completed = $script:completedBodies
+                  closeKnown = $script:closeKnown; pins = 'NO'; python = 'NO'; compiler = 'NO'; loader = 'NO'
+                  rights = 'UNASSESSED'; successor = 'NO' } | ConvertTo-Json -Compress))
+              exit 78
+          }
