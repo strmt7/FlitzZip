@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == '6c1ddb1a191a1cdcd1af47e7c3a14e9eadd1ee78' &&
+      github.event.before == 'a229c6ded653313ef03a4748a3f27d3c21d61671' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -747,6 +747,40 @@ jobs:
                         $item=Get-Item -LiteralPath $f -ErrorAction Stop
                         Require (([long]$item.Attributes-band0x445440L)-eq0) 'STAGE_PATH_CLASS'
                         if($item.PSIsContainer){
+                            if ($script:phase-ceq'COMPILE' -and $script:directCount-eq1 -and
+                                ($name-cnotin$dirs -or $seenDirs.Contains($name))) {
+                                # Describe only the existing provider object's bounded metadata.
+                                # Never walk, hash, open or emit an unadmitted directory name.
+                                try {
+                                    $scope='PAYLOAD';if('payload'-cin$dirs){$scope='OUTER'}
+                                    $parentRole='ROOT'
+                                    if($p-cne$root){
+                                        $relParent=$p.Substring($root.Length+1)
+                                        $parentRole='UNEXPECTED'
+                                        $parentOrdinal=[Array]::IndexOf($dirs,$relParent)
+                                        if($parentOrdinal-ge0 -and $parentOrdinal-lt6){
+                                            $parentRole='KNOWN_'+$parentOrdinal
+                                        }
+                                    }
+                                    $leaf=$item.Name;$shape='OTHER';$extent='OVERSIZE'
+                                    if($leaf-is[string] -and $leaf.Length-ge1 -and $leaf.Length-le128){
+                                        $extent=if($leaf.Length-le8){'LE8'}elseif($leaf.Length-le16){'LE16'}elseif($leaf.Length-le32){'LE32'}else{'LE128'}
+                                        $shape=switch -Regex ($leaf){
+                                            '\A(?i:VCTIP)(?:[._ -][A-Za-z0-9._ -]+)?\z' {'VCTIP_SHAPE';break}
+                                            '\A(?i:MSVC)(?:[._ -][A-Za-z0-9._ -]+)?\z' {'MSVC_SHAPE';break}
+                                            '\A(?i:Microsoft|MSBuild|Temp|tmp|PDB|cl|link|mt|rc|cvtres)\z' {'FIXED_TOOL_WORD';break}
+                                            '\A[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\z' {'GUID_SHAPE';break}
+                                            '\A[0-9A-Fa-f]{8,64}\z' {'HEX_SHAPE';break}
+                                            '\A[A-Za-z0-9._ -]+\z' {'ASCII_SAFE_SHAPE';break}
+                                            default {'OTHER'}
+                                        }
+                                    }
+                                    Write-Host ("FLITZ_PRIVATE_MSIX_STAGE_DIRECTORY HOLD scope={0} expected_dirs={1} seen_dirs={2} seen_files={3} parent={4} casefold_known={5} exact_duplicate={6} shape={7} extent={8} hidden={9} system={10} reparse=0 traversed=0" -f
+                                        $scope,$dirs.Count,$seenDirs.Count,$seenFiles.Count,$parentRole,[int]($name-in$dirs),
+                                        [int]$seenDirs.Contains($name),$shape,$extent,[int](($item.Attributes-band[IO.FileAttributes]::Hidden)-ne0),
+                                        [int](($item.Attributes-band[IO.FileAttributes]::System)-ne0))
+                                }catch{Write-Host 'FLITZ_PRIVATE_MSIX_STAGE_DIRECTORY HOLD diagnostic=UNAVAILABLE traversed=0'}
+                            }
                             Require ($name-cin$dirs -and -not $seenDirs.Contains($name)) 'STAGE_DIRECTORY_ROLE'
                             $null=Path-Mark $f $true;$seenDirs.Add($name);$queue.Enqueue($f)
                         }else{
@@ -1257,7 +1291,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '6c1ddb1a191a1cdcd1af47e7c3a14e9eadd1ee78' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq 'a229c6ded653313ef03a4748a3f27d3c21d61671' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -1270,7 +1304,7 @@ jobs:
               $script:phase='LITERAL'
               $readerText=Literal 'FLITZ_PRIVATE_MSIX_READER' 18992 '033196d0fcbfe011ac8e55aaee6636f32aa33e3ebf82aaceb7e93d507344167d' 19315 '082206660c9e6be8a0aa26f66e6467ec150d5099bd71f81995204289185e4c0c'
               $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_FIXTURES' 31621 '8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' 31970 '34a03ee376a2a8e73bec12b5c559d26b6c975b330bcfe7abf1581e73b5493f03'
-              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 27669 '1eb2332bf6f3c21fc84b60a54c67a33ff0f43ad4e898c2325f99bc98082fd971' 28050 'def006b7fa2de8776db94a8ebf9887165e5289159d9e661c07955193e8735452'
+              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 30392 'c0cec2b62af328c4ea1c1c3642015924d581f6f240737b6921735a11a3312846' 30807 '9f2e89204d88e0c29a8ce26d02fd44fb74db269b8dbcaf2c520aa8712786d398'
               foreach($n in @('FLITZ_PRIVATE_MSIX_READER','FLITZ_PRIVATE_MSIX_FIXTURES','FLITZ_PRIVATE_MSIX_TOOL')){
                   [Environment]::SetEnvironmentVariable($n,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
                   Require ($null-eq[Environment]::GetEnvironmentVariable($n,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
@@ -1296,7 +1330,7 @@ jobs:
                        -not $pure.sign -and -not $pure.submit) 'PURE_RESULT'
               Require ((Sha ($script:utf8.GetBytes($readerText)))-ceq'033196d0fcbfe011ac8e55aaee6636f32aa33e3ebf82aaceb7e93d507344167d' -and
                        (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
-                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'1eb2332bf6f3c21fc84b60a54c67a33ff0f43ad4e898c2325f99bc98082fd971') 'LITERAL_REPEAT'
+                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'c0cec2b62af328c4ea1c1c3642015924d581f6f240737b6921735a11a3312846') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
               Write-Host 'FLITZ_PRIVATE_MSIX_READBACK_PURE zip=4 multi_block=1 crc=1 refusals=19 exact_source=1 package_tool=0'
               if($pureOnly){
