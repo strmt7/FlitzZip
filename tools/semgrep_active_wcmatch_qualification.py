@@ -43,7 +43,22 @@ NEW_INFO = f"semgrep-{CANDIDATE_VERSION}.dist-info/"
 ACTIVE_DATA = "semgrep-1.185.0.data/purelib/semgrep/"
 NEW_DATA = f"semgrep-{CANDIDATE_VERSION}.data/purelib/semgrep/"
 PATH_CLASSES = frozenset(
-    ("unassessed", "data-shape", "data-scheme", "data-root", "direct-shape", "info-shape", "path-shape")
+    (
+        "unassessed",
+        "data-shape",
+        "data-scheme-purelib-semdep",
+        "data-scheme-purelib-semgrep",
+        "data-scheme-purelib-other",
+        "data-scheme-platlib",
+        "data-scheme-headers",
+        "data-scheme-scripts",
+        "data-scheme-data",
+        "data-scheme-other",
+        "data-root",
+        "direct-shape",
+        "info-shape",
+        "path-shape",
+    )
 )
 CANDIDATE_FILENAME = f"semgrep-{CANDIDATE_VERSION}-{NEW_TAG}.whl"
 DATE = (2020, 1, 1, 0, 0, 0)
@@ -150,7 +165,14 @@ def refused_path_class(name: str, info_prefix: str) -> str:
         if spread and name.startswith(spread):
             return "data-shape"
         if spread and head == spread.split("/", 1)[0].casefold():
-            return "data-scheme"
+            parts = name.split("/", 3)
+            if len(parts) >= 2 and parts[1] == "purelib":
+                if len(parts) >= 3 and parts[2] in ("semdep", "semgrep"):
+                    return "data-scheme-purelib-" + parts[2]
+                return "data-scheme-purelib-other"
+            if len(parts) >= 2 and parts[1] in ("platlib", "headers", "scripts", "data"):
+                return "data-scheme-" + parts[1]
+            return "data-scheme-other"
         return "data-root"
     if head == "semgrep":
         return "direct-shape"
