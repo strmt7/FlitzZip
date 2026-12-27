@@ -341,6 +341,36 @@ class VendorGitSchemaTests(unittest.TestCase):
         ):
             imports.git_exact_input(self.root, relative, len(data), digest)
 
+    def test_v2_held_identity_diagnostic_is_finite_and_sticky(self) -> None:
+        data = b"fixture LF\n"
+        path, relative = self.ordinary(data)
+        digest = hashlib.sha256(data).hexdigest()
+        named = imports._git_file_stamp(path.lstat())
+        for changed in (*(1 << ordinal for ordinal in range(10)), 0x104, 0x3FF):
+            held = tuple(value ^ 1 if changed & (1 << ordinal) else value for ordinal, value in enumerate(named))
+            with (
+                self.subTest(mask=changed),
+                patch.object(imports, "_git_file_stamp", side_effect=[named, held]),
+                patch.object(imports.os, "read", side_effect=AssertionError("unexpected body read")),
+                patch.object(imports.os, "close", wraps=imports.os.close) as closed,
+                self.assertRaisesRegex(
+                    ValueError, rf"^Git source proof held identity differs class=stamp mask={changed:03x}$"
+                ),
+            ):
+                imports.git_exact_input(self.root, relative, len(data), digest)
+            closed.assert_called_once()
+        with (
+            patch.object(imports.os, "get_inheritable", return_value=True),
+            patch.object(imports, "_git_file_stamp", return_value=named) as stamp,
+            patch.object(imports.os, "fstat", side_effect=AssertionError("unexpected held metadata")),
+            patch.object(imports.os, "read", side_effect=AssertionError("unexpected body read")),
+            patch.object(imports.os, "close", wraps=imports.os.close) as closed,
+            self.assertRaisesRegex(ValueError, "^Git source proof held identity differs class=inheritable$"),
+        ):
+            imports.git_exact_input(self.root, relative, len(data), digest)
+        stamp.assert_called_once()
+        closed.assert_called_once()
+
     def test_v2_hardlink_refusal(self) -> None:
         # Only a synthetic disposable fixture, no privileges or settings.
         data = b"fixture LF\n"

@@ -260,8 +260,8 @@ set(_flitzzip_lz4_pins
     a80c96ed09fe38d905c63ed8e7c5689dc45fa0b1d05d94cd86e86bec9ed9dee4
     7a94b65d36101640e26b5fba02b06d00236773c162cfb631f8da07c9b954fd02
     7d43b123380ccb1df5a859499ac628613e42b82f8bc06bf7b9cedbb88261b1f6)
-foreach(_lz4_path _lz4_pin IN ZIP_LISTS _flitzzip_lz4_paths _flitzzip_lz4_pins)
-  set(_lz4_source "${CMAKE_CURRENT_SOURCE_DIR}/${_lz4_path}")
+foreach(lz4_path _lz4_pin IN ZIP_LISTS _flitzzip_lz4_paths _flitzzip_lz4_pins)
+  set(_lz4_source "${CMAKE_CURRENT_SOURCE_DIR}/${lz4_path}")
   if(NOT EXISTS "${_lz4_source}" OR IS_DIRECTORY "${_lz4_source}" OR
      IS_SYMLINK "${_lz4_source}")
     message(FATAL_ERROR "Pinned LZ4 source or proof is not an ordinary file")
