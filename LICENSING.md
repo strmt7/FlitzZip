@@ -956,3 +956,17 @@ Microsoft's WIM format specification and Windows API terms remain unaffected. Th
 bounded standalone research does not establish access control authority, permission
 evaluation, restoration, an active/default reader change, combined-work title, distribution
 rights, installation, signing, or Store package qualification.
+
+### Fixed-child protected C++ stock ACL metadata research and parser transport
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+the new `.github/workflows/wim-original-only-cpp-cc0b-fixed-children-acl.yml` workflow,
+including its bounded exact source parser transport, measured root-profile comparison
+and two fixed existing-child strict raw ACL metadata diagnostic, is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable
+rights. Existing source and grants, Microsoft compiler/SDK/runtime and hosted image
+terms, the underlying Windows and .NET interfaces, and third-party rights remain unaffected.
+The parser-only event does not execute the selected actor or observe target ACLs; a
+separate future metadata-only event requires its own admission. Neither route changes
+ACLs, installs, admits, invokes, redistributes or signs a compiler or loader, establishes
+effective access, runtime or commercial rights, or qualifies a product or Store package.
