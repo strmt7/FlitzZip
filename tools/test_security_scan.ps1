@@ -271,6 +271,28 @@ try {
     }
     & $guiCheck
     foreach ($mutation in @(
+        @($page, '#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE',
+            '#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)', 'branch projection'),
+        @($page, '#if !defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) || !FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE',
+            '#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)', 'branch projection'),
+        @($page, 'require_store_candidate_archive_path_available(format, pinned.path());',
+            'require_store_candidate_archive_path_available(format, source);', 'branch projection'),
+        @($page, '#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE',
+            'x#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE',
+            'branch projection'),
+        @($page, '#endif', '#endifXYZ', 'branch projection'),
+        @($page, '            const auto source_name = path_diagnostic_utf8(pinned.path().filename());',
+            "#if EXTRA`n#endif`n            const auto source_name = path_diagnostic_utf8(pinned.path().filename());",
+            'branch projection'),
+        @($page, '#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE',
+            ("#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE`n" +
+            "            const auto format = detect_archive_format(pinned.path());`n" +
+            "            require_store_candidate_archive_path_available(format, pinned.path());`n" +
+            "#endif`n#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE"),
+            'branch projection'),
+        @($page, '            if (integrity) {', '            if (false) {', 'pinned review'),
+        @($support, '    require_store_candidate_archive_path_available(archive_format, archive);',
+            '    require_store_candidate_archive_path_available(archive_format, elsewhere);', 'GUI dispatch'),
         @($page, 'format, pinned.path(), gpu_required,', 'format, source, gpu_required,', 'pinned review'),
         @($page, 'security_payload_integrity = SecurityCheckState::Passed;',
             'security_payload_integrity = failed_state;', 'pinned review'),
