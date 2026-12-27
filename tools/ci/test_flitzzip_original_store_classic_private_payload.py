@@ -39,7 +39,9 @@ def refuse(code: str, action) -> None:
 
 
 def main() -> None:
-    plan = (Path(__file__).resolve().parents[2] / "resources/store/original-store-classic-candidate-payload-plan.json").read_bytes()
+    plan = (
+        Path(__file__).resolve().parents[2] / "resources/store/original-store-classic-candidate-payload-plan.json"
+    ).read_bytes()
     assert (len(plan), sha(plan)) == PLAN_PIN
     plan_value = json.loads(plan)
     assert plan_value["profile"] == PROFILE
@@ -83,7 +85,9 @@ def main() -> None:
     assert receipt.binding == binding and receipt.profile == PROFILE and receipt.wim_esd_swm == CAPABILITY
     assert len(receipt.relation.rows) == 22 and len(receipt.relation.pe) == 3
     assert receipt.loader == receipt.title == receipt.rights == receipt.native_custody == "UNASSESSED"
-    assert not any((receipt.release_ready, receipt.materialized, receipt.package, receipt.install, receipt.sign, receipt.submit))
+    assert not any(
+        (receipt.release_ready, receipt.materialized, receipt.package, receipt.install, receipt.sign, receipt.submit)
+    )
     runtime = json.loads(bodies["flitzzip-runtime-dependencies.json"])
     assert runtime["profile"] == PROFILE and runtime["wim_esd_swm"] == CAPABILITY
     assert runtime["packaged_runtime_files"][0]["sha256"] == sha(zstd)
@@ -144,15 +148,24 @@ def main() -> None:
         ("GRAPH_PIN", plan, raw + b" ", binding),
         ("BUILD_BINDING", plan, raw, replace(binding, head="0" * 40)),
     ):
-        refuse(code, lambda: observe_classic_private_payload(p, r, b, bodies, pins, header))
+        refuse(code, lambda p=p, r=r, b=b: observe_classic_private_payload(p, r, b, bodies, pins, header))
         count += 1
     altered = {**bodies, "bin/FlitzZip.exe": cli}
-    refuse("CLASSIC_BUILD_PE", lambda: observe_classic_private_payload(plan, raw, binding, altered, sealed(altered), header))
+    refuse(
+        "CLASSIC_BUILD_PE",
+        lambda: observe_classic_private_payload(plan, raw, binding, altered, sealed(altered), header),
+    )
     count += 1
     altered = {**bodies, "flitzzip-runtime-dependencies.json": make_runtime_identity(zstd, header)}
-    refuse("CLASSIC_RUNTIME", lambda: observe_classic_private_payload(plan, raw, binding, altered, sealed(altered), header))
+    refuse(
+        "CLASSIC_RUNTIME",
+        lambda: observe_classic_private_payload(plan, raw, binding, altered, sealed(altered), header),
+    )
     count += 1
-    refuse("CLASSIC_RUNTIME_HEADER", lambda: observe_classic_private_payload(plan, raw, binding, bodies, pins, header + b"x"))
+    refuse(
+        "CLASSIC_RUNTIME_HEADER",
+        lambda: observe_classic_private_payload(plan, raw, binding, bodies, pins, header + b"x"),
+    )
     count += 1
     assert count == 31
     print(
