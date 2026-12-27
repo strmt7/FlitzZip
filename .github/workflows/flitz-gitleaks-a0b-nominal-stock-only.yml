@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '65eacf814190293ae5ffa047aeb5e3e1eeae373a' &&
+      github.event.before == '50515a6739ce1a441a0632006de43296544fc37d' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -691,7 +691,6 @@ jobs:
                     if _a29:
                         off, va, n = _a29[0]
                         need(2 <= n <= 256 and _a30(va, n) == off)
-          FLITZ_GITLEAKS_A0B_SOURCE_2: |2
                         body = at(off, n)
                         need(body in (b"/lib64/ld-linux-x86-64.so.2\0", b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\0"))
                         interp = "GLIBC_X64_STANDARD"
@@ -699,6 +698,7 @@ jobs:
                     need(16 <= n <= 65536 and n % 16 == 0 and _a30(va, n) == off)
                     rows = list(struct.iter_unpack("<qQ", at(off, n)))
                     end = next((i for i, (tag, _) in enumerate(rows) if tag == 0), -1)
+          FLITZ_GITLEAKS_A0B_SOURCE_2: |2
                     need(0 <= end < len(rows) and all(row == (0, 0) for row in rows[end:]))
                     rows = rows[:end]
                     need(
@@ -899,7 +899,20 @@ jobs:
                             # Unrelated names are bounded and never consumed as paths.
                             continue
                         role = labels[name]
-                        need(flags == CACHE_FLAGS_X64 and osversion == 0, "CACHE_SELECTED_FLAGS")
+                        if flags != CACHE_FLAGS_X64:
+                            # The publisher defines these nominal ABI/type flags. They are
+                            # finite refusal classes only, never selection authority.
+                            flag_class = {
+                                -1: "CACHE_SELECTED_FLAGS_ANY",
+                                0x0001: "CACHE_SELECTED_FLAGS_ELF",
+                                0x0002: "CACHE_SELECTED_FLAGS_LIBC5",
+                                0x0003: "CACHE_SELECTED_FLAGS_LIBC6_GENERIC",
+                                0x0301: "CACHE_SELECTED_FLAGS_X64_ELF",
+                                0x0302: "CACHE_SELECTED_FLAGS_X64_LIBC5",
+                                0x0803: "CACHE_SELECTED_FLAGS_X32_LIBC6",
+                            }.get(flags, "CACHE_SELECTED_FLAGS_OTHER")
+                            raise Refusal(flag_class)
+                        need(osversion == 0, "CACHE_SELECTED_OSVERSION_NONZERO")
                         if hwcap == 0:
                             suffix = name
                             cap = "BASE"
@@ -1217,14 +1230,23 @@ jobs:
                     "CACHE_EXT_OVERLAP",
                     "CACHE_EXT_TAG",
                     "CACHE_EXT_TRAILING",
-          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
                     "CACHE_GENERATOR",
+          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
                     "CACHE_HWCAP_EXT",
                     "CACHE_HWCAP_NAMES",
                     "CACHE_MAGIC",
                     "CACHE_ROLES",
                     "CACHE_SELECTED_DUPLICATE",
                     "CACHE_SELECTED_FLAGS",
+                    "CACHE_SELECTED_FLAGS_ANY",
+                    "CACHE_SELECTED_FLAGS_ELF",
+                    "CACHE_SELECTED_FLAGS_LIBC5",
+                    "CACHE_SELECTED_FLAGS_LIBC6_GENERIC",
+                    "CACHE_SELECTED_FLAGS_X64_ELF",
+                    "CACHE_SELECTED_FLAGS_X64_LIBC5",
+                    "CACHE_SELECTED_FLAGS_X32_LIBC6",
+                    "CACHE_SELECTED_FLAGS_OTHER",
+                    "CACHE_SELECTED_OSVERSION_NONZERO",
                     "CACHE_SELECTED_HWCAP",
                     "CACHE_SELECTED_PATH",
                     "CACHE_STRINGS",
@@ -1798,7 +1820,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-gitleaks-a0b-nominal-stock-only.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 65eacf814190293ae5ffa047aeb5e3e1eeae373a ]] || hold provider
+          "$EXPECTED_PARENT" == 50515a6739ce1a441a0632006de43296544fc37d ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1840,10 +1862,10 @@ jobs:
           }
           readonly FLITZ_GITLEAKS_A0B_SOURCE_1 FLITZ_GITLEAKS_A0B_SOURCE_2 FLITZ_GITLEAKS_A0B_SOURCE_3
           actor_digest(){
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 22060 273e31ca344899f1d105a1e0698075bd6660a3c7077fd1875ec21f879aeadc58
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 22073 e5a129c6c9c797072803a0e664cdeda885b0ea5d58b0062030ee8c93279ef038
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 22099 e30fd075ac78bc9deb0fd77327376f32079e52ce39fc54c7886f3d602db1f2fb
-          piece_digest "$actor" 66232 2dd317e306833d260073448a5f1441dae25b23e15742885202d0fbea6ed703b1
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 22475 d2fdb7a7e5d43d41c290d0fef32da4b806732d29a7e0d1a028e9acf523ec5f35
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 22410 a4adf640f3aa5e186a1865d0205ed0e2aa87af9ec84872fc26bf093283aa96e6
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 22434 75447c75629a75e3877985437e7e08123c29d1d1cf9bcddf4ad6b5ddb037cb85
+          piece_digest "$actor" 67319 784b8f96df45a64235cde50af1f21d4f72ff253cc37856ea9737e342ec7d8124
           }
           actor="$FLITZ_GITLEAKS_A0B_SOURCE_1$FLITZ_GITLEAKS_A0B_SOURCE_2$FLITZ_GITLEAKS_A0B_SOURCE_3"
           readonly actor
