@@ -190,6 +190,12 @@ function Get-FlitzZipNativeTestSelection {
                @{ source = 'tests/cpp/test_archive_roundtrip.cpp'; pattern = '^flzip_(gpu_dictionary_(writer_levels_and_roundtrip|mixed_and_archive_roundtrip)|required_gpu_encoder_emits_no_cpu_deflate_blocks)$' },
                @{ source = 'tests/cpp/test_flzip_gpu_prefix.cpp'; pattern = '^flzip_gpu_(entropy_efforts_preserve_per_block_winners|efforts_preserve_dictionary_candidates_after_entropy_gain|prefix_candidate_selection_is_per_block|prefix_levels_compact_shifted_alphabet)$' }) }
     )
+    # Only these exact research-path headers feed the native WIM fixture closure.
+    # Their change alongside a mapped test source must not narrow coverage.
+    $nativeWimFixtureInputs = @('tools/research/classic_wim_reference/wim_raw_writer.hpp',
+        'tools/research/classic_wim_reference/wim_raw_owned_decode.hpp',
+        'tools/research/classic_wim_reference/wim_security_dentry_reference_fixture.hpp')
+    if (@($Paths | Where-Object { $_ -in $nativeWimFixtureInputs }).Count) { return $broad }
     $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/|^include/flitz/commerce/store_entitlement_gate\.hpp$' })
     if (-not $native.Count) { return $broad }
     # This provider-neutral admission header is consumed by the production WIM

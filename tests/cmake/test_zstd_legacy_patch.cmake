@@ -259,7 +259,8 @@ check_zstd_probe_outputs("${fresh}/lib" "${SCRATCH}")
 # upstream source and the inverse of the four reviewed literal-fragment edits.
 # The historical generated block must converge on the same full new identity.
 prepare_fixture(previous-modern-cve previous_modern_cve)
-set(_modern_block "${previous_modern_cve}/lib/decompress/zstd_decompress_block.c")
+set(_modern_block
+    "${previous_modern_cve}/lib/decompress/zstd_decompress_block.c")
 file(READ "${_modern_block}" old_block)
 string(FIND "${old_block}" "/*! ZSTD_decodeLiteralsBlock() :" old_begin)
 string(FIND "${old_block}" "/* Hidden declaration for fullbench */" old_end)
@@ -268,14 +269,16 @@ if(old_begin LESS 0 OR old_end LESS_EQUAL old_begin)
 endif()
 file(READ "${REPO_ROOT}/cmake/ZstdLiteralsDecoder.c" previous_fragment)
 string(FIND "${previous_fragment}" "/* CVE-2026-124851: upstream " helper_begin)
-string(FIND "${previous_fragment}" "typedef struct {\n    size_t lhSize;" helper_end)
+string(FIND "${previous_fragment}" "typedef struct {\n    size_t lhSize;"
+            helper_end)
 if(helper_begin LESS 0 OR helper_end LESS_EQUAL helper_begin)
   message(FATAL_ERROR "Previous modern literal helper boundary changed")
 endif()
 string(SUBSTRING "${previous_fragment}" 0 ${helper_begin} fragment_prefix)
 string(SUBSTRING "${previous_fragment}" ${helper_end} -1 fragment_suffix)
 string(CONCAT previous_fragment "${fragment_prefix}" "${fragment_suffix}")
-string(REPLACE "\n        ZSTD_zeroLiteralsBufferPadding(dctx, header.litSize);\n"
+string(
+  REPLACE "\n        ZSTD_zeroLiteralsBufferPadding(dctx, header.litSize);\n"
                "\n" previous_fragment "${previous_fragment}")
 string(REPLACE "\n    ZSTD_zeroLiteralsBufferPadding(dctx, header.litSize);\n"
                "\n" previous_fragment "${previous_fragment}")
@@ -306,7 +309,8 @@ file(SHA256 "${fresh}/lib/decompress/zstd_decompress_block.c" fresh_block_hash)
 if(NOT fixed_block_hash STREQUAL
    "28efa165c91f86132b205dd93da74dd72b72ae4783d45b4d19ccd967419dfc65"
    OR NOT fresh_block_hash STREQUAL fixed_block_hash)
-  message(FATAL_ERROR "Previous modern CVE correction differs from fresh source")
+  message(FATAL_ERROR
+          "Previous modern CVE correction differs from fresh source")
 endif()
 flitzzip_patch_zstd_literals("${previous_modern_cve}")
 file(SHA256 "${_modern_block}" repeated_block_hash)
@@ -316,15 +320,20 @@ endif()
 
 # A selected generated cache must not authorize stale recipe fragments.
 # Private module copies allow negative controls without editing the checkout.
-set(cve_modules "${SCRATCH}/modern-cve-cache-modules")
-file(MAKE_DIRECTORY "${cve_modules}")
-foreach(role IN ITEMS PatchZstdLegacy.cmake ZstdLiteralsDecoder.c ZstdContinuityWindow.c)
-  configure_file("${REPO_ROOT}/cmake/${role}" "${cve_modules}/${role}" COPYONLY)
+set(_cve_modules "${SCRATCH}/modern-cve-cache-modules")
+file(MAKE_DIRECTORY "${_cve_modules}")
+foreach(role IN ITEMS PatchZstdLegacy.cmake ZstdLiteralsDecoder.c
+                     ZstdContinuityWindow.c)
+  configure_file("${REPO_ROOT}/cmake/${role}" "${_cve_modules}/${role}"
+                 COPYONLY)
 endforeach()
+# Purpose: Check a private cache fixture without mutating generated source.
+# Inputs: Expected success or exact fragment-identity refusal.
+# Outputs: Requires the complete generated source to retain its identity.
 function(check_cve_cache expected_success)
   execute_process(
     COMMAND "${CMAKE_COMMAND}" "-DREPO_ROOT=${REPO_ROOT}"
-            "-DCVE_CACHE_MODULE_DIR=${cve_modules}"
+            "-DCVE_CACHE_MODULE_DIR=${_cve_modules}"
             "-DCVE_CACHE_SOURCE_DIR=${previous_modern_cve}"
             -P "${CMAKE_CURRENT_LIST_FILE}"
     RESULT_VARIABLE result OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 20)
@@ -332,7 +341,8 @@ function(check_cve_cache expected_success)
     if(NOT result EQUAL 0)
       message(FATAL_ERROR "Exact modern CVE cache reuse failed: ${out}${err}")
     endif()
-  elseif(result EQUAL 0 OR NOT "${out}${err}" MATCHES "Zstandard CVE fragment identity mismatch")
+  elseif(result EQUAL 0 OR NOT "${out}${err}" MATCHES
+                               "Zstandard CVE fragment identity mismatch")
     message(FATAL_ERROR "Changed modern CVE recipe was not rejected")
   endif()
   file(SHA256 "${_modern_block}" after_cache)
@@ -342,12 +352,14 @@ function(check_cve_cache expected_success)
 endfunction()
 check_cve_cache(TRUE)
 foreach(role IN ITEMS ZstdLiteralsDecoder.c ZstdContinuityWindow.c)
-  file(APPEND "${cve_modules}/${role}" "\n/* private unadmitted fixture */\n")
+  file(APPEND "${_cve_modules}/${role}" "\n/* private unadmitted fixture */\n")
   check_cve_cache(FALSE)
-  configure_file("${REPO_ROOT}/cmake/${role}" "${cve_modules}/${role}" COPYONLY)
-  file(REMOVE "${cve_modules}/${role}")
+  configure_file("${REPO_ROOT}/cmake/${role}" "${_cve_modules}/${role}"
+                 COPYONLY)
+  file(REMOVE "${_cve_modules}/${role}")
   check_cve_cache(FALSE)
-  configure_file("${REPO_ROOT}/cmake/${role}" "${cve_modules}/${role}" COPYONLY)
+  configure_file("${REPO_ROOT}/cmake/${role}" "${_cve_modules}/${role}"
+                 COPYONLY)
 endforeach()
 check_cve_cache(TRUE)
 

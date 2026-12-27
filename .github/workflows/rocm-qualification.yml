@@ -26,6 +26,9 @@ on:
       - tools/local_resources.ps1
       - tools/bootstrap_rocm_sdk.py
       - tools/native_build_provenance.py
+      - tools/research/classic_wim_reference/wim_raw_writer.hpp
+      - tools/research/classic_wim_reference/wim_raw_owned_decode.hpp
+      - tools/research/classic_wim_reference/wim_security_dentry_reference_fixture.hpp
       - tools/native_build_receipt.py
       - tools/vendor_imports.py
       - tools/json_input.py

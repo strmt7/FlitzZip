@@ -762,8 +762,10 @@ function(flitzzip_patch_zstd_literals source_dir)
       "9bfbc4cd0e92c2f51c5caefc62adb07d538371f166858dcdaf99c2a10d145490")
   set(patched_hash
       "28efa165c91f86132b205dd93da74dd72b72ae4783d45b4d19ccd967419dfc65")
-  set(literal_fragment "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdLiteralsDecoder.c")
-  set(continuity_fragment "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdContinuityWindow.c")
+  set(literal_fragment
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdLiteralsDecoder.c")
+  set(continuity_fragment
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdContinuityWindow.c")
   if(NOT CMAKE_SCRIPT_MODE_FILE)
     set_property(
       DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -772,7 +774,8 @@ function(flitzzip_patch_zstd_literals source_dir)
   # Cached generated source is not proof that the currently selected recipe
   # fragments still have the exact reviewed bodies.
   if(NOT EXISTS "${literal_fragment}" OR IS_DIRECTORY "${literal_fragment}"
-     OR NOT EXISTS "${continuity_fragment}" OR IS_DIRECTORY "${continuity_fragment}")
+     OR NOT EXISTS "${continuity_fragment}"
+     OR IS_DIRECTORY "${continuity_fragment}")
     message(FATAL_ERROR "Zstandard CVE fragment identity mismatch")
   endif()
   file(SHA256 "${literal_fragment}" literal_hash)
@@ -789,8 +792,9 @@ function(flitzzip_patch_zstd_literals source_dir)
   elseif(actual_hash STREQUAL original_hash)
     set(begin_marker "/*! ZSTD_decodeLiteralsBlock() :")
   elseif(actual_hash STREQUAL prior_hash)
-    set(begin_marker
-        "/* This fragment restructures the pinned Zstandard 1.5.7 literal decoder.")
+    string(CONCAT begin_marker
+           "/* This fragment restructures the pinned Zstandard 1.5.7 "
+           "literal decoder.")
   else()
     message(FATAL_ERROR "Zstandard patch source identity mismatch: ${source}")
   endif()
@@ -806,7 +810,8 @@ function(flitzzip_patch_zstd_literals source_dir)
   string(CONCAT content "${prefix}" "${fragment}" "\n" "${suffix}")
   # CVE-2026-124851 affects both literal padding and the retained external
   # dictionary extent after streaming wrap. Publish them as one identity.
-  string(FIND "${content}" "ZSTD_ALLOW_POINTER_OVERFLOW_ATTR\nvoid ZSTD_checkContinuity(" begin)
+  string(FIND "${content}"
+         "ZSTD_ALLOW_POINTER_OVERFLOW_ATTR\nvoid ZSTD_checkContinuity(" begin)
   string(FIND "${content}" "\n\nsize_t ZSTD_decompressBlock_deprecated" end)
   if(begin LESS 0 OR end LESS_EQUAL begin)
     message(FATAL_ERROR "Zstandard continuity boundary mismatch")
