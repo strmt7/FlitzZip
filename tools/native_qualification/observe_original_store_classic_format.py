@@ -34,12 +34,20 @@ ROLES = (
     ("src/cli/main.cpp", 68411, "0fd2709bac5df60dfee3ea0e5a44ccc0ec929d9f1ea12ea25fab52bdcd6c9de2"),
     ("src/app/main_window_extract_jobs.cpp", 30896, "470195ac16a9f493dcd0bb3ad229dde647e7d0a2d516bfb3ecf0973d59b8a9fc"),
     ("src/app/main_window_page_clicks.cpp", 25945, "a6b11843c59874268ac8c023a5c2c87843d093ce3ea60bc9c70c96f12896026c"),
-    ("src/app/main_window_archive_support.cpp", 45868, "64ac2d37b822ec13b36ba94bc788b7d5c1418d8d6c67b3b1fdcec83ed273b3ba"),
+    (
+        "src/app/main_window_archive_support.cpp",
+        45868,
+        "64ac2d37b822ec13b36ba94bc788b7d5c1418d8d6c67b3b1fdcec83ed273b3ba",
+    ),
     ("src/wim/wim_adapter.cpp", 170915, "b5378553ab95c63c934b554d6ca4e1906b8253ff3461c424bf75af16824602ad"),
     ("tests/cpp/test_wim_original_only.cpp", 21527, "781d920f3680d0f5f8e4731c428ea415cd8e052814dbc7f99593a409bba87660"),
 )
 STYLE = (".clang-format", 297, "0da498037e2eaea2a293671e35f269a125ed1f741ae80ed85ad2309a6e970d91")
-REQUIREMENTS = (".github/requirements/requirements-lint-windows.txt", 33779, "ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959")
+REQUIREMENTS = (
+    ".github/requirements/requirements-lint-windows.txt",
+    33779,
+    "ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959",
+)
 MAX_SOURCE = 192 * 1024
 MAX_XML = 64 * 1024
 MAX_XML_ALL = 64 * 1024
@@ -445,20 +453,16 @@ def invoke(executable, arguments, source, output_cap, cwd):
             except OSError:
                 bad.set()
         retirement = time.monotonic() + 5
-        try:
+        with contextlib.suppress(OSError, subprocess.TimeoutExpired):
             process.wait(timeout=max(0.01, retirement - time.monotonic()))
-        except (OSError, subprocess.TimeoutExpired):
-            pass
         for worker in started:
             worker.join(timeout=max(0, retirement - time.monotonic()))
         # On failed thread startup close only streams for which no worker
         # acquired retirement responsibility. No output is accepted.
         for worker, stream in zip(workers, (process.stdin, *streams), strict=True):
             if worker not in started:
-                try:
+                with contextlib.suppress(OSError):
                     stream.close()
-                except OSError:
-                    pass
         raise Refusal("DIRECT_OR_PIPE_HOLD")
     need(
         process.returncode == 0 and sent[0] == len(source) and all(eof)
@@ -622,7 +626,10 @@ def main():
             need((len(tool), digest(tool)) == TOOL_PIN, "TOOL_PIN")
             need((len(manifest), digest(manifest)) == RECORD_PIN, "RECORD_PIN")
             version = invoke(executable, ["--version"], b"", 512, repo)
-            need(re.fullmatch(rb"clang-format version 23\.1\.5(?: \([^\r\n]{1,160}\))?\r?\n", version) is not None, "VERSION")
+            need(
+                re.fullmatch(rb"clang-format version 23\.1\.5(?: \([^\r\n]{1,160}\))?\r?\n", version) is not None,
+                "VERSION",
+            )
             phase = "format"
             for ordinal, (role, extent, strong) in enumerate(ROLES):
                 raw = inputs[role]
@@ -634,7 +641,10 @@ def main():
                 xml = invoke(executable, [*argv, "--output-replacements-xml"], raw, MAX_XML, repo)
                 expected, replacements = apply_xml(raw, xml)
                 first = invoke(executable, argv, raw, MAX_SOURCE, repo)
-                need(first == expected and first.endswith(b"\n") and b"\r" not in first and b"\0" not in first, "XML_JOIN")
+                need(
+                    first == expected and first.endswith(b"\n") and b"\r" not in first and b"\0" not in first,
+                    "XML_JOIN",
+                )
                 first.decode("utf-8", "strict")
                 second = invoke(executable, argv, first, MAX_SOURCE, repo)
                 need(second == first, "IDEMPOTENCE")
@@ -673,7 +683,8 @@ def main():
     except Refusal as error:
         print(
             f"FLITZ_CLASSIC_FORMAT_HOLD phase={phase} ordinal={ordinal:02d} "
-            f"reason={error.reason} code={error.code} mask={error.mask} nativePhase={PHASE} nativeRole={ROLE} successor=NO"
+            f"reason={error.reason} code={error.code} mask={error.mask} "
+            f"nativePhase={PHASE} nativeRole={ROLE} successor=NO"
         )
         return 78
     except (OSError, ValueError, KeyError, AttributeError, RuntimeError, subprocess.SubprocessError, csv.Error):

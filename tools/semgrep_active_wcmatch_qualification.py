@@ -91,6 +91,18 @@ class MemberHold(Hold):
         self.path_class = path_class
 
 
+class NoticeHold(Hold):
+    """Finite missing-notice diagnosis only; no member paths, bytes or acceptance."""
+
+    def __init__(self, lane: str, mask: int, count: int, expression: str, license_file: str):
+        super().__init__("retained notice role")
+        self.lane = lane
+        self.mask = mask
+        self.count = count
+        self.expression = expression
+        self.license_file = license_file
+
+
 def member_field(ok: bool, info_prefix: str, ordinal: int, field: int, path_class: str = "unassessed") -> bool:
     if not ok:
         if (
@@ -300,13 +312,63 @@ def roster(stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str) -> dict
         required <= rows.keys() and engine in rows and rows[engine].external_attr >> 16 == 0o100755,
         "required scanner engine and metadata roles",
     )
-    need(
-        any(
-            name.startswith(info_prefix) and name.rsplit("/", 1)[-1].startswith(("LICENSE", "COPYING")) for name in rows
-        ),
-        "retained notice role",
-    )
+    if not any(
+        name.startswith(info_prefix) and name.rsplit("/", 1)[-1].startswith(("LICENSE", "COPYING")) for name in rows
+    ):
+        raise notice_refusal(archive, rows, info_prefix)
     return rows
+
+
+def notice_refusal(archive: zipfile.ZipFile, rows: dict[str, zipfile.ZipInfo], info_prefix: str) -> Hold:
+    """Describe only finite notice-like location/declaration classes on a HOLD."""
+    if info_prefix not in (ACTIVE_INFO, NEW_INFO):
+        return Hold("retained notice role")
+    lane = "input" if info_prefix == ACTIVE_INFO else "output"
+    semgrep_prefix, semdep_prefix = data_prefixes(info_prefix)
+    mask = count = 0
+    for name in rows:
+        leaf = name.rsplit("/", 1)[-1].casefold()
+        if not leaf.startswith(("license", "licence", "copying", "notice", "copyright")):
+            continue
+        count += 1
+        if name == info_prefix + "licenses/LICENSE":
+            mask |= 1
+        elif name.startswith(info_prefix):
+            mask |= 2
+        elif name.startswith((semgrep_prefix, "semgrep/")):
+            mask |= 4
+        elif name.startswith((semdep_prefix, "semdep/")):
+            mask |= 8
+        else:
+            mask |= 16
+    expression = license_file = "unassessed"
+    try:
+        # Exact already-required METADATA member only, bounded by the original
+        # metadata read/parser limits. No unknown member body is opened.
+        message = parsed(read_small(archive, rows[info_prefix + "METADATA"], METADATA_CAP))
+        expr = message.get_all("License-Expression", [])
+        legacy = message.get_all("License", [])
+        declarations = message.get_all("License-File", [])
+        if expr == ["LGPL-2.1-or-later"] and not legacy:
+            expression = "lgpl21"
+        elif not expr and legacy == ["LGPL-2.1-or-later"]:
+            expression = "legacy-lgpl21"
+        elif not expr and not legacy:
+            expression = "absent"
+        else:
+            expression = "other"
+        license_file = "license" if declarations == ["LICENSE"] else "other" if declarations else "absent"
+    except (ValueError, KeyError, OSError, RecursionError, OverflowError, zipfile.BadZipFile):
+        # The original missing-notice refusal remains terminal if the optional
+        # bounded metadata diagnosis itself cannot be established.
+        expression = license_file = "unassessed"
+    if (
+        0 <= mask <= 31
+        and 0 <= count <= MEMBER_CAP
+        and (mask == 0) == (count == 0)
+    ):
+        return NoticeHold(lane, mask, count, expression, license_file)
+    return Hold("retained notice role")
 
 
 def digest_token(raw: bytes) -> str:
