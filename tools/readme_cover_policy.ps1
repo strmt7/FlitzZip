@@ -24,7 +24,7 @@ function Assert-FlitzZipReadmeCoverMarkup {
         '</p>'
         ''
         '<!-- BEGIN FLITZ BADGES -->'
-        '[![License: AGPL-3.0 root license; see licensing scope](https://img.shields.io/static/v1?label=License&message=AGPL-3.0&color=orange&style=flat)](LICENSING.md)'
+        '[![License: mixed license scope; see licensing index](https://img.shields.io/static/v1?label=License&message=Mixed%20license&color=orange&style=flat)](LICENSING.md)'
         '[![Windows checks](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/windows-ci.yml?branch=main&event=push&label=Windows%20checks&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/windows-ci.yml)'
         '[![Code scanning](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/security-code-scanning.yml?branch=main&label=Code%20scanning&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/security-code-scanning.yml)'
         '[![Lint](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/lint.yml?branch=main&event=push&label=Lint&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/lint.yml)'

@@ -866,7 +866,7 @@ foreach ($pchPath in @('cmake/FlitzZipPrecompiledHeaders.cmake', 'tests/cmake/pr
 foreach ($releasePath in @('.github/workflows/release.yml')) {
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $releasePath) "release policy inputs must trigger hosted component contracts: $releasePath"
 }
-foreach ($inputPath in @('LICENSE', 'resources/licenses/license-notices.json')) {
+foreach ($inputPath in @('LICENSE', 'LICENSES/AGPL-3.0-historical-root.txt', 'resources/licenses/license-notices.json')) {
     $inputPlan = Get-FlitzZipVerificationPlan -ChangedPath @($inputPath)
     Assert-Selector $inputPlan.scope.touchesNativeBuildInputs "compiled license inputs must retain build identity: $inputPath"
     Assert-Selector (Test-RequiredCommand -Plan $inputPlan -Id 'release-build') "compiled license inputs must rebuild their actual outputs: $inputPath"
@@ -981,9 +981,10 @@ foreach ($licensePath in @('tools/license_inventory.py', 'tools/test_license_inv
 }
 
 # Close the exact tracked legal-policy namespace without admitting unknown future files.
-# Root LICENSE is an existing compiled input; the two policy/terms files require
-# the license inventory and security gate, not a fictional compiled/native dependency.
-foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt')) {
+# Preserve the existing root build boundary and bind the archived application
+# notice; the other exact policy/terms files require inventory and security checks.
+foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt',
+        'LICENSES/AGPL-3.0.txt', 'LICENSES/AGPL-3.0-historical-root.txt')) {
     $legalPlan = Get-FlitzZipVerificationPlan -ChangedPath @($legalPath) -Checkpoint intermediate
     Assert-Selector (-not $legalPlan.scope.requiresClassificationReview) "known legal path requires classification: $legalPath"
     Assert-Selector ($legalPlan.scope.touchesSecurityBoundary -and -not $legalPlan.scope.docsOnly) "legal path cannot be treated as ordinary documentation: $legalPath"
@@ -991,7 +992,7 @@ foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercia
     Assert-Selector (Test-Workflow -Plan $legalPlan -Name 'component-contracts') "legal path requires its hosted contract: $legalPath"
     Assert-Selector (Test-Workflow -Plan $legalPlan -Name 'security') "legal path retains security policy review: $legalPath"
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $legalPath) "legal path must trigger actual hosted contract: $legalPath"
-    $compiled = $legalPath -ceq 'LICENSE'
+    $compiled = $legalPath -cin @('LICENSE', 'LICENSES/AGPL-3.0-historical-root.txt')
     Assert-Selector ($legalPlan.scope.touchesNativeBuildInputs -eq $compiled) "legal versus compiled scope differs: $legalPath"
     Assert-Selector ((Test-RequiredCommand -Plan $legalPlan -Id 'release-build') -eq $compiled) "compiled legal build boundary differs: $legalPath"
     Assert-Selector ((Test-Workflow -Plan $legalPlan -Name 'windows-ci') -eq $compiled) "compiled legal hosted boundary differs: $legalPath"

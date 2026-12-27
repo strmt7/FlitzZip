@@ -240,6 +240,7 @@ function Get-FlitzZipVerificationPathPolicy {
             '^LICENSE(\.md)?$',
             '^LICENSING\.md$',
             '^LICENSES/Flitz-Noncommercial-1\.0\.txt$',
+            '^LICENSES/AGPL-3\.0\.txt$', '^LICENSES/AGPL-3\.0-historical-root\.txt$',
             '^CMakeLists\.txt$',
             '^cmake/',
             '^docs/',
@@ -346,7 +347,7 @@ function Get-FlitzZipVerificationScope {
     )
     $touchesCpp = Test-FlitzZipAnyPath -Path $paths -Pattern @('^(src|fuzz)/.*\.(cpp|hpp|c|h|rc)$', '^tests/(?!installer/).*\.(cpp|hpp|c|h|rc)$', '^CMakeLists\.txt$', '^cmake/', '^third_party/(?!upstream/)', $Script:FlitzZipCommerceControlPattern)
     $touchesNativeBuildInputs = Test-FlitzZipAnyPath -Path $paths -Pattern @(
-        '^LICENSE$', '^tests/', '^resources/licenses/', $Script:FlitzZipCommerceControlPattern,
+        '^LICENSE$', '^LICENSES/AGPL-3\.0-historical-root\.txt$', '^tests/', '^resources/licenses/', $Script:FlitzZipCommerceControlPattern,
         '^tools/(build|compile_hip_object|hip_architecture|rocm_toolchain|process_environment|cmake_toolchain|build_parallelism|local_resources|version|generate_brand_logo_header|generate_license_notices_header)\.ps1$',
         '^tools/flitzzip_brand_logo\.psm1$', '^tools/(native_build_(provenance|receipt)|vendor_imports|json_input)\.py$',
         '^tools/(rocm-sdk-lock\.json|bootstrap_rocm_sdk\.py|cmake-toolchain\.sha256)$'
@@ -361,6 +362,7 @@ function Get-FlitzZipVerificationScope {
         '^\.clusterfuzzlite/',
         '^tools/(flitzzip_verification\.psm1|(native_ci|ci_native_plan)\.ps1)$',
         '^LICENSE$', '^LICENSING\.md$', '^LICENSES/Flitz-Noncommercial-1\.0\.txt$',
+        '^LICENSES/AGPL-3\.0\.txt$', '^LICENSES/AGPL-3\.0-historical-root\.txt$',
         '^\.semgrepignore$',
         '^src/core/(defender_scan|integrity|path_safety|file_publish)\.',
         '^tools/(security_scan|github_post_push_audit|verify_change_hygiene|wait_relevant_workflows|release_workflow_policy|test_release_workflow_policy)\.ps1$',
@@ -572,7 +574,7 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'crawl4ai-source-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/run_locked_python_tests.ps1', '-Modules', 'tools.test_crawl4ai_source_build') -Reason 'portable crawler source acquisition, exact runtime delta and actual no-follow platform opening require direct supported-Python contracts; the pinned source may be downloaded on an empty tool cache, and the installed HTTP consumer is tested in the isolated runtime and platform matrix') }
         @{ Pattern = @('^tools/(python_wheel|nltk_distribution|test_nltk_distribution|test_nltk_model_security|crawl4ai_tool)\.py$', '^tools/requirements/(crawl4ai|python-build)\.(in|txt)$', '^third_party/upstream/(nltk|crawl4ai)/', '^\.github/workflows/security-code-scanning\.yml$', '^\.github/dependabot\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'nltk-distribution-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_nltk_distribution') -Reason 'official dependency provenance, installed source integrity, retained licenses and shared wheel packaging require offline contracts; installed model regressions and normal dependency resolution qualify the isolated crawler') }
-        @{ Pattern = @('^tools/(license_inventory|test_license_inventory)\.py$', '^tools/(verify_license_notices|generate_license_notices_header)\.ps1$', '^docs/licenses/', '^resources/licenses/', '^third_party/', '^tools/benchmark_permissions\.json$', '^AGENTS\.md$', '^LICENSE$', '^LICENSING\.md$', '^LICENSES/Flitz-Noncommercial-1\.0\.txt$')
+        @{ Pattern = @('^tools/(license_inventory|test_license_inventory)\.py$', '^tools/(verify_license_notices|generate_license_notices_header)\.ps1$', '^docs/licenses/', '^resources/licenses/', '^third_party/', '^tools/benchmark_permissions\.json$', '^AGENTS\.md$', '^LICENSE$', '^LICENSING\.md$', '^LICENSES/Flitz-Noncommercial-1\.0\.txt$', '^LICENSES/AGPL-3\.0\.txt$', '^LICENSES/AGPL-3\.0-historical-root\.txt$')
            Command = (Get-FlitzZipVerificationCommand -Id 'license-inventory-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_license_inventory') -Reason 'all vendored roots and retained development notices must have explicit coverage; unknown rights and native source/rebuild obligations remain visible') }
         @{ Pattern = @('^mcp/')
            Command = (Get-FlitzZipVerificationCommand -Id "mcp-python-compile" -Stage "local" -Executable "py" -Arguments @("-3", "-m", "py_compile", "mcp/flitzzip_mcp.py") -Reason "MCP Python changes require syntax validation") }

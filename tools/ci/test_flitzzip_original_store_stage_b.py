@@ -123,7 +123,7 @@ def sealed(bodies: dict[str, bytes]) -> dict[str, BodyPin]:
 def cohort(gui: bytes, cli: bytes, dll: bytes) -> dict[str, bytes]:
     result = {k: ("authored synthetic:" + k).encode() for k in TARGETS}
     result.update(dict(zip(PE_ROLES, (gui, cli, dll), strict=True)))
-    result["licenses/LICENSE"] = result["LICENSE"]
+    result["licenses/LICENSES/AGPL-3.0-historical-root.txt"] = result["LICENSE"]
     return result
 
 
@@ -239,7 +239,7 @@ def main() -> None:
     refuse("ROLE_EXTENT", lambda: observe_private_payload(bad, sealed(bad)))
     bad = dict(bodies, **{"SECURITY.md": b"changed"})
     refuse("ROLE_PIN", lambda: observe_private_payload(bad, pins))
-    bad = dict(bodies, **{"licenses/LICENSE": b"different"})
+    bad = dict(bodies, **{"licenses/LICENSES/AGPL-3.0-historical-root.txt": b"different"})
     refuse("LICENSE_REPEAT", lambda: observe_private_payload(bad, sealed(bad)))
     bad = cohort(fixture(local=b"libwim-15.dll"), no_delay, dll)
     refuse("FORBIDDEN_IMPORT", lambda: observe_private_payload(bad, sealed(bad)))

@@ -250,7 +250,7 @@ def materialize(root: Path, expected_parent: Path) -> dict[str, object]:
     need(len({v[:2] for v in marks.values()}) == len(marks), "INPUT_ALIAS")
     for name, target in INPUTS.items():
         bodies[target] = source_inputs[name]
-    bodies["licenses/LICENSE"] = source_inputs["root-license.bin"]
+    bodies["licenses/LICENSES/AGPL-3.0-historical-root.txt"] = source_inputs["root-license.bin"]
     for target in PE_ROLES:
         observe_pe(bodies[target], target.endswith(".dll"))
     bodies["flitzzip-runtime-dependencies.json"] = make_runtime_identity(
@@ -264,7 +264,7 @@ def materialize(root: Path, expected_parent: Path) -> dict[str, object]:
     target_pins = {k: BodyPin(len(v), sha(v)) for k, v in bodies.items()}
     for name, target in INPUTS.items():
         need(target_pins[target] == pins[name], "INPUT_BINDING")
-    need(target_pins["licenses/LICENSE"] == pins["root-license.bin"], "INPUT_BINDING")
+    need(target_pins["licenses/LICENSES/AGPL-3.0-historical-root.txt"] == pins["root-license.bin"], "INPUT_BINDING")
     relation = observe_private_payload(bodies, target_pins)
     receipt = {
         "state": "PRIVATE_CANDIDATE_PAYLOAD_MATERIALIZED_IMPORT_NAMES_UNRESOLVED",

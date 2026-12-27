@@ -1164,3 +1164,31 @@ Only the newly authored, copyrightable original expression owned by Efstratios M
 ### Original Store Stage B fixed Python nominal stock observation
 
 Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the fixed nominal Python stock-role metadata observer and its bounded one-event workflow is designated under the existing owner-original terms, to the extent the project owner holds the applicable rights. The observed installed CPython distribution, its source, dependencies, licenses and other supplier or runtime terms are not newly designated. This engineering metadata observation does not read target file bodies, invoke Python, a compiler or loader, prove native identity or effective access, determine tool or runtime redistribution rights, authorize installation, packaging, signing, Store eligibility, publication or submission, or change any existing grant.
+
+## Current licensing index and preserved historical application grant
+
+The root `LICENSE` is now a licensing index. The complete AGPL-3.0 license text is retained at
+[`LICENSES/AGPL-3.0.txt`](LICENSES/AGPL-3.0.txt). Historical references in the
+notices above to the former root application's AGPL terms refer to the
+retained application license and the exact former root copy identified below. The earlier license notices
+and grants are retained, not replaced. The retained legacy application and
+its applicable source, linked, or combined-work AGPL obligations continue
+wherever those terms apply.
+
+The [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt)
+continues to apply only to the copyrightable original expression expressly
+designated in the preceding scope notices and only to the extent its actual
+copyright holder owns and may grant those rights. This index migration
+grants no new rights in historical, previously licensed, independently
+licensed, combined, or third-party material, tools, data, notices, services,
+supplier binaries, drivers, or runtime components. Rights granted under
+other terms or applicable law are unchanged. Neither a source path nor this
+documentation proves legal title, zero-fee or commercial distribution
+eligibility, signing, Store approval, submission or release.
+
+For FlitzZip the exact former root LICENSE, including its two customized
+example lines identifying the application and copyright holder, is preserved
+at [`LICENSES/AGPL-3.0-historical-root.txt`](LICENSES/AGPL-3.0-historical-root.txt).
+The complete uncustomized license text at `LICENSES/AGPL-3.0.txt` differs
+only in those two example lines. The historical attribution and preceding
+application grant are preserved.

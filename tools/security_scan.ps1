@@ -432,7 +432,7 @@ Assert-DevelopmentTransferDiagnostic
 function Test-ReadmeBadgePolicy {
     $readme = Get-Content -LiteralPath (Join-Path $repo "README.md") -Raw
     if ($readme -match 'img\.shields\.io/github/license/strmt7/FlitzZip') {
-        throw "README license badge must use the static AGPL-3.0 badge to avoid shields GitHub API token-pool failures."
+        throw "README license badge must use the static mixed-license badge to avoid shields GitHub API token-pool failures."
     }
 }
 

@@ -72,7 +72,7 @@ def main(svg: bytes) -> None:
         assert (
             (payload / "LICENSE").read_bytes()
             == bodies["root-license.bin"]
-            == (payload / "licenses/LICENSE").read_bytes()
+            == (payload / "licenses/LICENSES/AGPL-3.0-historical-root.txt").read_bytes()
         )
         assert len(result["pe"]) == 3 and len(result["localImports"]) == 2 and len(result["externalImports"]) == 4
         assert result["inputRoles"] == 19 and len(result["logos"]) == 3

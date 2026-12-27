@@ -96,15 +96,18 @@ FORBIDDEN_SUFFIXES = {
     ".ocx",
     ".cpl",
 }
+APPLICATION_NOTICE_SOURCE = "LICENSES/AGPL-3.0-historical-root.txt"
 NOTICE_SOURCES = {
-    "LICENSE",
+    APPLICATION_NOTICE_SOURCE,
     "third_party/miniz/LICENSE",
+    "third_party/miniz/COMPONENT-NOTICES.txt",
     "third_party/bzip2/LICENSE",
     "third_party/xz_embedded/COPYING",
     "third_party/lzma_sdk/LICENSE",
     "third_party/lz4/LICENSE",
     "third_party/zstd/LICENSE",
     "third_party/lhasa/COPYING.md",
+    "third_party/lhasa/COMPONENT-NOTICES.txt",
     "third_party/wimlib/COPYING.GPLv3.txt",
     "third_party/wimlib/COPYING.txt",
     "third_party/wimlib/COPYING.LGPL.txt",
@@ -673,15 +676,16 @@ def check_notices(rows: dict[str, dict], captures: dict[str, bytes]) -> None:
         bounded_text(row["title"], 128, "license title")
         bounded_text(row["group"], 128, "license group")
         name = relative_name(row["source"])
-        need(name == "LICENSE" or name.startswith("third_party/"), "license notice source path")
+        need(name == APPLICATION_NOTICE_SOURCE or name.startswith("third_party/"), "license notice source path")
         need(name.casefold() not in seen, "duplicate license notice source")
         seen.add(name.casefold())
         installed = "licenses/" + name
         need(installed in rows and rows[installed]["bytes"] > 0, "license notice missing")
     need({name.casefold() for name in NOTICE_SOURCES} <= seen, "historical license notice roster changed")
+    application_notice = rows["licenses/" + APPLICATION_NOTICE_SOURCE]
     need(
-        rows["LICENSE"]["bytes"] == rows["licenses/LICENSE"]["bytes"] > 0
-        and rows["LICENSE"]["sha256"] == rows["licenses/LICENSE"]["sha256"],
+        rows["LICENSE"]["bytes"] == application_notice["bytes"] > 0
+        and rows["LICENSE"]["sha256"] == application_notice["sha256"],
         "application notice differs",
     )
 

@@ -71,19 +71,20 @@ function Test-LicenseNoticeGeneration {
             throw 'The component notice must uniquely identify its checked-in complete source notice text.'
         }
     }
-    $flitzZipNotice = @($manifest.notices | Where-Object { $_.title -eq "FlitzZip" } | Select-Object -First 1)
-    if (-not $flitzZipNotice -or [string]$flitzZipNotice.source -ne "LICENSE") {
-        throw "The FlitzZip license notice must be generated from the root LICENSE file."
+    $flitzZipNotice = @($manifest.notices | Where-Object { $_.title -ceq "FlitzZip" })
+    if ($flitzZipNotice.Count -ne 1 -or
+        [string]$flitzZipNotice[0].source -cne 'LICENSES/AGPL-3.0-historical-root.txt') {
+        throw "The FlitzZip notice must use the exact retained historical application license."
     }
-    if ([string]$flitzZipNotice.group -ne "FlitzZip") {
-        throw "The root FlitzZip license must be the only notice in the FlitzZip tab."
+    if ([string]$flitzZipNotice[0].group -cne "FlitzZip") {
+        throw "The retained application license must be the only notice in the FlitzZip tab."
     }
     $misgrouped = @($manifest.notices | Where-Object {
-            ($_.title -ne "FlitzZip" -and [string]$_.group -ne "Other") -or
-            ($_.title -eq "FlitzZip" -and [string]$_.group -ne "FlitzZip")
+            ($_.title -cne "FlitzZip" -and [string]$_.group -cne "Other") -or
+            ($_.title -ceq "FlitzZip" -and [string]$_.group -cne "FlitzZip")
         })
     if ($misgrouped.Count -ne 0) {
-        throw "Every non-root license notice must be grouped under the Other tab."
+        throw "Every non-application license notice must be grouped under the Other tab."
     }
     $archiveBacked = @($manifest.notices | Where-Object {
             ($_.PSObject.Properties.Name -contains "archive") -or
@@ -172,6 +173,13 @@ function Test-LicensePackage {
         (Get-FileHash -LiteralPath $installedManifest).Hash -ne
         (Get-FileHash -LiteralPath $manifestPath).Hash) {
         throw 'Packaged license manifest is missing or differs from the reviewed source.'
+    }
+    $applicationLicense = Join-Path $package 'LICENSE'
+    $historicalLicense = Join-Path $repo 'LICENSES/AGPL-3.0-historical-root.txt'
+    if (-not (Test-Path -LiteralPath $applicationLicense -PathType Leaf) -or
+        ((Get-Item -LiteralPath $applicationLicense).Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        (Get-FileHash -LiteralPath $applicationLicense).Hash -cne (Get-FileHash -LiteralPath $historicalLicense).Hash) {
+        throw 'Packaged application license differs from the retained historical text.'
     }
     $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
     foreach ($notice in $manifest.notices) {
