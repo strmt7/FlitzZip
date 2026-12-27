@@ -76,6 +76,50 @@ def mark(row: os.stat_result) -> tuple[int, ...]:
     return (*identity(row), row.st_size, row.st_nlink, row.st_mtime_ns, row.st_ctime_ns)
 
 
+def windows_witness(row: os.stat_result, reason: str) -> tuple[int, ...]:
+    # Reuse the already Windows-qualified MSIX birth-time predicate; the
+    # exact first-party module is a separately pinned staged source role.
+    from flitzzip_msix import AdmissionError, windows_birthtime
+
+    attrs = getattr(row, "st_file_attributes", None)
+    need(
+        type(attrs) is int and attrs >= 0 and not attrs & UNSAFE
+        and stat.S_ISREG(row.st_mode) and row.st_nlink == 1
+        and row.st_dev > 0 and row.st_ino > 0 and row.st_size >= 0,
+        reason,
+    )
+    try:
+        born = windows_birthtime(row, reason)
+    except AdmissionError as exc:
+        raise Refusal(reason) from exc
+    # Keep old identity/extent positions for callers, plus complete mode,
+    # attributes and birth time. Named and held tuples remain separate.
+    return (*mark(row), row.st_mode, attrs, born)
+
+
+def file_witness(row: os.stat_result, reason: str) -> tuple[int, ...]:
+    if os.name == "nt":
+        return windows_witness(row, reason)
+    return mark(row)
+
+
+def windows_relation(
+    path: Path, named: os.stat_result, held: os.stat_result, reason: str, *, after_write: bool = False
+) -> tuple[tuple[int, ...], tuple[int, ...]]:
+    from flitzzip_msix import AdmissionError, stamp, windows_file_views
+
+    named_mark = windows_witness(named, reason)
+    held_mark = windows_witness(held, reason)
+    try:
+        windows_file_views(
+            path.name, stamp(named), stamp(held), named_mark[-1], held_mark[-1], reason,
+            after_write=after_write,
+        )
+    except AdmissionError as exc:
+        raise Refusal(reason) from exc
+    return named_mark, held_mark
+
+
 def ordinary(path: Path, directory: bool) -> os.stat_result:
     row = path.lstat()
     attrs = getattr(row, "st_file_attributes", 0)
@@ -115,7 +159,7 @@ def read_fd(fd: int, n: int) -> bytes:
     return bytes(result)
 
 
-def read_owned(path: Path, cap: int, expected: BodyPin | None = None) -> tuple[bytes, tuple[int, ...]]:
+def read_owned_posix(path: Path, cap: int, expected: BodyPin | None = None) -> tuple[bytes, tuple[int, ...]]:
     parent = dirsafe(path.parent)
     initial = mark(ordinary(path, False))
     extent = initial[3]
@@ -131,6 +175,46 @@ def read_owned(path: Path, cap: int, expected: BodyPin | None = None) -> tuple[b
         os.close(fd)
     need(mark(ordinary(path, False)) == initial and dirsafe(path.parent) == parent, "FILE_REPEAT")
     return data, initial
+
+
+def read_owned_windows(path: Path, cap: int, expected: BodyPin | None = None) -> tuple[bytes, tuple[int, ...]]:
+    parent = dirsafe(path.parent)
+    initial_info = ordinary(path, False)
+    initial = windows_witness(initial_info, "FILE_IDENTITY")
+    extent = initial[3]
+    need(0 < extent <= cap and (expected is None or expected.extent == extent), "FILE_EXTENT")
+    fd = os.open(path, os.O_RDONLY | NATIVE_FLAGS)
+    try:
+        named, held = windows_relation(path, initial_info, os.fstat(fd), "FILE_IDENTITY")
+        need(named == initial, "FILE_IDENTITY")
+        data = read_fd(fd, extent)
+        need(expected is None or sha(data) == expected.sha256, "FILE_PIN")
+        need(windows_witness(os.fstat(fd), "FILE_REPEAT") == held, "FILE_REPEAT")
+        need(
+            windows_witness(ordinary(path, False), "FILE_FIRST_NAMED") == initial
+            and dirsafe(path.parent) == parent,
+            "FILE_FIRST_NAMED",
+        )
+        need(read_fd(fd, extent) == data, "FILE_REPEAT")
+        need(windows_witness(os.fstat(fd), "FILE_REPEAT") == held, "FILE_REPEAT")
+        need(
+            windows_witness(ordinary(path, False), "FILE_REPEAT") == initial
+            and dirsafe(path.parent) == parent,
+            "FILE_REPEAT",
+        )
+    finally:
+        os.close(fd)
+    need(
+        windows_witness(ordinary(path, False), "FILE_REPEAT") == initial and dirsafe(path.parent) == parent,
+        "FILE_REPEAT",
+    )
+    return data, initial
+
+
+def read_owned(path: Path, cap: int, expected: BodyPin | None = None) -> tuple[bytes, tuple[int, ...]]:
+    if os.name == "nt":
+        return read_owned_windows(path, cap, expected)
+    return read_owned_posix(path, cap, expected)
 
 
 def pairs(values: list[tuple[str, object]]) -> dict[str, object]:
@@ -163,7 +247,7 @@ def pins_from_json(body: bytes) -> dict[str, BodyPin]:
     return result
 
 
-def write_owned(path: Path, data: bytes, pin: BodyPin) -> None:
+def write_owned_posix(path: Path, data: bytes, pin: BodyPin) -> None:
     parent = dirsafe(path.parent)
     need(pin.extent == len(data) and pin.sha256 == sha(data), "OUTPUT_PIN")
     fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR | NATIVE_FLAGS, 0o600)
@@ -193,6 +277,71 @@ def write_owned(path: Path, data: bytes, pin: BodyPin) -> None:
     finally:
         os.close(fd)
     need(mark(ordinary(path, False)) == final and dirsafe(path.parent) == parent, "OUTPUT_REPEAT")
+
+
+def write_owned_windows(path: Path, data: bytes, pin: BodyPin) -> None:
+    parent = dirsafe(path.parent)
+    need(pin.extent == len(data) and pin.sha256 == sha(data), "OUTPUT_PIN")
+    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_RDWR | NATIVE_FLAGS, 0o600)
+    try:
+        first_named, first = windows_relation(path, ordinary(path, False), os.fstat(fd), "OUTPUT_IDENTITY")
+        need(first[3] == first_named[3] == 0, "OUTPUT_IDENTITY")
+        view = memoryview(data)
+        offset = 0
+        while offset < len(view):
+            count = os.write(fd, view[offset : offset + 65536])
+            need(0 < count <= min(65536, len(view) - offset), "OUTPUT_WRITE")
+            offset += count
+        os.fsync(fd)
+        final_info = os.fstat(fd)
+        final = windows_witness(final_info, "OUTPUT_IDENTITY")
+        need(
+            final[:3] == first[:3] and final[3] == len(data) and final[4] == 1
+            and final[7] == first[7] and final[-1] == first[-1],
+            "OUTPUT_IDENTITY",
+        )
+        # The only cross-view mtime exception is this newly created own
+        # output after flush, just as in the admitted MSIX close relation.
+        before_close, repeated_held = windows_relation(
+            path, ordinary(path, False), final_info, "OUTPUT_IDENTITY", after_write=True
+        )
+        need(repeated_held == final, "OUTPUT_IDENTITY")
+        need(read_fd(fd, len(data)) == data, "OUTPUT_REPEAT")
+        need(windows_witness(os.fstat(fd), "OUTPUT_REPEAT") == final, "OUTPUT_REPEAT")
+        need(
+            windows_witness(ordinary(path, False), "OUTPUT_FIRST_NAMED") == before_close
+            and dirsafe(path.parent) == parent,
+            "OUTPUT_FIRST_NAMED",
+        )
+        need(read_fd(fd, len(data)) == data, "OUTPUT_REPEAT")
+        need(windows_witness(os.fstat(fd), "OUTPUT_REPEAT") == final, "OUTPUT_REPEAT")
+        need(
+            windows_witness(ordinary(path, False), "OUTPUT_REPEAT") == before_close
+            and dirsafe(path.parent) == parent,
+            "OUTPUT_REPEAT",
+        )
+    finally:
+        os.close(fd)
+    # A close may finalize the named last-write time. Preserve every
+    # other named field and the exact held cross-view identity.
+    closed_info = ordinary(path, False)
+    closed, repeated_held = windows_relation(
+        path, closed_info, final_info, "OUTPUT_CLOSE_IDENTITY", after_write=True
+    )
+    need(
+        repeated_held == final and closed[:5] == before_close[:5] and closed[6:] == before_close[6:]
+        and dirsafe(path.parent) == parent,
+        "OUTPUT_CLOSE_IDENTITY",
+    )
+    repeated, current = read_owned_windows(path, len(data), pin)
+    need(repeated == data and current == closed, "OUTPUT_REPEAT")
+
+
+def write_owned(path: Path, data: bytes, pin: BodyPin) -> None:
+    if os.name == "nt":
+        write_owned_windows(path, data, pin)
+    else:
+        write_owned_posix(path, data, pin)
 
 
 def exact_output(payload: Path, target_pins: dict[str, BodyPin], root_identity: tuple[int, int, int]) -> None:
@@ -304,7 +453,7 @@ def materialize(root: Path, expected_parent: Path) -> dict[str, object]:
         "INPUT_REPEAT",
     )
     for name, witness in marks.items():
-        need(mark(ordinary(source / name, False)) == witness, "INPUT_REPEAT")
+        need(file_witness(ordinary(source / name, False), "INPUT_REPEAT") == witness, "INPUT_REPEAT")
     payload = root / "payload"
     payload.mkdir(mode=0o700, exist_ok=False)
     payload_mark = dirsafe(payload)
@@ -330,7 +479,7 @@ def materialize(root: Path, expected_parent: Path) -> dict[str, object]:
     names_equal(root, {"input", "payload"})
     names_equal(source, set(NAMES) | {PIN_FILE})
     for name, witness in marks.items():
-        need(mark(ordinary(source / name, False)) == witness, "INPUT_REPEAT")
+        need(file_witness(ordinary(source / name, False), "INPUT_REPEAT") == witness, "INPUT_REPEAT")
     return receipt
 
 

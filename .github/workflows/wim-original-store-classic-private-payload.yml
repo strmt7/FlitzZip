@@ -1,0 +1,205 @@
+name: FlitzZip original-classic private payload
+
+# One-event private original-classic same-build materialization. No install or package.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-store-classic-private-payload.yml'
+      - 'tools/native_qualification/observe_original_store_classic_private_payload.ps1'
+      - 'tools/native_qualification/original_store_classic_graph_core.ps1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-store-classic-private-payload-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  observe-private-classic:
+    name: Observe private original-classic same-build payload
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    env:
+      EXPECTED_MAIN: ${{ github.sha }}
+      STORECLASSICPHYSICAL_BEFORE: ${{ github.event.before }}
+      STORECLASSICPHYSICAL_CREATED: ${{ toJSON(github.event.created) }}
+      STORECLASSICPHYSICAL_DELETED: ${{ toJSON(github.event.deleted) }}
+      STORECLASSICPHYSICAL_FORCED: ${{ toJSON(github.event.forced) }}
+      STORECLASSICPHYSICAL_AFTER: ${{ github.event.after }}
+      STORECLASSICPHYSICAL_PUBLIC: ${{ toJSON(github.event.repository.private) == 'false' }}
+    steps:
+      - name: Checkout exact push revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Observe fixed original-classic graph and private payload
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:STORECLASSICPHYSICAL_BEFORE -cne '0000000000000000000000000000000000000000' -or
+              $env:STORECLASSICPHYSICAL_BEFORE -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'push' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-private-payload.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:EXPECTED_MAIN -or $env:GITHUB_SHA -cne $env:EXPECTED_MAIN -or
+              $env:STORECLASSICPHYSICAL_PUBLIC -cne 'true' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:STORECLASSICPHYSICAL_CREATED -cne 'false' -or $env:STORECLASSICPHYSICAL_DELETED -cne 'false' -or
+              $env:STORECLASSICPHYSICAL_FORCED -cne 'false' -or $env:STORECLASSICPHYSICAL_AFTER -cne $env:EXPECTED_MAIN -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win25-vs2026' -or
+              $env:ImageVersion -cne '20261213.340.1' -or [Environment]::OSVersion.Version.Build -ne 26100 -or
+              $PSVersionTable.PSEdition -cne 'Core' -or $PSVersionTable.PSVersion.ToString() -cne '7.6.11') {
+              throw 'HOLD: Store classic fixed actor event.'
+          }
+          function Get-StageClassicPhysicalWrapperParentReceipt([string]$Path) {
+              if ($Path -cnotmatch '\A[A-Za-z]:\\(?:[^<>:"/\\|?*\x00-\x1f]+\\?)*\z' -or
+                  $Path.Length -gt 1024 -or $Path.EndsWith(' ') -or $Path -cmatch '(?:\A|\\)\.{1,2}(?:\\|\z)') {
+                  throw 'HOLD: Store classic physical lexical path.'
+              }
+              $fixed=[IO.Path]::GetFullPath($Path)
+              foreach ($component in $fixed.Substring(3).Split('\')) {
+                  if ($component -cmatch '[ .]\z') { throw 'HOLD: Store classic physical lexical component.' }
+              }
+              if (![string]::Equals($Path,$fixed,[StringComparison]::OrdinalIgnoreCase)) {
+                  throw 'HOLD: Store classic physical exact path.'
+              }
+              $roster=[Collections.Generic.List[string]]::new()
+              $parent=[IO.Path]::GetDirectoryName($fixed)
+              while (![string]::IsNullOrEmpty($parent)) {
+                  if ($roster.Count -ge 32) { throw 'HOLD: Store classic physical ancestor depth.' }
+                  $roster.Add($parent)
+                  $next=[IO.Path]::GetDirectoryName($parent)
+                  if ([string]::Equals($next,$parent,[StringComparison]::OrdinalIgnoreCase)) {
+                      throw 'HOLD: Store classic physical ancestor progress.'
+                  }
+                  $parent=$next
+              }
+              if ($roster.Count -eq 0 -or ![string]::Equals($roster[$roster.Count-1],
+                  [IO.Path]::GetPathRoot($fixed),[StringComparison]::OrdinalIgnoreCase)) {
+                  throw 'HOLD: Store classic physical exact drive root.'
+              }
+              $marks=[Collections.Generic.List[string]]::new()
+              for ($index=$roster.Count-1; $index -ge 0; --$index) {
+                  $item=Get-Item -LiteralPath $roster[$index] -Force
+                  if ($item -isnot [IO.DirectoryInfo] -or !$item.PSIsContainer -or
+                      (([uint32]$item.Attributes -band 0x10) -eq 0) -or
+                      (([uint32]$item.Attributes -band 0x455e40) -ne 0) -or
+                      ![string]::Equals($item.FullName,$roster[$index],[StringComparison]::OrdinalIgnoreCase)) {
+                      throw 'HOLD: Store classic physical ordinary ancestor.'
+                  }
+                  $marks.Add(('{0}:{1}:{2}' -f [uint32]$item.Attributes,$item.CreationTimeUtc.Ticks,$item.LastWriteTimeUtc.Ticks))
+              }
+              return ,$marks.ToArray()
+          }
+          function Get-StageClassicPhysicalWrapperLeafReceipt([string]$Path,[long]$Extent) {
+              $item=Get-Item -LiteralPath $Path -Force
+              if ($item -isnot [IO.FileInfo] -or $item.PSIsContainer -or
+                  (([uint32]$item.Attributes -band 0x455e50) -ne 0) -or $item.Length -ne $Extent -or
+                  ![string]::Equals($item.FullName,$Path,[StringComparison]::OrdinalIgnoreCase)) {
+                  throw 'HOLD: Store classic physical actor leaf.'
+              }
+              return ('{0}:{1}:{2}:{3}' -f [uint32]$item.Attributes,$item.Length,$item.CreationTimeUtc.Ticks,$item.LastWriteTimeUtc.Ticks)
+          }
+          $stageClassicPhysicalWrapperPath = [IO.Path]::Combine($env:GITHUB_WORKSPACE,'tools','native_qualification',
+              'observe_original_store_classic_private_payload.ps1')
+          $stageClassicPhysicalWrapperExtent = 80074
+          $stageClassicPhysicalWrapperStrong = '5d14019b406933f169d56721befaf425ed827ae3c67905bf640724981f1d76cd'
+          $stageClassicPhysicalWrapperLfExtent = 78674
+          $stageClassicPhysicalWrapperLfStrong = '4b0d900374e62d391005114f76c62ce3f997476686588bc6ec872e1557690904'
+          $stageClassicPhysicalWrapperParents = ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress
+          $stageClassicPhysicalWrapperBefore = Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent
+          $stageClassicPhysicalWrapperKnown = $true
+          $stageClassicPhysicalWrapperRaw = [byte[]]::new($stageClassicPhysicalWrapperExtent)
+          $stageClassicPhysicalWrapperStream = $null
+          try {
+              if ((ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress) -cne $stageClassicPhysicalWrapperParents -or
+                  (Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent) -cne $stageClassicPhysicalWrapperBefore) {
+                  throw 'HOLD: Store classic physical before open relation.'
+              }
+              try {
+                  $stageClassicPhysicalWrapperStream = [IO.File]::Open($stageClassicPhysicalWrapperPath,[IO.FileMode]::Open,
+                      [IO.FileAccess]::Read,[IO.FileShare]::Read)
+              } catch { $stageClassicPhysicalWrapperKnown = $false; throw }
+              if ($stageClassicPhysicalWrapperStream.Length -ne $stageClassicPhysicalWrapperExtent -or
+                  (ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress) -cne $stageClassicPhysicalWrapperParents -or
+                  (Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent) -cne $stageClassicPhysicalWrapperBefore) {
+                  throw 'HOLD: Store classic physical actor opened relation.'
+              }
+              $stageClassicPhysicalWrapperStream.ReadExactly($stageClassicPhysicalWrapperRaw,0,$stageClassicPhysicalWrapperRaw.Length)
+              if ($stageClassicPhysicalWrapperStream.ReadByte() -ne -1 -or
+                  [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageClassicPhysicalWrapperRaw)).ToLowerInvariant() -cne
+                  $stageClassicPhysicalWrapperStrong) { throw 'HOLD: Store classic actor digest.' }
+              if ((ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress) -cne $stageClassicPhysicalWrapperParents -or
+                  (Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent) -cne $stageClassicPhysicalWrapperBefore) {
+                  throw 'HOLD: Store classic physical first named repeat.'
+              }
+              $stageClassicPhysicalWrapperStream.Position = 0
+              if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageClassicPhysicalWrapperStream)).ToLowerInvariant() -cne
+                  $stageClassicPhysicalWrapperStrong -or $stageClassicPhysicalWrapperStream.ReadByte() -ne -1) { throw 'HOLD: Store classic actor repeat.' }
+              if ($stageClassicPhysicalWrapperStream.Length -ne $stageClassicPhysicalWrapperExtent -or
+                  (ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress) -cne $stageClassicPhysicalWrapperParents -or
+                  (Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent) -cne $stageClassicPhysicalWrapperBefore) {
+                  throw 'HOLD: Store classic physical final held metadata.'
+              }
+              $stageClassicPhysicalWrapperText = [Text.UTF8Encoding]::new($false,$true).GetString($stageClassicPhysicalWrapperRaw)
+              if ($stageClassicPhysicalWrapperText.Contains([char]0) -or $stageClassicPhysicalWrapperText.Contains([char]0xfeff) -or
+                  $stageClassicPhysicalWrapperText -cmatch '(?<!\r)\n|\r(?!\n)') { throw 'HOLD: Store classic actor CRLF source.' }
+              $stageClassicPhysicalWrapperText = $stageClassicPhysicalWrapperText.Replace(([string][char]13 + [char]10),[string][char]10)
+              $stageClassicPhysicalWrapperLfRaw = [Text.UTF8Encoding]::new($false,$true).GetBytes($stageClassicPhysicalWrapperText)
+              try {
+                  if ($stageClassicPhysicalWrapperLfRaw.Length -ne $stageClassicPhysicalWrapperLfExtent -or
+                      [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageClassicPhysicalWrapperLfRaw)).ToLowerInvariant() -cne
+                      $stageClassicPhysicalWrapperLfStrong) { throw 'HOLD: Store classic canonical actor digest.' }
+              } finally {
+                  try { [Array]::Clear($stageClassicPhysicalWrapperLfRaw,0,$stageClassicPhysicalWrapperLfRaw.Length) }
+                  catch { $stageClassicPhysicalWrapperKnown = $false; throw }
+              }
+              $stageClassicPhysicalWrapperTokens = $null; $stageClassicPhysicalWrapperErrors = $null
+              $null = [System.Management.Automation.Language.Parser]::ParseInput(
+                  $stageClassicPhysicalWrapperText,[ref]$stageClassicPhysicalWrapperTokens,[ref]$stageClassicPhysicalWrapperErrors)
+              if ($stageClassicPhysicalWrapperErrors.Count -ne 0) { throw 'HOLD: Store classic actor parser.' }
+              $stageClassicPhysicalWrapperSelected = [ScriptBlock]::Create($stageClassicPhysicalWrapperText)
+          } finally {
+              try { [Array]::Clear($stageClassicPhysicalWrapperRaw,0,$stageClassicPhysicalWrapperRaw.Length) }
+              catch { $stageClassicPhysicalWrapperKnown = $false; throw }
+              finally {
+                  if ($null -ne $stageClassicPhysicalWrapperStream) {
+                      try { $stageClassicPhysicalWrapperStream.Dispose() }
+                      catch { $stageClassicPhysicalWrapperKnown = $false; throw }
+                  }
+              }
+              $stageClassicPhysicalWrapperText = $null
+              $stageClassicPhysicalWrapperTokens = $null
+              $stageClassicPhysicalWrapperErrors = $null
+          }
+          if (!$stageClassicPhysicalWrapperKnown -or
+              (ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress) -cne $stageClassicPhysicalWrapperParents -or
+              (Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent) -cne $stageClassicPhysicalWrapperBefore) {
+              throw 'HOLD: Store classic physical actor known retirement.'
+          }
+          $stageClassicPhysicalOutcome = 255
+          $global:LASTEXITCODE = 255
+          . $stageClassicPhysicalWrapperSelected
+          if ($stageClassicPhysicalOutcome -ne 0 -or $LASTEXITCODE -ne 0) { throw 'HOLD: Store classic actor did not complete.' }
+          exit 0

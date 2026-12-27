@@ -1301,3 +1301,27 @@ installation, packaging or Store eligibility. No submission is authorized.
 ### Original Store Stage B fixed Python stock body hashes
 
 Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the fixed ordinary Python stock body-pin observer and its bounded one-event workflow is designated under the existing owner-original terms, to the extent the project owner holds the applicable rights. Installed CPython bodies, existing source, runtime and license terms are not newly designated or redistributed. This distinct observation binds measured nominal roles to same-held bounded body hashes and known managed retirement only. It does not invoke Python, a compiler or loader, authorize installation, packaging, signing, Store eligibility, publication or submission, or establish native identity, effective access, stock bytecode execution, tool or runtime redistribution rights, or alter any existing grant.
+
+### Original classic Store candidate private materialization
+
+Subject to the ownership and scope limitations above, newly authored original
+expression, to the extent owned by Efstratios Mitridis, in the bounded private
+candidate relation, producer custody and synthetic controls under
+`tools/ci/flitzzip_original_store_classic_private_payload.py`,
+`tools/ci/test_flitzzip_original_store_classic_private_payload.py`,
+`tools/ci/flitzzip_original_store_classic_materialize.py`,
+`tools/ci/test_flitzzip_original_store_classic_materialize.py`,
+`tools/ci/flitzzip_original_store_stage_b_materialize.py`,
+`tools/ci/test_flitzzip_original_store_stage_b_windows_views.py`, the distinct
+three original classic candidate plan and documentation roles under
+`resources/store/`, and the new bounded private payload observer, graph core
+and workflow, is designated under the existing Flitz Noncommercial License.
+The extracted graph core retains the original graph donor's applicable terms;
+existing grants, historical application expression, exact archived AGPL
+license bodies, component terms, stock Python and tool material remain
+unchanged. This private same-build source and byte-relation engineering does
+not itself establish customer license terms, commercial title, patent,
+complete dynamic loader or linked/runtime rights, native identity, effective
+access or Store eligibility. No package, installation, signing, release or
+submission is authorized. The historical license bytes continue as distinct
+private payload roles, not an approved customer distribution license.
