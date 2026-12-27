@@ -1270,3 +1270,16 @@ are unchanged. This private development projection correction does not
 grant customer terms, establish commercial title or native loader/rights
 authority, admit a release, or authorize a package, installation, signing
 or Store submission.
+
+### Original classic WIM Store candidate fixed-source formatting observation
+
+Subject to the ownership and scope limitations above, newly authored original
+expression in `tools/native_qualification/observe_original_store_classic_format.py`
+and `.github/workflows/wim-original-store-classic-format.yml`, to the extent
+owned by Efstratios Mitridis, is designated under the Flitz Noncommercial
+License. The retained original formatter custody expressions, historical
+application expression, previous grants, third-party notices, supplier
+formatter and publisher material keep their independently applicable terms.
+This fixed read-only formatting observation is not commercial title, patent,
+tool redistribution, release artifact or Store eligibility, and authorizes no
+package, installation, signing or submission.
