@@ -1060,3 +1060,7 @@ system and hosted-image rights remain unaffected. The observed report count
 is not a finding disposition, complete scan, secret-validity determination,
 supplier or commercial distribution authority. Existing scanner exits, scope,
 review and reporting gates remain unchanged.
+
+Original local desktop MSIX source-profile fixtures (conditional owner-only original expression)
+
+The original new common files tools/ci/flitz_store_local_msix_profile.py and tools/ci/test_flitz_store_local_msix_profile.py describe a narrow synthetic local desktop package manifest and CFAPI declaration relation. The bounded XML helper lineage comes from the existing FlitzFS tools/store_manifest_eligibility.py and its prior terms are preserved. To the extent the copyright holder owns the new original expression, its existing project-license terms apply to that original expression only. No Microsoft sample, executable, package, dependency, driver, signing certificate, codec, publisher mark, Store entitlement, user data or third-party rights are granted or relicensed by this notice. No runtime, package validation, compliance, redistribution title, free certification or Store approval is asserted.
