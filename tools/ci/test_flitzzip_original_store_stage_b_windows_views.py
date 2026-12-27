@@ -79,6 +79,7 @@ def main() -> None:
             mock.patch.object(materialize, "read_fd", side_effect=data_rows) as reads,
             mock.patch.object(materialize.os, "close") as closed,
         ):
+
             def action():
                 return materialize.read_owned_windows(PATH, len(DATA), PIN)
 
@@ -115,6 +116,7 @@ def main() -> None:
             mock.patch.object(materialize.os, "close") as closed,
             mock.patch.object(materialize, "read_owned_windows", return_value=(DATA, witness)) as verified,
         ):
+
             def action():
                 return materialize.write_owned_windows(PATH, DATA, PIN)
 
@@ -136,18 +138,31 @@ def main() -> None:
     write_case(good_named, good_held, None, 2, True)
     write_case(
         [empty_named, before_close, changed(before_close, st_birthtime_ns=18)],
-        good_held[:3], "OUTPUT_FIRST_NAMED", 1, False,
+        good_held[:3],
+        "OUTPUT_FIRST_NAMED",
+        1,
+        False,
     )
     write_case(
         good_named[:4] + [changed(after_close, st_ctime_ns=18)],
-        good_held, "OUTPUT_CLOSE_IDENTITY", 2, False,
+        good_held,
+        "OUTPUT_CLOSE_IDENTITY",
+        2,
+        False,
     )
     write_case(
-        good_named[:2], [empty_held, written_held, changed(written_held, st_ctime_ns=41)],
-        "OUTPUT_REPEAT", 1, False,
+        good_named[:2],
+        [empty_held, written_held, changed(written_held, st_ctime_ns=41)],
+        "OUTPUT_REPEAT",
+        1,
+        False,
     )
     write_case(
-        good_named, good_held, "OUTPUT_REPEAT", 2, True,
+        good_named,
+        good_held,
+        "OUTPUT_REPEAT",
+        2,
+        True,
         closed_mark[:5] + (36,) + closed_mark[6:],
     )
     count += 4

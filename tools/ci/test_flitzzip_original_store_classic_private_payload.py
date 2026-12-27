@@ -139,9 +139,12 @@ def main() -> None:
     graph_refusal("GRAPH_PE_PIN", changed)
 
     duplicate = b'{"state":"HOLD",' + raw[1:]
-    refuse("GRAPH_DUPLICATE", lambda: observe_classic_private_payload(
-        plan, duplicate, replace(binding, receipt_sha256=sha(duplicate)), bodies, pins, header
-    ))
+    refuse(
+        "GRAPH_DUPLICATE",
+        lambda: observe_classic_private_payload(
+            plan, duplicate, replace(binding, receipt_sha256=sha(duplicate)), bodies, pins, header
+        ),
+    )
     count += 1
     for code, p, r, b in (
         ("CLASSIC_PLAN", plan + b"\n", raw, binding),
