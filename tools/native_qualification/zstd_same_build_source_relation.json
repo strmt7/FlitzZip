@@ -560,6 +560,34 @@
     },
     "postpatch": {
       "unchangedFromEvidence": 53,
+      "rawUnchangedFromEvidence": 52,
+      "fixedRawTransport": [
+        {
+          "path": "build/VS2010/libzstd-dll/libzstd-dll.rc",
+          "mode": "EXACT_CRLF_RAW_CANONICAL_LF_NOTICE_ONLY",
+          "canonical": {
+            "bytes": 1410,
+            "sha256": "6530fc5d73e62db18585a4cef7255ebf79469564a8e7a6dfe7e786b4c046b075",
+            "git1": "13e8746ffb5bed68a685ff39ca696ef22ce6d08e",
+            "git256": "92a2f4fc6d70918f73f02187e0656237239a1c70a8a91150e05e9d696678d027"
+          },
+          "raw": {
+            "bytes": 1461,
+            "sha256": "c5fdd8b7fcd01f11e3d24617fb3f4119f142e33e11676a118b4607c594a337da",
+            "git1": "63631037d860f29b5351ae488cc02e1a4b40f075",
+            "git256": "16455b4aa8e7587fe271ec76853c6ccc1f3f37baa49bd8f8f3b269eb18c6e83c"
+          },
+          "upstreamAttributes": {
+            "path": ".gitattributes",
+            "bytes": 348,
+            "sha256": "0ee157945a4a1cc81ac5bd2f9d6a985363516201f50cda9602f4a6a16fb778bb",
+            "git1": "6212bd405b4a952331871f838c3b878609403e0c",
+            "git256": "1a29d6fbd60819b2095dac5669967022abc4785a797313503cad792f5d4a13aa",
+            "rule": "*.rc text eol=crlf"
+          },
+          "lfCount": 51
+        }
+      ],
       "changed": [
         {
           "path": "lib/common/allocations.h",
@@ -1278,10 +1306,10 @@
     "rightsBoundary": "The project patch controls, inserted fragments, three C++ translation units and two headers are distinct source roles. Existing historical and derived expression grants remain unchanged; no exclusive owner title or new proprietary entitlement is implied.",
     "currentHistoricalBoundary": {
       "path": "LICENSING.md",
-      "bytes": 142304,
-      "sha256": "5c4f398c90a319fb21dcce5a7e185ca5dd70af01686d5567777ade263daf1bff",
-      "git1": "cfa5f34c6ab20dff58026f100106400c54c3bc2f",
-      "git256": "859a948a43f7d88b764dd6617d119882f1a865ee08ac61eded934c25e5cd91d3",
+      "bytes": 143032,
+      "sha256": "cc088ca6b9e7a39199d02e404dad9b5e00f7ae651d3b5000b1b5ed53066e7715",
+      "git1": "d70262d2e6bbbb64b82c6e3e8945bc8c2f1ceccc",
+      "git256": "628cd2e2236aec10bb06959189ca61cc76dcef7f60bd7c8227789cc344eee586",
       "scope": "Current exact index has no explicit cmake/Zstd* or PatchZstdLegacy path names. Do not treat unlisted project patch roles as owner-exclusive/new NC title; preserve prior AGPL/upstream/derived grants. Current notice verification clause excludes upstream facts and verbatim notices."
     }
   },
