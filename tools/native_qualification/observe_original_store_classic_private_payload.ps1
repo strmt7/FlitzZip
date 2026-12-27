@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = 'e7f65aa131c55d2847ecfc9ea43f1aa8cbdb0f63'
+$ExpectedParent = '0000000000000000000000000000000000000000'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -30,8 +30,8 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',116405L,'3f3d61362ecba1d4a3ff323a52b3ab9a4c5ff88716b9e1675d2646c46fc518cb')
-    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'3e31e13414ef9475d81b936080315d0c3d1c49f3b00b6c4eb69c29c6242d63b2')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',116405L,'b50444db697ec11634a1df62f2848a870347acb3742883dc141758f0fec7c14d')
+    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'d60fcfa7bd6c1544539af1146bc1bb2be038a151369fd32f7731cfd29bcbaf53')
 )
 $ClassicPhysicalInputRoles = @(
     ,@('catalog.bin','resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -796,8 +796,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=116405;rawSha='3f3d61362ecba1d4a3ff323a52b3ab9a4c5ff88716b9e1675d2646c46fc518cb'
-            canonicalBytes=114631;canonicalSha='e9ebaadd6df0bf849348f729d8164a06326cac7970c18b382f6e3459ba715f17'}
+            rawBytes=116405;rawSha='b50444db697ec11634a1df62f2848a870347acb3742883dc141758f0fec7c14d'
+            canonicalBytes=114631;canonicalSha='ad6f970acb36715d9f2c8506c46eaec3a54766fb4c4062e2e3bae597c96bbb90'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
