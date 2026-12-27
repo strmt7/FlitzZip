@@ -1,0 +1,139 @@
+{
+  "schema": "flitzzip-original-store-classic-private-payload-plan-v1",
+  "profile": "original-store-classic-candidate",
+  "state": "SOURCE_PLAN_ONLY_NO_INSTALL_OR_PACKAGE",
+  "architecture": "x64",
+  "configuration": "Release",
+  "wim_esd_swm": "BOUNDED_CLASSIC_WIM_ONLY_NOT_PARITY",
+  "hip": "DISABLED",
+  "authority": {
+    "title": "UNASSESSED",
+    "sdk_runtime": "UNASSESSED",
+    "native_custody": "UNASSESSED",
+    "sac": "UNASSESSED",
+    "store": "UNASSESSED",
+    "install": false,
+    "package": false,
+    "sign": false,
+    "submit": false,
+    "linked_closure": "UNASSESSED",
+    "loader": "UNASSESSED",
+    "patent": "UNASSESSED",
+    "release_ready": false
+  },
+  "payload": [
+    {
+      "target": "bin/FlitzZip.exe",
+      "producer": "FlitzZip"
+    },
+    {
+      "target": "bin/flitzzip_cli.exe",
+      "producer": "flitzzip_cli"
+    },
+    {
+      "target": "bin/libzstd.dll",
+      "producer": "libzstd_shared"
+    },
+    {
+      "target": "flitzzip-runtime-dependencies.json",
+      "producer": "same-build original-classic private runtime identity writer"
+    },
+    {
+      "target": "licenses/license-notices.json",
+      "source": "resources/licenses/store-candidate-license-notices.json"
+    },
+    {
+      "target": "LICENSE",
+      "source": "LICENSES/AGPL-3.0-historical-root.txt"
+    },
+    {
+      "target": "SECURITY.md",
+      "source": "SECURITY.md"
+    },
+    {
+      "target": "docs/cli.md",
+      "source": "resources/store/original-store-classic-candidate-cli.md"
+    },
+    {
+      "target": "docs/archive-format-support.md",
+      "source": "resources/store/original-store-classic-candidate-archive-format-support.md"
+    },
+    {
+      "target": "resources/brand/msix/StoreLogo.png",
+      "producer": "pending original SVG qualified 50px"
+    },
+    {
+      "target": "resources/brand/msix/Square44x44Logo.png",
+      "producer": "pending original SVG qualified 44px"
+    },
+    {
+      "target": "resources/brand/msix/Square150x150Logo.png",
+      "producer": "pending original SVG qualified 150px"
+    },
+    {
+      "target": "licenses/LICENSES/AGPL-3.0-historical-root.txt",
+      "source": "LICENSES/AGPL-3.0-historical-root.txt"
+    },
+    {
+      "target": "licenses/third_party/miniz/LICENSE",
+      "source": "third_party/miniz/LICENSE"
+    },
+    {
+      "target": "licenses/third_party/miniz/COMPONENT-NOTICES.txt",
+      "source": "third_party/miniz/COMPONENT-NOTICES.txt"
+    },
+    {
+      "target": "licenses/third_party/bzip2/LICENSE",
+      "source": "third_party/bzip2/LICENSE"
+    },
+    {
+      "target": "licenses/third_party/xz_embedded/COPYING",
+      "source": "third_party/xz_embedded/COPYING"
+    },
+    {
+      "target": "licenses/third_party/lzma_sdk/LICENSE",
+      "source": "third_party/lzma_sdk/LICENSE"
+    },
+    {
+      "target": "licenses/third_party/lz4/LICENSE",
+      "source": "third_party/lz4/LICENSE"
+    },
+    {
+      "target": "licenses/third_party/zstd/LICENSE",
+      "source": "third_party/zstd/LICENSE"
+    },
+    {
+      "target": "licenses/third_party/lhasa/COPYING.md",
+      "source": "third_party/lhasa/COPYING.md"
+    },
+    {
+      "target": "licenses/third_party/lhasa/COMPONENT-NOTICES.txt",
+      "source": "third_party/lhasa/COMPONENT-NOTICES.txt"
+    }
+  ],
+  "capabilities": {
+    "wim": {
+      "standalone_suffix": "ASCII_CASE_INSENSITIVE_WIM_ONLY",
+      "source_extent_cap": 33554432,
+      "operations": [
+        "inspect",
+        "verify",
+        "extract"
+      ],
+      "resource_profiles": [
+        "raw",
+        "LZX",
+        "XPRESS"
+      ],
+      "creation": false,
+      "individual_member_extraction": false,
+      "arbitrary_multi_image_restore": false,
+      "integrity_table_support": false,
+      "security_descriptor_application": false
+    },
+    "esd": false,
+    "swm": false,
+    "acl_apply": false,
+    "hip": false
+  }
+}
