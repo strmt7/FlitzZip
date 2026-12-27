@@ -191,7 +191,8 @@ function Invoke-Owned([string]$File, [string[]]$Argv, [bool]$Fixture = $false) {
     Assert-Gate (!$overflow -and $code -eq 0)
     return [ordered]@{ lines = $lineCount; textBytes = $utf8Bytes; fixture = $rows.ToArray(); code = $code }
 }
-function Read-Graph([string]$Build) {
+function Read-Graph([string]$Build,$ZstdContext=$null,[ref]$ZstdGraphOut) {
+    Assert-Gate (($null -eq $ZstdContext) -eq ($null -eq $ZstdGraphOut))
     $reply = Join-Path $Build '.cmake\api\v1\reply'
     $null = Ordinary $reply $true
     $jsonFiles = @(Get-ChildItem -LiteralPath $reply -Force)
@@ -265,7 +266,13 @@ function Read-Graph([string]$Build) {
         $obj = Read-Json ([string]$entry.jsonFile)
         Assert-Gate ($obj.id -ceq $id -and $obj.name -ceq $entry.name -and $obj.name -notmatch $forbidden)
         if ($obj.name -ceq 'flitzzip_core') { $coreCount++ }
-        if ($obj.name -ceq 'libzstd_shared') { $zstdCount++ }
+        if ($obj.name -ceq 'libzstd_shared') {
+            $zstdCount++
+            if ($null -ne $ZstdContext) {
+                Assert-Gate ($null -eq $ZstdGraphOut.Value)
+                $ZstdGraphOut.Value=Get-ZstdGraphCompileReceipt $Repo $Build $ZstdContext $obj
+            }
+        }
         if ($null -ne $obj['dependencies']) {
             Assert-Gate ($obj.dependencies.Count -le 256)
             foreach ($dep in $obj.dependencies) {
@@ -317,7 +324,8 @@ function Read-Graph([string]$Build) {
         }
     }
     Assert-Gate ($coreCount -eq 1 -and @($profileCxxGroups.Values | Where-Object { $_ -le 0 }).Count -eq 0 -and
-        $adapterCount -eq 1 -and $fixtureCount -eq 1 -and $zstdCount -eq 1)
+        $adapterCount -eq 1 -and $fixtureCount -eq 1 -and $zstdCount -eq 1 -and
+        ($null -eq $ZstdContext -or $null -ne $ZstdGraphOut.Value))
     $cacheMap = $objects['cache-v2'].entries
     $flags = [ordered]@{
         FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE = 'ON'; FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING = 'OFF'
@@ -428,7 +436,7 @@ function Get-BinaryReceipt([string]$Build) {
     }
     return $result
 }
-function Invoke-ClassicBuildReceipt([string]$Repo) {
+function Invoke-ClassicBuildReceipt([string]$Repo,$ZstdContext=$null) {
     Assert-Gate ((Test-ExactPath $Repo $env:GITHUB_WORKSPACE) -and
         $env:EXPECTED_MAIN -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_RUN_ID -cmatch '\A[1-9][0-9]{0,19}\z')
     Test-Checkout
@@ -436,6 +444,8 @@ function Invoke-ClassicBuildReceipt([string]$Repo) {
     $stockBefore = Get-RolePinReceipt $StockRoles $true
     $sourceBefore = Get-RolePinReceipt $SourceRoles $false
     Assert-Gate ($StockRoles.Count -eq 10 -and $SourceRoles.Count -eq 55)
+    $zstdSourceBefore=$null
+    if ($null -ne $ZstdContext) { $zstdSourceBefore=Get-ZstdProjectSourceReceipt $Repo $ZstdContext }
     $script:classicGraphPhase = 'private-root'
     $temp = (Ordinary $env:RUNNER_TEMP $true).FullName
     $Build = Join-Path $temp ('flitzzip-original-store-classic-' + $env:GITHUB_RUN_ID)
@@ -471,7 +481,16 @@ function Invoke-ClassicBuildReceipt([string]$Repo) {
     Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $stockBefore -and
         (Get-RolePinReceipt $SourceRoles $false) -ceq $sourceBefore)
     $script:classicGraphPhase = 'graph'
-    $graph = Read-Graph $Build
+    $zstdGraphBefore=$null
+    $zstdExpected=$null
+    $zstdPatchedBefore=$null
+    $zstdProjectBefore=$null
+    if ($null -ne $ZstdContext) {
+        $graph=Read-Graph $Build $ZstdContext ([ref]$zstdGraphBefore)
+        $zstdExpected=Get-ZstdExpectedObjectRows $Repo $Build $ZstdContext
+        $zstdPatchedBefore=Get-ZstdPatchedSourceReceipt $Repo $Build $ZstdContext $true
+        $zstdProjectBefore=Get-ZstdTargetProject $Build $zstdExpected
+    } else { $graph=Read-Graph $Build }
     Assert-Generated $Build
     $script:classicGraphPhase = 'build'
     $buildArgs = @('--build',$Build,'--config','Release','--target','flitzzip_cli','FlitzZip',
@@ -481,7 +500,11 @@ function Invoke-ClassicBuildReceipt([string]$Repo) {
     Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $stockBefore -and
         (Get-RolePinReceipt $SourceRoles $false) -ceq $sourceBefore)
     Assert-Generated $Build
-    $graphAfter = Read-Graph $Build
+    $zstdGraphAfter=$null
+    if ($null -ne $ZstdContext) {
+        $graphAfter=Read-Graph $Build $ZstdContext ([ref]$zstdGraphAfter)
+        Assert-Gate ((Get-ZstdEvidenceDigest $zstdGraphAfter) -ceq (Get-ZstdEvidenceDigest $zstdGraphBefore))
+    } else { $graphAfter=Read-Graph $Build }
     Assert-Gate (($graphAfter | ConvertTo-Json -Compress) -ceq ($graph | ConvertTo-Json -Compress))
     $script:classicGraphPhase = 'binaries'
     $binaries = Get-BinaryReceipt $Build
@@ -497,7 +520,12 @@ function Invoke-ClassicBuildReceipt([string]$Repo) {
     Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $stockBefore -and
         (Get-RolePinReceipt $SourceRoles $false) -ceq $sourceBefore)
     Assert-Generated $Build
-    Assert-Gate (((Read-Graph $Build) | ConvertTo-Json -Compress) -ceq ($graph | ConvertTo-Json -Compress) -and
+    $zstdGraphFinal=$null
+    if ($null -ne $ZstdContext) {
+        $graphFinal=Read-Graph $Build $ZstdContext ([ref]$zstdGraphFinal)
+        Assert-Gate ((Get-ZstdEvidenceDigest $zstdGraphFinal) -ceq (Get-ZstdEvidenceDigest $zstdGraphBefore))
+    } else { $graphFinal=Read-Graph $Build }
+    Assert-Gate (($graphFinal | ConvertTo-Json -Compress) -ceq ($graph | ConvertTo-Json -Compress) -and
         ((Get-BinaryReceipt $Build) | ConvertTo-Json -Depth 4 -Compress) -ceq
         ($binaries | ConvertTo-Json -Depth 4 -Compress) -and
         ((Get-ClassicNoticeReceipt $Build) | ConvertTo-Json -Compress) -ceq
@@ -515,8 +543,15 @@ function Invoke-ClassicBuildReceipt([string]$Repo) {
         nativeFileIdentity = 'UNASSESSED'; effectiveAcl = 'UNASSESSED'; sac = 'UNASSESSED'
         store = 'UNASSESSED'; install = $false; package = $false; sign = $false; submit = $false
     }
+    $zstd=$null
+    if ($null -ne $ZstdContext) {
+        $proof=Get-ZstdBuildTrackingReceipt $Repo $Build $ZstdContext $zstdExpected `
+            $zstdSourceBefore $zstdPatchedBefore $zstdProjectBefore $zstdGraphFinal $binaries
+        $zstd=[ordered]@{proof=$proof;expected=$zstdExpected;sourceBefore=$zstdSourceBefore
+            patchedBefore=$zstdPatchedBefore;projectBefore=$zstdProjectBefore;graphCompile=$zstdGraphFinal}
+    }
     return [ordered]@{
         build = $Build; graph = $graph; binaries = $binaries; notice = $notice
-        receipt = $receipt; sourceBefore = $sourceBefore; stockBefore = $stockBefore
+        receipt = $receipt; sourceBefore = $sourceBefore; stockBefore = $stockBefore; zstd=$zstd
     }
 }

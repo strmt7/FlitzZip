@@ -1,0 +1,998 @@
+# Original source-only helper for one existing private candidate build.
+# These functions use the existing bounded graph-core Read-Role and path gates.
+# They do not invoke CMake, a compiler, linker, loader or product.
+function Assert-ZstdRelationGate([bool]$Condition, [string]$Reason) {
+    if (!$Condition) {
+        if ($Reason -cnotmatch '\A_ZSTD_[A-Z_]{1,60}\z') { throw '_ZSTD_UNKNOWN' }
+        throw $Reason
+    }
+}
+
+
+function Read-ZstdFixedRole([string]$Path,[long]$Cap,[bool]$WantText=$false) {
+    $fixed=Get-FullPath $Path
+    $parent=ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress
+    try { $held=Read-Role $fixed $Cap $WantText }
+    catch { $script:classicPhysicalCloseKnown=$false; throw }
+    Assert-ZstdRelationGate ((ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parent) '_ZSTD_SOURCE_PARENT'
+    return $held
+}
+function Read-ZstdRelationText([string]$Path, $Canonical, $Checkout) {
+    # Two predeclared representations only. Read-ZstdFixedRole repeats a held stream and
+    # exact named file mark; it does not claim a continuous hostile-path witness.
+    $role = Read-ZstdFixedRole $Path ([long]$Checkout.bytes) $true
+    $lf = ($role.bytes -eq [long]$Canonical.bytes -and $role.sha256 -ceq $Canonical.sha256)
+    $crlf = ($role.bytes -eq [long]$Checkout.bytes -and $role.sha256 -ceq $Checkout.sha256)
+    Assert-ZstdRelationGate ($lf -or $crlf) '_ZSTD_SOURCE_PIN'
+    $text = $role.text
+    if (!$lf) {
+        $text = $text.Replace("`r`n", "`n")
+    }
+    Assert-ZstdRelationGate (!$text.Contains([char]13) -and !$text.Contains([char]0)) '_ZSTD_SOURCE_TEXT'
+    $bytes = [Text.UTF8Encoding]::new($false,$true).GetBytes($text)
+    try {
+        Assert-ZstdRelationGate ($bytes.LongLength -eq [long]$Canonical.bytes -and
+            (Hex ([Security.Cryptography.SHA256]::HashData($bytes))) -ceq $Canonical.sha256) '_ZSTD_SOURCE_TEXT'
+    } finally {
+        try { [Array]::Clear($bytes,0,$bytes.Length) }
+        catch { $script:classicPhysicalCloseKnown=$false; throw }
+    }
+    return [ordered]@{ text=$text; role=$role }
+}
+
+function Get-ZstdExpectedSourceSet([string]$Repo) {
+    $declared = Read-ZstdRelationText (Join-Path $Repo 'tools/native_qualification/zstd_same_build_source_relation.json') `
+        @{bytes=56385;sha256='9d0923303ca50d78fc021391ce6c628f7cc40bc15cbfbc2d1f42c62c408c9208'} `
+        @{bytes=57713;sha256='a931aa189978d08629559289cea8f1eb18cbe514e1f99470273573569cfd595d'}
+    $model = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $declared.text
+    Assert-ZstdRelationGate ($model.schema -ceq 'flitzzip-zstd-same-build-source-relation/1' -and
+        $model.source.projectSourceLF.Count -eq 63 -and $model.source.projectBytes -eq 415639 -and
+        $model.source.postpatch.changed.Count -eq 33 -and $model.source.postpatch.generated.Count -eq 9 -and
+        $model.source.postpatch.expectedTotal -eq 95 -and $model.source.compileRoles.Count -eq 40) '_ZSTD_MANIFEST'
+    $evidenceRow = $model.source.upstreamEvidence
+    $evidenceText = Read-ZstdRelationText (Join-Path $Repo $evidenceRow.path) $evidenceRow.canonical $evidenceRow.checkout
+    $evidence = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $evidenceText.text
+    Assert-ZstdRelationGate ($evidence.schema -ceq 'flitzzip-zstd-component-notice-source-evidence/1' -and
+        $evidence.publisher.version -ceq '1.5.7' -and $evidence.sourceRoles.Count -eq 86 -and
+        $evidence.blocks.Count -eq 57 -and $evidence.noticeFiles.Count -eq 2) '_ZSTD_EVIDENCE'
+    $expected = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $fold = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in $evidence.sourceRoles) {
+        Assert-ZstdRelationGate ($row.path -cmatch '\A(?:lib/(?:common|compress|decompress|dictBuilder|legacy)/[A-Za-z0-9_]+\.[ch]|lib/[A-Za-z0-9_]+\.h|build/VS2010/libzstd-dll/libzstd-dll\.rc)\z' -and
+            $fold.Add($row.path) -and $row.bytes -gt 0 -and $row.bytes -le 2097152 -and
+            $row.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_EVIDENCE_ROLE'
+        $expected.Add($row.path,[ordered]@{path=$row.path;bytes=[long]$row.bytes;sha256=$row.sha256;generatedFrom=''})
+    }
+    $changed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($row in $model.source.postpatch.changed) {
+        Assert-ZstdRelationGate ($expected.ContainsKey($row.path) -and $changed.Add($row.path) -and
+            $null -eq $row.extent -and $row.sourceSha256 -ceq $expected[$row.path].sha256 -and
+            $row.expectedPostpatchSha256 -cmatch '\A[0-9a-f]{64}\z' -and
+            $row.expectedPostpatchSha256 -cne $row.sourceSha256) '_ZSTD_TRANSFORM'
+        $expected[$row.path]=[ordered]@{path=$row.path;bytes=$null;sha256=$row.expectedPostpatchSha256;generatedFrom=''}
+    }
+    $generated = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    foreach ($row in $model.source.postpatch.generated) {
+        Assert-ZstdRelationGate ($row.path -cmatch '\Alib/(?:common/)?[A-Za-z0-9_]+\.h\z' -and
+            $row.from -cmatch '\Alib/(?:common/)?[A-Za-z0-9_]+\.h\z' -and
+            $fold.Add($row.path) -and $expected.ContainsKey($row.from) -and $changed.Contains($row.from) -and
+            $null -eq $row.expectedExtent -and $row.expectedPostpatchSha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_GENERATED_ROLE'
+        $one=[ordered]@{path=$row.path;bytes=$null;sha256=$row.expectedPostpatchSha256;generatedFrom=$row.from}
+        $expected.Add($row.path,$one); $generated.Add($row.path,$one)
+    }
+    Assert-ZstdRelationGate ($expected.Count -eq 95 -and $changed.Count -eq 33 -and
+        $generated.Count -eq 9 -and $fold.Count -eq 95) '_ZSTD_SOURCE_COUNT'
+    return [ordered]@{model=$model;evidence=$evidence;expected=$expected;generated=$generated;
+        manifest=$declared.role;evidenceRole=$evidenceText.role}
+}
+
+function Get-ZstdProjectSourceReceipt([string]$Repo,$Context) {
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $result=[Collections.Generic.List[object]]::new()
+    $sum=0L
+    foreach ($row in $Context.model.source.projectSourceLF) {
+        Assert-ZstdRelationGate ($row.path -cmatch '\Acmake/(?:PatchZstdLegacy\.cmake|Zstd[A-Za-z0-9_]+\.(?:cmake|c|cpp|h))\z' -and
+            $seen.Add($row.path) -and $row.bytes -gt 0 -and $row.bytes -le 2097152 -and
+            $row.sha256 -cmatch '\A[0-9a-f]{64}\z' -and $row.bytes -le 2097152L-$sum) '_ZSTD_PROJECT_ROLE'
+        $sum += [long]$row.bytes
+        $path=Join-Path $Repo $row.path
+        $null=Get-ParentReceipt $path
+        $held=Read-ZstdFixedRole $path ([long]$row.bytes)
+        Assert-ZstdRelationGate ($held.bytes -eq $row.bytes -and $held.sha256 -ceq $row.sha256) '_ZSTD_PROJECT_PIN'
+        $result.Add([ordered]@{path=$row.path;bytes=$held.bytes;sha256=$held.sha256;mark=$held.mark})
+    }
+    Assert-ZstdRelationGate ($result.Count -eq 63 -and $sum -eq 415639) '_ZSTD_PROJECT_COUNT'
+    $archive=$Context.model.source.archive
+    $archivePath=Join-Path $Repo $archive.path
+    $null=Get-ParentReceipt $archivePath
+    $archiveRole=Read-ZstdFixedRole $archivePath ([long]$archive.bytes)
+    Assert-ZstdRelationGate ($archiveRole.bytes -eq $archive.bytes -and
+        $archiveRole.sha256 -ceq $archive.expectedSha256) '_ZSTD_ARCHIVE_PIN'
+    $top=$Context.model.source.cmakeLists
+    $topRole=Read-ZstdFixedRole (Join-Path $Repo $top.path) ([long]$top.bytes)
+    Assert-ZstdRelationGate ($topRole.bytes -eq $top.bytes -and $topRole.sha256 -ceq $top.sha256) '_ZSTD_TOP_PIN'
+    $policy=$Context.model.source.currentHistoricalBoundary
+    $policyRole=Read-ZstdFixedRole (Join-Path $Repo $policy.path) ([long]$policy.bytes)
+    Assert-ZstdRelationGate ($policyRole.bytes -eq $policy.bytes -and $policyRole.sha256 -ceq $policy.sha256) '_ZSTD_POLICY_PIN'
+    $notices=[Collections.Generic.List[object]]::new()
+    foreach ($row in $Context.model.source.notices) {
+        $held=Read-ZstdRelationText (Join-Path $Repo $row.path) $row.canonical $row.checkout
+        $notices.Add([ordered]@{path=$row.path;bytes=$held.role.bytes;sha256=$held.role.sha256;mark=$held.role.mark})
+    }
+    Assert-ZstdRelationGate ($notices.Count -eq 5) '_ZSTD_NOTICE_ROSTER'
+    return [ordered]@{roles=$result.ToArray();bytes=$sum;archive=$archiveRole;top=$topRole;
+        policy=$policyRole;notices=$notices.ToArray()}
+}
+
+function Get-ZstdOwnedDirectoryReceipt([string]$Root) {
+    # Only the extracted, separately owned source subtree has stable directory
+    # marks. Build/runner-temp parent directories are checked by path admission,
+    # not by a false claim that their mtimes cannot change during compilation.
+    $directories=@('', 'lib', 'lib/common', 'lib/compress', 'lib/decompress',
+        'lib/dictBuilder', 'lib/legacy', 'build', 'build/VS2010', 'build/VS2010/libzstd-dll')
+    $marks=[Collections.Generic.List[string]]::new()
+    foreach ($name in $directories) {
+        $path=if ($name -ceq '') {$Root} else {Join-Path $Root $name}
+        $null=Get-ParentReceipt $path
+        $marks.Add((Get-DirectoryMark $path))
+    }
+    return ,$marks.ToArray()
+}
+
+function Test-ZstdSourceRoster([string]$Root,$Expected) {
+    $actual=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $caseFold=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($dir in @('lib','lib/common','lib/compress','lib/decompress','lib/dictBuilder','lib/legacy')) {
+        $path=Join-Path $Root $dir
+        $null=Get-ParentReceipt $path
+        $null=Get-DirectoryMark $path
+        $items=[IO.Directory]::EnumerateFileSystemEntries($path).GetEnumerator()
+        $count=0
+        try {
+            while ($items.MoveNext()) {
+                Assert-ZstdRelationGate (++$count -le 256) '_ZSTD_DIRECTORY_ROSTER'
+                $leaf=[IO.Path]::GetFileName([string]$items.Current)
+                if ($leaf -notmatch '\.[ch]\z') { continue }
+                $name=$dir+'/'+$leaf
+                $null=Get-ParentReceipt (Join-Path $path $leaf)
+                $item=Ordinary (Join-Path $path $leaf) $false
+                Assert-ZstdRelationGate ($item -is [IO.FileInfo] -and !$item.PSIsContainer -and
+                    $Expected.ContainsKey($name) -and $actual.Add($name) -and $caseFold.Add($name)) '_ZSTD_DIRECTORY_ROLE'
+            }
+            Assert-ZstdRelationGate ($count -gt 0) '_ZSTD_DIRECTORY_ROSTER'
+        } finally {
+            try { $items.Dispose() }
+            catch { $script:classicPhysicalCloseKnown=$false; throw }
+        }
+    }
+    $rc='build/VS2010/libzstd-dll/libzstd-dll.rc'
+    Assert-ZstdRelationGate ($Expected.ContainsKey($rc) -and $actual.Add($rc) -and $caseFold.Add($rc) -and
+        $actual.Count -eq 95 -and $caseFold.Count -eq 95 -and $actual.SetEquals($Expected.Keys)) '_ZSTD_DIRECTORY_ROSTER'
+}
+
+function Test-ZstdNoticePresence([string]$Repo, $Context, $Texts) {
+    $noticeBuffers=[Collections.Generic.List[byte[]]]::new()
+    $found=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $derived=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    try {
+        foreach ($number in 1,2) {
+            $name='third_party/zstd/COMPONENT-NOTICES-'+$number+'.txt'
+            $row=@($Context.model.source.notices | Where-Object {$_.path -ceq $name})
+            Assert-ZstdRelationGate ($row.Count -eq 1) '_ZSTD_NOTICE_ROLE'
+            $held=Read-ZstdRelationText (Join-Path $Repo $name) $row[0].canonical $row[0].checkout
+            $noticeBuffers.Add([Text.UTF8Encoding]::new($false,$true).GetBytes($held.text))
+        }
+        foreach ($block in $Context.evidence.blocks) {
+            Assert-ZstdRelationGate ($block.part -in @(1,2) -and $block.offset -ge 0 -and
+                $block.bytes -gt 0 -and $block.bytes -le 65536 -and $block.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_NOTICE_BLOCK'
+            $buffer=$noticeBuffers[[int]$block.part-1]
+            Assert-ZstdRelationGate ($block.offset -le $buffer.Length -and
+                $block.bytes -le $buffer.Length-$block.offset) '_ZSTD_NOTICE_BLOCK'
+            $piece=[byte[]]::new([int]$block.bytes)
+            try {
+                [Array]::Copy($buffer,[int]$block.offset,$piece,0,$piece.Length)
+                Assert-ZstdRelationGate ((Hex ([Security.Cryptography.SHA256]::HashData($piece))) -ceq $block.sha256) '_ZSTD_NOTICE_BLOCK'
+                $text=[Text.UTF8Encoding]::new($false,$true).GetString($piece)
+                foreach ($location in $block.locations) {
+                    $path=[string]$location[0]
+                    $key=$path+':'+$block.sha256
+                    Assert-ZstdRelationGate ($Texts.ContainsKey($path) -and $found.Add($key) -and
+                        $Texts[$path].Contains($text,[StringComparison]::Ordinal)) '_ZSTD_NOTICE_PRESENCE'
+                    foreach ($generated in $Context.generated.Values) {
+                        if ($generated.generatedFrom -cne $path) { continue }
+                        $newKey=$generated.path+':'+$block.sha256
+                        Assert-ZstdRelationGate ($Texts.ContainsKey($generated.path) -and $derived.Add($newKey) -and
+                            $Texts[$generated.path].Contains($text,[StringComparison]::Ordinal)) '_ZSTD_GENERATED_NOTICE'
+                    }
+                }
+            } finally {
+                try { [Array]::Clear($piece,0,$piece.Length) }
+                catch { $script:classicPhysicalCloseKnown=$false; throw }
+            }
+        }
+        Assert-ZstdRelationGate ($found.Count -eq 154 -and $derived.Count -eq 12) '_ZSTD_NOTICE_COUNT'
+        return [ordered]@{original=154;generated=12;total=166}
+    } finally {
+        foreach ($bytes in $noticeBuffers) {
+            try { [Array]::Clear($bytes,0,$bytes.Length) }
+            catch { $script:classicPhysicalCloseKnown=$false; throw }
+        }
+    }
+}
+
+function Get-ZstdPatchedSourceReceipt([string]$Repo,[string]$Build,$Context,[bool]$CheckNotices) {
+    $root=Join-Path $Build 'zstd-v1.5.7-source\zstd-1.5.7'
+    $null=Get-ParentReceipt $root
+    $before=Get-ZstdOwnedDirectoryReceipt $root
+    Test-ZstdSourceRoster $root $Context.expected
+    $rows=[Collections.Generic.List[object]]::new()
+    $sum=0L
+    # Precharge the entire declared set before reading source bodies.
+    $names=[string[]]@($Context.expected.Keys)
+    [Array]::Sort($names,[StringComparer]::Ordinal)
+    foreach ($name in $names) {
+        $expected=$Context.expected[$name]
+        $path=Join-Path $root ($name.Replace('/','\'))
+        $null=Get-ParentReceipt $path
+        $item=Ordinary $path $false
+        $extent=[long]$item.Length
+        Assert-ZstdRelationGate ($extent -gt 0 -and $extent -le 2097152 -and
+            $extent -le 16777216L-$sum -and ($null -eq $expected.bytes -or $extent -eq $expected.bytes)) '_ZSTD_SOURCE_CAP'
+        $sum+=$extent
+        $rows.Add([ordered]@{path=$name;full=$item.FullName;bytes=$extent;sha256=$expected.sha256;mark=Mark $item})
+    }
+    $texts=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    $pins=[Collections.Generic.List[object]]::new()
+    foreach ($row in $rows) {
+        $held=Read-ZstdFixedRole $row.full ([long]$row.bytes) $CheckNotices
+        Assert-ZstdRelationGate ($held.bytes -eq $row.bytes -and $held.sha256 -ceq $row.sha256 -and
+            $held.mark -ceq $row.mark) '_ZSTD_POSTPATCH_PIN'
+        $pins.Add([ordered]@{path=$row.path;bytes=$held.bytes;sha256=$held.sha256;mark=$held.mark})
+        if ($CheckNotices) { $texts.Add($row.path,$held.text) }
+    }
+    $presence=if ($CheckNotices) {Test-ZstdNoticePresence $Repo $Context $texts} else {$null}
+    Test-ZstdSourceRoster $root $Context.expected
+    $after=Get-ZstdOwnedDirectoryReceipt $root
+    Assert-ZstdRelationGate ($pins.Count -eq 95 -and
+        (ConvertTo-Json -InputObject $before -Compress) -ceq (ConvertTo-Json -InputObject $after -Compress)) '_ZSTD_SOURCE_REPEAT'
+    return [ordered]@{pins=$pins.ToArray();bytes=$sum;directory=$after;presence=$presence}
+}
+
+function Get-ZstdGraphCompileReceipt([string]$Repo,[string]$Build,$Context,$Target) {
+    Assert-ZstdRelationGate ($Target.name -ceq 'libzstd_shared' -and
+        $Target.type -ceq 'SHARED_LIBRARY' -and $Target.sources.Count -gt 40 -and
+        $Target.sources.Count -le 96 -and $Target.compileGroups.Count -gt 0 -and
+        $Target.compileGroups.Count -le 16) '_ZSTD_GRAPH_TARGET'
+    $root=Join-Path $Build 'zstd-v1.5.7-source\zstd-1.5.7'
+    $expected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in @($Context.model.source.compileRoles)+@($Context.model.source.resourceRole)) {
+        $base=if ($row.language -ceq 'CXX') {$Repo} else {$root}
+        $path=Get-FullPath (Join-Path $base $row.path)
+        Assert-ZstdRelationGate (!$expected.ContainsKey($path) -and $row.language -cin @('C','CXX','RC')) '_ZSTD_GRAPH_ROLE'
+        $expected.Add($path,$row)
+    }
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $sourceIndexes=[Collections.Generic.HashSet[int]]::new()
+    $counts=[ordered]@{C=0;CXX=0;RC=0}
+    $rows=[Collections.Generic.List[object]]::new()
+    for ($i=0; $i -lt $Target.sources.Count; ++$i) {
+        $source=$Target.sources[$i]
+        if (!$source.ContainsKey('compileGroupIndex')) { continue }
+        $groupIndex=$source.compileGroupIndex
+        $name=[string]$source.path
+        Assert-ZstdRelationGate ($groupIndex -is [int] -or $groupIndex -is [long]) '_ZSTD_GRAPH_GROUP'
+        Assert-ZstdRelationGate ($groupIndex -ge 0 -and $groupIndex -lt $Target.compileGroups.Count -and
+            $source.path -is [string] -and $name.Length -gt 0 -and $name.Length -le 1024 -and
+            $name -cnotmatch '(?:\A|[/\\])\.{1,2}(?:[/\\]|\z)') '_ZSTD_GRAPH_PATH'
+        $name=$name.Replace('/','\')
+        $full=if ([IO.Path]::IsPathFullyQualified($name)) {Get-FullPath $name} else {Get-FullPath (Join-Path $Repo $name)}
+        Assert-ZstdRelationGate ($expected.ContainsKey($full) -and $seen.Add($full) -and $sourceIndexes.Add($i)) '_ZSTD_GRAPH_ROLE'
+        $group=$Target.compileGroups[$groupIndex]
+        $row=$expected[$full]
+        Assert-ZstdRelationGate ($group.language -ceq $row.language -and
+            @($group.sourceIndexes | Where-Object {$_ -eq $i}).Count -eq 1) '_ZSTD_GRAPH_GROUP'
+        $counts[$row.language]++
+        $rows.Add([ordered]@{path=$row.path;language=$row.language;object=$row.object;group=[int]$groupIndex})
+    }
+    $reverse=[Collections.Generic.HashSet[int]]::new()
+    for ($index=0; $index -lt $Target.compileGroups.Count; ++$index) {
+        $group=$Target.compileGroups[$index]
+        Assert-ZstdRelationGate ($group.language -cin @('C','CXX','RC')) '_ZSTD_GRAPH_GROUP'
+        foreach ($i in $group.sourceIndexes) {
+            Assert-ZstdRelationGate (($i -is [int] -or $i -is [long]) -and $i -ge 0 -and
+                $i -lt $Target.sources.Count -and $reverse.Add([int]$i) -and
+                $Target.sources[$i].compileGroupIndex -eq $index) '_ZSTD_GRAPH_GROUP'
+        }
+        if ($group.language -cin @('C','CXX')) {
+            foreach ($definition in $Context.model.source.expectedDefinitions) {
+                $macro=([string]$definition).Split('=')[0]
+                $found=@($group.defines | Where-Object { $_.define -is [string] -and
+                    ($_.define -ceq $macro -or $_.define.StartsWith($macro+'=',[StringComparison]::Ordinal)) })
+                Assert-ZstdRelationGate ($found.Count -eq 1 -and $found[0].define -ceq $definition) '_ZSTD_GRAPH_DEFINE'
+            }
+        }
+    }
+    Assert-ZstdRelationGate ($expected.Count -eq 41 -and $seen.Count -eq 41 -and
+        $sourceIndexes.SetEquals($reverse) -and $counts.C -eq 37 -and $counts.CXX -eq 3 -and $counts.RC -eq 1) '_ZSTD_GRAPH_COUNTS'
+    $dllPaths=@($Target.artifacts | Where-Object {$_.path -is [string] -and $_.path -match '\.dll\z'})
+    Assert-ZstdRelationGate ($dllPaths.Count -eq 1) '_ZSTD_GRAPH_DLL'
+    $dll=$dllPaths[0].path.Replace('/','\')
+    $dll=if ([IO.Path]::IsPathFullyQualified($dll)) {Get-FullPath $dll} else {Get-FullPath (Join-Path $Build $dll)}
+    Assert-ZstdRelationGate (Test-StockPath $dll (Join-Path $Build 'Release\libzstd.dll')) '_ZSTD_GRAPH_DLL'
+    return [ordered]@{roles=$rows.ToArray();counts=$counts;dll='Release/libzstd.dll';compileGroups=$Target.compileGroups.Count}
+}
+
+function Read-ZstdTrackingText([string]$Path,[long]$Cap) {
+    $fixed=Get-FullPath $Path
+    $parent=ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress
+    $before=Ordinary $fixed $false
+    $extent=[long]$before.Length
+    $markBefore=Mark $before
+    Assert-ZstdRelationGate ($before -is [IO.FileInfo] -and $Cap -gt 0 -and
+        $Cap -le 8388608L -and $extent -ge 4 -and ($extent -band 1) -eq 0 -and
+        $extent -le $Cap) '_ZSTD_TRACKING_EXTENT'
+    $buffer=[byte[]]::new([int]$extent)
+    $stream=$null
+    try {
+        try {
+            $stream=[IO.File]::Open($fixed,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+        } catch { $script:classicPhysicalCloseKnown=$false; throw }
+        Assert-ZstdRelationGate ($stream.Length -eq $extent -and
+            (Mark (Ordinary $fixed $false)) -ceq $markBefore -and
+            (ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parent) '_ZSTD_TRACKING_HELD'
+        $first=Hex ([Security.Cryptography.SHA256]::HashData($stream))
+        Assert-ZstdRelationGate ($stream.Position -eq $extent -and $stream.ReadByte() -eq -1 -and
+            (Mark (Ordinary $fixed $false)) -ceq $markBefore) '_ZSTD_TRACKING_REPEAT'
+        $stream.Position=0
+        $offset=0
+        while ($offset -lt $buffer.Length) {
+            $got=$stream.Read($buffer,$offset,$buffer.Length-$offset)
+            Assert-ZstdRelationGate ($got -gt 0 -and $got -le $buffer.Length-$offset) '_ZSTD_TRACKING_READ'
+            $offset+=$got
+        }
+        Assert-ZstdRelationGate ($stream.Position -eq $extent -and $stream.ReadByte() -eq -1 -and
+            (Hex ([Security.Cryptography.SHA256]::HashData($buffer))) -ceq $first -and
+            $stream.Length -eq $extent -and (Mark (Ordinary $fixed $false)) -ceq $markBefore -and
+            (ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parent) '_ZSTD_TRACKING_REPEAT'
+        # One explicit transport only for this first observed tracker profile.
+        Assert-ZstdRelationGate ($buffer[0] -eq 255 -and $buffer[1] -eq 254) '_ZSTD_TRACKING_BOM'
+        $value=[Text.UnicodeEncoding]::new($false,$false,$true).GetString($buffer,2,$buffer.Length-2)
+        Assert-ZstdRelationGate (!$value.Contains([char]0) -and !$value.Contains([char]0xfeff)) '_ZSTD_TRACKING_TEXT'
+        $receipt=[ordered]@{bytes=$extent;sha256=$first;mark=$markBefore;content=$value}
+    } finally {
+        try { [Array]::Clear($buffer,0,$buffer.Length) }
+        catch { $script:classicPhysicalCloseKnown=$false; throw }
+        finally {
+            if ($null -ne $stream) {
+                try { $stream.Dispose() }
+                catch { $script:classicPhysicalCloseKnown=$false; throw }
+            }
+        }
+    }
+    Assert-ZstdRelationGate ((Mark (Ordinary $fixed $false)) -ceq $markBefore -and
+        (ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parent) '_ZSTD_TRACKING_REPEAT'
+    return $receipt
+}
+
+function Convert-ZstdTrackingGroups([string]$Text) {
+    # Microsoft read/write tlog grammar: caret roots, pipe-separated full
+    # paths, one following path per row. This is intentionally narrower than
+    # an arbitrary MSBuild log parser and never resolves or opens its paths.
+    Assert-ZstdRelationGate ($Text.Length -le 4194303) '_ZSTD_TRACKING_LINES'
+    $lines=$Text.Split([char]10)
+    Assert-ZstdRelationGate ($lines.Count -ge 3 -and
+        $lines.Count -le 131073 -and $lines[$lines.Count-1] -ceq '') '_ZSTD_TRACKING_LINES'
+    $groups=[Collections.Generic.List[object]]::new()
+    $current=$null
+    $paths=0
+    for ($i=0; $i -lt $lines.Count-1; ++$i) {
+        $line=$lines[$i]
+        Assert-ZstdRelationGate ($line.Length -ge 2 -and $line.Length -le 262144 -and
+            $line.EndsWith([string][char]13,[StringComparison]::Ordinal)) '_ZSTD_TRACKING_LINE'
+        $line=$line.Substring(0,$line.Length-1)
+        Assert-ZstdRelationGate (!$line.Contains([char]13) -and !$line.Contains([char]0)) '_ZSTD_TRACKING_LINE'
+        if ($line.StartsWith('^',[StringComparison]::Ordinal)) {
+            if ($null -ne $current) {
+                Assert-ZstdRelationGate ($current.rows.Count -gt 0) '_ZSTD_TRACKING_EMPTY_GROUP'
+            }
+            Assert-ZstdRelationGate ($groups.Count -lt 256) '_ZSTD_TRACKING_GROUP_CAP'
+            $roots=$line.Substring(1).Split([char]124)
+            Assert-ZstdRelationGate ($roots.Count -gt 0 -and $roots.Count -le 256 -and
+                $roots.Count -le 131072-$paths) '_ZSTD_TRACKING_ROOT_CAP'
+            $fixed=[Collections.Generic.List[string]]::new()
+            foreach ($rootPath in $roots) {
+                try { $fixed.Add((Get-FullPath $rootPath)) }
+                catch { throw '_ZSTD_TRACKING_PATH' }
+            }
+            $paths+=$roots.Count
+            $current=[ordered]@{roots=$fixed.ToArray();rows=[Collections.Generic.List[string]]::new()}
+            $groups.Add($current)
+        } else {
+            Assert-ZstdRelationGate ($null -ne $current -and $paths -lt 131072 -and
+                $current.rows.Count -lt 16384) '_ZSTD_TRACKING_ROW_CAP'
+            try { $current.rows.Add((Get-FullPath $line)) }
+            catch { throw '_ZSTD_TRACKING_PATH' }
+            $paths++
+        }
+    }
+    Assert-ZstdRelationGate ($groups.Count -gt 0 -and $null -ne $current -and
+        $current.rows.Count -gt 0) '_ZSTD_TRACKING_EMPTY_GROUP'
+    return ,$groups.ToArray()
+}
+
+function Get-ZstdTargetTracking([string]$Build) {
+    $root=Join-Path $Build 'libzstd_shared.dir\Release\libzstd_shared.tlog'
+    $null=Get-ParentReceipt $root
+    $before=Get-DirectoryMark $root
+    $names=@('CL.read','CL.write','rc.read','rc.write','link.read','link.write')
+    $groups=[ordered]@{}
+    $pins=[Collections.Generic.List[object]]::new()
+    $total=0L
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    # Enumerate only the fixed owned directory. Do not recurse or open any
+    # path from a log. The bounded roster permits separately numbered logs.
+    $enumerator=[IO.Directory]::EnumerateFileSystemEntries($root).GetEnumerator()
+    $files=[Collections.Generic.List[string]]::new()
+    try {
+        while ($enumerator.MoveNext()) {
+            Assert-ZstdRelationGate ($files.Count -lt 128) '_ZSTD_TRACKING_ROSTER_CAP'
+            $leaf=[IO.Path]::GetFileName([string]$enumerator.Current)
+            Assert-ZstdRelationGate ($leaf -cmatch '\A[A-Za-z0-9._-]{1,128}\z' -and $seen.Add($leaf)) '_ZSTD_TRACKING_ROSTER'
+            $files.Add($leaf)
+        }
+    } finally {
+        try { $enumerator.Dispose() }
+        catch { $script:classicPhysicalCloseKnown=$false; throw }
+    }
+    foreach ($name in $names) {
+        $aggregate=[Collections.Generic.List[object]]::new()
+        $regex='\A'+[regex]::Escape($name)+'\.([1-9][0-9]?)\.tlog\z'
+        $members=@($files | Where-Object { $_ -match $regex })
+        $related=@($files | Where-Object { $_.StartsWith($name+'.',[StringComparison]::OrdinalIgnoreCase) -and
+            $_.EndsWith('.tlog',[StringComparison]::OrdinalIgnoreCase) })
+        Assert-ZstdRelationGate ($members.Count -gt 0 -and $members.Count -le 16 -and
+            $related.Count -eq $members.Count) '_ZSTD_TRACKING_KIND'
+        for ($number=1; $number -le $members.Count; ++$number) {
+            $expected=$name+'.'+$number+'.tlog'
+            $member=@($members | Where-Object { $_ -ieq $expected })
+            Assert-ZstdRelationGate ($member.Count -eq 1 -and $total -lt 33554432L) '_ZSTD_TRACKING_NUMBER'
+            $role=Read-ZstdTrackingText (Join-Path $root $member[0]) ([Math]::Min(8388608L,33554432L-$total))
+            $total+=$role.bytes
+            $part=Convert-ZstdTrackingGroups $role.content
+            Assert-ZstdRelationGate ($aggregate.Count+$part.Count -le 256) '_ZSTD_TRACKING_GROUP_CAP'
+            foreach ($group in $part) { $aggregate.Add($group) }
+            $pins.Add([ordered]@{role=$expected;bytes=$role.bytes;sha256=$role.sha256;mark=$role.mark})
+        }
+        $groups[$name]=$aggregate.ToArray()
+    }
+    Assert-ZstdRelationGate ((Get-DirectoryMark $root) -ceq $before -and
+        $pins.Count -ge 6 -and $pins.Count -le 96 -and $total -le 33554432L) '_ZSTD_TRACKING_REPEAT'
+    return [ordered]@{pins=$pins.ToArray();groups=$groups;bytes=$total;directoryMark=$before}
+}
+
+function Get-ZstdExpectedObjectRows([string]$Repo,[string]$Build,$Context) {
+    $sourceRoot=Join-Path $Build 'zstd-v1.5.7-source\zstd-1.5.7'
+    $objectRoot=Join-Path $Build 'libzstd_shared.dir\Release'
+    $rows=[Collections.Generic.List[object]]::new()
+    $sources=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
+    $objects=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($role in @($Context.model.source.compileRoles)+@($Context.model.source.resourceRole)) {
+        $base=if ($role.language -ceq 'CXX') {$Repo} else {$sourceRoot}
+        $source=Get-FullPath (Join-Path $base $role.path)
+        Assert-ZstdRelationGate ($role.object -cmatch '\A[A-Za-z0-9_-]+\.(?:obj|res)\z' -and
+            (($role.language -ceq 'RC') -eq $role.object.EndsWith('.res',[StringComparison]::Ordinal)) -and
+            $role.language -cin @('C','CXX','RC')) '_ZSTD_OBJECT_ROLE'
+        $object=Get-FullPath (Join-Path $objectRoot $role.object)
+        Assert-ZstdRelationGate (!$sources.ContainsKey($source) -and !$objects.ContainsKey($object)) '_ZSTD_OBJECT_ROLE'
+        $row=[ordered]@{language=$role.language;source=$source;object=$object;name=$role.object;role=$role.path}
+        $sources.Add($source,$row);$objects.Add($object,$row);$rows.Add($row)
+    }
+    Assert-ZstdRelationGate ($rows.Count -eq 41 -and $sources.Count -eq 41 -and $objects.Count -eq 41) '_ZSTD_OBJECT_COUNT'
+    return [ordered]@{rows=$rows.ToArray();sources=$sources;objects=$objects;sourceRoot=$sourceRoot;objectRoot=$objectRoot;buildRoot=(Get-FullPath $Build)}
+}
+
+function Get-ZstdTargetProject([string]$Build,$Expected) {
+    $path=Join-Path $Build 'libzstd_shared.vcxproj'
+    $null=Get-ParentReceipt $path
+    $held=Read-ZstdFixedRole $path 8388608 $true
+    $settings=[Xml.XmlReaderSettings]::new()
+    $settings.DtdProcessing=[Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver=$null; $settings.MaxCharactersInDocument=8388608
+    $text=$held.text
+    if ($text.StartsWith([string][char]0xfeff,[StringComparison]::Ordinal)) { $text=$text.Substring(1) }
+    Assert-ZstdRelationGate (!$text.Contains([char]0xfeff)) '_ZSTD_PROJECT_TEXT'
+    $readerText=$null;$readerXml=$null
+    try {
+        $readerText=[IO.StringReader]::new($text)
+        $readerXml=[Xml.XmlReader]::Create($readerText,$settings)
+        $xml=[Xml.XmlDocument]::new();$xml.XmlResolver=$null;$xml.Load($readerXml)
+        $ns=[Xml.XmlNamespaceManager]::new($xml.NameTable)
+        $ns.AddNamespace('m','http://schemas.microsoft.com/developer/msbuild/2003')
+        Assert-ZstdRelationGate ($xml.DocumentElement.LocalName -ceq 'Project' -and
+            $xml.DocumentElement.NamespaceURI -ceq 'http://schemas.microsoft.com/developer/msbuild/2003' -and
+            $xml.SelectNodes("//*[local-name()='PackageReference']").Count -eq 0) '_ZSTD_PROJECT_XML'
+        $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $entries=$xml.SelectNodes('/m:Project/m:ItemGroup/m:ClCompile | /m:Project/m:ItemGroup/m:ResourceCompile',$ns)
+        Assert-ZstdRelationGate ($entries.Count -eq 41) '_ZSTD_PROJECT_ROLE_COUNT'
+        foreach ($node in $entries) {
+            $include=$node.GetAttribute('Include')
+            $source=Get-FullPath $include
+            Assert-ZstdRelationGate ($node.Attributes.Count -eq 1 -and $node.HasAttribute('Include') -and
+                !$node.ParentNode.HasAttribute('Condition') -and
+                $node.SelectNodes('m:ExcludedFromBuild',$ns).Count -eq 0 -and
+                $Expected.sources.ContainsKey($source) -and $seen.Add($source)) '_ZSTD_PROJECT_ROLE'
+            $row=$Expected.sources[$source]
+            Assert-ZstdRelationGate (($node.LocalName -ceq 'ResourceCompile') -eq ($row.language -ceq 'RC')) '_ZSTD_PROJECT_LANGUAGE'
+            $override=$node.SelectNodes('m:ObjectFileName | m:ResourceOutputFileName',$ns)
+            if ($override.Count -ne 0) {
+                Assert-ZstdRelationGate ($override.Count -eq 1 -and
+                    $override[0].InnerText -ceq ('$(IntDir)'+$row.name)) '_ZSTD_PROJECT_OBJECT_NAME'
+            }
+        }
+        $releaseCondition="'"+'$(Configuration)|$(Platform)'+"'=='Release|x64'"
+        $intDirs=@($xml.SelectNodes('/m:Project/m:PropertyGroup/m:IntDir',$ns) |
+            Where-Object { $_.GetAttribute('Condition') -ceq $releaseCondition })
+        Assert-ZstdRelationGate ($intDirs.Count -eq 1) '_ZSTD_PROJECT_INTDIR'
+        $intDir=$intDirs[0].InnerText
+        Assert-ZstdRelationGate ($intDir -ceq 'libzstd_shared.dir\Release\' -or
+            ($intDir -ceq ($Expected.objectRoot+'\'))) '_ZSTD_PROJECT_INTDIR'
+        Assert-ZstdRelationGate ($seen.Count -eq 41 -and $seen.SetEquals($Expected.sources.Keys)) '_ZSTD_PROJECT_ROLE_COUNT'
+        $result=[ordered]@{bytes=$held.bytes;sha256=$held.sha256;mark=$held.mark;sourceRoles=41;intDir='libzstd_shared.dir/Release'}
+    } finally {
+        try {
+            if ($null -ne $readerXml) { $readerXml.Dispose() }
+        } catch { $script:classicPhysicalCloseKnown=$false; throw }
+        finally {
+            try {
+                if ($null -ne $readerText) { $readerText.Dispose() }
+            } catch { $script:classicPhysicalCloseKnown=$false; throw }
+        }
+    }
+    return $result
+}
+
+function Test-ZstdWithinPath([string]$Path,[string]$Root) {
+    return $Path.StartsWith($Root+'\',[StringComparison]::OrdinalIgnoreCase)
+}
+
+function Test-ZstdCompileTracking($Groups,$Expected,[bool]$Resource,[bool]$Write,[string]$Repo,$Context) {
+    $seenSources=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $seenObjects=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $knownSource=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $seenKnown=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $external=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($name in $Context.expected.Keys) { $null=$knownSource.Add((Get-FullPath (Join-Path $Expected.sourceRoot $name))) }
+    foreach ($role in $Context.model.source.projectSourceLF) {
+        if ($role.kind -cin @('DIRECT_COMPILE_CXX','PROJECT_HEADER')) {
+            $null=$knownSource.Add((Get-FullPath (Join-Path $Repo $role.path)))
+        }
+    }
+    foreach ($group in $Groups) {
+        $required=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        foreach ($rootPath in $group.roots) {
+            Assert-ZstdRelationGate ($Expected.sources.ContainsKey($rootPath) -and $seenSources.Add($rootPath)) '_ZSTD_TRACKING_COMPILE_ROOT'
+            $row=$Expected.sources[$rootPath]
+            Assert-ZstdRelationGate ((($row.language -ceq 'RC') -eq $Resource) -and $required.Add($row.object)) '_ZSTD_TRACKING_COMPILE_ROOT'
+        }
+        if ($Write) {
+            $present=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            foreach ($value in $group.rows) {
+                if ($Expected.objects.ContainsKey($value)) {
+                    Assert-ZstdRelationGate ($required.Contains($value) -and $present.Add($value) -and
+                        $seenObjects.Add($value)) '_ZSTD_TRACKING_OBJECT'
+                } else {
+                    # Compiler may produce a program database. No unexpected
+                    # object/resource or path outside the fixed target directory.
+                    Assert-ZstdRelationGate (!$Resource -and (Test-ZstdWithinPath $value $Expected.objectRoot) -and
+                        [IO.Path]::GetExtension($value) -iin @('.pdb','.idb')) '_ZSTD_TRACKING_COMPILE_OUTPUT'
+                }
+            }
+            Assert-ZstdRelationGate ($present.SetEquals($required)) '_ZSTD_TRACKING_OBJECT'
+        } else {
+            foreach ($value in $group.rows) {
+                if ($knownSource.Contains($value)) {
+                    $null=$seenKnown.Add($value)
+                } else {
+                    Assert-ZstdRelationGate (!(Test-ZstdWithinPath $value $Expected.sourceRoot) -and
+                        !(Test-ZstdWithinPath $value $Repo) -and
+                        (!(Test-ZstdWithinPath $value $Expected.buildRoot) -or
+                         [IO.Path]::GetExtension($value) -in @('.obj','.res','.pdb','.idb'))) '_ZSTD_TRACKING_UNKNOWN_LOCAL'
+                    Assert-ZstdRelationGate ($external.Count -lt 8192 -or $external.Contains($value)) '_ZSTD_TRACKING_EXTERNAL_CAP'
+                    $null=$external.Add($value)
+                }
+            }
+        }
+    }
+    $want=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($row in $Expected.rows) {
+        if (($row.language -ceq 'RC') -eq $Resource) { $null=$want.Add($row.source) }
+    }
+    Assert-ZstdRelationGate ($seenSources.SetEquals($want) -and
+        $seenSources.Count -eq $(if ($Resource) {1} else {40}) -and
+        (!$Write -or $seenObjects.Count -eq $seenSources.Count)) '_ZSTD_TRACKING_COMPILE_COUNT'
+    return [ordered]@{sourceRoots=$seenSources.Count;objectOutputs=$seenObjects.Count;
+        knownDependencyPaths=$seenKnown.Count;externalDependencyPaths=$external.Count}
+}
+
+function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write) {
+    # The tracking set is not a loader, static-library-member or symbol proof.
+    # No path derived from these groups is opened. Object paths are matched
+    # only against the independently fixed 40+1 roster.
+    Assert-ZstdRelationGate ($Groups.Count -eq 1) '_ZSTD_TRACKING_LINK_GROUPS'
+    $group=$Groups[0]
+    $roots=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $known=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $external=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $dll=Get-FullPath (Join-Path $Build 'Release\libzstd.dll')
+    $dllCount=0
+    foreach ($path in $group.roots) {
+        Assert-ZstdRelationGate ($roots.Add($path)) '_ZSTD_TRACKING_LINK_DUPLICATE'
+        if ($Expected.objects.ContainsKey($path)) { $null=$known.Add($path) }
+        else {
+            Assert-ZstdRelationGate ([IO.Path]::GetExtension($path) -ieq '.lib') '_ZSTD_TRACKING_LINK_ROOT'
+            $null=$external.Add($path)
+        }
+    }
+    foreach ($path in $group.rows) {
+        if ($Write) {
+            if (Test-StockPath $path $dll) { ++$dllCount; continue }
+            Assert-ZstdRelationGate ((Test-ZstdWithinPath $path $Build) -and
+                [IO.Path]::GetExtension($path) -iin @('.lib','.exp','.pdb','.ilk','.manifest')) '_ZSTD_TRACKING_LINK_OUTPUT'
+        } else {
+            if ($Expected.objects.ContainsKey($path)) { $null=$known.Add($path) }
+            else {
+                Assert-ZstdRelationGate ([IO.Path]::GetExtension($path) -in @('.lib','.exp','.dll','.pdb','.manifest','.rsp') -and
+                    ($external.Count -lt 8192 -or $external.Contains($path))) '_ZSTD_TRACKING_LINK_INPUT'
+                $null=$external.Add($path)
+            }
+        }
+    }
+    Assert-ZstdRelationGate ($known.Count -eq 41 -and $known.SetEquals($Expected.objects.Keys) -and
+        (!$Write -or $dllCount -eq 1)) '_ZSTD_TRACKING_LINK_JOIN'
+    return [ordered]@{objectResources=41;dllOutputs=$dllCount;externalDeclaredPaths=$external.Count}
+}
+
+function Get-ZstdObjectReceipt($Expected) {
+    $root=$Expected.objectRoot
+    $null=Get-ParentReceipt $root
+    $before=Get-DirectoryMark $root
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $files=[Collections.Generic.List[object]]::new()
+    $total=0L
+    $iter=[IO.Directory]::EnumerateFileSystemEntries($root).GetEnumerator()
+    $count=0
+    try {
+        while ($iter.MoveNext()) {
+            Assert-ZstdRelationGate (++$count -le 256) '_ZSTD_OBJECT_ROSTER_CAP'
+            $path=Get-FullPath ([string]$iter.Current)
+            if ([IO.Path]::GetExtension($path) -in @('.obj','.res')) {
+                Assert-ZstdRelationGate ($Expected.objects.ContainsKey($path) -and $seen.Add($path)) '_ZSTD_OBJECT_ROSTER'
+                $null=Get-ParentReceipt $path
+                $item=Ordinary $path $false
+                $length=[long]$item.Length
+                $cap=if ([IO.Path]::GetExtension($path) -ieq '.res') {2097152L} else {16777216L}
+                Assert-ZstdRelationGate ($item -is [IO.FileInfo] -and $length -gt 0 -and
+                    $length -le $cap -and $length -le 134217728L-$total) '_ZSTD_OBJECT_EXTENT'
+                $total+=$length
+                $files.Add([ordered]@{path=$path;name=$Expected.objects[$path].name;bytes=$length;mark=Mark $item})
+            }
+        }
+    } finally {
+        try { $iter.Dispose() }
+        catch { $script:classicPhysicalCloseKnown=$false; throw }
+    }
+    Assert-ZstdRelationGate ($files.Count -eq 41 -and $seen.SetEquals($Expected.objects.Keys)) '_ZSTD_OBJECT_ROSTER'
+    $pins=[Collections.Generic.List[object]]::new()
+    foreach ($row in @($files | Sort-Object -Property name -CaseSensitive)) {
+        $held=Read-ZstdFixedRole $row.path $row.bytes
+        Assert-ZstdRelationGate ($held.bytes -eq $row.bytes -and $held.mark -ceq $row.mark) '_ZSTD_OBJECT_REPEAT'
+        $pins.Add([ordered]@{role=$row.name;bytes=$held.bytes;sha256=$held.sha256;mark=$held.mark})
+    }
+    Assert-ZstdRelationGate ((Get-DirectoryMark $root) -ceq $before) '_ZSTD_OBJECT_REPEAT'
+    return [ordered]@{roles=$pins.ToArray();bytes=$total;directoryMark=$before}
+}
+
+function Get-ZstdEvidenceDigest($Value) {
+    $text=ConvertTo-Json -InputObject $Value -Depth 32 -Compress
+    Assert-ZstdRelationGate ($text.Length -le 2097152) '_ZSTD_RECEIPT_CAP'
+    $buffer=[Text.UTF8Encoding]::new($false,$true).GetBytes($text)
+    try { return (Hex ([Security.Cryptography.SHA256]::HashData($buffer))) }
+    finally {
+        try { [Array]::Clear($buffer,0,$buffer.Length) }
+        catch { $script:classicPhysicalCloseKnown=$false; throw }
+    }
+}
+
+function Get-ZstdBuildTrackingReceipt([string]$Repo,[string]$Build,$Context,$Expected,
+                                      $SourceBefore,$PatchedBefore,$ProjectBefore,$GraphCompile,$Binaries) {
+    # Called only after the existing admitted configure/build/fixture receipts,
+    # never by an independent build or for a user-owned source directory.
+    $fresh=Get-ZstdExpectedSourceSet $Repo
+    Assert-ZstdRelationGate ((Get-ZstdEvidenceDigest $fresh.manifest) -ceq (Get-ZstdEvidenceDigest $Context.manifest) -and
+        (Get-ZstdEvidenceDigest $fresh.evidenceRole) -ceq (Get-ZstdEvidenceDigest $Context.evidenceRole)) '_ZSTD_RELATION_REPEAT'
+    $sourceAfter=Get-ZstdProjectSourceReceipt $Repo $fresh
+    $patchedAfter=Get-ZstdPatchedSourceReceipt $Repo $Build $fresh $true
+    $projectAfter=Get-ZstdTargetProject $Build $Expected
+    Assert-ZstdRelationGate ((Get-ZstdEvidenceDigest $sourceAfter) -ceq (Get-ZstdEvidenceDigest $SourceBefore) -and
+        (Get-ZstdEvidenceDigest $patchedAfter) -ceq (Get-ZstdEvidenceDigest $PatchedBefore) -and
+        (Get-ZstdEvidenceDigest $projectAfter) -ceq (Get-ZstdEvidenceDigest $ProjectBefore) -and
+        $GraphCompile.counts.C -eq 37 -and $GraphCompile.counts.CXX -eq 3 -and
+        $GraphCompile.counts.RC -eq 1 -and $GraphCompile.roles.Count -eq 41) '_ZSTD_SOURCE_POSTLINK_REPEAT'
+    $tracking=Get-ZstdTargetTracking $Build
+    $compileRead=Test-ZstdCompileTracking $tracking.groups['CL.read'] $Expected $false $false $Repo $fresh
+    $compileWrite=Test-ZstdCompileTracking $tracking.groups['CL.write'] $Expected $false $true $Repo $fresh
+    $resourceRead=Test-ZstdCompileTracking $tracking.groups['rc.read'] $Expected $true $false $Repo $fresh
+    $resourceWrite=Test-ZstdCompileTracking $tracking.groups['rc.write'] $Expected $true $true $Repo $fresh
+    $linkRead=Test-ZstdLinkTracking $tracking.groups['link.read'] $Expected $Build $false
+    $linkWrite=Test-ZstdLinkTracking $tracking.groups['link.write'] $Expected $Build $true
+    $built=Get-ZstdObjectReceipt $Expected
+    $dll=Read-ZstdFixedRole (Join-Path $Build 'Release\libzstd.dll') 33554432L
+    Assert-ZstdRelationGate ($Binaries.Contains('libzstd.dll') -and
+        $dll.bytes -eq $Binaries['libzstd.dll'].bytes -and $dll.sha256 -ceq $Binaries['libzstd.dll'].sha256 -and
+        $dll.mark -ceq $Binaries['libzstd.dll'].mark -and $compileRead.sourceRoots -eq 40 -and
+        $compileWrite.objectOutputs -eq 40 -and $resourceRead.sourceRoots -eq 1 -and
+        $resourceWrite.objectOutputs -eq 1 -and $linkRead.objectResources -eq 41 -and
+        $linkWrite.objectResources -eq 41 -and $linkWrite.dllOutputs -eq 1 -and $built.roles.Count -eq 41) '_ZSTD_FINAL_BUILD_JOIN'
+    return [ordered]@{
+        manifest=[ordered]@{bytes=$fresh.manifest.bytes;sha256=$fresh.manifest.sha256;mark=$fresh.manifest.mark}
+        evidence=[ordered]@{bytes=$fresh.evidenceRole.bytes;sha256=$fresh.evidenceRole.sha256;mark=$fresh.evidenceRole.mark}
+        source=$sourceAfter;patched=$patchedAfter;project=$projectAfter;graph=$GraphCompile
+        trackingPins=$tracking.pins;trackingBytes=$tracking.bytes;trackingDirectoryMark=$tracking.directoryMark
+        compileRead=$compileRead;compileWrite=$compileWrite;resourceRead=$resourceRead;resourceWrite=$resourceWrite
+        linkRead=$linkRead;linkWrite=$linkWrite;objects=$built;dll=$dll
+    }
+}
+
+function Get-ZstdStagedReceipt($Proof,$Observation,$Context) {
+    $targets=[ordered]@{
+        'licenses/license-notices.json'='resources/licenses/store-candidate-license-notices.json'
+        'licenses/third_party/zstd/LICENSE'='third_party/zstd/LICENSE'
+        'licenses/third_party/zstd/COMPONENT-NOTICES-1.txt'='third_party/zstd/COMPONENT-NOTICES-1.txt'
+        'licenses/third_party/zstd/COMPONENT-NOTICES-2.txt'='third_party/zstd/COMPONENT-NOTICES-2.txt'
+    }
+    $held=[Collections.Generic.List[object]]::new()
+    foreach ($path in $targets.Keys) {
+        $prior=@($Proof.source.notices | Where-Object { $_.path -ceq $targets[$path] })
+        $next=@($Observation.roles | Where-Object { $_.path -ceq $path })
+        Assert-ZstdRelationGate ($prior.Count -eq 1 -and $next.Count -eq 1 -and
+            $prior[0].bytes -eq $next[0].bytes -and $prior[0].sha256 -ceq $next[0].sha256) '_ZSTD_STAGED_NOTICE_JOIN'
+        $held.Add([ordered]@{path=$path;bytes=$next[0].bytes;sha256=$next[0].sha256})
+    }
+    $runtime=@($Observation.roles | Where-Object { $_.path -ceq 'bin/libzstd.dll' })
+    Assert-ZstdRelationGate ($runtime.Count -eq 1 -and $runtime[0].bytes -eq $Proof.dll.bytes -and
+        $runtime[0].sha256 -ceq $Proof.dll.sha256 -and $Proof.source.roles.Count -eq 63 -and
+        $Proof.patched.pins.Count -eq 95 -and $Proof.patched.presence.original -eq 154 -and
+        $Proof.patched.presence.generated -eq 12 -and $Context.notice.roles -eq 13 -and
+        $Context.notice.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_STAGED_RUNTIME_JOIN'
+    # All rows are fixed relative roles or counts/digests, never ambient
+    # filesystem paths or content. The parent still owns final stage closes.
+    return [ordered]@{
+        state='OBSERVED_ZSTD_PATCHED_SOURCE_OBJECT_TRACKING_STAGED_DIGEST_RELATION'
+        archiveBytes=$Proof.source.archive.bytes;archiveSha256=$Proof.source.archive.sha256
+        manifestSha256=$Proof.manifest.sha256;evidenceSha256=$Proof.evidence.sha256
+        projectInputs=@($Proof.source.roles | ForEach-Object {[ordered]@{
+            path=$_.path;bytes=$_.bytes;sha256=$_.sha256}})
+        postpatchSources=@($Proof.patched.pins | ForEach-Object {[ordered]@{
+            path=$_.path;bytes=$_.bytes;sha256=$_.sha256}})
+        noticeOccurrences=$Proof.patched.presence
+        graphCompile=$Proof.graph;projectSha256=$Proof.project.sha256
+        tracking=@($Proof.trackingPins | ForEach-Object {[ordered]@{
+            role=$_.role;bytes=$_.bytes;sha256=$_.sha256}})
+        declaredReads=[ordered]@{compiler=$Proof.compileRead;resource=$Proof.resourceRead;linker=$Proof.linkRead}
+        declaredWrites=[ordered]@{compiler=$Proof.compileWrite;resource=$Proof.resourceWrite;linker=$Proof.linkWrite}
+        objects=@($Proof.objects.roles | ForEach-Object {[ordered]@{
+            role=$_.role;bytes=$_.bytes;sha256=$_.sha256}})
+        objectBytes=$Proof.objects.bytes
+        dll=[ordered]@{bytes=$runtime[0].bytes;sha256=$runtime[0].sha256}
+        stagedNotices=$held.ToArray();noticeHeaderSha256=$Context.notice.sha256
+        fullHeldReceiptSha256=(Get-ZstdEvidenceDigest $Proof)
+        continuousHostileIdentity='UNASSESSED';completeToolLoader='UNASSESSED'
+        completeLinkerSymbols='UNASSESSED';sdkRuntimeRights='UNASSESSED';title='UNASSESSED'
+        retail=$false;package=$false;sign=$false;submit=$false
+    }
+}
+
+function Test-ZstdSyntheticRelation {
+    # Fixed synthetic paths only, no named file/registry/process operation.
+    # This fixture covers the parser and exact role joins, not native tracker
+    # encoding/actual compiler behavior or filesystem lifetime.
+    function Convert-ZstdSyntheticTracking($Groups) {
+        $text=[Text.StringBuilder]::new()
+        foreach ($group in $Groups) {
+            $null=$text.Append('^').Append([string]::Join('|',[string[]]$group.roots)).Append([char]13).Append([char]10)
+            foreach ($row in $group.rows) { $null=$text.Append($row).Append([char]13).Append([char]10) }
+        }
+        return $text.ToString()
+    }
+    function Assert-ZstdSyntheticRefusal([scriptblock]$Action,[string]$Expected) {
+        $refused=$false
+        try { $null=& $Action }
+        catch {
+            Assert-ZstdRelationGate ($_.Exception.Message -ceq $Expected) '_ZSTD_PURE_CAUSE'
+            $refused=$true
+        }
+        Assert-ZstdRelationGate $refused '_ZSTD_PURE_ACCEPTED'
+    }
+    function Copy-ZstdSyntheticValue($Value) {
+        $copy=ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 32 -InputObject (ConvertTo-Json -InputObject $Value -Depth 32 -Compress)
+        return ,$copy
+    }
+    $repo='C:\fixture\repo'
+    $build='C:\fixture\build'
+    $roles=[Collections.Generic.List[object]]::new()
+    $upstream=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $local=[Collections.Generic.List[object]]::new()
+    for ($i=0; $i -lt 37; ++$i) {
+        $name='unit'+$i.ToString('D2')
+        $path='lib/common/'+$name+'.c'
+        $roles.Add([ordered]@{path=$path;language='C';object=$name+'.obj'})
+        $upstream.Add($path,$true)
+    }
+    for ($i=0; $i -lt 3; ++$i) {
+        $name='local'+$i.ToString('D2')
+        $path='cmake/'+$name+'.cpp'
+        $roles.Add([ordered]@{path=$path;language='CXX';object=$name+'.obj'})
+        $local.Add([ordered]@{path=$path;kind='DIRECT_COMPILE_CXX'})
+    }
+    $local.Add([ordered]@{path='cmake/local_header.h';kind='PROJECT_HEADER'})
+    $upstream.Add('lib/common/synthetic_header.h',$true)
+    $resource=[ordered]@{path='build/VS2010/libzstd-dll/libzstd-dll.rc';language='RC';object='libzstd-dll.res'}
+    $upstream.Add($resource.path,$true)
+    $defines=@('ZSTD_MULTITHREAD','ZSTD_DLL_EXPORT=1','ZSTD_DISABLE_ASM','ZSTD_HEAPMODE=0',
+        'ZSTD_LEGACY_SUPPORT=5','XXH_NAMESPACE=ZSTD_','_CRT_SECURE_NO_WARNINGS')
+    $model=[ordered]@{source=[ordered]@{compileRoles=$roles.ToArray();resourceRole=$resource;
+        projectSourceLF=$local.ToArray();expectedDefinitions=$defines}}
+    $context=[ordered]@{model=$model;expected=$upstream}
+    $expected=Get-ZstdExpectedObjectRows $repo $build $context
+    $readGroups=[Collections.Generic.List[object]]::new()
+    $writeGroups=[Collections.Generic.List[object]]::new()
+    $rcRead=$null;$rcWrite=$null
+    $graphSources=[Collections.Generic.List[object]]::new()
+    $graphIndexes=@(
+        ,([Collections.Generic.List[int]]::new())
+        ,([Collections.Generic.List[int]]::new())
+        ,([Collections.Generic.List[int]]::new())
+    )
+    $objectRoots=[Collections.Generic.List[string]]::new()
+    foreach ($row in $expected.rows) {
+        $objectRoots.Add($row.object)
+        $header=if ($row.language -ceq 'CXX') {Join-Path $repo 'cmake\local_header.h'}
+            else {Join-Path $expected.sourceRoot 'lib\common\synthetic_header.h'}
+        $read=[ordered]@{roots=@($row.source);rows=@($header,'C:\fixture\stock\stdio.h')}
+        $write=[ordered]@{roots=@($row.source);rows=@($row.object.ToUpperInvariant())}
+        $groupIndex=if ($row.language -ceq 'C') {0} elseif ($row.language -ceq 'CXX') {1} else {2}
+        $graphIndexes[$groupIndex].Add($graphSources.Count)
+        $graphSources.Add([ordered]@{path=$row.source;compileGroupIndex=$groupIndex})
+        if ($row.language -ceq 'RC') { $rcRead=$read; $rcWrite=$write }
+        else { $readGroups.Add($read); $writeGroups.Add($write) }
+    }
+    $graphGroups=[Collections.Generic.List[object]]::new()
+    foreach ($i in 0,1,2) {
+        $lang=@('C','CXX','RC')[$i]
+        $flags=@($defines | ForEach-Object {[ordered]@{define=$_}})
+        $graphGroups.Add([ordered]@{language=$lang;sourceIndexes=$graphIndexes[$i].ToArray();defines=$flags})
+    }
+    $target=[ordered]@{
+        name='libzstd_shared';type='SHARED_LIBRARY';sources=$graphSources.ToArray()
+        compileGroups=$graphGroups.ToArray();artifacts=@([ordered]@{path='Release/libzstd.dll'})
+    }
+    # Match the actual ConvertFrom-Json -AsHashtable File API node types.
+    $target=Copy-ZstdSyntheticValue $target
+    $graph=Get-ZstdGraphCompileReceipt $repo $build $context $target
+    $readText=Convert-ZstdSyntheticTracking $readGroups.ToArray()
+    $writeText=Convert-ZstdSyntheticTracking $writeGroups.ToArray()
+    $parsedRead=Convert-ZstdTrackingGroups $readText
+    $parsedWrite=Convert-ZstdTrackingGroups $writeText
+    $parsedRcRead=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @($rcRead))
+    $parsedRcWrite=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @($rcWrite))
+    $dll=Join-Path $build 'Release\libzstd.dll'
+    $linkInput=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @([ordered]@{
+        roots=$objectRoots.ToArray();rows=@('C:\fixture\stock\kernel32.lib')}))
+    $linkOutput=Convert-ZstdTrackingGroups (Convert-ZstdSyntheticTracking @([ordered]@{
+        roots=$objectRoots.ToArray();rows=@($dll,(Join-Path $build 'Release\libzstd.lib'))}))
+    $resultRead=Test-ZstdCompileTracking $parsedRead $expected $false $false $repo $context
+    $resultWrite=Test-ZstdCompileTracking $parsedWrite $expected $false $true $repo $context
+    $resultRcRead=Test-ZstdCompileTracking $parsedRcRead $expected $true $false $repo $context
+    $resultRcWrite=Test-ZstdCompileTracking $parsedRcWrite $expected $true $true $repo $context
+    $linkRead=Test-ZstdLinkTracking $linkInput $expected $build $false
+    $linkWrite=Test-ZstdLinkTracking $linkOutput $expected $build $true
+    Assert-ZstdRelationGate ($graph.roles.Count -eq 41 -and $graph.counts.C -eq 37 -and
+        $graph.counts.CXX -eq 3 -and $graph.counts.RC -eq 1 -and $parsedRead.Count -eq 40 -and
+        $resultRead.sourceRoots -eq 40 -and $resultRead.knownDependencyPaths -eq 2 -and
+        $resultRead.externalDependencyPaths -eq 1 -and $resultWrite.objectOutputs -eq 40 -and
+        $resultRcRead.sourceRoots -eq 1 -and $resultRcWrite.objectOutputs -eq 1 -and
+        $linkRead.objectResources -eq 41 -and $linkWrite.dllOutputs -eq 1) '_ZSTD_PURE_POSITIVE'
+    # Five parser refusals. Each independently leaves its other inputs intact.
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ($readText.Replace([string][char]13,''))} '_ZSTD_TRACKING_LINE'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ($readText.Substring(0,$readText.Length-1))} '_ZSTD_TRACKING_LINES'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ('relative'+[char]13+[char]10+'relative'+[char]13+[char]10)} '_ZSTD_TRACKING_ROW_CAP'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ('^relative'+[char]13+[char]10+'relative'+[char]13+[char]10)} '_ZSTD_TRACKING_PATH'
+    Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroups ('^C:\fixture\a.c'+[char]13+[char]10+'^C:\fixture\b.c'+[char]13+[char]10+'C:\fixture\b.obj'+[char]13+[char]10)} '_ZSTD_TRACKING_EMPTY_GROUP'
+    # Seven compile/RC relation refusals.
+    Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking @($parsedWrite[0],$parsedWrite[0]) $expected $false $true $repo $context} '_ZSTD_TRACKING_COMPILE_ROOT'
+    Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking @($parsedWrite[0]) $expected $false $true $repo $context} '_ZSTD_TRACKING_COMPILE_COUNT'
+    $bad=Copy-ZstdSyntheticValue $parsedWrite
+    $bad[0].rows=@((Join-Path $expected.objectRoot 'bad.obj'))
+    Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking $bad $expected $false $true $repo $context} '_ZSTD_TRACKING_COMPILE_OUTPUT'
+    $bad=Copy-ZstdSyntheticValue $parsedWrite
+    $bad[0].rows=@($expected.rows[1].object)
+    Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking $bad $expected $false $true $repo $context} '_ZSTD_TRACKING_OBJECT'
+    $bad=Copy-ZstdSyntheticValue $parsedWrite
+    $bad[0].rows=@((Join-Path $expected.objectRoot 'known-format.pdb'))
+    Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking $bad $expected $false $true $repo $context} '_ZSTD_TRACKING_OBJECT'
+    Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking $parsedRcWrite $expected $false $true $repo $context} '_ZSTD_TRACKING_COMPILE_ROOT'
+    $bad=Copy-ZstdSyntheticValue $parsedRead
+    $bad[0].rows=@((Join-Path $expected.sourceRoot 'lib\common\foreign.h'))
+    Assert-ZstdSyntheticRefusal {Test-ZstdCompileTracking $bad $expected $false $false $repo $context} '_ZSTD_TRACKING_UNKNOWN_LOCAL'
+    # Six linker declared-path refusals.
+    $bad=Copy-ZstdSyntheticValue $linkOutput
+    $bad[0].roots=@($bad[0].roots[0])
+    Assert-ZstdSyntheticRefusal {Test-ZstdLinkTracking $bad $expected $build $true} '_ZSTD_TRACKING_LINK_JOIN'
+    $bad=Copy-ZstdSyntheticValue $linkOutput
+    $bad[0].roots=@($bad[0].roots)+@($bad[0].roots[0])
+    Assert-ZstdSyntheticRefusal {Test-ZstdLinkTracking $bad $expected $build $true} '_ZSTD_TRACKING_LINK_DUPLICATE'
+    $bad=Copy-ZstdSyntheticValue $linkOutput
+    $bad[0].roots=@($bad[0].roots)+@((Join-Path $expected.objectRoot 'alien.obj'))
+    Assert-ZstdSyntheticRefusal {Test-ZstdLinkTracking $bad $expected $build $true} '_ZSTD_TRACKING_LINK_ROOT'
+    $bad=Copy-ZstdSyntheticValue $linkOutput
+    $bad[0].rows=@((Join-Path $build 'Release\wrong.dll'))
+    Assert-ZstdSyntheticRefusal {Test-ZstdLinkTracking $bad $expected $build $true} '_ZSTD_TRACKING_LINK_OUTPUT'
+    Assert-ZstdSyntheticRefusal {Test-ZstdLinkTracking @($linkOutput[0],$linkOutput[0]) $expected $build $true} '_ZSTD_TRACKING_LINK_GROUPS'
+    $bad=Copy-ZstdSyntheticValue $linkInput
+    $bad[0].rows=@('C:\fixture\stock\unexpected.obj')
+    Assert-ZstdSyntheticRefusal {Test-ZstdLinkTracking $bad $expected $build $false} '_ZSTD_TRACKING_LINK_INPUT'
+    # Four File API compile relation refusals.
+    $broken=Copy-ZstdSyntheticValue $target
+    $broken.sources[1].path=$broken.sources[0].path
+    Assert-ZstdSyntheticRefusal {Get-ZstdGraphCompileReceipt $repo $build $context $broken} '_ZSTD_GRAPH_ROLE'
+    $broken=Copy-ZstdSyntheticValue $target
+    $broken.sources[1].compileGroupIndex=1
+    Assert-ZstdSyntheticRefusal {Get-ZstdGraphCompileReceipt $repo $build $context $broken} '_ZSTD_GRAPH_GROUP'
+    $broken=Copy-ZstdSyntheticValue $target
+    $broken.compileGroups[0].defines=@($broken.compileGroups[0].defines[1..6])
+    Assert-ZstdSyntheticRefusal {Get-ZstdGraphCompileReceipt $repo $build $context $broken} '_ZSTD_GRAPH_DEFINE'
+    $broken=Copy-ZstdSyntheticValue $target
+    $broken.artifacts[0].path='Release\foreign.dll'
+    Assert-ZstdSyntheticRefusal {Get-ZstdGraphCompileReceipt $repo $build $context $broken} '_ZSTD_GRAPH_DLL'
+    # Synthetic parent receipt relation: no file/body ownership is implied.
+    $strong='a'*64
+    $noticeRows=@(
+        ,@('resources/licenses/store-candidate-license-notices.json','licenses/license-notices.json')
+        ,@('third_party/zstd/LICENSE','licenses/third_party/zstd/LICENSE')
+        ,@('third_party/zstd/COMPONENT-NOTICES-1.txt','licenses/third_party/zstd/COMPONENT-NOTICES-1.txt')
+        ,@('third_party/zstd/COMPONENT-NOTICES-2.txt','licenses/third_party/zstd/COMPONENT-NOTICES-2.txt')
+    )
+    $priorNotices=[Collections.Generic.List[object]]::new()
+    $staged=[Collections.Generic.List[object]]::new()
+    for ($i=0; $i -lt $noticeRows.Count; ++$i) {
+        $priorNotices.Add([ordered]@{path=$noticeRows[$i][0];bytes=$i+1;sha256=$strong;mark='synthetic'})
+        $staged.Add([ordered]@{path=$noticeRows[$i][1];bytes=$i+1;sha256=$strong})
+    }
+    $staged.Add([ordered]@{path='bin/libzstd.dll';bytes=41;sha256=$strong})
+    $dataRows=@(0..94 | ForEach-Object {[ordered]@{path=('fixture/'+$_);bytes=1;sha256=$strong}})
+    $objectPins=@($expected.rows | ForEach-Object {[ordered]@{role=$_.name;bytes=1;sha256=$strong}})
+    $fake=[ordered]@{
+        manifest=[ordered]@{sha256=$strong};evidence=[ordered]@{sha256=$strong}
+        source=[ordered]@{archive=[ordered]@{bytes=1;sha256=$strong};roles=@($dataRows[0..62]);notices=$priorNotices.ToArray()}
+        patched=[ordered]@{pins=$dataRows;presence=[ordered]@{original=154;generated=12;total=166}}
+        project=[ordered]@{sha256=$strong};graph=$graph
+        trackingPins=@([ordered]@{role='CL.write.1.tlog';bytes=2;sha256=$strong})
+        compileRead=$resultRead;compileWrite=$resultWrite;resourceRead=$resultRcRead;resourceWrite=$resultRcWrite
+        linkRead=$linkRead;linkWrite=$linkWrite;objects=[ordered]@{roles=$objectPins;bytes=41}
+        dll=[ordered]@{bytes=41;sha256=$strong}
+    }
+    $fakeContext=[ordered]@{notice=[ordered]@{roles=13;sha256=$strong}}
+    $observation=[ordered]@{roles=$staged.ToArray()}
+    $joined=Get-ZstdStagedReceipt $fake $observation $fakeContext
+    Assert-ZstdRelationGate ($joined.stagedNotices.Count -eq 4 -and $joined.dll.bytes -eq 41 -and
+        !$joined.package -and !$joined.retail -and $joined.title -ceq 'UNASSESSED') '_ZSTD_PURE_STAGE'
+    $bad=Copy-ZstdSyntheticValue $observation
+    $bad.roles[0].sha256='b'*64
+    Assert-ZstdSyntheticRefusal {Get-ZstdStagedReceipt $fake $bad $fakeContext} '_ZSTD_STAGED_NOTICE_JOIN'
+    $bad=Copy-ZstdSyntheticValue $observation
+    $bad.roles=@($bad.roles[0..3])
+    Assert-ZstdSyntheticRefusal {Get-ZstdStagedReceipt $fake $bad $fakeContext} '_ZSTD_STAGED_RUNTIME_JOIN'
+    return [ordered]@{graphPositive=1;trackingPositive=6;stagePositive=1;compileC=37;compileCXX=3;resource=1;
+        compileResourceGroups=82;linkGroups=2;parserRefusals=5;compileRefusals=7;linkRefusals=6;graphRefusals=4;stageRefusals=2;
+        targetIo=$false;process=$false;package=$false}
+}

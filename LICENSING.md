@@ -1365,3 +1365,23 @@ The newly authored original adaptations and controls in `tools/ci/flitz_license_
 ### Private stock tag and TLS preview control
 
 The newly authored original expression in `.github/workflows/flitz-semgrep-private-stock-tls-preview.yml` is subject to the applicable Flitz Noncommercial Source License 1.0 terms only to the extent those rights are held. These controls observe the protected stock interpreter, wheel-tag compatibility facts and an inert TLS trust store without network access, supplier loading, installation or activation. Third-party terms and prior grants remain unchanged; no title, commercial distribution, fee clearance, customer licence, Store, scanner or release authority follows.
+
+### Private same-build Zstandard source and object receipt controls
+
+The newly authored original receipt and synthetic verification expression in
+`tools/native_qualification/original_store_classic_zstd_source_receipt.ps1`
+and the newly authored control additions in
+`tools/native_qualification/original_store_classic_graph_core.ps1`,
+`tools/native_qualification/observe_original_store_classic_private_payload.ps1`
+and `.github/workflows/wim-original-store-classic-private-payload.yml`
+are subject to the applicable Flitz Noncommercial Source License 1.0 terms
+only to the extent those rights are held. The companion factual relation
+`tools/native_qualification/zstd_same_build_source_relation.json`, exact
+source identities, upstream notice text, and preexisting vendor and derived
+expression are not designated as owner-original expression. All previously
+applicable grants and upstream license obligations remain unchanged.
+The private same-build source, object, resource, tracking and staged digest
+observations do not establish commercial title, patent clearance, complete
+linker/loader or SDK rights, zero-fee distribution, customer terms, retail
+readiness or Store eligibility, nor authorize packaging, installation,
+signing, release or submission.
