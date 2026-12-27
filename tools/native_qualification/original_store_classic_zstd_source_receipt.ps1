@@ -618,7 +618,62 @@ function Read-ZstdTrackingText([string]$Path,[long]$Cap) {
     return $receipt
 }
 
-function Convert-ZstdTrackingGroup([string]$Text) {
+function Get-ZstdTrackingPathCode([string]$Path) {
+    # Diagnostic-only linear mirror of the existing lexical Get-FullPath
+    # predicates. Never normalize, open, hash or emit the tracked path.
+    $mask=0;$componentOrdinal=-1
+    $driveAbsolute=$Path -cmatch '\A[A-Za-z]:\\'
+    $prefix=if ([string]::IsNullOrWhiteSpace($Path)) {'EMPTY'}
+        elseif ($driveAbsolute) {'DRIVE_ABSOLUTE'}
+        elseif ($Path -cmatch '\A[A-Za-z]:') {'DRIVE_RELATIVE'}
+        elseif ($Path.StartsWith('\\',[StringComparison]::Ordinal)) {'UNC_OR_DEVICE'}
+        elseif ($Path.StartsWith('\',[StringComparison]::Ordinal) -or
+                $Path.StartsWith('/',[StringComparison]::Ordinal)) {'ROOTED'}
+        else {'RELATIVE'}
+    if ([string]::IsNullOrWhiteSpace($Path)) {$mask=$mask -bor 1}
+    if ($Path.Length -gt 1024) {
+        # The strict original rejects this extent before its lexical regex.
+        # Only the constant prefix class and precharged length failure apply.
+        $mask=$mask -bor 2
+        return [ordered]@{mask=$mask;prefix=$prefix;component=$componentOrdinal}
+    }
+    $shape=$driveAbsolute
+    if ($driveAbsolute) {
+        $tail=$Path.Substring(3)
+        $shape=!$tail.StartsWith('\',[StringComparison]::Ordinal) -and
+            !$tail.Contains('\\',[StringComparison]::Ordinal) -and
+            $tail -cnotmatch '[<>:"/|?*\x00-\x1f]'
+        $components=$tail.Split([char]92)
+        for ($component=0;$component -lt $components.Count;++$component) {
+            if ($components[$component] -cmatch '[ .]\z') {
+                $mask=$mask -bor 32
+                if ($componentOrdinal -lt 0) {$componentOrdinal=$component}
+            }
+        }
+    }
+    if (!$shape) {$mask=$mask -bor 4}
+    if ($Path.EndsWith(' ',[StringComparison]::Ordinal)) {$mask=$mask -bor 8}
+    if ($Path -cmatch '(?:\A|\\)\.{1,2}(?:\\|\z)') {$mask=$mask -bor 16}
+    return [ordered]@{mask=$mask;prefix=$prefix;component=$componentOrdinal}
+}
+
+function Write-ZstdTrackingPathHold([string]$Path,[int]$Kind,[int]$Member,[int]$Line,[int]$RootOrdinal) {
+    # Only the six predeclared tracking kinds and already bounded indices
+    # are eligible. Synthetic/default calls never relay a diagnostic.
+    if ($Kind -ge 0 -and $Kind -lt 6 -and $Member -ge 1 -and $Member -le 16 -and
+        $Line -ge 0 -and $Line -lt 131072 -and $RootOrdinal -ge -1 -and $RootOrdinal -lt 256) {
+        $code=Get-ZstdTrackingPathCode $Path
+        if ($code.mask -ge 0 -and $code.mask -le 63 -and $code.component -ge -1 -and
+            $code.component -le 1021 -and $code.prefix -cin @(
+                'EMPTY','DRIVE_ABSOLUTE','DRIVE_RELATIVE','UNC_OR_DEVICE','ROOTED','RELATIVE')) {
+            Write-Information -InformationAction Continue -MessageData (
+                'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_PATH HOLD kind={0} member={1} line={2} root_ordinal={3} prefix={4} mask={5} component={6} body_relay=0' -f
+                $Kind,$Member,$Line,$RootOrdinal,$code.prefix,$code.mask,$code.component)
+        }
+    }
+}
+
+function Convert-ZstdTrackingGroup([string]$Text,[int]$Kind=-1,[int]$Member=-1) {
     # Microsoft read/write tlog grammar: caret roots, pipe-separated full
     # paths, one following path per row. This is intentionally narrower than
     # an arbitrary MSBuild log parser and never resolves or opens its paths.
@@ -644,9 +699,14 @@ function Convert-ZstdTrackingGroup([string]$Text) {
             Assert-ZstdRelationGate ($roots.Count -gt 0 -and $roots.Count -le 256 -and
                 $roots.Count -le 131072-$paths) '_ZSTD_TRACKING_ROOT_CAP'
             $fixed=[Collections.Generic.List[string]]::new()
+            $rootOrdinal=0
             foreach ($rootPath in $roots) {
                 try { $fixed.Add((Get-FullPath $rootPath)) }
-                catch { throw '_ZSTD_TRACKING_PATH' }
+                catch {
+                    try { Write-ZstdTrackingPathHold $rootPath $Kind $Member $i $rootOrdinal }
+                    finally { throw '_ZSTD_TRACKING_PATH' }
+                }
+                ++$rootOrdinal
             }
             $paths+=$roots.Count
             $current=[ordered]@{roots=$fixed.ToArray();rows=[Collections.Generic.List[string]]::new()}
@@ -655,7 +715,10 @@ function Convert-ZstdTrackingGroup([string]$Text) {
             Assert-ZstdRelationGate ($null -ne $current -and $paths -lt 131072 -and
                 $current.rows.Count -lt 16384) '_ZSTD_TRACKING_ROW_CAP'
             try { $current.rows.Add((Get-FullPath $line)) }
-            catch { throw '_ZSTD_TRACKING_PATH' }
+            catch {
+                try { Write-ZstdTrackingPathHold $line $Kind $Member $i -1 }
+                finally { throw '_ZSTD_TRACKING_PATH' }
+            }
             $paths++
         }
     }
@@ -688,7 +751,9 @@ function Get-ZstdTargetTracking([string]$Build) {
         try { $enumerator.Dispose() }
         catch { $script:classicPhysicalCloseKnown=$false; throw }
     }
+    $kindOrdinal=-1
     foreach ($name in $names) {
+        ++$kindOrdinal
         $aggregate=[Collections.Generic.List[object]]::new()
         $regex='\A'+[regex]::Escape($name)+'\.([1-9][0-9]?)\.tlog\z'
         $members=@($files | Where-Object { $_ -match $regex })
@@ -702,7 +767,7 @@ function Get-ZstdTargetTracking([string]$Build) {
             Assert-ZstdRelationGate ($member.Count -eq 1 -and $total -lt 33554432L) '_ZSTD_TRACKING_NUMBER'
             $role=Read-ZstdTrackingText (Join-Path $root $member[0]) ([Math]::Min(8388608L,33554432L-$total))
             $total+=$role.bytes
-            $part=Convert-ZstdTrackingGroup $role.content
+            $part=Convert-ZstdTrackingGroup $role.content $kindOrdinal $number
             Assert-ZstdRelationGate ($aggregate.Count+$part.Count -le 256) '_ZSTD_TRACKING_GROUP_CAP'
             foreach ($group in $part) { $aggregate.Add($group) }
             $pins.Add([ordered]@{role=$expected;bytes=$role.bytes;sha256=$role.sha256;mark=$role.mark})
@@ -1373,6 +1438,41 @@ function Test-ZstdSyntheticRelation {
     Assert-ZstdRelationGate ($removedPositive -eq 1 -and $removedRefused -eq 5) '_ZSTD_REMOVED_PURE'
     Write-Information -InformationAction Continue -MessageData (
         'FLITZ_STORE_CLASSIC_ZSTD_REMOVED_NOTICE_PURE positive=1 refused=5 final_roles=4 exact_absence=1 process=0')
+    # Separate diagnostic-only masks. Prior parser refusals are unchanged.
+    $pathDiagnosticCases=@(
+        ,@('C:\fixture\leaf','DRIVE_ABSOLUTE',0,-1)
+        ,@('C:\fixture\','DRIVE_ABSOLUTE',0,-1)
+        ,@('','EMPTY',5,-1)
+        ,@(' ','EMPTY',13,-1)
+        ,@(('C:\'+('a'*1022)),'DRIVE_ABSOLUTE',2,-1)
+        ,@('C:relative','DRIVE_RELATIVE',4,-1)
+        ,@('\\?\C:\fixture\leaf','UNC_OR_DEVICE',4,-1)
+        ,@('\fixture\leaf','ROOTED',4,-1)
+        ,@('relative','RELATIVE',4,-1)
+        ,@('C:\fixture\leaf ','DRIVE_ABSOLUTE',40,1)
+        ,@('C:\.\leaf','DRIVE_ABSOLUTE',48,0)
+        ,@('C:\fixture\leaf.','DRIVE_ABSOLUTE',32,1)
+        ,@('C:\fixture\\leaf','DRIVE_ABSOLUTE',4,-1)
+        ,@('C:\fixture\leaf:stream','DRIVE_ABSOLUTE',4,-1)
+    )
+    $pathClear=0;$pathHeld=0
+    foreach ($case in $pathDiagnosticCases) {
+        $code=Get-ZstdTrackingPathCode $case[0]
+        Assert-ZstdRelationGate ($code.prefix -ceq $case[1] -and $code.mask -eq $case[2] -and
+            $code.component -eq $case[3]) '_ZSTD_TRACKING_PATH_PURE'
+        if ($code.mask -eq 0) {++$pathClear} else {++$pathHeld}
+    }
+    Assert-ZstdRelationGate ($pathClear -eq 2 -and $pathHeld -eq 12) '_ZSTD_TRACKING_PATH_PURE'
+    $badRoot='^relative'+[char]13+[char]10+'C:\fixture\leaf'+[char]13+[char]10
+    $badRow='^C:\fixture\leaf'+[char]13+[char]10+'relative'+[char]13+[char]10
+    foreach ($text in @($badRoot,$badRow)) {
+        $strictCause=''
+        try {$null=Convert-ZstdTrackingGroup $text}
+        catch {$strictCause=$_.Exception.Message}
+        Assert-ZstdRelationGate ($strictCause -ceq '_ZSTD_TRACKING_PATH') '_ZSTD_TRACKING_PATH_PURE'
+    }
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_PATH_DIAGNOSTIC_PURE clear=2 held=12 strict=2 body_relay=0 process=0')
     return [ordered]@{graphPositive=1;trackingPositive=6;stagePositive=1;compileC=37;compileCXX=3;resource=1;
         compileResourceGroups=82;linkGroups=2;parserRefusals=5;compileRefusals=7;linkRefusals=6;graphRefusals=4;stageRefusals=2;
         targetIo=$false;process=$false;package=$false}
