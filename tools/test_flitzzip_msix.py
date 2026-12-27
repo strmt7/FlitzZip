@@ -8,12 +8,14 @@ import hashlib
 import io
 import json
 import os
+import stat
 import struct
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import flitzzip_msix as msix
@@ -749,6 +751,156 @@ class MsixDevelopmentTests(unittest.TestCase):
                     msix.require_opened_stamp(altered, baseline)
         with self.assertRaisesRegex(msix.AdmissionError, "stamp field mask 0xff"):
             msix.require_opened_stamp(tuple(value + 1 for value in baseline), baseline)
+
+    def test_windows_read_views_exact_suffix_birthtime_and_change_time(self) -> None:
+        named = (7, 11, stat.S_IFREG | 0o777, 1, 13, 31, 17, 32)
+        held = (7, 11, stat.S_IFREG | 0o666, 1, 13, 31, 29, 32)
+        reason = "synthetic Windows view refused"
+        msix.windows_file_views("member.ExE", named, held, 17, 17, reason)
+        for extension in (".bat", ".CMD", ".Com"):
+            msix.windows_file_views("member" + extension, named, held, 17, 17, reason)
+        plain = named[:2] + (stat.S_IFREG | 0o666,) + named[3:]
+        msix.windows_file_views("member.exe.txt", plain, held, 17, 17, reason)
+        readonly_named = (7, 11, stat.S_IFREG | 0o555, 1, 13, 31, 17, 33)
+        readonly_held = (7, 11, stat.S_IFREG | 0o444, 1, 13, 31, 29, 33)
+        msix.windows_file_views("member.cmd", readonly_named, readonly_held, 17, 17, reason)
+
+        def changed(values, ordinal, value):
+            return values[:ordinal] + (value,) + values[ordinal + 1 :]
+
+        for ordinal, value in ((0, 8), (1, 12), (2, stat.S_IFREG | 0o777), (3, 2), (4, 14), (5, 32), (7, 33)):
+            with self.subTest(field=ordinal), self.assertRaisesRegex(msix.AdmissionError, reason):
+                msix.windows_file_views("member.exe", named, changed(held, ordinal, value), 17, 17, reason)
+        for ordinal in (0, 1):
+            with self.subTest(zero_identity=ordinal), self.assertRaisesRegex(msix.AdmissionError, reason):
+                msix.windows_file_views(
+                    "member.exe", changed(named, ordinal, 0), changed(held, ordinal, 0), 17, 17, reason
+                )
+        for attrs in (0x410, 0x400):
+            with self.subTest(attrs=attrs), self.assertRaisesRegex(msix.AdmissionError, reason):
+                msix.windows_file_views("member.exe", changed(named, 7, attrs), changed(held, 7, attrs), 17, 17, reason)
+        for name in ("member.txt", "member.exe ", "member.exe."):
+            with self.subTest(name=name), self.assertRaisesRegex(msix.AdmissionError, reason):
+                msix.windows_file_views(name, named, held, 17, 17, reason)
+        for nb, hb in ((17, 18), (18, 17), (0, 0), (True, 1)):
+            with self.subTest(birth=(nb, hb)), self.assertRaisesRegex(msix.AdmissionError, reason):
+                msix.windows_file_views("member.exe", named, held, nb, hb, reason)
+        with self.assertRaisesRegex(msix.AdmissionError, reason):
+            msix.windows_file_views("member.exe", changed(named, 6, 18), held, 17, 17, reason)
+        with self.assertRaisesRegex(msix.AdmissionError, reason):
+            msix.windows_file_views("member.exe", named, changed(held, 6, 0), 17, 17, reason)
+
+    def test_windows_repeat_full_views_and_explicit_close_finalization(self) -> None:
+        named = (7, 11, stat.S_IFREG | 0o777, 1, 13, 31, 17, 32)
+        held = (7, 11, stat.S_IFREG | 0o666, 1, 13, 31, 29, 32)
+        reason = "synthetic Windows view refused"
+        for baseline in (named, held):
+            msix.require_repeat_stamp(baseline, baseline, 17, 17, reason)
+            for ordinal in range(8):
+                modified = tuple(value + int(i == ordinal) for i, value in enumerate(baseline))
+                with self.subTest(field=ordinal), self.assertRaisesRegex(msix.AdmissionError, reason):
+                    msix.require_repeat_stamp(modified, baseline, 17, 17, reason)
+            with self.assertRaisesRegex(msix.AdmissionError, reason):
+                msix.require_repeat_stamp(baseline, baseline, 18, 17, reason)
+        # Existing close finalization is allowed only for a newly written file.
+        finalized = named[:5] + (32,) + named[6:]
+        with self.assertRaisesRegex(msix.AdmissionError, reason):
+            msix.windows_file_views("member.exe", finalized, held, 17, 17, reason)
+        msix.windows_file_views("member.exe", finalized, held, 17, 17, reason, after_write=True)
+        for invalid in (finalized[:1] + (12,) + finalized[2:], finalized[:4] + (14,) + finalized[5:]):
+            with self.assertRaisesRegex(msix.AdmissionError, reason):
+                msix.windows_file_views("member.exe", invalid, held, 17, 17, reason, after_write=True)
+
+    def test_windows_first_named_read_repeat_before_held_close(self) -> None:
+        data = b"abc"
+        path = Path("member.exe")
+
+        def info(mode, ctime, birth, inode=11, extent=len(data)):
+            return SimpleNamespace(
+                st_dev=7, st_ino=inode, st_mode=mode, st_nlink=1, st_size=extent,
+                st_mtime_ns=31, st_ctime_ns=ctime, st_birthtime_ns=birth, st_file_attributes=32,
+            )
+
+        named = info(stat.S_IFREG | 0o777, 17, 17)
+        held = info(stat.S_IFREG | 0o666, 29, 17)
+        for changed in (info(named.st_mode, 18, 17), info(named.st_mode, 17, 18)):
+            context = mock.MagicMock()
+            stream = context.__enter__.return_value
+            stream.fileno.return_value = 123
+            stream.read.side_effect = [data, b""]
+            with (
+                self.subTest(changed=changed),
+                mock.patch.object(Path, "lstat", side_effect=[named, changed]) as named_reads,
+                mock.patch.object(msix.os, "open", return_value=123),
+                mock.patch.object(msix.os, "fdopen", return_value=context),
+                mock.patch.object(msix.os, "fstat", side_effect=[held, held]) as held_reads,
+                mock.patch.object(msix, "read_file_views", return_value=(msix.stamp(held), 17)),
+                self.assertRaisesRegex(msix.AdmissionError, "first named file changed during read"),
+            ):
+                msix.stable_read(path, msix.stamp(named), len(data), len(data))
+            self.assertEqual(named_reads.call_count, 2)
+            self.assertEqual(held_reads.call_count, 2)
+            self.assertEqual(stream.read.call_count, 2)
+            context.__exit__.assert_called_once()
+        context = mock.MagicMock()
+        stream = context.__enter__.return_value
+        stream.fileno.return_value = 123
+        stream.read.side_effect = [data, b""]
+        with (
+            mock.patch.object(Path, "lstat", side_effect=[named, named, named]) as named_reads,
+            mock.patch.object(msix.os, "open", return_value=123),
+            mock.patch.object(msix.os, "fdopen", return_value=context),
+            mock.patch.object(msix.os, "fstat", side_effect=[held, held]),
+            mock.patch.object(msix, "read_file_views", return_value=(msix.stamp(held), 17)),
+        ):
+            self.assertEqual(
+                msix.stable_read(path, msix.stamp(named), len(data), len(data)),
+                (hashlib.sha256(data).hexdigest(), data),
+            )
+        self.assertEqual(named_reads.call_count, 3)
+        context.__exit__.assert_called_once()
+
+    def test_windows_projection_first_named_repeat_before_output_flush(self) -> None:
+        data = b"abc"
+        source, destination = Path("source.exe"), Path("destination.exe")
+
+        def info(mode, ctime, birth, inode=11, extent=len(data)):
+            return SimpleNamespace(
+                st_dev=7, st_ino=inode, st_mode=mode, st_nlink=1, st_size=extent,
+                st_mtime_ns=31, st_ctime_ns=ctime, st_birthtime_ns=birth, st_file_attributes=32,
+            )
+
+        named = info(stat.S_IFREG | 0o777, 17, 17)
+        held = info(stat.S_IFREG | 0o666, 29, 17)
+        target = info(stat.S_IFREG | 0o666, 40, 40, inode=12, extent=0)
+        row = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+        for changed in (info(named.st_mode, 18, 17), info(named.st_mode, 17, 18)):
+            source_context, target_context = mock.MagicMock(), mock.MagicMock()
+            src, dst = source_context.__enter__.return_value, target_context.__enter__.return_value
+            src.fileno.return_value, dst.fileno.return_value = 123, 124
+            src.read.side_effect = [data, b""]
+            dst.write.return_value = len(data)
+            with (
+                self.subTest(changed=changed),
+                mock.patch.object(msix, "canonical", return_value=source),
+                mock.patch.object(msix, "projection_absent"),
+                mock.patch.object(Path, "lstat", side_effect=[named, changed]) as named_reads,
+                mock.patch.object(msix.os, "open", side_effect=[123, 124]),
+                mock.patch.object(msix.os, "fdopen", side_effect=[source_context, target_context]),
+                mock.patch.object(msix.os, "fstat", side_effect=[held, target, held]) as held_reads,
+                mock.patch.object(msix, "read_file_views", return_value=(msix.stamp(held), 17)),
+                mock.patch.object(msix.os, "fsync") as flushed,
+                self.assertRaisesRegex(msix.AdmissionError, "projection first named source changed"),
+            ):
+                msix.projection_copy_member(source, destination, msix.stamp(named), row)
+            self.assertEqual(named_reads.call_count, 2)
+            self.assertEqual(held_reads.call_count, 3)
+            self.assertEqual(src.read.call_count, 2)
+            dst.write.assert_called_once_with(data)
+            dst.flush.assert_not_called()
+            flushed.assert_not_called()
+            target_context.__exit__.assert_called_once()
+            source_context.__exit__.assert_called_once()
 
     def test_current_application_notice_and_component_notices_are_required(self) -> None:
         baseline = copy.deepcopy(self.notices)
