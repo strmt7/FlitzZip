@@ -31,7 +31,7 @@ option(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
        "Enable the historical wimlib engineering route (not Store eligible)"
        ON)
 option(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
-       "Build the private CPU-only Store baseline or explicit classic derivative"
+       "Build private CPU-only Store baseline or explicit classic derivative"
        OFF)
 option(
   FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE
@@ -1359,7 +1359,8 @@ if(FLITZZIP_BUILD_TESTS)
              COMMAND flitzzip_wim_store_classic_candidate_tests)
     set_tests_properties(
       flitzzip_wim_store_classic_candidate_tests
-      PROPERTIES TIMEOUT 60 LABELS "correctness;original-store-classic-candidate")
+      PROPERTIES TIMEOUT 60
+                 LABELS "correctness;original-store-classic-candidate")
   elseif(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
     add_executable(flitzzip_wim_store_candidate_tests
                    tests/cpp/test_wim_store_candidate_unavailable.cpp)
