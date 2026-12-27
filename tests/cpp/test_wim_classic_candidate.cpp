@@ -2585,6 +2585,67 @@ TEST_CASE(wim_classic_streamed_security_references_verification_candidate) {
         "classic streamed security-reference WIM candidate supports verification only";
     constexpr std::string_view refused =
         "classic streamed security-reference WIM candidate profile or content refused: ";
+    // Finite diagnostic for this synthetic test only. Neither paths nor exception text leave the test.
+    // Codes 1/2/3 are exact families; 100+n is a listed new-observer predicate, 199 an unlisted suffix.
+    const auto refusal_code = [&](std::string_view message) {
+        if (message.starts_with(verify_only))
+            return 1U;
+        if (message.starts_with("split WIM (.swm) verification is not implemented yet"))
+            return 2U;
+        if (message.starts_with("classic streamed WIM candidate profile or content refused: raw security table held"))
+            return 3U;
+        if (message.starts_with("classic streamed WIM candidate profile or content refused:"))
+            return 4U;
+        if (message == refused)
+            return 5U;
+        if (!message.starts_with(refused))
+            return 0U;
+        message.remove_prefix(refused.size());
+        constexpr std::array<std::string_view, 20U> predicates{"classic stream resource digest mismatch",
+                                                               "security dentry reference index",
+                                                               "security prefix count",
+                                                               "security prefix table alignment",
+                                                               "security dentry data reference closure",
+                                                               "lookup part or references",
+                                                               "security dentry reserved",
+                                                               "security dentry data hash missing",
+                                                               "raw extent mismatch",
+                                                               "classic stream decoder refusal",
+                                                               "classic streamed security reference profile",
+                                                               "classic stream raw extent",
+                                                               "classic streamed security reference relation closure",
+                                                               "classic streamed security reference proof closure",
+                                                               "zero lookup hash",
+                                                               "unsupported resource flags",
+                                                               "compressed resource geometry",
+                                                               "classic stream invalid chunk extent",
+                                                               "security dentry data entry",
+                                                               "security prefix duplicate descriptor"};
+        for (std::size_t n = 0U; n < predicates.size(); ++n) {
+            if (message.starts_with(predicates[n]))
+                return 100U + static_cast<unsigned>(n);
+        }
+        return 199U;
+    };
+    const auto scoped_refusal = [&](auto&& action, std::string_view expected, unsigned phase, std::size_t ordinal) {
+        bool observed = false;
+        try {
+            action();
+        } catch (const flitzzip::ArchiveError& error) {
+            const bool match = std::string_view(error.what()).starts_with(expected);
+            if (!match) {
+                std::cout << "FLITZ_WIM_SECURITY_REFERENCE_REFUSAL_DIAGNOSTIC phase=" << phase << " ordinal=" << ordinal
+                          << " expected_code=" << refusal_code(expected)
+                          << " actual_code=" << refusal_code(error.what()) << '\n';
+            }
+            REQUIRE_TRUE(match);
+            observed = true;
+        }
+        if (!observed)
+            std::cout << "FLITZ_WIM_SECURITY_REFERENCE_REFUSAL_DIAGNOSTIC phase=" << phase << " ordinal=" << ordinal
+                      << " expected_code=" << refusal_code(expected) << " actual_code=255\n";
+        REQUIRE_TRUE(observed);
+    };
     constexpr std::array<std::string_view, 18U> positive_sha256{
         "59aee4e8d6269591e874e59369171115fd21458daf5e6c1fcd11619661ccd116",
         "83d656faf55711c9b4257c52130e3c0a40d9d48adc85418c492a8cf7c3e54798",
@@ -2650,18 +2711,18 @@ TEST_CASE(wim_classic_streamed_security_references_verification_candidate) {
     std::size_t positive = 0U, raw = 0U, packed = 0U, old_positive = 0U, old_refused = 0U;
     std::size_t mutations = 0U, completion = 0U, no_complete = 0U, held = 0U, retired = 0U, verify_only_count = 0U;
     std::size_t strong_count = 0U;
-    const auto reject_output = [&](const std::filesystem::path& path) {
-        require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(path, checkpoint, candidate); },
-                                verify_only);
-        require_archive_refusal(
-            [&] { (void)flitzzip::extract_wim_with_backend(path, output, false, progress, candidate); }, verify_only);
+    const auto reject_output = [&](const std::filesystem::path& path, std::size_t ordinal) {
+        scoped_refusal([&] { (void)flitzzip::inspect_wim_with_backend(path, checkpoint, candidate); }, verify_only, 1U,
+                       ordinal);
+        scoped_refusal([&] { (void)flitzzip::extract_wim_with_backend(path, output, false, progress, candidate); },
+                       verify_only, 2U, ordinal);
         verify_only_count += 2U;
         REQUIRE_EQ(forbidden_callbacks, 0U);
         REQUIRE_TRUE(!std::filesystem::exists(output));
     };
-    reject_output(missing);
-    require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(root / "absent.swm", progress, candidate); },
-                            "split WIM (.swm) verification is not implemented yet");
+    reject_output(missing, 18U);
+    scoped_refusal([&] { (void)flitzzip::verify_wim_with_backend(root / "absent.swm", progress, candidate); },
+                   "split WIM (.swm) verification is not implemented yet", 3U, 0U);
     REQUIRE_EQ(forbidden_callbacks, 0U);
     const auto write_excluded = [](const std::filesystem::path& path) {
         const auto writer = CreateFileW(flitzzip::windows_api_path(path).c_str(), GENERIC_WRITE,
@@ -2734,14 +2795,14 @@ TEST_CASE(wim_classic_streamed_security_references_verification_candidate) {
             stats(flitzzip::verify_wim_with_backend(archive, on_progress, candidate), selected.bytes.size());
             REQUIRE_EQ(completed, 1U);
             completion += completed;
-            reject_output(archive);
+            reject_output(archive, positive);
             if (row == 0U) {
                 stats(flitzzip::verify_wim_with_backend(archive, {}, previous), selected.bytes.size());
                 ++old_positive;
             } else {
-                require_archive_refusal(
-                    [&] { (void)flitzzip::verify_wim_with_backend(archive, {}, previous); },
-                    "classic streamed WIM candidate profile or content refused: raw security table held");
+                scoped_refusal([&] { (void)flitzzip::verify_wim_with_backend(archive, {}, previous); },
+                               "classic streamed WIM candidate profile or content refused: raw security table held", 4U,
+                               positive);
                 ++old_refused;
             }
             if (codec == wim::Codec::none)
@@ -2752,10 +2813,11 @@ TEST_CASE(wim_classic_streamed_security_references_verification_candidate) {
             retire(archive, selected.bytes.size(), before);
         }
     }
-    const auto negative = [&](const std::filesystem::path& archive, wim::View body, std::string_view predicate) {
+    const auto negative = [&](const std::filesystem::path& archive, wim::View body, std::string_view predicate,
+                              unsigned phase, std::size_t ordinal) {
         const auto before = write_fixture(archive, body);
         std::size_t completed = 0U;
-        require_archive_refusal(
+        scoped_refusal(
             [&] {
                 (void)flitzzip::verify_wim_with_backend(
                     archive,
@@ -2768,7 +2830,7 @@ TEST_CASE(wim_classic_streamed_security_references_verification_candidate) {
                     },
                     candidate);
             },
-            predicate);
+            predicate, phase, ordinal);
         REQUIRE_EQ(completed, 0U);
         ++no_complete;
         retire(archive, body.size(), before);
@@ -2784,11 +2846,11 @@ TEST_CASE(wim_classic_streamed_security_references_verification_candidate) {
         // their exact first failure need not be the same decoder predicate.
         const auto reason =
             row.decoder_calls != 0U ? std::string(refused) : std::string(refused) + std::string(row.predicate);
-        negative(root / ("mutation-" + std::to_string(i) + ".wim"), selected.bytes, reason);
+        negative(root / ("mutation-" + std::to_string(i) + ".wim"), selected.bytes, reason, 5U, i);
         ++mutations;
     }
     const auto multi = mf::fixture(mf::originals(), wim::Codec::none);
-    negative(root / "multi.wim", multi, std::string(refused) + "classic streamed security reference profile");
+    negative(root / "multi.wim", multi, std::string(refused) + "classic streamed security reference profile", 6U, 0U);
     const auto baseline = root / "positive-3.wim";
     const auto base = sf::fixture(1U, wim::Codec::none);
     const auto initial = std::string(reinterpret_cast<const char*>(base.bytes.data()), base.bytes.size());
