@@ -657,7 +657,56 @@ function Get-ZstdTrackingPathCode([string]$Path) {
     return [ordered]@{mask=$mask;prefix=$prefix;component=$componentOrdinal}
 }
 
-function Write-ZstdTrackingPathHold([string]$Path,[int]$Kind,[int]$Member,[int]$Line,[int]$RootOrdinal) {
+function Get-ZstdExtendedObjectAlias([string]$Path,[int]$Kind,[int]$Member,[int]$RootOrdinal,
+                                     [int]$AcceptedBefore,$Group,$Expected) {
+    # The Win32 extended DOS prefix bypasses automatic parsing. Only a
+    # lexical remainder already satisfying the original strict grammar and
+    # exactly matching an independently fixed owned object for this CL.write
+    # group is related to that existing canonical role. Never open, normalize
+    # or derive a filesystem path from a logged value.
+    $out=[ordered]@{namespace='ORDINARY';tailMask=-1;object=0;group=0;value=$null}
+    if (!$Path.StartsWith('\\',[StringComparison]::Ordinal)) {return $out}
+    $out.namespace='UNC_OTHER'
+    if ($Path.StartsWith('\\.\',[StringComparison]::Ordinal)) {$out.namespace='DOS_DEVICE';return $out}
+    if (!$Path.StartsWith('\\?\',[StringComparison]::Ordinal)) {return $out}
+    $tail=$Path.Substring(4)
+    if ($tail.StartsWith('UNC\',[StringComparison]::OrdinalIgnoreCase)) {$out.namespace='EXTENDED_UNC';return $out}
+    if ($tail.StartsWith('Volume{',[StringComparison]::OrdinalIgnoreCase)) {$out.namespace='EXTENDED_VOLUME';return $out}
+    if ($tail -cnotmatch '\A[A-Za-z]:\\') {$out.namespace='EXTENDED_OTHER';return $out}
+    $out.namespace='EXTENDED_DOS'
+    $code=Get-ZstdTrackingPathCode $tail
+    $out.tailMask=$code.mask
+    if ($code.mask -ne 0 -or $code.prefix -cne 'DRIVE_ABSOLUTE' -or
+        $Kind -ne 1 -or $Member -lt 1 -or $Member -gt 16 -or $RootOrdinal -ne -1 -or
+        $AcceptedBefore -lt 0 -or $AcceptedBefore -ge 40 -or $null -eq $Group -or $null -eq $Expected) {
+        return $out
+    }
+    if ($Expected.objects -isnot [Collections.Generic.Dictionary[string,object]] -or
+        $Expected.sources -isnot [Collections.Generic.Dictionary[string,object]] -or
+        $Expected.objects.Count -ne 41 -or $Expected.sources.Count -ne 41 -or
+        !$Expected.objects.ContainsKey($tail)) {return $out}
+    $row=$Expected.objects[$tail]
+    if ($row.language -cnotin @('C','CXX') -or
+        $row.name -cnotmatch '\A[A-Za-z0-9_-]+\.obj\z' -or
+        ![string]::Equals($tail,$row.object,[StringComparison]::OrdinalIgnoreCase)) {return $out}
+    $out.object=1
+    $matches=0
+    foreach ($rootPath in $Group.roots) {
+        if ($Expected.sources.ContainsKey($rootPath) -and
+            [string]::Equals($Expected.sources[$rootPath].object,$row.object,[StringComparison]::OrdinalIgnoreCase)) {
+            ++$matches
+        }
+    }
+    if ($matches -ne 1) {return $out}
+    $out.group=1
+    # Return the independently predeclared canonical object, not the logged
+    # remainder. The original strict compile/root/output joins still apply.
+    $out.value=$row.object
+    return $out
+}
+
+function Write-ZstdTrackingPathHold([string]$Path,[int]$Kind,[int]$Member,[int]$Line,[int]$RootOrdinal,
+                                   $Alias=$null,[int]$AcceptedBefore=-1) {
     # Only the six predeclared tracking kinds and already bounded indices
     # are eligible. Synthetic/default calls never relay a diagnostic.
     if ($Kind -ge 0 -and $Kind -lt 6 -and $Member -ge 1 -and $Member -le 16 -and
@@ -669,11 +718,25 @@ function Write-ZstdTrackingPathHold([string]$Path,[int]$Kind,[int]$Member,[int]$
             Write-Information -InformationAction Continue -MessageData (
                 'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_PATH HOLD kind={0} member={1} line={2} root_ordinal={3} prefix={4} mask={5} component={6} body_relay=0' -f
                 $Kind,$Member,$Line,$RootOrdinal,$code.prefix,$code.mask,$code.component)
+            if ($code.prefix -ceq 'UNC_OR_DEVICE') {
+                if ($null -eq $Alias) {
+                    $Alias=Get-ZstdExtendedObjectAlias $Path $Kind $Member $RootOrdinal $AcceptedBefore $null $null
+                }
+                if ($Alias.namespace -cin @('EXTENDED_DOS','EXTENDED_UNC','EXTENDED_VOLUME',
+                        'EXTENDED_OTHER','DOS_DEVICE','UNC_OTHER') -and $Alias.tailMask -ge -1 -and
+                    $Alias.tailMask -le 63 -and $Alias.object -in @(0,1) -and $Alias.group -in @(0,1) -and
+                    $AcceptedBefore -ge -1 -and $AcceptedBefore -le 40) {
+                    Write-Information -InformationAction Continue -MessageData (
+                        'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_ALIAS HOLD namespace={0} tail_mask={1} expected_object={2} expected_group={3} accepted_before={4} body_relay=0' -f
+                        $Alias.namespace,$Alias.tailMask,$Alias.object,$Alias.group,$AcceptedBefore)
+                }
+            }
         }
     }
 }
 
-function Convert-ZstdTrackingGroup([string]$Text,[int]$Kind=-1,[int]$Member=-1) {
+function Convert-ZstdTrackingGroup([string]$Text,[int]$Kind=-1,[int]$Member=-1,$Expected=$null,
+                                   [int[]]$AliasCount=$null) {
     # Microsoft read/write tlog grammar: caret roots, pipe-separated full
     # paths, one following path per row. This is intentionally narrower than
     # an arbitrary MSBuild log parser and never resolves or opens its paths.
@@ -716,8 +779,20 @@ function Convert-ZstdTrackingGroup([string]$Text,[int]$Kind=-1,[int]$Member=-1) 
                 $current.rows.Count -lt 16384) '_ZSTD_TRACKING_ROW_CAP'
             try { $current.rows.Add((Get-FullPath $line)) }
             catch {
-                try { Write-ZstdTrackingPathHold $line $Kind $Member $i -1 }
-                finally { throw '_ZSTD_TRACKING_PATH' }
+                $accepted=$false;$alias=$null
+                $acceptedBefore=if ($null -ne $AliasCount -and $AliasCount.Length -eq 1) {$AliasCount[0]} else {-1}
+                try {
+                    $alias=Get-ZstdExtendedObjectAlias $line $Kind $Member -1 $acceptedBefore $current $Expected
+                    if ($null -ne $alias.value -and $acceptedBefore -ge 0 -and $acceptedBefore -lt 40) {
+                        $current.rows.Add($alias.value)
+                        $AliasCount[0]=$acceptedBefore+1;$accepted=$true
+                    }
+                    if (!$accepted) {
+                        Write-ZstdTrackingPathHold $line $Kind $Member $i -1 $alias $acceptedBefore
+                    }
+                } finally {
+                    if (!$accepted) {throw '_ZSTD_TRACKING_PATH'}
+                }
             }
             $paths++
         }
@@ -727,7 +802,7 @@ function Convert-ZstdTrackingGroup([string]$Text,[int]$Kind=-1,[int]$Member=-1) 
     return ,$groups.ToArray()
 }
 
-function Get-ZstdTargetTracking([string]$Build) {
+function Get-ZstdTargetTracking([string]$Build,$Expected) {
     $root=Join-Path $Build 'libzstd_shared.dir\Release\libzstd_shared.tlog'
     $null=Get-ParentReceipt $root
     $before=Get-DirectoryMark $root
@@ -751,7 +826,7 @@ function Get-ZstdTargetTracking([string]$Build) {
         try { $enumerator.Dispose() }
         catch { $script:classicPhysicalCloseKnown=$false; throw }
     }
-    $kindOrdinal=-1
+    $kindOrdinal=-1;[int[]]$aliasCount=@(0)
     foreach ($name in $names) {
         ++$kindOrdinal
         $aggregate=[Collections.Generic.List[object]]::new()
@@ -767,7 +842,7 @@ function Get-ZstdTargetTracking([string]$Build) {
             Assert-ZstdRelationGate ($member.Count -eq 1 -and $total -lt 33554432L) '_ZSTD_TRACKING_NUMBER'
             $role=Read-ZstdTrackingText (Join-Path $root $member[0]) ([Math]::Min(8388608L,33554432L-$total))
             $total+=$role.bytes
-            $part=Convert-ZstdTrackingGroup $role.content $kindOrdinal $number
+            $part=Convert-ZstdTrackingGroup $role.content $kindOrdinal $number $Expected $aliasCount
             Assert-ZstdRelationGate ($aggregate.Count+$part.Count -le 256) '_ZSTD_TRACKING_GROUP_CAP'
             foreach ($group in $part) { $aggregate.Add($group) }
             $pins.Add([ordered]@{role=$expected;bytes=$role.bytes;sha256=$role.sha256;mark=$role.mark})
@@ -775,8 +850,12 @@ function Get-ZstdTargetTracking([string]$Build) {
         $groups[$name]=$aggregate.ToArray()
     }
     Assert-ZstdRelationGate ((Get-DirectoryMark $root) -ceq $before -and
-        $pins.Count -ge 6 -and $pins.Count -le 96 -and $total -le 33554432L) '_ZSTD_TRACKING_REPEAT'
-    return [ordered]@{pins=$pins.ToArray();groups=$groups;bytes=$total;directoryMark=$before}
+        $pins.Count -ge 6 -and $pins.Count -le 96 -and $total -le 33554432L -and
+        $aliasCount[0] -ge 0 -and $aliasCount[0] -le 40) '_ZSTD_TRACKING_REPEAT'
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_ALIAS_OBSERVED extended_owned_object_rows={0} body_relay=0' -f $aliasCount[0])
+    return [ordered]@{pins=$pins.ToArray();groups=$groups;bytes=$total;directoryMark=$before;
+        extendedOwnedObjectRows=$aliasCount[0]}
 }
 
 function Get-ZstdExpectedObjectRow([string]$Repo,[string]$Build,$Context) {
@@ -1027,7 +1106,7 @@ function Get-ZstdBuildTrackingReceipt([string]$Repo,[string]$Build,$Context,$Exp
         (Get-ZstdEvidenceDigest $projectAfter) -ceq (Get-ZstdEvidenceDigest $ProjectBefore) -and
         $GraphCompile.counts.C -eq 37 -and $GraphCompile.counts.CXX -eq 3 -and
         $GraphCompile.counts.RC -eq 1 -and $GraphCompile.roles.Count -eq 41) '_ZSTD_SOURCE_POSTLINK_REPEAT'
-    $tracking=Get-ZstdTargetTracking $Build
+    $tracking=Get-ZstdTargetTracking $Build $Expected
     $compileRead=Test-ZstdCompileTracking $tracking.groups['CL.read'] $Expected $false $false $Repo $fresh
     $compileWrite=Test-ZstdCompileTracking $tracking.groups['CL.write'] $Expected $false $true $Repo $fresh
     $resourceRead=Test-ZstdCompileTracking $tracking.groups['rc.read'] $Expected $true $false $Repo $fresh
@@ -1047,6 +1126,7 @@ function Get-ZstdBuildTrackingReceipt([string]$Repo,[string]$Build,$Context,$Exp
         evidence=[ordered]@{bytes=$fresh.evidenceRole.bytes;sha256=$fresh.evidenceRole.sha256;mark=$fresh.evidenceRole.mark}
         source=$sourceAfter;patched=$patchedAfter;project=$projectAfter;graph=$GraphCompile
         trackingPins=$tracking.pins;trackingBytes=$tracking.bytes;trackingDirectoryMark=$tracking.directoryMark
+        extendedOwnedObjectRows=$tracking.extendedOwnedObjectRows
         compileRead=$compileRead;compileWrite=$compileWrite;resourceRead=$resourceRead;resourceWrite=$resourceWrite
         linkRead=$linkRead;linkWrite=$linkWrite;objects=$built;dll=$dll
     }
@@ -1068,7 +1148,9 @@ function Get-ZstdStagedReceipt($Proof,$Observation,$Context) {
         $held.Add([ordered]@{path=$path;bytes=$next[0].bytes;sha256=$next[0].sha256})
     }
     $runtime=@($Observation.roles | Where-Object { $_.path -ceq 'bin/libzstd.dll' })
-    Assert-ZstdRelationGate ($runtime.Count -eq 1 -and $runtime[0].bytes -eq $Proof.dll.bytes -and
+    Assert-ZstdRelationGate ($Proof.extendedOwnedObjectRows -is [int] -and
+        $Proof.extendedOwnedObjectRows -ge 0 -and $Proof.extendedOwnedObjectRows -le 40 -and
+        $runtime.Count -eq 1 -and $runtime[0].bytes -eq $Proof.dll.bytes -and
         $runtime[0].sha256 -ceq $Proof.dll.sha256 -and $Proof.source.roles.Count -eq 63 -and
         $Proof.patched.pins.Count -eq 95 -and $Proof.patched.presence.Count -eq 9 -and
         $Proof.patched.presence.upstreamEvidence -eq 154 -and $Proof.patched.presence.retainedOriginal -eq 153 -and
@@ -1092,7 +1174,8 @@ function Get-ZstdStagedReceipt($Proof,$Observation,$Context) {
         tracking=@($Proof.trackingPins | ForEach-Object {[ordered]@{
             role=$_.role;bytes=$_.bytes;sha256=$_.sha256}})
         declaredReads=[ordered]@{compiler=$Proof.compileRead;resource=$Proof.resourceRead;linker=$Proof.linkRead}
-        declaredWrites=[ordered]@{compiler=$Proof.compileWrite;resource=$Proof.resourceWrite;linker=$Proof.linkWrite}
+        declaredWrites=[ordered]@{compiler=$Proof.compileWrite;resource=$Proof.resourceWrite;linker=$Proof.linkWrite;
+            extendedOwnedObjectRows=$Proof.extendedOwnedObjectRows}
         objects=@($Proof.objects.roles | ForEach-Object {[ordered]@{
             role=$_.role;bytes=$_.bytes;sha256=$_.sha256}})
         objectBytes=$Proof.objects.bytes
@@ -1326,6 +1409,7 @@ function Test-ZstdSyntheticRelation {
             generatedRelations=12;retainedGenerated=9;removedGenerated=3;retainedTotal=162;removedTotal=4;accountedTotal=166}}
         project=[ordered]@{sha256=$strong};graph=$graph
         trackingPins=@([ordered]@{role='CL.write.1.tlog';bytes=2;sha256=$strong})
+        extendedOwnedObjectRows=0
         compileRead=$resultRead;compileWrite=$resultWrite;resourceRead=$resultRcRead;resourceWrite=$resultRcWrite
         linkRead=$linkRead;linkWrite=$linkWrite;objects=[ordered]@{roles=$objectPins;bytes=41}
         dll=[ordered]@{bytes=41;sha256=$strong}
@@ -1333,7 +1417,8 @@ function Test-ZstdSyntheticRelation {
     $fakeContext=[ordered]@{notice=[ordered]@{roles=13;sha256=$strong}}
     $observation=[ordered]@{roles=$staged.ToArray()}
     $joined=Get-ZstdStagedReceipt $fake $observation $fakeContext
-    Assert-ZstdRelationGate ($joined.stagedNotices.Count -eq 4 -and $joined.dll.bytes -eq 41 -and
+    Assert-ZstdRelationGate ($joined.declaredWrites.extendedOwnedObjectRows -eq 0 -and
+        $joined.stagedNotices.Count -eq 4 -and $joined.dll.bytes -eq 41 -and
         !$joined.package -and !$joined.retail -and $joined.title -ceq 'UNASSESSED') '_ZSTD_PURE_STAGE'
     $bad=Copy-ZstdSyntheticValue $observation
     $bad.roles[0].sha256='b'*64
@@ -1473,6 +1558,35 @@ function Test-ZstdSyntheticRelation {
     }
     Write-Information -InformationAction Continue -MessageData (
         'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_PATH_DIAGNOSTIC_PURE clear=2 held=12 strict=2 body_relay=0 process=0')
+    # Exact same-group extended DOS object lexical relation, never path I/O.
+    $first=$writeGroups[0];$firstObject=$expected.sources[$first.roots[0]].object
+    $extended='\\?\'+$firstObject.ToUpperInvariant()
+    [int[]]$counts=@(0)
+    $expanded=Convert-ZstdTrackingGroup (Convert-ZstdSyntheticTracking @([ordered]@{
+        roots=$first.roots;rows=@($extended)})) 1 1 $expected $counts
+    Assert-ZstdRelationGate ($expanded.Count -eq 1 -and $expanded[0].rows.Count -eq 1 -and
+        $expanded[0].rows[0] -ceq $firstObject -and $counts[0] -eq 1) '_ZSTD_TRACKING_ALIAS_PURE'
+    $aliasCases=@(
+        ,@($extended,0,1,-1,0,$first,'EXTENDED_DOS',0,0,0)
+        ,@($extended,1,1,0,0,$first,'EXTENDED_DOS',0,0,0)
+        ,@($extended,1,1,-1,40,$first,'EXTENDED_DOS',0,0,0)
+        ,@(('\\?\'+(Join-Path $expected.objectRoot 'bad.obj')),1,1,-1,0,$first,'EXTENDED_DOS',0,0,0)
+        ,@(('\\?\'+$writeGroups[1].rows[0]),1,1,-1,0,$first,'EXTENDED_DOS',0,1,0)
+        ,@(('\\.\'+$firstObject),1,1,-1,0,$first,'DOS_DEVICE',-1,0,0)
+        ,@('\\?\UNC\server\share\leaf.obj',1,1,-1,0,$first,'EXTENDED_UNC',-1,0,0)
+        ,@('\\?\Volume{00112233-4455-6677-8899-aabbccddeeff}\leaf.obj',1,1,-1,0,$first,'EXTENDED_VOLUME',-1,0,0)
+        ,@('\\?\other\leaf.obj',1,1,-1,0,$first,'EXTENDED_OTHER',-1,0,0)
+        ,@('\\server\share\leaf.obj',1,1,-1,0,$first,'UNC_OTHER',-1,0,0)
+        ,@(('\\?\'+$expected.objectRoot+'\.\'+[IO.Path]::GetFileName($firstObject)),1,1,-1,0,$first,'EXTENDED_DOS',48,0,0)
+        ,@(('\\?\'+$rcWrite.rows[0]),1,1,-1,0,$rcWrite,'EXTENDED_DOS',0,0,0)
+    )
+    foreach ($case in $aliasCases) {
+        $alias=Get-ZstdExtendedObjectAlias $case[0] $case[1] $case[2] $case[3] $case[4] $case[5] $expected
+        Assert-ZstdRelationGate ($null -eq $alias.value -and $alias.namespace -ceq $case[6] -and
+            $alias.tailMask -eq $case[7] -and $alias.object -eq $case[8] -and $alias.group -eq $case[9]) '_ZSTD_TRACKING_ALIAS_PURE'
+    }
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_ALIAS_PURE positive=1 refused=12 closed_object_group=1 body_relay=0 process=0')
     return [ordered]@{graphPositive=1;trackingPositive=6;stagePositive=1;compileC=37;compileCXX=3;resource=1;
         compileResourceGroups=82;linkGroups=2;parserRefusals=5;compileRefusals=7;linkRefusals=6;graphRefusals=4;stageRefusals=2;
         targetIo=$false;process=$false;package=$false}

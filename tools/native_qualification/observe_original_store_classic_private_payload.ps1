@@ -30,7 +30,7 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',96451L,'fd1d0521c8cdbf6d094a5c45a374ddaba0df2d322f01a136a37a0c8f8c061da7')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',104015L,'c2a49e741a80b89f257f2bf7a3e1217564092e234762ede4ecd76a58dcd05365')
     ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'f4a1ccbb49d6adf63b393a948a08ee74133969dcd893afbcb40e2a908500be1d')
 )
 $ClassicPhysicalInputRoles = @(
@@ -796,8 +796,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=96451;rawSha='fd1d0521c8cdbf6d094a5c45a374ddaba0df2d322f01a136a37a0c8f8c061da7'
-            canonicalBytes=94972;canonicalSha='14d4da174480a66c862e43f1517df22511b806de19ba436f5d2910088b8bc92e'}
+            rawBytes=104015;rawSha='c2a49e741a80b89f257f2bf7a3e1217564092e234762ede4ecd76a58dcd05365'
+            canonicalBytes=102422;canonicalSha='8d9ebb34efde3d4b46e673e97f596a79e995460b99a558d823d45796ea3f8287'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
@@ -843,7 +843,7 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                     'Test-ZstdSourceRoster', 'Get-ZstdNoticePresenceCode', 'Test-ZstdRemovedNoticeAbsence',
                     'Test-ZstdNoticePresence', 'Get-ZstdPatchedSourceReceipt',
                     'Get-ZstdGraphCompileReceipt', 'Read-ZstdTrackingText', 'Get-ZstdTrackingPathCode',
-                    'Write-ZstdTrackingPathHold', 'Convert-ZstdTrackingGroup',
+                    'Get-ZstdExtendedObjectAlias', 'Write-ZstdTrackingPathHold', 'Convert-ZstdTrackingGroup',
                     'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRow', 'Get-ZstdTargetProject',
                     'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Test-ZstdLinkTracking',
                     'Get-ZstdObjectReceipt', 'Get-ZstdEvidenceDigest', 'Get-ZstdBuildTrackingReceipt',
@@ -851,7 +851,7 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                 )
                 $declared=@($program.EndBlock.Statements)
                 Assert-MetadataGate ($null -eq $program.BeginBlock -and $null -eq $program.ProcessBlock -and
-                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 28)
+                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 29)
                 for ($i=0; $i -lt $expected.Count; ++$i) {
                     Assert-MetadataGate ($declared[$i] -is [Management.Automation.Language.FunctionDefinitionAst] -and
                         $declared[$i].Name -ceq $expected[$i])
