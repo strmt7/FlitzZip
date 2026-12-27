@@ -1895,7 +1895,7 @@ jobs:
   ruff-format-crawl-direct-fixed2-r1:
     name: "Exact previously verified Ruff private Linux direct-child fixed2 format and no-fix"
     if: >-
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '4bbfe123ddfd35c95a7965907b0ca5942cf26d75' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -1916,7 +1916,7 @@ jobs:
       - name: Format and check exact two-role Linux direct-child synthetic source without source invocation
         shell: bash
         env:
-          FLITZ_EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
+          FLITZ_EXPECTED_BEFORE: '4bbfe123ddfd35c95a7965907b0ca5942cf26d75'
           FLITZ_RUFF_TOKEN: ${{ github.token }}
           FLITZ_RUFF_EVENT_PATH_HELPER: |2
             """Closed one-push immutable commit-path relation for Flitz hosted actors.
