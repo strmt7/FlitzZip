@@ -1895,7 +1895,7 @@ jobs:
   ruff-http-crawl-direct-fixed2-r2:
     name: "Exact fixed Ruff public download status diagnostic without supplier body"
     if: >-
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '13309987a9fd335b072dd39938fd8cfd73e8f8e8' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -1916,7 +1916,7 @@ jobs:
       - name: Observe fixed public download status and retire response without body or formatter
         shell: bash
         env:
-          FLITZ_EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
+          FLITZ_EXPECTED_BEFORE: '13309987a9fd335b072dd39938fd8cfd73e8f8e8'
           FLITZ_RUFF_TOKEN: ${{ github.token }}
           FLITZ_RUFF_EVENT_PATH_HELPER: |2
             """Closed one-push immutable commit-path relation for Flitz hosted actors.
