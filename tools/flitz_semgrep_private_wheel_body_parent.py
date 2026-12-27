@@ -21,15 +21,15 @@ MIB = 1024**2
 PYTHON = Path("/usr/bin/python3.14")
 PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
 BASE = Path("/home/runner/work/_temp")
-SOURCE_PIN = (236374, "43173588adce29d712920e7c0e99e14262dc274fdc7e62a55f7984b63c4035d7")
-SOURCE_NATIVE = "5468d2d4016a3c59afb9c9a582f69ec08c1a6c99"
+SOURCE_PIN = (245135, "38d7ce1e662c12462eedb721812b0ede48cd80615766493ae991405c464b91f4")
+SOURCE_NATIVE = "5f8a35f75e881546caffea5a21acc1b7605dada9"
 SOURCE_NAME = "source.py"
 TRACKED_CHILD_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_child.py")
 TRACKED_PARENT_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_parent.py")
 INVENTORY_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_inventory.py")
-INVENTORY_PIN = (29681, "94dc5593aac28814947631cb634a72256c191d68403672a245911ad155560a1d")
+INVENTORY_PIN = (29682, "2e05b96e1221f6cdfe2c126d55963a57aaaee46b8b5d96c1e50715f9bf669c13")
 INVENTORY_STOCK_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_stock.py")
-INVENTORY_STOCK_PIN = (10396, "e9f257ae3397235134bdfaebf9e5d1754220eab8e527b73eb916de0dc2fe689e")
+INVENTORY_STOCK_PIN = (10846, "2be93f3b16ffb1f7a5f6247f49baef6f68cf495f5705da71a3caf3a272b510d5")
 STRUCT_FILE = Path("/usr/lib/python3.14/struct.py")
 STRUCT_PIN = (285, "50c14e55f94957804c1e45e975fedbe8e86f7e1dbb745b150370ff681155370a")
 LIBZ_PIN = (121272, "da78d3cbf7c96c9a8d2f6428c9e3e499488cb921673353a699478d12dea75e44")
@@ -480,7 +480,8 @@ def prepare_inventory(owned, public, deadline):
     except (CloseHold, InventoryHold):
         raise
     except BaseException as error:
-        if type(error) is stock.get("StockHold") and len(error.args) == 1 and error.args[0] in stock.get("STOCK_REASONS", ()):
+        if (type(error) is stock.get("StockHold") and len(error.args) == 1
+                and error.args[0] in stock.get("STOCK_REASONS", ())):
             reason = error.args[0]
         raise InventoryHold(reason) from None
 
@@ -1190,7 +1191,8 @@ class BodyParentHeld:
 
     def fd_roster(self):
         current = enumerate_fds(32)
-        need(all(type(fd) is int for fd in self.owned) and set(current) == {0, 1, 2} | self.source_owned | set(self.owned))
+        need(all(type(fd) is int for fd in self.owned)
+             and set(current) == {0, 1, 2} | self.source_owned | set(self.owned))
         need(all(fd < 3 or (value[0] == fcntl.FD_CLOEXEC and not os.get_inheritable(fd))
                  for fd, value in current.items()))
 
@@ -1315,7 +1317,8 @@ class BodyParentHeld:
                  for name, value in self.public_marks.items()))
         try:
             receipt = inventory[4].finish()
-            need(inventory[5]["exact_inventory_receipt"](receipt, tuple(public)+(ACTIVE_SEMGREP,CHANGED["semgrep"][2:])))
+            need(inventory[5]["exact_inventory_receipt"](
+                receipt, tuple(public)+(ACTIVE_SEMGREP,CHANGED["semgrep"][2:])))
         except BaseException:
             raise InventoryHold("INVENTORY_RECEIPT") from None
         return receipt
@@ -1396,7 +1399,8 @@ def parent_public_plan(source):
             type(position) is int and position == ordinal and type(name_on_disk) is str
             and type(extent) is int and 0 < extent <= 256 * MIB
             and all(type(value) is str and HEX.fullmatch(value) for value in (digest, path_code, meta))
-            and digest in base[name][1] and name_on_disk not in files and path_code not in codes and meta not in metadata
+            and digest in base[name][1] and name_on_disk not in files
+            and path_code not in codes and meta not in metadata
         )
         wheel_role(name, base[name][0], name_on_disk, tags)
         files.add(name_on_disk)
@@ -1406,7 +1410,7 @@ def parent_public_plan(source):
         public.append((name_on_disk, extent, digest))
     need(len(sizes) == len(files) == len(codes) == len(metadata) == 66)
     wheel_role("semgrep", base["semgrep"][0], ACTIVE_SEMGREP[0], tags)
-    for name, (_, new, name_on_disk, extent, digest) in CHANGED.items():
+    for name, (_, new, name_on_disk, _extent, digest) in CHANGED.items():
         need(candidate[name] == (new, (digest,)))
         wheel_role(name, new, name_on_disk, tags)
     for name in ("bracex", "wcmatch"):
@@ -1415,7 +1419,8 @@ def parent_public_plan(source):
     need(len(public) == 68 and len(complete) == 70
          and len({role[0] for role in complete}) == len({role[2] for role in complete}) == 70)
     old_total = sum(sizes.values()) + ACTIVE_SEMGREP[1]
-    new_total = sum(size for name, size in sizes.items() if name not in CHANGED) + sum(role[3] for role in CHANGED.values())
+    new_total = (sum(size for name, size in sizes.items() if name not in CHANGED)
+                 + sum(role[3] for role in CHANGED.values()))
     need((old_total, new_total, sum(role[1] for role in public), sum(role[1] for role in complete))
          == (302258738, 302317253, PUBLIC_BYTES, 589050179))
     canonical = json.dumps(public, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
@@ -1439,7 +1444,8 @@ def child_projection(stdout, stderr, direct_result, public):
         and 0 < len(stdout) <= OUT_CAP and stdout.count(b"\n") == 1 and stdout.endswith(b"\n")
         and stdout.startswith(PREFIX)
     )
-    row = json.loads(stdout[len(PREFIX):-1].decode("ascii"), object_pairs_hook=strict_pairs, parse_constant=reject_constant)
+    row = json.loads(stdout[len(PREFIX):-1].decode("ascii"),
+                     object_pairs_hook=strict_pairs, parse_constant=reject_constant)
     need(type(row) is dict)
     need(
         row.get("supplier_execution") is False and row.get("successor") is False
@@ -1599,7 +1605,8 @@ def main(witness=None):
             known_close = False
             inventory_repeat = False
     ok = (
-        phase == "complete" and projection is not None and projection["state"] == "OBSERVED_PRIVATE_PUBLIC_WHEEL_CUSTODY_ONLY"
+        phase == "complete" and projection is not None
+        and projection["state"] == "OBSERVED_PRIVATE_PUBLIC_WHEEL_CUSTODY_ONLY"
         and source_repeat and stock_repeat and local_repeat and mirror_repeat and known_close
         and inventory_repeat and inventory_receipt is not None
         and transport is not None and transport["knownClose"] is True
@@ -1615,7 +1622,8 @@ def main(witness=None):
                   json.dumps(row, separators=(",", ":"), ensure_ascii=True), flush=True)
         inventory_summary = {key: value for key, value in inventory_receipt.items() if key != "rows"}
     receipt = {
-        "state": "OBSERVED_PRIVATE_WHEEL_BODY_AND_INERT_INVENTORY_ONLY" if ok else "HOLD", "phase": phase, "direct": transport,
+        "state": "OBSERVED_PRIVATE_WHEEL_BODY_AND_INERT_INVENTORY_ONLY" if ok else "HOLD",
+        "phase": phase, "direct": transport,
         "sourceRepeat": source_repeat, "stockRepeat": stock_repeat, "knownLocalClose": known_close,
         "heldLocalPairRepeat": local_repeat, "independentMirrorRepeat": mirror_repeat,
         "inventoryRepeat": inventory_repeat, "inventory": inventory_summary,
@@ -1626,7 +1634,8 @@ def main(witness=None):
         "supplierExecute": "NO", "installer": "NO", "rights": "UNASSESSED",
         "loaderAuthority": "UNASSESSED", "successor": "NO",
     }
-    print("FLITZ_PRIVATE_WHEEL_BODY_INVENTORY_WATCHDOG_R1 " + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+    print("FLITZ_PRIVATE_WHEEL_BODY_INVENTORY_WATCHDOG_R1 "
+          + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
     return 0 if ok else 78
 
 

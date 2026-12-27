@@ -408,9 +408,8 @@ class WheelInventoryTests(unittest.TestCase):
         raw = raw_zip(fixture_rows())
         with self.assertRaisesRegex(inventory.Hold,r"^COHORT_DECODED$"):
             inspect(raw,remaining=1)
-        with patch.object(inventory,"MAX_PREFIXES",1):
-            with self.assertRaisesRegex(inventory.Hold,r"^PATH_INDEX$"):
-                inspect(raw)
+        with patch.object(inventory,"MAX_PREFIXES",1), self.assertRaisesRegex(inventory.Hold,r"^PATH_INDEX$"):
+            inspect(raw)
 
     def test_fixed_plan_roles_no_successor(self):
         plan = FIXED_PUBLIC
