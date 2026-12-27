@@ -295,6 +295,13 @@ GIT_CONTEXT_REASONS = frozenset(
         "LOCATOR_GIT_CONTEXT_POST_STOCK",
         "LOCATOR_GIT_CONTEXT_FINAL_DEADLINE",
         "LOCATOR_GIT_CONTEXT_FINAL_STOCK",
+        "LOCATOR_GIT_WORKTREE_CONFIG_FILE",
+        "LOCATOR_GIT_WORKTREE_CONFIG_REPEAT",
+        "LOCATOR_GIT_WORKTREE_CONFIG_SHAPE",
+        "LOCATOR_GIT_WORKTREE_CONFIG_SECTION",
+        "LOCATOR_GIT_WORKTREE_CONFIG_KEY",
+        "LOCATOR_GIT_WORKTREE_CONFIG_VALUE",
+        "LOCATOR_GIT_WORKTREE_CONFIG_COVERAGE",
         *(
             f"LOCATOR_GIT_CONTEXT_D{ordinal}_{predicate}"
             for ordinal in range(6)
@@ -310,7 +317,7 @@ GIT_CONTEXT_REASONS = frozenset(
         *(
             f"LOCATOR_GIT_CONTEXT_{phase}_{predicate}"
             for phase in ("PRE", "POST", "FINAL")
-            for predicate in ("CONFIG_MARK", "CONFIG_BYTES", "REPEAT")
+            for predicate in ("CONFIG_MARK", "CONFIG_BYTES", "WORKTREE_CONFIG", "REPEAT")
         ),
     )
 )
@@ -879,6 +886,81 @@ def private_config(path: Path) -> tuple:
     return stamp, raw
 
 
+def worktree_config(raw: bytes) -> None:
+    """Only the fixed disabled sparse checkout/index settings left by checkout."""
+    locator_need(
+        type(raw) is bytes
+        and 0 < len(raw) <= 512
+        and raw.endswith(b"\n")
+        and raw.count(b"\n") <= 12
+        and all(x in (9, 10) or 32 <= x <= 126 for x in raw),
+        "LOCATOR_GIT_WORKTREE_CONFIG_SHAPE",
+    )
+    sections = {b"core": {b"sparsecheckout", b"sparsecheckoutcone"}, b"index": {b"sparse"}}
+    section = None
+    opened = set()
+    seen = set()
+    for line in raw.split(b"\n"):
+        line = line.strip(b" \t")
+        if not line:
+            continue
+        if line.startswith(b"["):
+            locator_need(
+                line.endswith(b"]") and line[1:-1] in sections and line[1:-1] not in opened,
+                "LOCATOR_GIT_WORKTREE_CONFIG_SECTION",
+            )
+            section = line[1:-1]
+            opened.add(section)
+            continue
+        match = re.fullmatch(rb"([A-Za-z]+)[ \t]*=[ \t]*([^ \t]+)", line)
+        locator_need(section is not None and match is not None, "LOCATOR_GIT_WORKTREE_CONFIG_SHAPE")
+        key, value = match.group(1).lower(), match.group(2)
+        identity = section, key
+        locator_need(key in sections[section] and identity not in seen, "LOCATOR_GIT_WORKTREE_CONFIG_KEY")
+        locator_need(value == b"false", "LOCATOR_GIT_WORKTREE_CONFIG_VALUE")
+        seen.add(identity)
+    locator_need(
+        seen == {(section, key) for section, keys in sections.items() for key in keys},
+        "LOCATOR_GIT_WORKTREE_CONFIG_COVERAGE",
+    )
+
+
+def private_worktree_config(path: Path) -> tuple | None:
+    """Absent or one same-held, bounded inert worktree config; never output contents."""
+    try:
+        row = path.lstat()
+    except FileNotFoundError:
+        return None
+    locator_need(
+        stat.S_ISREG(row.st_mode)
+        and row.st_uid == os.geteuid()
+        and row.st_nlink == 1
+        and not row.st_mode & 0o7022
+        and 0 < row.st_size <= 512
+        and path.resolve(strict=True) == path,
+        "LOCATOR_GIT_WORKTREE_CONFIG_FILE",
+    )
+    stamp = mark(row)
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        locator_need(mark(os.fstat(fd)) == stamp, "LOCATOR_GIT_WORKTREE_CONFIG_REPEAT")
+        try:
+            raw = read_exact(fd, row.st_size)
+            os.lseek(fd, 0, os.SEEK_SET)
+            repeated = read_exact(fd, row.st_size)
+        except Refusal:
+            raise LocatorRefusal("LOCATOR_GIT_WORKTREE_CONFIG_REPEAT") from None
+        locator_need(
+            repeated == raw and mark(os.fstat(fd)) == stamp == mark(path.lstat()),
+            "LOCATOR_GIT_WORKTREE_CONFIG_REPEAT",
+        )
+        worktree_config(raw)
+    finally:
+        os.close(fd)
+        locator_need(closed(fd), "LOCATOR_GIT_RETIRE")
+    return stamp, raw
+
+
 def git_context(root: Path) -> tuple:
     locator_need(root.is_absolute(), "LOCATOR_GIT_CONTEXT_ROOT_ABSOLUTE")
     locator_need(root.resolve(strict=True) == root, "LOCATOR_GIT_CONTEXT_ROOT_CANONICAL")
@@ -904,7 +986,10 @@ def git_context(root: Path) -> tuple:
             "index.lock",
         )
     ):
-        locator_need(not os.path.lexists(git / relative), f"LOCATOR_GIT_CONTEXT_A{ordinal}_PRESENT")
+        # The sole measured checkout residue is independently admitted below;
+        # every other fixed absence predicate remains unchanged.
+        if ordinal != 1:
+            locator_need(not os.path.lexists(git / relative), f"LOCATOR_GIT_CONTEXT_A{ordinal}_PRESENT")
     for ordinal, relative in enumerate(("HEAD", "index")):
         path = git / relative
         row = path.lstat()
@@ -913,7 +998,12 @@ def git_context(root: Path) -> tuple:
         locator_need(row.st_nlink == 1, f"LOCATOR_GIT_CONTEXT_F{ordinal}_LINK")
         locator_need(not row.st_mode & 0o7022, f"LOCATOR_GIT_CONTEXT_F{ordinal}_MODE")
         rows.append((path, mark(row)))
-    return tuple(rows), private_config(git / "config")
+    # The common config still forbids extensions and include/auth settings.
+    # Git reads config.worktree only with the worktreeConfig extension enabled.
+    # Even inert residue must be exact, held and repeated before a Git child.
+    common = private_config(git / "config")
+    residue = private_worktree_config(git / "config.worktree")
+    return tuple(rows), (*common, residue)
 
 
 def git_context_repeat(root: Path, expected: tuple, phase: str) -> None:
@@ -926,6 +1016,7 @@ def git_context_repeat(root: Path, expected: tuple, phase: str) -> None:
         locator_need(observed[0][ordinal] == expected[0][ordinal], f"LOCATOR_GIT_CONTEXT_{phase}_ROW{ordinal}")
     locator_need(observed[1][0] == expected[1][0], f"LOCATOR_GIT_CONTEXT_{phase}_CONFIG_MARK")
     locator_need(observed[1][1] == expected[1][1], f"LOCATOR_GIT_CONTEXT_{phase}_CONFIG_BYTES")
+    locator_need(observed[1][2] == expected[1][2], f"LOCATOR_GIT_CONTEXT_{phase}_WORKTREE_CONFIG")
     raise LocatorRefusal(f"LOCATOR_GIT_CONTEXT_{phase}_REPEAT")
 
 
