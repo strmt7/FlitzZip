@@ -57,9 +57,11 @@ class FixedHeldSourceTests(unittest.TestCase):
 
     def test_no_disk_fallback(self):
         base = subject.importlib.machinery.SourceFileLoader
-        with patch.object(base, "get_data", side_effect=AssertionError), patch.object(
-            base, "path_stats", side_effect=AssertionError
-        ), patch.object(base, "set_data", side_effect=AssertionError):
+        with (
+            patch.object(base, "get_data", side_effect=AssertionError),
+            patch.object(base, "path_stats", side_effect=AssertionError),
+            patch.object(base, "set_data", side_effect=AssertionError),
+        ):
             module = subject.load_fixed_held_source(NAME, RAW, pin(RAW))
         self.assertTrue(module.__loader__.verified(module))
 
