@@ -1,0 +1,363 @@
+name: FlitzZip fixed stock NLS role observation
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/flitz-zstd-stock-nls-role-observation.yml
+permissions: {}
+concurrency:
+  group: flitz-zstd-stock-nls-role-observation
+  cancel-in-progress: false
+jobs:
+  observe:
+    name: Observe fixed held NLS data candidate
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.event.repository.private == false &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.after == github.sha &&
+      github.run_attempt == 1 &&
+      github.event.before == '0000000000000000000000000000000000000000'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 8
+    steps:
+      - name: Observe exact fixed NLS data extent, SHA and ACL
+        shell: pwsh
+        env:
+          NLS_STOCK_BEFORE: ${{ github.event.before }}
+          NLS_STOCK_AFTER: ${{ github.event.after }}
+          NLS_STOCK_CREATED: ${{ github.event.created }}
+          NLS_STOCK_DELETED: ${{ github.event.deleted }}
+          NLS_STOCK_FORCED: ${{ github.event.forced }}
+          NLS_STOCK_PUBLIC: ${{ github.event.repository.private == false }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          # Fixed named OS data candidate, never a path from a tracking log.
+          $ExpectedParent = '0000000000000000000000000000000000000000'
+          $NlsCandidate = 'C:\Windows\Globalization\Sorting\sortdefault.nls'
+          function Assert-NominalGate([bool]$Ok) {
+              if (!$Ok) { throw 'METADATA_GATE' }
+          }
+
+          function Get-FullPath([string]$Path) {
+              Assert-NominalGate (![string]::IsNullOrWhiteSpace($Path) -and $Path.Length -le 1024)
+              Assert-NominalGate ($Path -cmatch '\A[A-Za-z]:\\(?:[^<>:"/\\|?*\x00-\x1f]+\\?)*\z' -and
+                  !$Path.EndsWith(' ') -and $Path -cnotmatch '(?:\A|\\)\.{1,2}(?:\\|\z)')
+              foreach ($component in $Path.Substring(3).Split('\')) {
+                  Assert-NominalGate ($component -cnotmatch '[ .]\z')
+              }
+              return [IO.Path]::GetFullPath($Path)
+          }
+
+          function Test-ExactPath([string]$A, [string]$B) {
+              return [string]::Equals((Get-FullPath $A),(Get-FullPath $B),[StringComparison]::OrdinalIgnoreCase)
+          }
+
+          function Get-DirectoryMark([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $row = Get-Item -LiteralPath $fixed -Force
+              Assert-NominalGate ($row -is [IO.DirectoryInfo] -and $row.PSIsContainer -eq $true -and
+                  (Test-ExactPath $row.FullName $fixed) -and
+                  (([uint32]$row.Attributes -band 0x10) -ne 0) -and
+                  (([uint32]$row.Attributes -band 0x455e40) -eq 0))
+              return ('{0}:{1}:{2}' -f [uint32]$row.Attributes,$row.CreationTimeUtc.Ticks,$row.LastWriteTimeUtc.Ticks)
+          }
+
+          function Get-ParentReceipt([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $roster = [Collections.Generic.List[string]]::new()
+              $parent = [IO.Path]::GetDirectoryName($fixed)
+              while (![string]::IsNullOrEmpty($parent)) {
+                  Assert-NominalGate ($roster.Count -lt 32)
+                  $roster.Add((Get-FullPath $parent))
+                  $next = [IO.Path]::GetDirectoryName($parent)
+                  Assert-NominalGate ($next -cne $parent)
+                  $parent = $next
+              }
+              Assert-NominalGate ($roster.Count -ge 1 -and
+                  (Test-ExactPath $roster[$roster.Count-1] ([IO.Path]::GetPathRoot($fixed))))
+              $mark = [Collections.Generic.List[string]]::new()
+              for ($i = $roster.Count-1; $i -ge 0; --$i) {
+                  $mark.Add((Get-DirectoryMark $roster[$i]))
+              }
+              return ,$mark.ToArray()
+          }
+
+          function Get-LiteralAttributeReceipt([string]$Path) {
+              try {
+                  $raw = [IO.File]::GetAttributes($Path)
+                  return [ordered]@{ present = $true; attributes = [uint32]$raw }
+              } catch {
+                  $ex = $_.Exception
+                  for ($i = 0; $i -lt 3 -and $ex -is [System.Management.Automation.MethodInvocationException]; ++$i) {
+                      Assert-NominalGate ($null -ne $ex.InnerException)
+                      $ex = $ex.InnerException
+                  }
+                  if ($ex -is [IO.FileNotFoundException]) {
+                      return [ordered]@{ present = $false; attributes = [uint32]0 }
+                  }
+                  throw
+              }
+          }
+
+          function Get-ExactDependencyDigest([IO.Stream]$Stream,[long]$Expected) {
+              Assert-NominalGate ($Expected -gt 0 -and $Expected -le 8388608L -and $Stream.CanRead -and
+                  $Stream.CanSeek -and $Stream.Position -eq 0L)
+              $buffer=[byte[]]::new(65536)
+              $hash=$null
+              $digest=$null
+              try {
+                  try {
+                      $hash=[Security.Cryptography.IncrementalHash]::CreateHash(
+                          [Security.Cryptography.HashAlgorithmName]::SHA256)
+                  } catch { $script:bodyCloseKnown=$false; throw }
+                  $remaining=$Expected
+                  while ($remaining -gt 0L) {
+                      $want=[int][Math]::Min([long]$buffer.Length,$remaining)
+                      $count=$Stream.Read($buffer,0,$want)
+                      Assert-NominalGate ($count -gt 0 -and $count -le $want)
+                      $hash.AppendData($buffer,0,$count)
+                      $remaining-=[long]$count
+                  }
+                  Assert-NominalGate ($Stream.Position -eq $Expected -and $Stream.ReadByte() -eq -1)
+                  $digest=$hash.GetHashAndReset()
+                  Assert-NominalGate ($digest.Length -eq 32)
+                  $hex=[Convert]::ToHexString($digest).ToLowerInvariant()
+              } finally {
+                  try {
+                      if ($null -ne $digest) {
+                          try { [Array]::Clear($digest,0,$digest.Length) }
+                          catch { $script:bodyCloseKnown=$false; throw }
+                      }
+                  } finally {
+                      try {
+                          try { [Array]::Clear($buffer,0,$buffer.Length) }
+                          catch { $script:bodyCloseKnown=$false; throw }
+                      } finally {
+                          if ($null -ne $hash) {
+                              try { $hash.Dispose() }
+                              catch { $script:bodyCloseKnown=$false; throw }
+                          }
+                      }
+                  }
+              }
+              Assert-NominalGate ($script:bodyCloseKnown -and $hex -cmatch '\A[0-9a-f]{64}\z')
+              return $hex
+          }
+
+          function Test-ExactDependencyDigest {
+              $fixture=[byte[]]::new(65537)
+              for ($i=0; $i -lt $fixture.Length; ++$i) { $fixture[$i]=[byte](($i*17+3) -band 255) }
+              $stream=$null
+              $refused=0
+              try {
+                  try { $stream=[IO.MemoryStream]::new($fixture,$false) }
+                  catch { $script:bodyCloseKnown=$false; throw }
+                  $first=Get-ExactDependencyDigest $stream 65537L
+                  $stream.Position=0
+                  $second=Get-ExactDependencyDigest $stream 65537L
+                  Assert-NominalGate ($first -ceq '5ea07e7659785552529c03843e59b785822a318d92800a44ed2aa1dc4df61400' -and
+                      $second -ceq $first -and $stream.Position -eq 65537L)
+                  foreach ($extent in @(65538L,65536L)) {
+                      $stream.Position=0
+                      $caught=$false
+                      try { $null=Get-ExactDependencyDigest $stream $extent }
+                      catch {
+                          Assert-NominalGate ($_.Exception.Message -ceq 'METADATA_GATE')
+                          $caught=$true
+                      }
+                      Assert-NominalGate ($caught -and $stream.Position -eq 65537L -and $stream.Length -eq 65537L)
+                      ++$refused
+                  }
+              } finally {
+                  try {
+                      if ($null -ne $stream) {
+                          try { $stream.Dispose() }
+                          catch { $script:bodyCloseKnown=$false; throw }
+                      }
+                  } finally {
+                      try { [Array]::Clear($fixture,0,$fixture.Length) }
+                      catch { $script:bodyCloseKnown=$false; throw }
+                  }
+              }
+              Assert-NominalGate ($refused -eq 2 -and $script:bodyCloseKnown)
+              return [ordered]@{positive=1;passes=2;refused=2;window=65536;exactBytes=65537;targetBody=$false}
+          }
+
+          function Get-NlsOwnerClass([string]$Sid) {
+              if ($Sid -ceq 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') {
+                  return 'TRUSTED_INSTALLER'
+              }
+              if ($Sid -ceq 'S-1-5-18') {return 'LOCAL_SYSTEM'}
+              return 'UNASSESSED'
+          }
+
+          function Test-NlsOwnerClass {
+              Assert-NominalGate ((Get-NlsOwnerClass 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') -ceq
+                  'TRUSTED_INSTALLER' -and (Get-NlsOwnerClass 'S-1-5-18') -ceq 'LOCAL_SYSTEM')
+              foreach ($sid in @('','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478465')) {
+                  Assert-NominalGate ((Get-NlsOwnerClass $sid) -ceq 'UNASSESSED')
+              }
+              return [ordered]@{positive=2;refused=3;aclApi=$false}
+          }
+
+          function Get-NlsAclReceipt($Security) {
+              Assert-NominalGate ($Security -is [Security.AccessControl.FileSecurity])
+              $owner=$Security.GetOwner([Security.Principal.SecurityIdentifier])
+              Assert-NominalGate ($owner -is [Security.Principal.SecurityIdentifier])
+              $ownerClass=Get-NlsOwnerClass $owner.Value
+              Assert-NominalGate ($ownerClass -cin @('TRUSTED_INSTALLER','LOCAL_SYSTEM'))
+              $body=$Security.GetSecurityDescriptorBinaryForm()
+              $digest=$null
+              try {
+                  # Access/Owner/Group only, no SACL or effective-access assertion.
+                  Assert-NominalGate ($body.Length -ge 20 -and $body.Length -le 131072)
+                  $raw=[Security.AccessControl.RawSecurityDescriptor]::new($body,0)
+                  Assert-NominalGate ($raw.BinaryLength -eq $body.Length -and $null -ne $raw.Owner -and
+                      $raw.Owner.Value -ceq $owner.Value -and $null -ne $raw.Group -and
+                      $null -ne $raw.DiscretionaryAcl -and
+                      ($raw.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclPresent) -ne 0 -and
+                      $raw.DiscretionaryAcl.Count -ge 1 -and $raw.DiscretionaryAcl.Count -le 512)
+                  $digest=[Security.Cryptography.SHA256]::HashData($body)
+                  Assert-NominalGate ($digest.Length -eq 32)
+                  $sha=[Convert]::ToHexString($digest).ToLowerInvariant()
+                  Assert-NominalGate ($sha -cmatch '\A[0-9a-f]{64}\z')
+                  return [ordered]@{ownerClass=$ownerClass;bytes=$body.Length;sha256=$sha;aceCount=$raw.DiscretionaryAcl.Count}
+              } finally {
+                  try {
+                      if ($null -ne $digest) {
+                          try {[Array]::Clear($digest,0,$digest.Length)}
+                          catch {$script:bodyCloseKnown=$false;throw}
+                      }
+                  } finally {
+                      try {[Array]::Clear($body,0,$body.Length)}
+                      catch {$script:bodyCloseKnown=$false;throw}
+                  }
+              }
+          }
+
+          function Get-NlsNamedReceipt {
+              $fixed=Get-FullPath $NlsCandidate
+              Assert-NominalGate (Test-ExactPath $fixed 'C:\Windows\Globalization\Sorting\sortdefault.nls')
+              $parents=Get-ParentReceipt $fixed
+              $parentText=ConvertTo-Json -InputObject $parents -Compress
+              Assert-NominalGate ($parents.Count -eq 4)
+              $pre=Get-LiteralAttributeReceipt $fixed
+              Assert-NominalGate ($pre.present -and (($pre.attributes -band 0x455e50) -eq 0))
+              $item=Get-Item -LiteralPath $fixed -Force
+              Assert-NominalGate ($item -is [IO.FileInfo] -and !$item.PSIsContainer -and
+                  (Test-ExactPath $item.FullName $fixed) -and $item.Name -ieq 'sortdefault.nls' -and
+                  [uint32]$item.Attributes -eq $pre.attributes)
+              $length=[long]$item.Length
+              $created=$item.CreationTimeUtc.Ticks
+              $modified=$item.LastWriteTimeUtc.Ticks
+              Assert-NominalGate ($length -gt 0 -and $length -le 8388608L)
+              $acl=Get-NlsAclReceipt ([IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]$item))
+              Assert-NominalGate ((ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parentText)
+              $post=Get-LiteralAttributeReceipt $fixed
+              $again=Get-Item -LiteralPath $fixed -Force
+              Assert-NominalGate ($post.present -and $post.attributes -eq $pre.attributes -and
+                  $again -is [IO.FileInfo] -and !$again.PSIsContainer -and (Test-ExactPath $again.FullName $fixed) -and
+                  $again.Name -ieq 'sortdefault.nls' -and [long]$again.Length -eq $length -and
+                  [uint32]$again.Attributes -eq $pre.attributes -and $again.CreationTimeUtc.Ticks -eq $created -and
+                  $again.LastWriteTimeUtc.Ticks -eq $modified)
+              Assert-NominalGate ((ConvertTo-Json -InputObject (Get-NlsAclReceipt (
+                  [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]$again))) -Compress) -ceq
+                  (ConvertTo-Json -InputObject $acl -Compress) -and
+                  (ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parentText)
+              return [ordered]@{bytes=$length;attributes=$pre.attributes;created=$created;modified=$modified;
+                  parentDepth=$parents.Count;parentText=$parentText;acl=$acl}
+          }
+
+          function Assert-NlsHeldRepeat([IO.FileStream]$Stream,$Expected,[string]$ExpectedText) {
+              Assert-NominalGate ($Stream.Length -eq [long]$Expected.bytes -and
+                  (ConvertTo-Json -InputObject (Get-NlsAclReceipt (
+                      [IO.FileSystemAclExtensions]::GetAccessControl($Stream))) -Compress) -ceq
+                      (ConvertTo-Json -InputObject $Expected.acl -Compress) -and
+                  (ConvertTo-Json -InputObject (Get-NlsNamedReceipt) -Depth 5 -Compress) -ceq $ExpectedText)
+          }
+
+          $script:bodyCloseKnown=$true
+          $script:attempted=0
+          $script:opened=0
+          $script:completed=0
+          $phase='event'
+          try {
+              Assert-NominalGate ($ExpectedParent -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:NLS_STOCK_BEFORE -ceq $ExpectedParent -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:NLS_STOCK_PUBLIC -ceq 'true' -and
+                  $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:NLS_STOCK_CREATED -ceq 'false' -and $env:NLS_STOCK_DELETED -ceq 'false' -and
+                  $env:NLS_STOCK_FORCED -ceq 'false' -and $env:NLS_STOCK_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq
+                      'strmt7/FlitzZip/.github/workflows/flitz-zstd-stock-nls-role-observation.yml@refs/heads/main' -and
+                  $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:ImageOS -ceq 'win25-vs2026' -and
+                  $env:ImageVersion -ceq '20261213.340.1' -and [Environment]::OSVersion.Version.Build -eq 26100 -and
+                  $PSVersionTable.PSEdition -ceq 'Core' -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  [Environment]::Is64BitProcess -and $env:PROCESSOR_ARCHITECTURE -ceq 'AMD64' -and
+                  $env:SystemRoot -ceq 'C:\Windows' -and $env:windir -ceq 'C:\Windows')
+              $phase='pure'
+              $ownerPure=Test-NlsOwnerClass
+              $digestPure=Test-ExactDependencyDigest
+              Assert-NominalGate ($ownerPure.positive -eq 2 -and $ownerPure.refused -eq 3 -and !$ownerPure.aclApi -and
+                  $digestPure.positive -eq 1 -and $digestPure.passes -eq 2 -and $digestPure.refused -eq 2 -and
+                  !$digestPure.targetBody -and $script:bodyCloseKnown)
+              Write-Output 'FLITZ_ZSTD_STOCK_NLS_PURE owner_positive=2 owner_refused=3 digest_positive=1 digest_refused=2 target_body=0'
+              $phase='named'
+              $named=Get-NlsNamedReceipt
+              $namedText=ConvertTo-Json -InputObject $named -Depth 5 -Compress
+              Assert-NominalGate ((ConvertTo-Json -InputObject (Get-NlsNamedReceipt) -Depth 5 -Compress) -ceq $namedText)
+              $phase='open'
+              $script:attempted=1
+              try {$held=[IO.File]::Open($NlsCandidate,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)}
+              catch {$script:bodyCloseKnown=$false;throw}
+              try {
+                  $script:opened=1
+                  $phase='initial-held'
+                  Assert-NlsHeldRepeat $held $named $namedText
+                  $phase='first-hash'
+                  $first=Get-ExactDependencyDigest $held ([long]$named.bytes)
+                  Assert-NlsHeldRepeat $held $named $namedText
+                  $phase='second-hash'
+                  $held.Position=0
+                  $second=Get-ExactDependencyDigest $held ([long]$named.bytes)
+                  Assert-NominalGate ($first -ceq $second)
+                  Assert-NlsHeldRepeat $held $named $namedText
+              } finally {
+                  try {$held.Dispose()}
+                  catch {$script:bodyCloseKnown=$false;throw}
+              }
+              $phase='post-close'
+              Assert-NominalGate ($script:bodyCloseKnown -and
+                  (ConvertTo-Json -InputObject (Get-NlsNamedReceipt) -Depth 5 -Compress) -ceq $namedText)
+              $script:completed=1
+              $receipt=[ordered]@{state='OBSERVED_FIXED_STOCK_NLS_DATA_CANDIDATE';role='NLS_SORT_DEFAULT';
+                  bytes=$named.bytes;sha256=$first;attrs=$named.attributes;parentDepth=$named.parentDepth;
+                  acl=$named.acl;heldBodyPasses=2;heldAclPasses=3;namedRepeat=$true;knownClose=$true;
+                  attempted=1;opened=1;completed=1;trackingRow='UNASSESSED';tool='NO';compiler='NO';
+                  bodyExport='NO';loader='NO';signature='UNASSESSED';effectiveAcl='UNASSESSED';nativeIdentity='UNASSESSED';
+                  rights='UNASSESSED';successor='NO'}
+              $output=ConvertTo-Json -InputObject $receipt -Depth 5 -Compress
+              Assert-NominalGate ($output.Length -le 2048)
+              Write-Output ('FLITZ_ZSTD_STOCK_NLS '+$output)
+          } catch {
+              $label=if ($phase -cin @('event','pure','named','open','initial-held','first-hash','second-hash','post-close')) {
+                  $phase
+              } else {'unknown'}
+              Write-Output ('FLITZ_ZSTD_STOCK_NLS '+(@{state='HOLD';phase=$label;attempted=$script:attempted;
+                  opened=$script:opened;completed=$script:completed;knownClose=$script:bodyCloseKnown;
+                  trackingRow='UNASSESSED';tool='NO';compiler='NO';bodyExport='NO';loader='NO';rights='UNASSESSED';
+                  successor='NO'} | ConvertTo-Json -Compress))
+              exit 78
+          }

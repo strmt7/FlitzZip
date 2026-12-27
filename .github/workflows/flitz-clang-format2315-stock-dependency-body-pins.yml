@@ -1,0 +1,627 @@
+name: FlitzZip clang-format 23.1.5 fixed stock dependency body pins
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/flitz-clang-format2315-stock-dependency-body-pins.yml
+permissions: {}
+concurrency:
+  group: flitz-clang-format2315-stock-dependency-body-pins
+  cancel-in-progress: false
+jobs:
+  observe:
+    name: Observe fixed held System32 dependency bodies
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.event.repository.private == false &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.after == github.sha &&
+      github.run_attempt == 1 &&
+      github.event.before == '0000000000000000000000000000000000000000'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 8
+    steps:
+      - name: Observe exact System32 dependency bytes and inert PE headers
+        shell: pwsh
+        env:
+          CLANG_STOCK_BEFORE: ${{ github.event.before }}
+          CLANG_STOCK_AFTER: ${{ github.event.after }}
+          CLANG_STOCK_CREATED: ${{ github.event.created }}
+          CLANG_STOCK_DELETED: ${{ github.event.deleted }}
+          CLANG_STOCK_FORCED: ${{ github.event.forced }}
+          CLANG_STOCK_PUBLIC: ${{ github.event.repository.private == false }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          # Fixed previous inert PE declarations, not loader resolution.
+          $ExpectedParent = '0000000000000000000000000000000000000000'
+          $roles = @(
+              @(0,'required-normal','advapi32.dll',6),
+              @(1,'required-normal','ntdll.dll',2),
+              @(2,'required-normal','kernel32.dll',85),
+              @(3,'required-normal','msvcp140.dll',61),
+              @(4,'required-normal','vcruntime140.dll',13),
+              @(5,'required-normal','vcruntime140_1.dll',1),
+              @(6,'required-delay','shell32.dll',1),
+              @(7,'required-delay','ole32.dll',1),
+              @(8,'candidate-host','ucrtbase.dll',0),
+              @(9,'candidate-host','kernelbase.dll',0)
+          )
+          $apiSets = @(
+              @('api-ms-win-crt-stdio-l1-1-0.dll',25),
+              @('api-ms-win-crt-filesystem-l1-1-0.dll',2),
+              @('api-ms-win-crt-heap-l1-1-0.dll',8),
+              @('api-ms-win-crt-string-l1-1-0.dll',14),
+              @('api-ms-win-crt-utility-l1-1-0.dll',3),
+              @('api-ms-win-crt-runtime-l1-1-0.dll',23),
+              @('api-ms-win-crt-environment-l1-1-0.dll',1),
+              @('api-ms-win-crt-math-l1-1-0.dll',3),
+              @('api-ms-win-crt-time-l1-1-0.dll',3),
+              @('api-ms-win-crt-locale-l1-1-0.dll',1)
+          )
+          function Assert-NominalGate([bool]$Ok) {
+              if (!$Ok) { throw 'METADATA_GATE' }
+          }
+          function Get-FullPath([string]$Path) {
+              Assert-NominalGate (![string]::IsNullOrWhiteSpace($Path) -and $Path.Length -le 1024)
+              Assert-NominalGate ($Path -cmatch '\A[A-Za-z]:\\(?:[^<>:"/\\|?*\x00-\x1f]+\\?)*\z' -and
+                  !$Path.EndsWith(' ') -and $Path -cnotmatch '(?:\A|\\)\.{1,2}(?:\\|\z)')
+              foreach ($component in $Path.Substring(3).Split('\')) {
+                  Assert-NominalGate ($component -cnotmatch '[ .]\z')
+              }
+              return [IO.Path]::GetFullPath($Path)
+          }
+          function Test-ExactPath([string]$A, [string]$B) {
+              return [string]::Equals((Get-FullPath $A),(Get-FullPath $B),[StringComparison]::OrdinalIgnoreCase)
+          }
+          function Get-DirectoryMark([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $row = Get-Item -LiteralPath $fixed -Force
+              Assert-NominalGate ($row -is [IO.DirectoryInfo] -and $row.PSIsContainer -eq $true -and
+                  (Test-ExactPath $row.FullName $fixed) -and
+                  (([uint32]$row.Attributes -band 0x10) -ne 0) -and
+                  (([uint32]$row.Attributes -band 0x455e40) -eq 0))
+              return ('{0}:{1}:{2}' -f [uint32]$row.Attributes,$row.CreationTimeUtc.Ticks,$row.LastWriteTimeUtc.Ticks)
+          }
+          function Get-ParentReceipt([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $roster = [Collections.Generic.List[string]]::new()
+              $parent = [IO.Path]::GetDirectoryName($fixed)
+              while (![string]::IsNullOrEmpty($parent)) {
+                  Assert-NominalGate ($roster.Count -lt 32)
+                  $roster.Add((Get-FullPath $parent))
+                  $next = [IO.Path]::GetDirectoryName($parent)
+                  Assert-NominalGate ($next -cne $parent)
+                  $parent = $next
+              }
+              Assert-NominalGate ($roster.Count -ge 1 -and
+                  (Test-ExactPath $roster[$roster.Count-1] ([IO.Path]::GetPathRoot($fixed))))
+              $mark = [Collections.Generic.List[string]]::new()
+              for ($i = $roster.Count-1; $i -ge 0; --$i) {
+                  $mark.Add((Get-DirectoryMark $roster[$i]))
+              }
+              return ,$mark.ToArray()
+          }
+          function Get-LiteralAttributeReceipt([string]$Path) {
+              try {
+                  $raw = [IO.File]::GetAttributes($Path)
+                  return [ordered]@{ present = $true; attributes = [uint32]$raw }
+              } catch {
+                  $ex = $_.Exception
+                  for ($i = 0; $i -lt 3 -and $ex -is [System.Management.Automation.MethodInvocationException]; ++$i) {
+                      Assert-NominalGate ($null -ne $ex.InnerException)
+                      $ex = $ex.InnerException
+                  }
+                  if ($ex -is [IO.FileNotFoundException]) {
+                      return [ordered]@{ present = $false; attributes = [uint32]0 }
+                  }
+                  throw
+              }
+          }
+          function Get-LeafReceipt([string]$Path,[string]$Kind,[int]$Ordinal) {
+              $pathFixed = Get-FullPath $Path
+              $parents = Get-ParentReceipt $pathFixed
+              Assert-NominalGate ($parents.Count -ge 1)
+              $pre = Get-LiteralAttributeReceipt $pathFixed
+              if (!$pre.present) {
+                  Assert-NominalGate ($Kind -cin @('required-normal','required-delay','candidate-host'))
+                  Assert-NominalGate (($parents | ConvertTo-Json -Compress) -ceq
+                      ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
+                  $post = Get-LiteralAttributeReceipt $pathFixed
+                  Assert-NominalGate (!$post.present -and
+                      (($parents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress)))
+                  return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; present = $false; bytes = 0
+                      attributes = 0; created = 0; modified = 0; parentDepth = $parents.Count }
+              }
+              Assert-NominalGate ($Kind -cin @('required-normal','required-delay','candidate-host'))
+              $item = Get-Item -LiteralPath $pathFixed -Force
+              Assert-NominalGate ($item -is [IO.FileInfo] -and $item.PSIsContainer -eq $false -and
+                  (Test-ExactPath $item.FullName $pathFixed) -and
+                  $pre.attributes -eq [uint32]$item.Attributes -and
+                  (($pre.attributes -band 0x455e50) -eq 0))
+              $length = [long]$item.Length
+              $created = $item.CreationTimeUtc.Ticks
+              $modified = $item.LastWriteTimeUtc.Ticks
+              Assert-NominalGate ($length -gt 0 -and $length -le 67108864)
+              Assert-NominalGate (($parents | ConvertTo-Json -Compress) -ceq
+                  ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
+              $post = Get-LiteralAttributeReceipt $pathFixed
+              $again = Get-Item -LiteralPath $pathFixed -Force
+              Assert-NominalGate ($post.present -and $post.attributes -eq $pre.attributes -and
+                  $again -is [IO.FileInfo] -and $again.PSIsContainer -eq $false -and
+                  (Test-ExactPath $again.FullName $pathFixed) -and
+                  [uint32]$again.Attributes -eq $pre.attributes -and
+                  [long]$again.Length -eq $length -and $again.CreationTimeUtc.Ticks -eq $created -and
+                  $again.LastWriteTimeUtc.Ticks -eq $modified -and
+                  (($parents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress)))
+              return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; present = $true; bytes = $length
+                  attributes = $pre.attributes; created = $created; modified = $modified; parentDepth = $parents.Count }
+          }
+          function Get-RoleReceipt([string]$Root) {
+              $out = [Collections.Generic.List[object]]::new()
+              $total = [long]0
+              $rootParents = Get-ParentReceipt $Root
+              $rootMark = Get-DirectoryMark $Root
+              foreach ($row in $roles) {
+                  $script:ordinal = [int]$row[0]
+                  $kind = [string]$row[1]
+                  $relative = [string]$row[2]
+                  Assert-NominalGate ($relative -cmatch '\A[a-z0-9_]+\.dll\z' -and $relative -cnotmatch '\.\.')
+                  $fixed = Get-FullPath ([IO.Path]::Combine($Root,$relative))
+                  Assert-NominalGate ($fixed.StartsWith($Root+'\',[StringComparison]::OrdinalIgnoreCase))
+                  $receipt = Get-LeafReceipt $fixed $kind $script:ordinal
+                  $receipt['module'] = $relative
+                  $receipt['declaredSymbols'] = [int]$row[3]
+                  Assert-NominalGate ($receipt.bytes -ge 0 -and $receipt.bytes -le 268435456-$total)
+                  $total += [long]$receipt.bytes
+                  $out.Add($receipt)
+              }
+              Assert-NominalGate ($out.Count -eq 10 -and
+                  (($rootParents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $Root) | ConvertTo-Json -Compress)) -and
+                  (Get-DirectoryMark $Root) -ceq $rootMark)
+              return [ordered]@{ rows = $out.ToArray(); nominalBytes = $total }
+          }
+
+          # Fixed nominal extent/type shape from e352 job 161174945147.
+          # Cross-job timestamps are not identity pins; each actual repeat is exact.
+          $expectedShape=@(
+              @(0,766072L,32,3), @(1,2541760L,32,3), @(2,857856L,32,3),
+              @(3,652136L,32,3), @(4,176488L,32,3), @(5,50544L,32,3),
+              @(6,7801760L,32,3), @(7,1708056L,32,3), @(8,1395464L,32,3),
+              @(9,4167280L,32,3)
+          )
+          function Assert-BodyShape($Observation) {
+              Assert-NominalGate ($Observation.rows.Count -eq 10 -and
+                  $expectedShape.Count -eq 10 -and $Observation.nominalBytes -eq 20117416L)
+              $sum=0L
+              for ($i=0; $i -lt 10; ++$i) {
+                  $row=$Observation.rows[$i]; $prior=$expectedShape[$i]
+                  $script:ordinal=$i
+                  Assert-NominalGate ($row.present -is [bool] -and $row.present -and
+                      $row.ordinal -eq $i -and $prior[0] -eq $i -and
+                      $row.roleClass -ceq $roles[$i][1] -and $row.module -ceq $roles[$i][2] -and
+                      $row.declaredSymbols -eq $roles[$i][3] -and $row.bytes -eq $prior[1] -and
+                      $row.attributes -eq $prior[2] -and $row.parentDepth -eq $prior[3] -and
+                      $row.bytes -gt 0 -and $row.bytes -le 8388608L -and $row.bytes -le 20117416L-$sum)
+                  $sum+=[long]$row.bytes
+              }
+              Assert-NominalGate ($sum -eq 20117416L)
+          }
+
+          function Read-BoundedPeHeaderBytes([IO.Stream]$Stream,[long]$Extent,[long]$Offset,[int]$Count) {
+              Assert-NominalGate ($Extent -gt 0 -and $Stream.CanRead -and $Stream.CanSeek -and $Stream.Length -eq $Extent -and
+                  $Offset -ge 0 -and $Offset -le $Extent -and $Count -gt 0 -and
+                  $Count -le 4096 -and $Count -le $Extent-$Offset)
+              $buffer=[byte[]]::new($Count)
+              $ok=$false
+              try {
+                  $Stream.Position=$Offset
+                  $Stream.ReadExactly($buffer,0,$buffer.Length)
+                  Assert-NominalGate ($Stream.Position -eq $Offset+$Count -and $Stream.Length -eq $Extent)
+                  $ok=$true
+                  return ,$buffer
+              } finally {
+                  if (!$ok) {
+                      try { [Array]::Clear($buffer,0,$buffer.Length) }
+                      catch { $script:bodyCloseKnown=$false; throw }
+                  }
+              }
+          }
+
+          function Get-InertX64DllHeader([IO.Stream]$Stream,[long]$Extent) {
+              # Header geometry only, not a complete PE parser, import table or loader.
+              $dos=$null; $coff=$null; $opt=$null; $table=$null
+              try {
+                  Assert-NominalGate ([BitConverter]::IsLittleEndian)
+                  $dos=Read-BoundedPeHeaderBytes $Stream $Extent 0 64
+                  Assert-NominalGate ($dos[0] -eq 0x4d -and $dos[1] -eq 0x5a)
+                  $pe=[long][BitConverter]::ToUInt32($dos,60)
+                  Assert-NominalGate ($pe -ge 64 -and $pe -le 1048576 -and $pe -le $Extent-24)
+                  $coff=Read-BoundedPeHeaderBytes $Stream $Extent $pe 24
+                  Assert-NominalGate ([BitConverter]::ToUInt32($coff,0) -eq 0x00004550 -and
+                      [BitConverter]::ToUInt16($coff,4) -eq 0x8664)
+                  $sections=[int][BitConverter]::ToUInt16($coff,6)
+                  $optExtent=[int][BitConverter]::ToUInt16($coff,20)
+                  $flags=[uint32][BitConverter]::ToUInt16($coff,22)
+                  Assert-NominalGate ($sections -ge 1 -and $sections -le 96 -and
+                      $optExtent -ge 112 -and $optExtent -le 512 -and
+                      ($flags -band 0x2002) -eq 0x2002 -and $optExtent -le $Extent-$pe-24)
+                  $opt=Read-BoundedPeHeaderBytes $Stream $Extent ($pe+24) $optExtent
+                  Assert-NominalGate ([BitConverter]::ToUInt16($opt,0) -eq 0x20b)
+                  $imageSize=[long][BitConverter]::ToUInt32($opt,56)
+                  $headers=[long][BitConverter]::ToUInt32($opt,60)
+                  $dirCount=[int][BitConverter]::ToUInt32($opt,108)
+                  $sectionAt=$pe+24+$optExtent
+                  $sectionBytes=$sections*40
+                  Assert-NominalGate ($dirCount -ge 0 -and $dirCount -le 16 -and
+                      112+8*$dirCount -le $optExtent -and $imageSize -gt 0 -and
+                      $headers -gt 0 -and $headers -le $Extent -and
+                      $sectionAt -le $headers -and $sectionBytes -le $headers-$sectionAt)
+                  $table=Read-BoundedPeHeaderBytes $Stream $Extent $sectionAt $sectionBytes
+                  $rawExtents=[Collections.Generic.List[object]]::new()
+                  for ($i=0; $i -lt $sections; ++$i) {
+                      $at=40*$i
+                      $size=[long][BitConverter]::ToUInt32($table,$at+16)
+                      $offset=[long][BitConverter]::ToUInt32($table,$at+20)
+                      Assert-NominalGate ($size -eq 0 -or ($offset -ge $headers -and
+                          $offset -le $Extent -and $size -le $Extent-$offset))
+                      if ($size -ne 0) {
+                          foreach ($role in $rawExtents) {
+                              Assert-NominalGate ($offset+$size -le $role.start -or $offset -ge $role.end)
+                          }
+                          $rawExtents.Add([ordered]@{start=$offset;end=$offset+$size})
+                      }
+                  }
+                  $observed=[Collections.Generic.List[bool]]::new()
+                  foreach ($index in @(1,13)) {
+                      if ($index -ge $dirCount) { $observed.Add($false); continue }
+                      $at=112+8*$index
+                      $rva=[long][BitConverter]::ToUInt32($opt,$at)
+                      $size=[long][BitConverter]::ToUInt32($opt,$at+4)
+                      Assert-NominalGate (($rva -eq 0 -and $size -eq 0) -or
+                          ($rva -gt 0 -and $size -gt 0 -and $rva -le $imageSize -and $size -le $imageSize-$rva))
+                      $observed.Add($rva -ne 0)
+                  }
+                  return [ordered]@{machine='AMD64';magic='PE32_PLUS';dll=$true;sections=$sections
+                      imageBytes=$imageSize;headerBytes=$headers;directoryCount=$dirCount
+                      importDirectoryDeclared=$observed[0];delayDirectoryDeclared=$observed[1]
+                      importTableContents='UNASSESSED';loader='UNASSESSED'}
+              } finally {
+                  $ownedBuffers=[object[]]::new(4)
+                  $ownedBuffers[0]=$dos; $ownedBuffers[1]=$coff; $ownedBuffers[2]=$opt; $ownedBuffers[3]=$table
+                  foreach ($buffer in $ownedBuffers) {
+                      if ($null -ne $buffer) {
+                          try { [Array]::Clear($buffer,0,$buffer.Length) }
+                          catch { $script:bodyCloseKnown=$false; throw }
+                      }
+                  }
+              }
+          }
+
+          function Get-ExactDependencyDigest([IO.Stream]$Stream,[long]$Expected) {
+              Assert-NominalGate ($Expected -gt 0 -and $Expected -le 8388608L -and $Stream.CanRead -and
+                  $Stream.CanSeek -and $Stream.Position -eq 0L)
+              $buffer=[byte[]]::new(65536)
+              $hash=$null
+              $digest=$null
+              try {
+                  try {
+                      $hash=[Security.Cryptography.IncrementalHash]::CreateHash(
+                          [Security.Cryptography.HashAlgorithmName]::SHA256)
+                  } catch { $script:bodyCloseKnown=$false; throw }
+                  $remaining=$Expected
+                  while ($remaining -gt 0L) {
+                      $want=[int][Math]::Min([long]$buffer.Length,$remaining)
+                      $count=$Stream.Read($buffer,0,$want)
+                      Assert-NominalGate ($count -gt 0 -and $count -le $want)
+                      $hash.AppendData($buffer,0,$count)
+                      $remaining-=[long]$count
+                  }
+                  Assert-NominalGate ($Stream.Position -eq $Expected -and $Stream.ReadByte() -eq -1)
+                  $digest=$hash.GetHashAndReset()
+                  Assert-NominalGate ($digest.Length -eq 32)
+                  $hex=[Convert]::ToHexString($digest).ToLowerInvariant()
+              } finally {
+                  try {
+                      if ($null -ne $digest) {
+                          try { [Array]::Clear($digest,0,$digest.Length) }
+                          catch { $script:bodyCloseKnown=$false; throw }
+                      }
+                  } finally {
+                      try {
+                          try { [Array]::Clear($buffer,0,$buffer.Length) }
+                          catch { $script:bodyCloseKnown=$false; throw }
+                      } finally {
+                          if ($null -ne $hash) {
+                              try { $hash.Dispose() }
+                              catch { $script:bodyCloseKnown=$false; throw }
+                          }
+                      }
+                  }
+              }
+              Assert-NominalGate ($script:bodyCloseKnown -and $hex -cmatch '\A[0-9a-f]{64}\z')
+              return $hex
+          }
+
+          function Test-ExactDependencyDigest {
+              $fixture=[byte[]]::new(65537)
+              for ($i=0; $i -lt $fixture.Length; ++$i) { $fixture[$i]=[byte](($i*17+3) -band 255) }
+              $stream=$null
+              $refused=0
+              try {
+                  try { $stream=[IO.MemoryStream]::new($fixture,$false) }
+                  catch { $script:bodyCloseKnown=$false; throw }
+                  $first=Get-ExactDependencyDigest $stream 65537L
+                  $stream.Position=0
+                  $second=Get-ExactDependencyDigest $stream 65537L
+                  Assert-NominalGate ($first -ceq '5ea07e7659785552529c03843e59b785822a318d92800a44ed2aa1dc4df61400' -and
+                      $second -ceq $first -and $stream.Position -eq 65537L)
+                  foreach ($extent in @(65538L,65536L)) {
+                      $stream.Position=0
+                      $caught=$false
+                      try { $null=Get-ExactDependencyDigest $stream $extent }
+                      catch {
+                          Assert-NominalGate ($_.Exception.Message -ceq 'METADATA_GATE')
+                          $caught=$true
+                      }
+                      Assert-NominalGate ($caught -and $stream.Position -eq 65537L -and $stream.Length -eq 65537L)
+                      ++$refused
+                  }
+              } finally {
+                  try {
+                      if ($null -ne $stream) {
+                          try { $stream.Dispose() }
+                          catch { $script:bodyCloseKnown=$false; throw }
+                      }
+                  } finally {
+                      try { [Array]::Clear($fixture,0,$fixture.Length) }
+                      catch { $script:bodyCloseKnown=$false; throw }
+                  }
+              }
+              Assert-NominalGate ($refused -eq 2 -and $script:bodyCloseKnown)
+              return [ordered]@{positive=1;passes=2;refused=2;window=65536;exactBytes=65537;targetBody=$false}
+          }
+
+          function Get-HeldDependencyPin([string]$Path,$Expected,[int]$Ordinal) {
+              $script:bodyPoint='shape'
+              $kind=[string]$Expected.roleClass
+              $leaf=[ordered]@{ordinal=$Expected.ordinal;roleClass=$kind;present=$Expected.present
+                  bytes=$Expected.bytes;attributes=$Expected.attributes;created=$Expected.created
+                  modified=$Expected.modified;parentDepth=$Expected.parentDepth}
+              $pre=Get-LeafReceipt $Path $kind $Ordinal
+              $preText=ConvertTo-Json -InputObject $pre -Compress
+              Assert-NominalGate ($pre.present -and $pre.bytes -gt 0 -and $pre.bytes -le 8388608L -and
+                  $preText -ceq (ConvertTo-Json -InputObject $leaf -Compress))
+              $parents=Get-ParentReceipt $Path
+              $script:bodyPoint='open'
+              $script:bodyAttempted++
+              try { $stream=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read) }
+              catch { $script:bodyCloseKnown=$false; throw }
+              try {
+                  $script:bodyOpened++
+                  Assert-NominalGate ($stream.Length -eq [long]$pre.bytes -and
+                      (ConvertTo-Json -InputObject (Get-LeafReceipt $Path $kind $Ordinal) -Compress) -ceq $preText)
+                  $script:bodyPoint='first-hash'
+                  $first=Get-ExactDependencyDigest $stream ([long]$pre.bytes)
+                  Assert-NominalGate ($stream.Position -eq [long]$pre.bytes -and
+                      (ConvertTo-Json -InputObject (Get-LeafReceipt $Path $kind $Ordinal) -Compress) -ceq $preText -and
+                      (ConvertTo-Json -InputObject $parents -Compress) -ceq
+                          (ConvertTo-Json -InputObject (Get-ParentReceipt $Path) -Compress))
+                  $script:bodyPoint='pe-header'
+                  $pe=Get-InertX64DllHeader $stream ([long]$pre.bytes)
+                  $script:bodyPoint='second-hash'
+                  $stream.Position=0
+                  $second=Get-ExactDependencyDigest $stream ([long]$pre.bytes)
+                  Assert-NominalGate ($stream.Position -eq [long]$pre.bytes -and
+                      $first -ceq $second -and $stream.Length -eq [long]$pre.bytes -and
+                      (ConvertTo-Json -InputObject (Get-LeafReceipt $Path $kind $Ordinal) -Compress) -ceq $preText -and
+                      (ConvertTo-Json -InputObject $parents -Compress) -ceq
+                          (ConvertTo-Json -InputObject (Get-ParentReceipt $Path) -Compress))
+              } finally {
+                  try { $stream.Dispose() } catch { $script:bodyCloseKnown=$false; throw }
+              }
+              $script:bodyPoint='post-close'
+              Assert-NominalGate ((ConvertTo-Json -InputObject (Get-LeafReceipt $Path $kind $Ordinal) -Compress) -ceq $preText -and
+                  (ConvertTo-Json -InputObject $parents -Compress) -ceq
+                  (ConvertTo-Json -InputObject (Get-ParentReceipt $Path) -Compress))
+              $script:bodyCompleted++
+              return [ordered]@{ordinal=$Ordinal;module=$Expected.module;roleClass=$kind;bytes=[long]$pre.bytes;sha256=$first;pe=$pe}
+          }
+
+          function Test-InertPeHeaderGeometry {
+              $fixture=[byte[]]::new(4096)
+              function Write-PeFixtureWord([byte[]]$Body,[int]$At,[uint16]$Value) {
+                  [Array]::Copy([BitConverter]::GetBytes($Value),0,$Body,$At,2)
+              }
+              function Write-PeFixtureDword([byte[]]$Body,[int]$At,[uint32]$Value) {
+                  [Array]::Copy([BitConverter]::GetBytes($Value),0,$Body,$At,4)
+              }
+              function Get-PeFixtureResult([byte[]]$Body) {
+                  $stream=[IO.MemoryStream]::new($Body,$false)
+                  try { return (Get-InertX64DllHeader $stream $Body.Length) }
+                  finally {
+                      try { $stream.Dispose() }
+                      catch { $script:bodyCloseKnown=$false; throw }
+                  }
+              }
+              Write-PeFixtureWord $fixture 0 0x5a4d
+              Write-PeFixtureDword $fixture 60 128
+              Write-PeFixtureDword $fixture 128 0x00004550
+              Write-PeFixtureWord $fixture 132 0x8664
+              Write-PeFixtureWord $fixture 134 2
+              Write-PeFixtureWord $fixture 148 240
+              Write-PeFixtureWord $fixture 150 0x2002
+              Write-PeFixtureWord $fixture 152 0x20b
+              Write-PeFixtureDword $fixture 208 8192
+              Write-PeFixtureDword $fixture 212 512
+              Write-PeFixtureDword $fixture 260 16
+              Write-PeFixtureDword $fixture 272 4096
+              Write-PeFixtureDword $fixture 276 40
+              Write-PeFixtureDword $fixture 408 512
+              Write-PeFixtureDword $fixture 412 512
+              Write-PeFixtureDword $fixture 448 512
+              Write-PeFixtureDword $fixture 452 1024
+              $first=Get-PeFixtureResult $fixture
+              Assert-NominalGate ($first.machine -ceq 'AMD64' -and $first.magic -ceq 'PE32_PLUS' -and
+                  $first.dll -and $first.sections -eq 2 -and $first.imageBytes -eq 8192 -and
+                  $first.headerBytes -eq 512 -and $first.directoryCount -eq 16 -and
+                  $first.importDirectoryDeclared -and !$first.delayDirectoryDeclared -and
+                  $first.importTableContents -ceq 'UNASSESSED' -and $first.loader -ceq 'UNASSESSED')
+              $edits=@(
+                  @(0,2,0), @(132,2,0x14c), @(152,2,0x10b), @(148,2,112),
+                  @(134,2,0), @(452,4,512), @(452,4,4096), @(272,4,0), @(272,4,8192)
+              )
+              $refused=0
+              foreach ($row in $edits) {
+                  $bad=[byte[]]$fixture.Clone()
+                  try {
+                      if ($row[1] -eq 2) { Write-PeFixtureWord $bad $row[0] ([uint16]$row[2]) }
+                      else { Write-PeFixtureDword $bad $row[0] ([uint32]$row[2]) }
+                      $caught=$false
+                      try { $null=Get-PeFixtureResult $bad }
+                      catch {
+                          Assert-NominalGate ($_.Exception.Message -ceq 'METADATA_GATE')
+                          $caught=$true
+                      }
+                      Assert-NominalGate $caught
+                      ++$refused
+                  } finally {
+                      try { [Array]::Clear($bad,0,$bad.Length) }
+                      catch { $script:bodyCloseKnown=$false; throw }
+                  }
+              }
+              try { [Array]::Clear($fixture,0,$fixture.Length) }
+              catch { $script:bodyCloseKnown=$false; throw }
+              Assert-NominalGate ($refused -eq 9 -and $script:bodyCloseKnown)
+              return [ordered]@{positive=1;refused=9;targetBody=$false;loader=$false}
+          }
+
+          $phase = 'event'
+          $script:ordinal = -1
+          $script:bodyPoint='not-started'
+          $script:bodyAttempted=0; $script:bodyOpened=0; $script:bodyCompleted=0
+          $script:bodyCloseKnown=$true
+          try {
+              Assert-NominalGate ($ExpectedParent -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:CLANG_STOCK_BEFORE -ceq $ExpectedParent -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:CLANG_STOCK_PUBLIC -ceq 'true' -and
+                  $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:CLANG_STOCK_CREATED -ceq 'false' -and $env:CLANG_STOCK_DELETED -ceq 'false' -and
+                  $env:CLANG_STOCK_FORCED -ceq 'false' -and $env:CLANG_STOCK_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq
+                      'strmt7/FlitzZip/.github/workflows/flitz-clang-format2315-stock-dependency-body-pins.yml@refs/heads/main' -and
+                  $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:ImageOS -ceq 'win25-vs2026' -and
+                  $env:ImageVersion -ceq '20261213.340.1' -and [Environment]::OSVersion.Version.Build -eq 26100 -and
+                  $PSVersionTable.PSEdition -ceq 'Core' -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  [Environment]::Is64BitProcess -and $env:PROCESSOR_ARCHITECTURE -ceq 'AMD64')
+              $phase = 'pure'
+              $pure=Test-InertPeHeaderGeometry
+              Assert-NominalGate ($pure.positive -eq 1 -and $pure.refused -eq 9 -and !$pure.targetBody -and !$pure.loader)
+              Write-Output 'FLITZ_CLANG2315_STOCK_PE_HEADER_PURE positive=1 refused=9 target_body=0 tool=0 loader=0'
+              $digestPure=Test-ExactDependencyDigest
+              Assert-NominalGate ($digestPure.positive -eq 1 -and $digestPure.passes -eq 2 -and
+                  $digestPure.refused -eq 2 -and !$digestPure.targetBody -and $script:bodyCloseKnown)
+              Write-Output 'FLITZ_CLANG2315_STOCK_DIGEST_PURE positive=1 passes=2 refused=2 window=65536 target_body=0'
+              $phase = 'root'
+              Assert-NominalGate ($env:SystemRoot -ceq 'C:\Windows' -and $env:windir -ceq 'C:\Windows')
+              $root = Get-FullPath 'C:\Windows\System32'
+              Assert-NominalGate (Test-ExactPath $root ([Environment]::SystemDirectory))
+              $rootChain = Get-ParentReceipt $root
+              $rootMark = Get-DirectoryMark $root
+              $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $symbols = 0
+              Assert-NominalGate ($roles.Count -eq 10 -and $apiSets.Count -eq 10)
+              for ($i=0; $i -lt $roles.Count; ++$i) {
+                  $row=$roles[$i]
+                  $kind=if ($i -lt 6) { 'required-normal' } elseif ($i -lt 8) { 'required-delay' } else { 'candidate-host' }
+                  Assert-NominalGate ($row.Count -eq 4 -and $row[0] -eq $i -and $row[1] -ceq $kind -and
+                      $row[2] -cmatch '\A[a-z0-9_]+\.dll\z' -and $names.Add($row[2]) -and
+                      $row[3] -is [int] -and $row[3] -ge 0 -and $row[3] -le 16384 -and
+                      (($kind -ceq 'candidate-host') -eq ($row[3] -eq 0)))
+                  $symbols += $row[3]
+              }
+              foreach ($row in $apiSets) {
+                  Assert-NominalGate ($row.Count -eq 2 -and
+                      $row[0] -cmatch '\Aapi-ms-win-crt-[a-z]+-l1-1-0\.dll\z' -and $names.Add($row[0]) -and
+                      $row[1] -is [int] -and $row[1] -gt 0 -and $row[1] -le 16384)
+                  $symbols += $row[1]
+              }
+              Assert-NominalGate ($names.Count -eq 20 -and $symbols -eq 253)
+              $phase = 'first'
+              $first = Get-RoleReceipt $root
+              $phase = 'second'
+              $second = Get-RoleReceipt $root
+              $phase = 'repeat'
+              Assert-NominalGate (($first | ConvertTo-Json -Depth 6 -Compress) -ceq
+                  ($second | ConvertTo-Json -Depth 6 -Compress) -and
+                  ($rootChain | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $root) | ConvertTo-Json -Compress) -and
+                  (Get-DirectoryMark $root) -ceq $rootMark)
+              $phase='shape'
+              Assert-BodyShape $first
+              Assert-BodyShape $second
+              $phase='body'
+              $pins=[Collections.Generic.List[object]]::new()
+              $sum=0L
+              for ($i=0; $i -lt 10; ++$i) {
+                  $script:ordinal=$i
+                  $expected=$second.rows[$i]
+                  $path=Get-FullPath ([IO.Path]::Combine($root,[string]$expected.module))
+                  Assert-NominalGate ($expected.bytes -le 20117416L-$sum)
+                  $held=Get-HeldDependencyPin $path $expected $i
+                  Assert-NominalGate ($held.ordinal -eq $i -and $held.module -ceq $expected.module -and
+                      $held.roleClass -ceq $expected.roleClass -and $held.bytes -eq $expected.bytes -and
+                      $held.sha256 -cmatch '\A[0-9a-f]{64}\z' -and $held.pe.machine -ceq 'AMD64' -and
+                      $held.pe.magic -ceq 'PE32_PLUS' -and $held.pe.dll)
+                  $sum+=[long]$held.bytes
+                  $pins.Add($held)
+              }
+              $phase='final'
+              $final=Get-RoleReceipt $root
+              Assert-BodyShape $final
+              Assert-NominalGate ((ConvertTo-Json -InputObject $final -Depth 6 -Compress) -ceq
+                  (ConvertTo-Json -InputObject $first -Depth 6 -Compress) -and
+                  (ConvertTo-Json -InputObject $rootChain -Compress) -ceq
+                  (ConvertTo-Json -InputObject (Get-ParentReceipt $root) -Compress) -and
+                  (Get-DirectoryMark $root) -ceq $rootMark -and $script:bodyCloseKnown -and
+                  $script:bodyAttempted -eq 10 -and $script:bodyOpened -eq 10 -and
+                  $script:bodyCompleted -eq 10 -and $pins.Count -eq 10 -and $sum -eq 20117416L)
+              $receipt=[ordered]@{
+                  state='OBSERVED_CLANG2315_FIXED_STOCK_DEPENDENCY_BODY_PINS'
+                  priorNominalHead='e352655994d6c87fe1c31883d4db090be70baf28'
+                  priorNominalJob=161174945147L
+                  priorNominalMarkerSha256='197ccd86e5ee28f850a6f815383b091aab26c749851822c03eda53da32354b6c'
+                  priorMemberSha256='c419360a7818db9b4d561fa553f74e9e65dbb15161d75128a1890126565c71db'
+                  roles=10; requiredNormal=6; requiredDelay=2; candidateHost=2
+                  apiSetContracts=$apiSets;apiSetHostMapping='UNASSESSED'
+                  declaredSymbols=253;declaredOrdinals=0
+                  bodyAttempted=10;bodyOpened=10;bodyCompleted=10;bodyRepeats=2;knownClose=$true
+                  nominalPasses=3;nominalBytes=$sum;rootRelation='EXACT_SYSTEM32_NAMED_ONLY'
+                  rows=$pins.ToArray();pure=$pure;digestPure=$digestPure;body='YES';bodyExport='NO';tool='NO';compiler='NO'
+                  loader='NO';apiQuery='NO';completeImports='UNASSESSED';nativeIdentity='UNASSESSED'
+                  effectiveAcl='UNASSESSED';signature='UNASSESSED';rights='UNASSESSED';successor='NO'
+              }
+              $json=ConvertTo-Json -InputObject $receipt -Depth 8 -Compress
+              Assert-NominalGate ($json.Length -le 16384)
+              Write-Output ('FLITZ_CLANG2315_STOCK_BODY '+$json)
+          } catch {
+              $label=if ($phase -cin @('event','pure','root','first','second','repeat','shape','body','final')) {$phase} else {'unknown'}
+              $point=if ($script:bodyPoint -cin @('not-started','shape','open','first-hash','pe-header','second-hash','post-close')) {
+                  $script:bodyPoint
+              } else {'unknown'}
+              $where=if ($script:ordinal -ge -1 -and $script:ordinal -lt 10) {$script:ordinal} else {-1}
+              Write-Output ('FLITZ_CLANG2315_STOCK_BODY '+(@{state='HOLD';phase=$label;point=$point;ordinal=$where
+                  attempted=$script:bodyAttempted;opened=$script:bodyOpened;completed=$script:bodyCompleted
+                  knownClose=$script:bodyCloseKnown;bodyExport='NO';tool='NO';compiler='NO';loader='NO';apiQuery='NO'
+                  rights='UNASSESSED';successor='NO'} | ConvertTo-Json -Compress))
+              exit 78
+          }

@@ -1436,3 +1436,34 @@ runtime, product redistribution, title, signing, Store admission or fee rights.
 ## Original private SDK transfer and inert archive boundary source
 
 Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the bounded transport, held-source and inert archive receipt refinement of `.github/workflows/flitz-devskim-hosted-sdk-inert-qualification.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. The earlier stock-observation scope and existing source, notices and grants remain unchanged; no rights in Microsoft .NET, DevSkim, archives, dependencies, hosted infrastructure, or factual protocol and package identities are asserted. This dormant engineering source establishes no actual acquisition, execution, installation, redistribution, signing, Store approval, fee entitlement, product qualification or retail title.
+
+### Private fixed C++ formatter stock observation and direct owner source
+
+Only newly authored, copyrightable first-party expression owned by Efstratios
+Mitridis in the following engineering source is designated under the existing
+Flitz original-owner terms:
+
+- `.github/workflows/flitz-clang-format2315-stock-dependency-body-pins.yml`
+- `tools/native_qualification/fixed_cpp_format_direct_owner.ps1`
+
+Earlier nominal observation and direct-process donor expression, all previous
+grants and contributor rights, and third-party publisher/stock component
+contents, notices and factual identities remain separate and unchanged. This
+entry does not relicense any supplier binary, wheel, runtime, Windows SDK or
+tool, and does not establish commercial title, patent clearance, loader
+completeness, third-party redistribution, retail distribution, zero-fee
+authority, signing or Store admission. The bounded engineering qualification
+source and pure invocation controls do not authorize any acquisition,
+installation, execution, package, release or submission.
+
+### Private fixed Windows NLS data candidate observation
+
+Only newly authored, copyrightable first-party expression owned by Efstratios
+Mitridis in `.github/workflows/flitz-zstd-stock-nls-role-observation.yml` is
+designated under the existing Flitz original-owner terms. Previously licensed
+stock observer/digest source, all historical grants, contributor rights,
+Microsoft Windows NLS data, ACLs, paths, digests and factual role observations
+remain separate and unchanged. This bounded stock observation grants no
+linker input admission, loader/runtime or commercial title, supplier
+redistribution, signing, Store approval, fee entitlement, product packaging,
+installation, release or submission.
