@@ -30,7 +30,7 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',104015L,'c2a49e741a80b89f257f2bf7a3e1217564092e234762ede4ecd76a58dcd05365')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',104039L,'c7176e2717477a9256a32a6e121223046d81f2222b2471840c99757e66fec643')
     ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'f4a1ccbb49d6adf63b393a948a08ee74133969dcd893afbcb40e2a908500be1d')
 )
 $ClassicPhysicalInputRoles = @(
@@ -796,8 +796,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=104015;rawSha='c2a49e741a80b89f257f2bf7a3e1217564092e234762ede4ecd76a58dcd05365'
-            canonicalBytes=102422;canonicalSha='8d9ebb34efde3d4b46e673e97f596a79e995460b99a558d823d45796ea3f8287'}
+            rawBytes=104039;rawSha='c7176e2717477a9256a32a6e121223046d81f2222b2471840c99757e66fec643'
+            canonicalBytes=102446;canonicalSha='b0273ee9bef9675c2ee8c8b962daa51d3dc553d5ff3373cbecb30f506f8eb7ca'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
