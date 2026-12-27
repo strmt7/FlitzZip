@@ -26,8 +26,8 @@ TEST = "semgrep_active_wcmatch_qualification_pure_tests"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        33029,
-        "ba9bc396646a0aed734457c5f859b790e02e311f7f48054b3b96b4d10ee2bb08",
+        33123,
+        "155bd6ffd7bfb09fba44111baaf0aa13a5656d0eefdc9d0ef2283a111759fa0a",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
