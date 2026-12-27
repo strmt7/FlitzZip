@@ -1,0 +1,1856 @@
+name: "FlitzZip Gitleaks inert nominal ELF and package stock metadata"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-gitleaks-a0b-nominal-stock-only.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-gitleaks-a0b-nominal-stock-only-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  gitleaks-stock:
+    name: "Observe exact Docker/Git/daemon nominal stock closure only"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.before == '65eacf814190293ae5ffa047aeb5e3e1eeae373a' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed protected nominal ELF/cache/package stock metadata only
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          FLITZ_GITLEAKS_A0B_SOURCE_1: |2
+            """Exact hosted inert Docker/Git/daemon nominal ELF/cache/package stock. No process or socket connection."""
+
+            import errno
+            import fcntl
+            import hashlib
+            import http.client
+            import json
+            import os
+            import re
+            import resource
+            import ssl
+            import stat
+            import struct
+            import sys
+            import time
+            import urllib.parse
+            from pathlib import Path
+
+            MIB = 1024**2
+            PYTHON = Path("/usr/bin/python3.14")
+            _a2 = Path("/usr/lib/python3.14/urllib/__init__.py")
+            DOTNET_ROOTS = (Path("/usr/lib/dotnet"), Path("/usr/share/dotnet"))
+            EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            STOCK_PATH = ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
+            ROLES = (
+                ("DOCKER_CLI", Path("/usr/bin/docker"), 64 * MIB),
+                ("GIT_CLI", Path("/usr/bin/git"), 32 * MIB),
+                ("DOCKER_DAEMON_FILE", Path("/usr/bin/dockerd"), 128 * MIB),
+                ("LOADER_CACHE", Path("/etc/ld.so.cache"), MIB),
+            )
+            LOADER = Path("/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2")
+            SOCKET = Path("/run/docker.sock")
+            PH = "startup"
+            ORDINAL = -1
+            FD_SEEN = {}
+            _a4 = {}
+            _a5 = False
+            PROBE = 0
+
+
+            class Hold(ValueError):
+                """Fixed refusal."""
+
+
+            def need(ok):
+                if not ok:
+                    raise Hold()
+
+
+            def mark(row):
+                return (
+                    row.st_dev,
+                    row.st_ino,
+                    row.st_mode,
+                    row.st_uid,
+                    row.st_gid,
+                    row.st_nlink,
+                    row.st_size,
+                    row.st_mtime_ns,
+                    row.st_ctime_ns,
+                )
+
+
+            def dir_ok(row, path):
+                return (
+                    stat.S_ISDIR(row.st_mode)
+                    and row.st_uid == row.st_gid == 0
+                    and not row.st_mode & 0o7022
+                    and row.st_nlink >= 1
+                    and row.st_size >= 0
+                    and not access(path, os.W_OK)
+                    and access(path, os.X_OK)
+                    and bool(row.st_mode & 0o111)
+                )
+
+
+            def boundary():
+                global PH
+                PH = "startup-context"
+                need(
+                    sys.argv == ["-"]
+                    and Path.cwd().resolve(strict=True) == Path("/")
+                    and sys.platform == "linux"
+                    and os.uname().machine == "x86_64"
+                )
+                PH = "startup-python"
+                need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
+                need(sys.executable == str(PYTHON) and os.readlink("/proc/self/exe") == str(PYTHON))
+                need(
+                    sys.flags.isolated
+                    and sys.flags.no_site
+                    and sys.flags.ignore_environment
+                    and sys.flags.dont_write_bytecode
+                    and sys.flags.optimize == 0
+                    and sys.path == STOCK_PATH
+                )
+                PH = "startup-identity"
+                need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
+                PH = "startup-env"
+                need(
+                    set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
+                    and os.environ["PATH"] == "/usr/bin:/bin"
+                    and os.environ["HOME"] == os.environ["TMPDIR"] == "/nonexistent"
+                    and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8"
+                )
+                PH = "startup-apis"
+                need(
+                    os.access in os.supports_dir_fd
+                    and os.access in os.supports_effective_ids
+                    and os.access in os.supports_follow_symlinks
+                    and os.stat in os.supports_dir_fd
+                    and os.stat in os.supports_follow_symlinks
+                    and hasattr(os, "O_PATH")
+                )
+                PH = "startup-caps"
+                with Path("/proc/self/status").open("rb") as stream:
+                    raw = stream.read(16385)
+                need(len(raw) <= 16384)
+                for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                PH = "startup-threads"
+                need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                with os.scandir("/proc/self/task") as it:
+                    names = []
+                    for entry in it:
+                        need(len(names) < 1)
+                        names.append(entry.name)
+                need(names == [str(os.getpid())])
+
+
+            def _a9(exp):
+                need(len(exp) <= 48)
+                names = []
+                with os.scandir("/proc/self/fd") as it:
+                    for entry in it:
+                        need(len(names) < len(exp) + 1 and re.fullmatch(r"0|[1-9][0-9]{0,2}", entry.name))
+                        names.append(int(entry.name))
+                live = set()
+                transient = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd not in exp)
+                        transient += 1
+                    else:
+                        need(fd < 3 or flags == fcntl.FD_CLOEXEC)
+                        live.add(fd)
+                need(live == exp and transient <= 1)
+
+
+            def access(path, mode, parent=None):
+                if parent is None:
+                    return os.access(path, mode, effective_ids=True, follow_symlinks=False)
+                return os.access(path, mode, dir_fd=parent, effective_ids=True, follow_symlinks=False)
+
+
+            def excluded(path):
+                return any(path.is_relative_to(root) for root in DOTNET_ROOTS)
+
+
+            def spath(path):
+                need(type(path) is type(PYTHON) and path.is_absolute() and not excluded(path))
+                resolved = path.resolve(strict=True)
+                need(resolved.is_relative_to(Path("/usr")) and not excluded(resolved))
+                return resolved
+
+
+            def sfile(path, dl, budget):
+                need(type(budget) is int and 0 <= budget <= 160 * MIB and spath(path) == path)
+                parents = {}
+                for parent in path.parents:
+                    row = parent.lstat()
+                    need(dir_ok(row, parent))
+                    parents[parent] = mark(row)
+                row = path.lstat()
+                need(
+                    stat.S_ISREG(row.st_mode)
+                    and row.st_uid == row.st_gid == 0
+                    and row.st_nlink == 1
+                    and not row.st_mode & 0o7022
+                    and not access(path, os.W_OK)
+                    and 0 <= row.st_size <= budget
+                    and ((path == _a2 and row.st_size == 0) or (path != _a2 and 0 < row.st_size <= 64 * MIB))
+                )
+                exp = mark(row)
+                _a0 = hashlib.sha256()
+                rem = row.st_size
+                fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try:
+                    need(mark(os.fstat(fd)) == exp)
+                    while rem:
+                        need(time.monotonic() < dl)
+                        data = os.read(fd, min(65536, rem))
+                        need(type(data) is bytes and 0 < len(data) <= rem)
+                        _a0.update(data)
+                        rem -= len(data)
+                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == exp == mark(path.lstat()))
+                finally:
+                    os.close(fd)
+                need(_a11(fd) and mark(path.lstat()) == exp)
+                for parent, original in parents.items():
+                    row = parent.lstat()
+                    need(mark(row) == original and dir_ok(row, parent))
+                observed = _a0.hexdigest()
+                need(path != _a2 or observed == EMPTY_SHA)
+                return exp, observed
+
+
+            def snapshot(dl):
+                global PH
+                previous = PH
+                boundary()
+                PH = previous
+                need(sys.modules.get("urllib.parse") is urllib.parse)
+                paths = {PYTHON}
+                for module in tuple(sys.modules.values()):
+                    origin = getattr(getattr(module, "__spec__", None), "origin", None)
+                    if origin is not None and origin not in ("built-in", "frozen"):
+                        paths.add(spath(Path(origin)))
+                with Path("/proc/self/maps").open("rb") as stream:
+                    raw = stream.read(MIB + 1)
+                need(len(raw) <= MIB)
+                for line in raw.decode("utf-8", "strict").splitlines():
+                    fields = line.split(maxsplit=5)
+                    if len(fields) == 6 and not fields[5].startswith("["):
+                        need(not fields[5].endswith(" (deleted)"))
+                        paths.add(spath(Path(fields[5])))
+                need(_a2 in paths and 1 <= len(paths) <= 192)
+                result = {}
+                total = 0
+                for path in sorted(paths):
+                    row = sfile(path, dl, 160 * MIB - total)
+                    total += row[0][6]
+                    need(total <= 160 * MIB)
+                    result[str(path)] = row
+                return result
+
+
+            def _a11(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as e:
+                    return e.errno == errno.EBADF
+                return False
+
+
+            def _a10():
+                names = []
+                with os.scandir("/proc/self/fd") as rows:
+                    for row in rows:
+                        need(len(names) < 32 and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
+                        names.append(int(row.name))
+                need(len(names) == len(set(names)))
+                live = set()
+                vanished = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd >= 3)
+                        vanished += 1
+                    else:
+                        if fd < 3:
+                            live.add(fd)
+                            continue
+                        kind = stat.S_IFMT(os.fstat(fd).st_mode)
+                        labels = {
+                            stat.S_IFREG: "REG",
+                            stat.S_IFDIR: "DIR",
+                            stat.S_IFIFO: "FIFO",
+                            stat.S_IFCHR: "CHR",
+                            stat.S_IFSOCK: "SOCKET",
+                            stat.S_IFBLK: "BLOCK",
+                        }
+                        key = labels.get(kind, "OTHER") + ("-CLOEXEC" if flags & fcntl.FD_CLOEXEC else "-INHERITED")
+                        FD_SEEN[key] = FD_SEEN.get(key, 0) + 1
+                        need(flags in (0, fcntl.FD_CLOEXEC) and kind in (stat.S_IFREG, stat.S_IFDIR, stat.S_IFIFO, stat.S_IFCHR))
+                        os.close(fd)
+                        need(_a11(fd))
+                        _a4[key] = _a4.get(key, 0) + 1
+                need(live == {0, 1, 2} and vanished <= 1)
+                _a9({0, 1, 2})
+
+
+            def canonical(value):
+                return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+
+
+            def audit(event, args):
+                global _a5, PROBE
+                if event == "flitz.gitleaks_stock.audit_probe":
+                    need(
+                        type(args) is tuple
+                        and len(args) == 2
+                        and type(args[0]) is str
+                        and args[0] == "fixed"
+                        and type(args[1]) is int
+                        and args[1] == 1
+                        and PROBE == 0
+                    )
+                    PROBE += 1
+                    return
+                bad = event.startswith("socket.") or event in {
+                    "subprocess.Popen",
+                    "os.system",
+                    "os.exec",
+                    "os.posix_spawn",
+                    "os.spawn",
+                    "os.fork",
+                    "os.forkpty",
+                    "ctypes.dlopen",
+                    "os.mkdir",
+                    "os.rename",
+                    "os.remove",
+                    "os.rmdir",
+                    "os.link",
+                    "os.symlink",
+                    "os.chmod",
+                    "os.chown",
+                    "os.truncate",
+                }
+                if event == "open":
+                    bad = (
+                        bad
+                        or len(args) != 3
+                        or type(args[2]) is not int
+                        or bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC))
+                    )
+                if bad:
+                    _a5 = True
+                    raise Hold()
+
+
+            def read_exact(fd, length, offset, extent, deadline):
+                need(type(length) is int and type(offset) is int and 0 <= length <= MIB and 0 <= offset <= extent)
+                need(length <= extent - offset)
+                out = bytearray()
+                while len(out) < length:
+                    need(time.monotonic() < deadline)
+                    part = os.pread(fd, length - len(out), offset + len(out))
+                    need(type(part) is bytes and 0 < len(part) <= length - len(out))
+                    out.extend(part)
+                return bytes(out)
+
+
+            def elf_nominal(fd, extent, deadline):
+                header = read_exact(fd, 64, 0, extent, deadline)
+                need(header[:7] == b"\x7fELF\x02\x01\x01")
+                fields = struct.unpack_from("<HHIQQQIHHHHHH", header, 16)
+                kind, machine, version, _, phoff, _, _, ehsize, phsize, phcount, _, _, _ = fields
+                need(
+                    kind in (2, 3)
+                    and machine == 62
+                    and version == 1
+                    and ehsize == 64
+                    and phsize == 56
+                    and 1 <= phcount <= 128
+                    and 64 <= phoff <= extent
+                    and phcount * 56 <= extent - phoff
+                )
+                table = read_exact(fd, phcount * 56, phoff, extent, deadline)
+                loads = []
+                interps = []
+                dynamics = []
+                for row in struct.iter_unpack("<IIQQQQQQ", table):
+                    ptype, flags, off, va, _, size, memsz, align = row
+                    need(
+                        off <= extent and size <= extent - off and 0 <= flags <= 7 and (align in (0, 1) or align & (align - 1) == 0)
+                    )
+                    if ptype == 1:
+                        need(size <= memsz)
+                        loads.append((off, va, size))
+                    elif ptype == 3:
+                        need(1 <= size <= 256)
+                        interps.append((off, size))
+                    elif ptype == 2:
+                        need(16 <= size <= MIB and size % 16 == 0)
+                        dynamics.append((off, size))
+                need(1 <= len(loads) <= 128 and len(interps) <= 1 and len(dynamics) <= 1)
+                interp = "ABSENT"
+                if interps:
+                    end = read_exact(fd, interps[0][1], interps[0][0], extent, deadline)
+                    need(end in (b"/lib64/ld-linux-x86-64.so.2\0", b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\0"))
+                    interp = "GLIBC_X64"
+                needed = []
+                override = False
+                if dynamics:
+                    raw = read_exact(fd, dynamics[0][1], dynamics[0][0], extent, deadline)
+                    rows = list(struct.iter_unpack("<qQ", raw))
+                    need(1 <= len(rows) <= 4096)
+                    zeros = [i for i, (tag, _) in enumerate(rows) if tag == 0]
+                    need(zeros and all(tag == 0 and value == 0 for tag, value in rows[zeros[0] :]))
+                    rows = rows[: zeros[0]]
+                    offsets = [value for tag, value in rows if tag == 1]
+                    need(len(offsets) <= 64 and len(offsets) == len(set(offsets)))
+                    override = any(tag in (15, 29, 0x6FFFFEFB, 0x6FFFFEFC, 0x7FFFFFFD, 0x7FFFFFFF) for tag, _ in rows)
+                    if offsets:
+                        addresses = [value for tag, value in rows if tag == 5]
+                        sizes = [value for tag, value in rows if tag == 10]
+                        need(len(addresses) == len(sizes) == 1 and 1 <= sizes[0] <= MIB)
+                        address = addresses[0]
+                        size = sizes[0]
+                        choices = [
+                            off + address - va
+                            for off, va, filesz in loads
+                            if va <= address and address - va <= filesz and size <= filesz - (address - va)
+                        ]
+                        need(len(choices) == 1)
+                        strings = read_exact(fd, size, choices[0], extent, deadline)
+                        for offset in offsets:
+                            need(offset < size)
+                            stop = strings.find(b"\0", offset, min(size, offset + 129))
+                            need(stop > offset)
+                            value = strings[offset:stop]
+                            need(
+                                re.fullmatch(
+                                    rb"(?:lib[A-Za-z0-9_+.-]{1,96}\.so(?:\.[0-9]{1,3}){0,6}|ld-linux-x86-64\.so\.2)", value
+                                )
+                            )
+                            needed.append(value.decode("ascii"))
+                        need(len(needed) == len(set(needed)))
+                return {
+                    "machine": machine,
+                    "type": "DYN" if kind == 3 else "EXEC",
+                    "programHeaders": phcount,
+                    "interpreter": interp,
+                    "dynamic": bool(dynamics),
+                    "needed": needed,
+                    "searchOverride": override,
+                }
+
+
+            def parent_rows(path):
+                out = {}
+                for parent in path.parents:
+                    row = parent.lstat()
+                    need(dir_ok(row, parent))
+                    out[parent] = mark(row)
+                return out
+
+
+            def repeat_parents(rows):
+                for path, prior in rows.items():
+                    row = path.lstat()
+                    need(mark(row) == prior and dir_ok(row, path))
+
+
+            def file_digest(fd, path, stamp, deadline):
+                need(mark(os.fstat(fd)) == stamp == mark(path.lstat()))
+                digest = hashlib.sha256()
+                offset = 0
+                while offset < stamp[6]:
+                    need(time.monotonic() < deadline)
+                    part = os.pread(fd, min(65536, stamp[6] - offset), offset)
+                    need(type(part) is bytes and 0 < len(part) <= stamp[6] - offset)
+                    digest.update(part)
+                    offset += len(part)
+                need(os.pread(fd, 1, offset) == b"" and mark(os.fstat(fd)) == stamp == mark(path.lstat()))
+                return digest.hexdigest()
+
+
+            def socket_metadata():
+                rows = parent_rows(SOCKET)
+                need(SOCKET.resolve(strict=True) == SOCKET)
+                row = SOCKET.lstat()
+                stamp = mark(row)
+                need(stat.S_ISSOCK(row.st_mode) and row.st_uid == 0 and row.st_nlink == 1 and row.st_size >= 0)
+                groups = os.getgroups()
+                need(type(groups) is list and len(groups) <= 32 and all(type(x) is int and 0 <= x <= 2**32 - 1 for x in groups))
+                mode = stat.S_IMODE(row.st_mode)
+                group = row.st_gid == os.getgid() or row.st_gid in groups
+                ready = mode == 0o660 and group and access(SOCKET, os.R_OK | os.W_OK)
+                repeat_parents(rows)
+                need(mark(SOCKET.lstat()) == stamp)
+                return (
+                    rows,
+                    stamp,
+                    {
+                        "kind": "UNIX_SOCKET",
+                        "rootOwner": True,
+                        "modeClass": "ROOT_GROUP_RW" if mode == 0o660 else ("ROOT_RW" if mode == 0o600 else "OTHER"),
+                        "effectiveGroup": group,
+                        "effectiveRW": ready,
+                    },
+                )
+
+
+            def alias_metadata():
+                need(not os.path.lexists("/etc/ld.so.preload"))
+                need(LOADER.resolve(strict=True) == LOADER)
+                aliases = []
+                for role, alias in (
+                    ("LIB64", Path("/lib64/ld-linux-x86-64.so.2")),
+                    ("LIB_X64", Path("/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2")),
+                ):
+                    parent_stamps = []
+                    for parent in alias.parents:
+                        if not os.path.lexists(parent):
+                            need(parent in (Path("/lib64"), Path("/lib/x86_64-linux-gnu")))
+                            parent_stamps.append((parent, None, None))
+                            continue
+                        parent_row = parent.lstat()
+                        need(parent_row.st_uid == 0)
+                        resolved = parent.resolve(strict=True)
+                        need(dir_ok(resolved.lstat(), resolved))
+                        parent_stamps.append((parent, mark(parent_row), mark(resolved.lstat())))
+                    if not os.path.lexists(alias):
+                        aliases.append((role, False, None, tuple(parent_stamps)))
+                        continue
+                    row = alias.lstat()
+                    stamp = mark(row)
+                    need(
+                        row.st_uid == 0
+                        and alias.resolve(strict=True) == LOADER
+                        and (stat.S_ISLNK(row.st_mode) or stat.S_ISREG(row.st_mode))
+                    )
+                    aliases.append((role, True, stamp, tuple(parent_stamps)))
+                need(any(present for _, present, _, _ in aliases))
+                return aliases
+
+
+            # The pure parser has only ordinary local definitions and uses the already
+            # stock-observed hashlib/re/struct modules. No import or generated code.
+            def nominal_scope():
+                MIB = 1024 * 1024
+                ROLE_NAMES = {
+                    "LIBC": b"libc.so.6",
+                    "LIBM": b"libm.so.6",
+                    "LIBFFI8": b"libffi.so.8",
+                    "LIBGMP10": b"libgmp.so.10",
+                    "LIBNUMA1": b"libnuma.so.1",
+                    "LIBGCC_S": b"libgcc_s.so.1",
+                    "LIBPTHREAD": b"libpthread.so.0",
+                    "LIBDL": b"libdl.so.2",
+                    "LIBRT": b"librt.so.1",
+                    "GLIBC_LOADER": b"ld-linux-x86-64.so.2",
+                    "LIBPCRE2_8": b"libpcre2-8.so.0",
+                    "LIBZ": b"libz.so.1",
+                    "LIBNFTABLES1": b"libnftables.so.1",
+                    "LIBSYSTEMD0": b"libsystemd.so.0",
+                    "LIBJANSSON4": b"libjansson.so.4",
+                    "LIBMNL0": b"libmnl.so.0",
+                    "LIBNFTNL11": b"libnftnl.so.11",
+                    "LIBXTABLES12": b"libxtables.so.12",
+                    "LIBZSTD1": b"libzstd.so.1",
+                    "LIBLZ4_1": b"liblz4.so.1",
+                    "LIBLZMA5": b"liblzma.so.5",
+                    "LIBGCRYPT20": b"libgcrypt.so.20",
+                    "LIBGPG_ERROR0": b"libgpg-error.so.0",
+                    "LIBCAP2": b"libcap.so.2",
+                }
+                ROOT_NEEDED = {
+                    "DOCKER_CLI": ("LIBC",),
+                    "GIT_CLI": ("LIBPCRE2_8", "LIBZ", "LIBC"),
+                    "DOCKER_DAEMON_FILE": ("LIBNFTABLES1", "LIBSYSTEMD0", "LIBC"),
+                }
+                ROOT_CAPS = {"DOCKER_CLI": 64 * MIB, "GIT_CLI": 64 * MIB, "DOCKER_DAEMON_FILE": 128 * MIB}
+                PACKAGE_ROLES = {
+                    "DOCKER_CLI": (b"docker-ce-cli", b"29.4.2", b"/usr/bin/docker"),
+                    "GIT_CLI": (b"git", b"2.56.1", b"/usr/bin/git"),
+                    "DOCKER_DAEMON_FILE": (b"docker-ce", b"29.4.2", b"/usr/bin/dockerd"),
+                }
+                ROOT_DIRS = (b"/lib/x86_64-linux-gnu/", b"/usr/lib/x86_64-linux-gnu/")
+                HWCAPS = (b"x86-64-v2", b"x86-64-v3", b"x86-64-v4")
+                CACHE_MAGIC = b"glibc-ld.so.cache1.1"
+                CACHE_EXT_MAGIC = (-358342284) & 0xFFFFFFFF
+                CACHE_HEADER = 48
+                CACHE_ENTRY = 24
+                CACHE_FLAGS_X64 = 0x0303
+                CACHE_HWCAP_EXTENSION = 1 << 62
+
+                class Refusal(ValueError):
+                    """Finite predicate only."""
+
+                def need(ok, code="ELF_GEOMETRY"):
+                    if not ok:
+                        raise Refusal(code)
+
+                def nominal_elf(read, _a25, role):
+                    need(type(role) is str and (role in ROLE_NAMES or role in ROOT_NEEDED), "ELF_ROLE")
+                    need(type(_a25) is int and 64 <= _a25 <= ROOT_CAPS.get(role, 64 * MIB))
+
+                    def at(offset, n):
+                        need(type(offset) is int and type(n) is int and 0 <= offset <= _a25 and 0 <= n <= min(MIB, _a25 - offset))
+                        body = read(offset, n)
+                        need(type(body) is bytes and len(body) == n)
+                        return body
+
+                    ident, kind, machine, version, entry, phoff, _, flags, ehsize, phsize, phnum, _, _, _ = struct.unpack(
+                        "<16sHHIQQQIHHHHHH", at(0, 64)
+                    )
+                    need(
+                        ident[:7] == b"\x7fELF\x02\x01\x01"
+                        and ident[7] in (0, 3)
+                        and ident[8:] == b"\0" * 8
+                        and kind == 3
+                        and machine == 62
+                        and version == 1
+                        and flags == 0
+                        and ehsize == 64
+                        and phsize == 56
+                        and 1 <= phnum <= 128
+                        and phoff >= 64
+                    )
+                    ph = list(struct.iter_unpack("<IIQQQQQQ", at(phoff, phnum * phsize)))
+                    loads = []
+                    _a29 = []
+                    _a28 = []
+                    for typ, fl, off, va, _, filesz, memsz, align in ph:
+                        need(
+                            off <= _a25
+                            and filesz <= _a25 - off
+                            and filesz <= memsz
+                            and memsz <= (1 << 64) - va
+                            and (align in (0, 1) or align & (align - 1) == 0)
+                        )
+                        if typ == 1:
+                            need(align in (0, 1) or va % align == off % align)
+                            loads.append((off, va, filesz, memsz, fl))
+                        elif typ == 3:
+                            _a29.append((off, va, filesz))
+                        elif typ == 2:
+                            _a28.append((off, va, filesz))
+                    need(loads and len(_a28) == 1)
+                    if role in ROOT_NEEDED:
+                        need(len(_a29) == 1 and entry != 0)
+                    elif role == "LIBC":
+                        need(len(_a29) <= 1)
+                    else:
+                        need(not _a29)
+                    if entry:
+                        need(sum(bool(fl & 1) and va <= entry < va + memsz for _, va, _, memsz, fl in loads) == 1)
+
+                    def _a30(va, n):
+                        matches = [
+                            off + va - base
+                            for off, base, filesz, _, _ in loads
+                            if base <= va and va - base <= filesz and n <= filesz - (va - base)
+                        ]
+                        need(len(matches) == 1)
+                        return matches[0]
+
+                    interp = "NONE"
+                    if _a29:
+                        off, va, n = _a29[0]
+                        need(2 <= n <= 256 and _a30(va, n) == off)
+          FLITZ_GITLEAKS_A0B_SOURCE_2: |2
+                        body = at(off, n)
+                        need(body in (b"/lib64/ld-linux-x86-64.so.2\0", b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\0"))
+                        interp = "GLIBC_X64_STANDARD"
+                    off, va, n = _a28[0]
+                    need(16 <= n <= 65536 and n % 16 == 0 and _a30(va, n) == off)
+                    rows = list(struct.iter_unpack("<qQ", at(off, n)))
+                    end = next((i for i, (tag, _) in enumerate(rows) if tag == 0), -1)
+                    need(0 <= end < len(rows) and all(row == (0, 0) for row in rows[end:]))
+                    rows = rows[:end]
+                    need(
+                        not any(
+                            tag in (15, 16, 22, 29, 0x6FFFFEFB, 0x6FFFFEFC, 0x7FFFFFFD, 0x7FFFFFFF)
+                            or tag == 0x6FFFFFFB
+                            and val & 0x800
+                            or tag == 30
+                            and val & 4
+                            for tag, val in rows
+                        )
+                    )
+                    _a26 = [val for tag, val in rows if tag == 5]
+                    _a27 = [val for tag, val in rows if tag == 10]
+                    needed = [val for tag, val in rows if tag == 1]
+                    sons = [val for tag, val in rows if tag == 14]
+                    need(
+                        len(_a26) == len(_a27) == 1
+                        and 1 <= _a27[0] <= MIB
+                        and (1 if role in ROOT_NEEDED else 0) <= len(needed) <= 16
+                        and len(needed) == len(set(needed))
+                        and len(sons) == (0 if role in ROOT_NEEDED else 1)
+                    )
+                    strings = at(_a30(_a26[0], _a27[0]), _a27[0])
+                    need(strings[:1] == b"\0" and strings[-1:] == b"\0")
+                    labels = {name: label for label, name in ROLE_NAMES.items()}
+
+                    def string_role(value):
+                        need(0 < value < len(strings))
+                        finish = strings.find(b"\0", value, min(value + 129, len(strings)))
+                        need(value < finish and strings[value:finish] in labels)
+                        return labels[strings[value:finish]]
+
+                    deps = [string_role(value) for value in needed]
+                    need(len(deps) == len(set(deps)))
+                    soname = string_role(sons[0]) if sons else "NONE"
+                    need(soname == ("NONE" if role in ROOT_NEEDED else role), "ELF_SONAME")
+                    return {
+                        "role": role,
+                        "elfType": "PIE_OR_SHARED" if kind == 3 else "EXEC",
+                        "programHeaders": phnum,
+                        "loadSegments": len(loads),
+                        "interpreter": interp,
+                        "soname": soname,
+                        "needed": deps,
+                        "nominalOnly": True,
+                    }
+
+                class _FrozenRecord:
+                    """Ordinary fixed-layout carrier; no generated source or loader call."""
+
+                    __slots__ = ()
+
+                    def __setattr__(self, _name, _value):
+                        raise AttributeError("immutable record")
+
+                    def __delattr__(self, _name):
+                        raise AttributeError("immutable record")
+
+                class Candidate(_FrozenRecord):
+                    __slots__ = ("role", "path", "path_class", "hwcap")
+
+                    role: str
+                    path: bytes
+                    path_class: str
+                    hwcap: str
+
+                    def __init__(self, role: str, path: bytes, path_class: str, hwcap: str):
+                        if hasattr(self, "role"):
+                            raise AttributeError("record already initialized")
+                        object.__setattr__(self, "role", role)
+                        object.__setattr__(self, "path", path)
+                        object.__setattr__(self, "path_class", path_class)
+                        object.__setattr__(self, "hwcap", hwcap)
+
+                    def __eq__(self, other):
+                        if type(other) is not type(self):
+                            return NotImplemented
+                        return (self.role, self.path, self.path_class, self.hwcap) == (
+                            other.role,
+                            other.path,
+                            other.path_class,
+                            other.hwcap,
+                        )
+
+                    def __hash__(self):
+                        return hash((self.role, self.path, self.path_class, self.hwcap))
+
+                class CacheObservation(_FrozenRecord):
+                    # Selected paths stay inside private source-to-holder join.
+                    __slots__ = ("rows", "selected", "generator_sha256", "hwcap_count", "raw_sha256")
+
+                    rows: int
+                    selected: tuple[Candidate, ...]
+                    generator_sha256: str | None
+                    hwcap_count: int
+                    raw_sha256: str
+
+                    def __init__(
+                        self,
+                        rows: int,
+                        selected: tuple[Candidate, ...],
+                        generator_sha256: str | None,
+                        hwcap_count: int,
+                        raw_sha256: str,
+                    ):
+                        if hasattr(self, "rows"):
+                            raise AttributeError("record already initialized")
+                        object.__setattr__(self, "rows", rows)
+                        object.__setattr__(self, "selected", selected)
+                        object.__setattr__(self, "generator_sha256", generator_sha256)
+                        object.__setattr__(self, "hwcap_count", hwcap_count)
+                        object.__setattr__(self, "raw_sha256", raw_sha256)
+
+                    def __eq__(self, other):
+                        if type(other) is not type(self):
+                            return NotImplemented
+                        return (self.rows, self.selected, self.generator_sha256, self.hwcap_count, self.raw_sha256) == (
+                            other.rows,
+                            other.selected,
+                            other.generator_sha256,
+                            other.hwcap_count,
+                            other.raw_sha256,
+                        )
+
+                    def __hash__(self):
+                        return hash((self.rows, self.selected, self.generator_sha256, self.hwcap_count, self.raw_sha256))
+
+                def cache_candidates(raw, requested):
+                    need(type(raw) is bytes and CACHE_HEADER <= len(raw) <= MIB, "CACHE_BOUND")
+                    need(
+                        type(requested) is tuple
+                        and 0 < len(requested) <= len(ROLE_NAMES)
+                        and all(type(role) is str and role in ROLE_NAMES for role in requested)
+                        and len(set(requested)) == len(requested),
+                        "CACHE_ROLES",
+                    )
+                    need(raw[:20] == CACHE_MAGIC, "CACHE_MAGIC")
+                    count, strings_size = struct.unpack_from("<II", raw, 20)
+                    need(1 <= count <= 65536 and 1 <= strings_size <= MIB, "CACHE_COUNT")
+                    need(raw[28:32] == b"\x02\0\0\0" and raw[36:48] == bytes(12), "CACHE_ENDIAN_RESERVED")
+                    ext_at = struct.unpack_from("<I", raw, 32)[0]
+                    strings_at = CACHE_HEADER + count * CACHE_ENTRY
+                    strings_end = strings_at + strings_size
+                    need(strings_at <= strings_end <= len(raw) and raw[strings_end - 1] == 0, "CACHE_STRINGS")
+
+                    def cstring(offset):
+                        need(strings_at <= offset < strings_end, "CACHE_STRING_OFFSET")
+                        end = raw.find(b"\0", offset, min(strings_end, offset + 1025))
+                        need(offset < end, "CACHE_STRING_NUL")
+                        return raw[offset:end]
+
+                    generation = None
+                    caps = ()
+                    if ext_at == 0:
+                        need(strings_end == len(raw), "CACHE_EXT_ABSENT")
+                    else:
+                        need(
+                            ext_at == ((strings_end + 3) & ~3) and ext_at + 8 <= len(raw) and not any(raw[strings_end:ext_at]),
+                            "CACHE_EXT_OFFSET",
+                        )
+                        magic, sections = struct.unpack_from("<II", raw, ext_at)
+                        directory_end = ext_at + 8 + sections * 16
+                        need(magic == CACHE_EXT_MAGIC and 1 <= sections <= 2 and directory_end <= len(raw), "CACHE_EXT_HEADER")
+                        seen = set()
+                        intervals = []
+                        for i in range(sections):
+                            tag, flags, offset, size = struct.unpack_from("<IIII", raw, ext_at + 8 + i * 16)
+                            need(tag in (0, 1) and tag not in seen and flags == 0, "CACHE_EXT_TAG")
+                            need(directory_end <= offset <= len(raw) and 0 < size <= len(raw) - offset, "CACHE_EXT_BOUNDS")
+                            seen.add(tag)
+                            intervals.append((offset, offset + size))
+                            if tag == 0:
+                                need(size <= 1024 and all(32 <= x <= 126 for x in raw[offset : offset + size]), "CACHE_GENERATOR")
+                                generation = hashlib.sha256(raw[offset : offset + size]).hexdigest()
+                            else:
+                                need(offset % 4 == 0 and size % 4 == 0 and size // 4 <= 32, "CACHE_HWCAP_EXT")
+                                caps = tuple(cstring(v[0]) for v in struct.iter_unpack("<I", raw[offset : offset + size]))
+                                need(
+                                    caps == tuple(sorted(set(caps)))
+                                    and all(re.fullmatch(rb"[A-Za-z0-9._-]{1,64}", c) for c in caps),
+                                    "CACHE_HWCAP_NAMES",
+                                )
+                        end = directory_end
+                        for start, finish in sorted(intervals):
+                            need(start >= end and not any(raw[end:start]), "CACHE_EXT_OVERLAP")
+                            end = finish
+                        need(end == len(raw), "CACHE_EXT_TRAILING")
+
+                    chosen = []
+                    labels = {ROLE_NAMES[role]: role for role in requested}
+                    selected_keys = set()
+                    for i in range(count):
+                        flags, key, value, osversion, hwcap = struct.unpack_from("<iIIIQ", raw, CACHE_HEADER + i * CACHE_ENTRY)
+                        name = cstring(key)
+                        path = cstring(value)
+                        if name not in labels:
+                            # Unrelated names are bounded and never consumed as paths.
+                            continue
+                        role = labels[name]
+                        need(flags == CACHE_FLAGS_X64 and osversion == 0, "CACHE_SELECTED_FLAGS")
+                        if hwcap == 0:
+                            suffix = name
+                            cap = "BASE"
+                        else:
+                            need(hwcap >> 32 == CACHE_HWCAP_EXTENSION >> 32, "CACHE_SELECTED_HWCAP")
+                            ordinal = hwcap & 0xFFFFFFFF
+                            need(ordinal < len(caps) and caps[ordinal] in HWCAPS, "CACHE_SELECTED_HWCAP")
+                            suffix = b"glibc-hwcaps/" + caps[ordinal] + b"/" + name
+                            cap = caps[ordinal].decode("ascii")
+                        matches = [i for i, root in enumerate(ROOT_DIRS) if path == root + suffix]
+                        need(len(matches) == 1, "CACHE_SELECTED_PATH")
+                        key = (role, path, cap)
+                        need(key not in selected_keys and len(chosen) < 128, "CACHE_SELECTED_DUPLICATE")
+                        selected_keys.add(key)
+                        chosen.append(Candidate(role, path, ("LIB_ALIAS" if matches[0] == 0 else "USR_LIB"), cap))
+                    # Missing cache rows remain distinct from default-dir candidate absence.
+                    return CacheObservation(count, tuple(chosen), generation, len(caps), hashlib.sha256(raw).hexdigest())
+
+                def report_geometry(row):
+                    need(
+                        type(row) is dict
+                        and set(row)
+                        == {"role", "elfType", "programHeaders", "loadSegments", "interpreter", "soname", "needed", "nominalOnly"}
+                        and type(row["role"]) is str
+                        and type(row["elfType"]) is str
+                        and type(row["programHeaders"]) is int
+                        and 1 <= row["programHeaders"] <= 128
+                        and type(row["loadSegments"]) is int
+                        and 1 <= row["loadSegments"] <= row["programHeaders"]
+                        and type(row["interpreter"]) is str
+                        and type(row["soname"]) is str
+                        and type(row["needed"]) is list
+                        and len(row["needed"]) <= 16
+                        and all(type(name) is str and name in ROLE_NAMES for name in row["needed"])
+                        and len(row["needed"]) == len(set(row["needed"]))
+                        and row["nominalOnly"] is True,
+                        "CLOSURE_REPORT",
+                    )
+
+                class LibraryVariant(_FrozenRecord):
+                    __slots__ = ("role", "origin", "cap", "geometry")
+
+                    role: str
+                    origin: str
+                    cap: str
+                    geometry: dict
+
+                    def __init__(self, role: str, origin: str, cap: str, geometry: dict):
+                        if hasattr(self, "role"):
+                            raise AttributeError("record already initialized")
+                        object.__setattr__(self, "role", role)
+                        object.__setattr__(self, "origin", origin)
+                        object.__setattr__(self, "cap", cap)
+                        object.__setattr__(self, "geometry", geometry)
+
+                    def __eq__(self, other):
+                        if type(other) is not type(self):
+                            return NotImplemented
+                        return (self.role, self.origin, self.cap, self.geometry) == (
+                            other.role,
+                            other.origin,
+                            other.cap,
+                            other.geometry,
+                        )
+
+                    def __hash__(self):
+                        # The existing dict field remains a borrowed, shallow-frozen value.
+                        # Like the previous record, hashing a dict-valued geometry raises TypeError.
+                        return hash((self.role, self.origin, self.cap, self.geometry))
+
+                def nominal_closure(roots, libraries):
+                    """Conservative union of all supplied fixed-role candidates, not selection."""
+                    need(type(roots) is tuple and len(roots) == len(ROOT_NEEDED), "CLOSURE_ROOT")
+                    edges = []
+                    queue = []
+                    for row, role in zip(roots, ROOT_NEEDED, strict=True):
+                        report_geometry(row)
+                        need(
+                            row["role"] == role
+                            and row["elfType"] == "PIE_OR_SHARED"
+                            and tuple(row["needed"]) == ROOT_NEEDED[role]
+                            and row["interpreter"] == "GLIBC_X64_STANDARD"
+                            and row["soname"] == "NONE",
+                            "CLOSURE_ROOT",
+                        )
+                        for target in ("GLIBC_LOADER", *ROOT_NEEDED[role]):
+                            edges.append((role, "ROOT", "BASE", target))
+                            queue.append(target)
+                    need(type(libraries) is tuple and 1 <= len(libraries) <= 128, "CLOSURE_ROSTER")
+                    roles = {}
+                    seen_variants = set()
+                    for variant in libraries:
+                        need(
+                            type(variant) is LibraryVariant and type(variant.role) is str and variant.role in ROLE_NAMES,
+                            "CLOSURE_ROLE",
+                        )
+                        row = variant.geometry
+                        report_geometry(row)
+                        need(type(variant.origin) is str and type(variant.cap) is str, "CLOSURE_VARIANT")
+                        if variant.role == "GLIBC_LOADER":
+                            need(variant.origin == "FIXED_LOADER" and variant.cap == "BASE", "CLOSURE_VARIANT")
+                        else:
+                            need(
+                                variant.origin in ("LIB_ALIAS", "USR_LIB")
+                                and variant.cap in ("BASE", "x86-64-v2", "x86-64-v3", "x86-64-v4"),
+                                "CLOSURE_VARIANT",
+                            )
+                        key = (variant.role, variant.origin, variant.cap)
+                        need(key not in seen_variants, "CLOSURE_VARIANT")
+                        seen_variants.add(key)
+                        need(
+                            row["role"] == row["soname"] == variant.role
+                            and row["elfType"] == "PIE_OR_SHARED"
+                            and row["interpreter"] in ("NONE", "GLIBC_X64_STANDARD")
+                            and (row["interpreter"] == "NONE" or variant.role == "LIBC"),
+                            "CLOSURE_LIB",
+                        )
+                        roles.setdefault(variant.role, []).append(variant)
+                    seen = set()
+                    while queue:
+                        role = queue.pop(0)
+                        if role in seen:
+                            continue
+                        need(role in roles and any(v.cap == "BASE" for v in roles[role]), "CLOSURE_MISSING")
+                        seen.add(role)
+                        for variant in roles[role]:
+                            targets = list(variant.geometry["needed"])
+                            if variant.geometry["interpreter"] == "GLIBC_X64_STANDARD" and "GLIBC_LOADER" not in targets:
+                                targets.append("GLIBC_LOADER")
+                            for target in targets:
+                                edges.append((role, variant.origin, variant.cap, target))
+                                queue.append(target)
+                                need(len(edges) <= 256, "CLOSURE_EDGES")
+                    need(seen == set(roles), "CLOSURE_EXTRA")
+                    return {
+                        "roots": list(ROOT_NEEDED),
+                        "roles": sorted(seen),
+                        "variants": len(seen_variants),
+                        "edges": edges,
+                        "nominalOnly": True,
+                        "loaderActual": False,
+                    }
+
+                def package_version(raw, expected):
+                    need(type(raw) is bytes and 1 <= len(raw) <= 128 and type(expected) is bytes, "PACKAGE_VERSION")
+                    match = re.fullmatch(rb"(?:[0-9]{1,6}:)?([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})(?:-[A-Za-z0-9.+~]{1,96})?", raw)
+                    need(match is not None and match[1] == expected, "PACKAGE_VERSION")
+                    return raw.decode("ascii")
+
+                def package_status(raw):
+                    """Read fixed Debian control metadata only, not package trust."""
+                    need(
+                        type(raw) is bytes
+                        and 0 < len(raw) <= 16 * MIB
+                        and raw.endswith(b"\n")
+                        and b"\r" not in raw
+                        and b"\0" not in raw,
+                        "PACKAGE_STATUS_EXTENT",
+                    )
+                    need(raw.count(b"\n") <= 262144, "PACKAGE_STATUS_LINES")
+                    selected = {}
+                    fields = {}
+                    seen = set()
+                    last = None
+                    paragraphs = 0
+                    relevant = {b"Package", b"Status", b"Architecture", b"Version"}
+                    package_roles = {name: (role, upstream) for role, (name, upstream, _) in PACKAGE_ROLES.items()}
+
+                    def finalize():
+                        nonlocal paragraphs
+                        if not seen:
+                            return
+                        paragraphs += 1
+                        need(paragraphs <= 32768 and b"Package" in fields, "PACKAGE_STATUS_FIELDS")
+                        package = fields[b"Package"]
+                        if package not in package_roles:
+                            return
+                        role, upstream = package_roles[package]
+                        need(role not in selected and set(fields) == relevant, "PACKAGE_STATUS_ROSTER")
+                        need(fields[b"Status"] == b"install ok installed" and fields[b"Architecture"] == b"amd64", "PACKAGE_STATUS")
+                        selected[role] = {
+                            "role": role,
+                            "upstream": upstream.decode("ascii"),
+                            "version": package_version(fields[b"Version"], upstream),
+                        }
+
+                    for line in raw.split(b"\n"):
+                        need(len(line) <= 16384, "PACKAGE_STATUS_LINE")
+                        if line == b"":
+                            finalize()
+                            fields.clear()
+                            seen.clear()
+                            last = None
+                            continue
+                        if line[:1] in (b" ", b"\t"):
+                            need(last is not None and last not in relevant, "PACKAGE_STATUS_CONTINUATION")
+                            continue
+                        key, sep, value = line.partition(b":")
+                        need(
+                            sep == b":"
+                            and re.fullmatch(rb"[A-Za-z0-9][A-Za-z0-9-]{0,63}", key)
+                            and (value == b"" or value[:1] == b" ")
+                            and key not in seen
+                            and len(seen) < 128,
+                            "PACKAGE_STATUS_FIELDS",
+                        )
+                        seen.add(key)
+                        last = key
+                        if key in relevant:
+                            field = value[1:]
+                            need(1 <= len(field) <= 128 and all(32 <= x <= 126 for x in field), "PACKAGE_STATUS_FIELDS")
+                            fields[key] = field
+                    need(not seen and set(selected) == set(PACKAGE_ROLES), "PACKAGE_STATUS_ROSTER")
+                    return tuple(selected[role] for role in PACKAGE_ROLES)
+
+                def package_list(raw, role):
+                    """Check exact one fixed binary membership, never consume other paths."""
+                    need(type(role) is str and role in PACKAGE_ROLES, "PACKAGE_LIST_ROLE")
+                    need(
+                        type(raw) is bytes
+                        and 0 < len(raw) <= 4 * MIB
+                        and raw.endswith(b"\n")
+                        and b"\0" not in raw
+                        and b"\r" not in raw,
+                        "PACKAGE_LIST_EXTENT",
+                    )
+                    need(raw.count(b"\n") <= 65536, "PACKAGE_LIST_LINES")
+                    expected = PACKAGE_ROLES[role][2]
+                    count = 0
+                    for line in raw[:-1].split(b"\n"):
+                        need(1 <= len(line) <= 4096 and line.startswith(b"/"), "PACKAGE_LIST_LINE")
+                        count += int(line == expected)
+                    need(count == 1, "PACKAGE_LIST_MEMBER")
+                    return {"role": role, "member": True, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+
+                return (
+                    Refusal,
+                    Candidate,
+                    LibraryVariant,
+                    nominal_elf,
+                    cache_candidates,
+                    nominal_closure,
+                    package_status,
+                    package_list,
+                    ROLE_NAMES,
+                    ROOT_NEEDED,
+                    PACKAGE_ROLES,
+                )
+
+
+            A0_TARGETS = {
+                "DOCKER_CLI": (45526415, "3e898b1e7498b1bf98ec29a3d2ce77f9f09dd357e0b8dbf6ca69b463a871de88"),
+                "GIT_CLI": (4771424, "8fb7c4c2a0e5ec847626098c2a375ff01d6a9e5f81352e3ae56f30b41ec850cd"),
+                "DOCKER_DAEMON_FILE": (102794504, "88b2f88ed0feb806c22ff2d38f7197d4aba0f3b5f56fa75738b8ab1090843a6c"),
+                "LOADER_CACHE": (40987, "64890fc37fe32410a496b4c05278dd32dd5838c74212695324e39292f3fb7576"),
+            }
+            A0_GEOMETRIES = {
+                "DOCKER_CLI": {
+                    "dynamic": True,
+                    "interpreter": "GLIBC_X64",
+                    "machine": 62,
+                    "needed": ["libc.so.6"],
+                    "programHeaders": 11,
+                    "searchOverride": False,
+                    "type": "DYN",
+                },
+                "GIT_CLI": {
+                    "dynamic": True,
+                    "interpreter": "GLIBC_X64",
+                    "machine": 62,
+                    "needed": ["libpcre2-8.so.0", "libz.so.1", "libc.so.6"],
+                    "programHeaders": 14,
+                    "searchOverride": False,
+                    "type": "DYN",
+                },
+                "DOCKER_DAEMON_FILE": {
+                    "dynamic": True,
+                    "interpreter": "GLIBC_X64",
+                    "machine": 62,
+                    "needed": ["libnftables.so.1", "libsystemd.so.0", "libc.so.6"],
+                    "programHeaders": 15,
+                    "searchOverride": False,
+                    "type": "DYN",
+                },
+            }
+            A0_STOCK = (70, 24278112, "5820d16dda71f44cd0664c38660e157e25f48992d53cc120d9a57eb2609e8d2f")
+            A0_LOADER = "b00af3848ad762db4613b92a7ddcf704abfb23393124253ea96e401411815edc"
+            A0_SOCKET = {
+                "effectiveGroup": True,
+                "effectiveRW": True,
+                "kind": "UNIX_SOCKET",
+                "modeClass": "ROOT_GROUP_RW",
+                "rootOwner": True,
+            }
+            USRLIB = Path("/usr/lib/x86_64-linux-gnu")
+            LIB_ALIAS = Path("/lib")
+            STATUS = Path("/var/lib/dpkg/status")
+            PACKAGE_LISTS = (
+                ("DOCKER_CLI", Path("/var/lib/dpkg/info/docker-ce-cli.list"), Path("/var/lib/dpkg/info/docker-ce-cli:amd64.list")),
+                ("GIT_CLI", Path("/var/lib/dpkg/info/git.list"), Path("/var/lib/dpkg/info/git:amd64.list")),
+                ("DOCKER_DAEMON_FILE", Path("/var/lib/dpkg/info/docker-ce.list"), Path("/var/lib/dpkg/info/docker-ce:amd64.list")),
+            )
+            HOLD_CAP = 48
+            TOTAL_CAP = 256 * MIB
+            NOMINAL_ROLE = "UNASSESSED"
+            NOMINAL_PREDICATES = frozenset(
+                (
+                    "CACHE_BOUND",
+                    "CACHE_COUNT",
+                    "CACHE_ENDIAN_RESERVED",
+                    "CACHE_EXT_ABSENT",
+                    "CACHE_EXT_BOUNDS",
+                    "CACHE_EXT_HEADER",
+                    "CACHE_EXT_OFFSET",
+                    "CACHE_EXT_OVERLAP",
+                    "CACHE_EXT_TAG",
+                    "CACHE_EXT_TRAILING",
+          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
+                    "CACHE_GENERATOR",
+                    "CACHE_HWCAP_EXT",
+                    "CACHE_HWCAP_NAMES",
+                    "CACHE_MAGIC",
+                    "CACHE_ROLES",
+                    "CACHE_SELECTED_DUPLICATE",
+                    "CACHE_SELECTED_FLAGS",
+                    "CACHE_SELECTED_HWCAP",
+                    "CACHE_SELECTED_PATH",
+                    "CACHE_STRINGS",
+                    "CACHE_STRING_NUL",
+                    "CACHE_STRING_OFFSET",
+                    "CLOSURE_EDGES",
+                    "CLOSURE_EXTRA",
+                    "CLOSURE_LIB",
+                    "CLOSURE_MISSING",
+                    "CLOSURE_REPORT",
+                    "CLOSURE_ROLE",
+                    "CLOSURE_ROOT",
+                    "CLOSURE_ROSTER",
+                    "CLOSURE_VARIANT",
+                    "ELF_GEOMETRY",
+                    "ELF_ROLE",
+                    "ELF_SONAME",
+                    "PACKAGE_LIST_EXTENT",
+                    "PACKAGE_LIST_LINE",
+                    "PACKAGE_LIST_LINES",
+                    "PACKAGE_LIST_MEMBER",
+                    "PACKAGE_LIST_ROLE",
+                    "PACKAGE_STATUS",
+                    "PACKAGE_STATUS_CONTINUATION",
+                    "PACKAGE_STATUS_EXTENT",
+                    "PACKAGE_STATUS_FIELDS",
+                    "PACKAGE_STATUS_LINE",
+                    "PACKAGE_STATUS_LINES",
+                    "PACKAGE_STATUS_ROSTER",
+                    "PACKAGE_VERSION",
+                )
+            )
+
+
+            def stock_identity(stock):
+                ledger = sorted((name, stamp[6], digest) for name, (stamp, digest) in stock.items())
+                return len(stock), sum(row[1] for row in ledger), hashlib.sha256(canonical(ledger)).hexdigest()
+
+
+            class StockHolder:
+                """Process-local owned read-only target handles; no pathname execution."""
+
+                def __init__(self, owned, retire, stock, deadline):
+                    self.owned = owned
+                    self.retire = retire
+                    self.stock = stock
+                    self.deadline = deadline
+                    self.by_path = {}
+                    self.by_identity = {}
+                    self.total = 0
+                    self.stock_by_identity = {}
+                    for path, (stamp, _) in stock.items():
+                        ident = stamp[:2]
+                        need(ident not in self.stock_by_identity)
+                        self.stock_by_identity[ident] = path
+
+                def hold(self, role, path, cap, expected=None, allow_stock=False, executable=False):
+                    need(type(role) is str and type(path) is type(PYTHON) and path.is_absolute())
+                    need(type(cap) is int and 0 < cap <= 128 * MIB and path.resolve(strict=True) == path)
+                    need(time.monotonic() < self.deadline)
+                    parents = parent_rows(path)
+                    stamp = mark(path.lstat())
+                    need(
+                        stat.S_ISREG(stamp[2])
+                        and stamp[3:5] == (0, 0)
+                        and stamp[5] == 1
+                        and not stamp[2] & 0o7022
+                        and not access(path, os.W_OK)
+                        and 0 < stamp[6] <= cap
+                    )
+                    if executable:
+                        need(access(path, os.X_OK) and bool(stamp[2] & 0o111))
+                    if expected is not None:
+                        need(type(expected) is tuple and len(expected) == 2 and stamp[6] == expected[0])
+                    ident = stamp[:2]
+                    stock_name = self.stock_by_identity.get(ident)
+                    if str(path) in self.stock or stock_name is not None:
+                        need(allow_stock and stock_name == str(path) and self.stock[stock_name][0] == stamp)
+                    prior = self.by_path.get(path)
+                    if prior is not None:
+                        need(
+                            prior["role"] == role
+                            and prior["stamp"] == stamp
+                            and prior["parents"] == parents
+                            and self.by_identity.get(ident) is prior
+                            and mark(os.fstat(prior["fd"])) == stamp == mark(path.lstat())
+                        )
+                        if expected is not None:
+                            need((stamp[6], prior["digest"]) == expected)
+                        repeat_parents(parents)
+                        return prior
+                    need(ident not in self.by_identity and len(self.owned) < HOLD_CAP and self.total + stamp[6] <= TOTAL_CAP)
+                    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                    need(fd >= 3 and fd not in self.owned)
+                    self.owned.add(fd)
+                    self.retire.append(fd)
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    digest = file_digest(fd, path, stamp, self.deadline)
+                    if expected is not None:
+                        need((stamp[6], digest) == expected)
+                    if stock_name is not None:
+                        need(self.stock[stock_name] == (stamp, digest))
+                    repeat_parents(parents)
+                    need(mark(os.fstat(fd)) == stamp == mark(path.lstat()))
+                    row = {"role": role, "path": path, "fd": fd, "stamp": stamp, "parents": parents, "digest": digest}
+                    self.by_path[path] = row
+                    self.by_identity[ident] = row
+                    self.total += stamp[6]
+                    return row
+
+                def collect(self, row, cap):
+                    fd, path, stamp = row["fd"], row["path"], row["stamp"]
+                    need(
+                        type(cap) is int
+                        and 0 < stamp[6] <= cap <= 16 * MIB
+                        and self.by_path.get(path) is row
+                        and mark(os.fstat(fd)) == stamp == mark(path.lstat())
+                    )
+                    body = bytearray()
+                    while len(body) < stamp[6]:
+                        need(time.monotonic() < self.deadline)
+                        data = os.pread(fd, min(65536, stamp[6] - len(body)), len(body))
+                        need(type(data) is bytes and 0 < len(data) <= stamp[6] - len(body))
+                        body.extend(data)
+                    need(
+                        os.pread(fd, 1, stamp[6]) == b""
+                        and hashlib.sha256(body).hexdigest() == row["digest"]
+                        and mark(os.fstat(fd)) == stamp == mark(path.lstat())
+                    )
+                    repeat_parents(row["parents"])
+                    return bytes(body)
+
+                def geometry(self, row, parser):
+                    fd, path, stamp = row["fd"], row["path"], row["stamp"]
+                    need(self.by_path.get(path) is row and mark(os.fstat(fd)) == stamp == mark(path.lstat()))
+
+                    def read(offset, length):
+                        return read_exact(fd, length, offset, stamp[6], self.deadline)
+
+                    result = parser(read, stamp[6], row["role"])
+                    need(mark(os.fstat(fd)) == stamp == mark(path.lstat()))
+                    repeat_parents(row["parents"])
+                    return result
+
+                def repeat(self):
+                    need(
+                        len(self.by_path) == len(self.by_identity) == len(self.retire)
+                        and set(self.retire) == self.owned - {0, 1, 2}
+                        and len(self.owned) <= HOLD_CAP
+                        and self.total <= TOTAL_CAP
+                    )
+                    need(sum(row["stamp"][6] for row in self.by_path.values()) == self.total)
+                    for path, row in self.by_path.items():
+                        need(
+                            self.by_identity.get(row["stamp"][:2]) is row
+                            and file_digest(row["fd"], path, row["stamp"], self.deadline) == row["digest"]
+                        )
+                        repeat_parents(row["parents"])
+                    _a9(self.owned)
+
+
+            def exact_usr_alias():
+                need(
+                    dir_ok(Path("/").lstat(), Path("/"))
+                    and dir_ok(Path("/usr").lstat(), Path("/usr"))
+                    and dir_ok(Path("/usr/lib").lstat(), Path("/usr/lib"))
+                )
+                row = LIB_ALIAS.lstat()
+                stamp = mark(row)
+                need(stat.S_ISLNK(row.st_mode) and stamp[3:5] == (0, 0) and stamp[5] == 1 and 0 < stamp[6] <= 32)
+                value = os.readlink(LIB_ALIAS)
+                need(value in ("usr/lib", "/usr/lib") and LIB_ALIAS.resolve(strict=True) == Path("/usr/lib"))
+                need(mark(LIB_ALIAS.lstat()) == stamp and os.readlink(LIB_ALIAS) == value)
+                return stamp, value, mark(Path("/usr/lib").lstat()), mark(Path("/").lstat())
+
+
+            def candidate_target(item, candidate_type, role_names, alias):
+                need(
+                    type(item) is candidate_type
+                    and type(item.role) is str
+                    and item.role in role_names
+                    and item.role != "GLIBC_LOADER"
+                )
+                need(item.path_class in ("LIB_ALIAS", "USR_LIB") and item.hwcap in ("BASE", "x86-64-v2", "x86-64-v3", "x86-64-v4"))
+                name = role_names[item.role].decode("ascii")
+                suffix = Path(name) if item.hwcap == "BASE" else Path("glibc-hwcaps") / item.hwcap / name
+                expected_root = b"/lib/x86_64-linux-gnu/" if item.path_class == "LIB_ALIAS" else b"/usr/lib/x86_64-linux-gnu/"
+                need(item.path == expected_root + suffix.as_posix().encode("ascii") and exact_usr_alias() == alias)
+                leaf = USRLIB / suffix
+                parents = parent_rows(leaf)
+                stamp = mark(leaf.lstat())
+                need(stamp[3:5] == (0, 0) and stamp[5] == 1)
+                if stat.S_ISLNK(stamp[2]):
+                    need(0 < stamp[6] <= 128)
+                    value = os.readlink(leaf)
+                    need(re.fullmatch(re.escape(name) + r"(?:\.[0-9]{1,6}){1,5}", value) is not None)
+                    target = leaf.parent / value
+                    need(
+                        target != leaf
+                        and target.resolve(strict=True) == target
+                        and leaf.resolve(strict=True) == target
+                        and stat.S_ISREG(target.lstat().st_mode)
+                    )
+                else:
+                    need(stat.S_ISREG(stamp[2]) and leaf.resolve(strict=True) == leaf)
+                    value = None
+                    target = leaf
+                if item.path_class == "LIB_ALIAS":
+                    need(Path(item.path.decode("ascii")).resolve(strict=True) == target)
+                need(mark(leaf.lstat()) == stamp)
+                if value is not None:
+                    need(os.readlink(leaf) == value)
+                repeat_parents(parents)
+                return target, stamp, value, parents
+
+
+            def package_listing(role, first, second):
+                parents = parent_rows(first)
+                need(first.parent == second.parent and first != second)
+                seen = []
+                for path in (first, second):
+                    try:
+                        row = path.lstat()
+                    except FileNotFoundError:
+                        seen.append((path, None))
+                    else:
+                        stamp = mark(row)
+                        need(
+                            stat.S_ISREG(row.st_mode)
+                            and stamp[3:5] == (0, 0)
+                            and stamp[5] == 1
+                            and not stamp[2] & 0o7022
+                            and not access(path, os.W_OK)
+                            and 0 < stamp[6] <= 4 * MIB
+                        )
+                        seen.append((path, stamp))
+                present = [path for path, stamp in seen if stamp is not None]
+                need(len(present) == 1)
+                repeat_parents(parents)
+                return role, present[0], tuple(seen), parents
+
+
+            def bounded_stock_observation(holder, aliases, socket_proof, stock, nominal):
+                global PH, ORDINAL, NOMINAL_ROLE
+                (
+                    refusal,
+                    candidate_type,
+                    variant_type,
+                    elf,
+                    cache_parser,
+                    closure_parser,
+                    status_parser,
+                    list_parser,
+                    role_names,
+                    root_needed,
+                    package_roles,
+                ) = nominal
+                # The returned parser functions/classes are fixed authored local definitions.
+                need(
+                    type(refusal) is type
+                    and type(candidate_type) is type
+                    and type(variant_type) is type
+                    and tuple(root_needed) == ("DOCKER_CLI", "GIT_CLI", "DOCKER_DAEMON_FILE")
+                    and tuple(package_roles) == tuple(root_needed)
+                    and len(role_names) == 24
+                )
+                PH = "fixed-root-bodies"
+                roots = []
+                root_rows = []
+                cache_row = None
+                for ordinal, (role, path, cap) in enumerate(ROLES):
+                    ORDINAL, NOMINAL_ROLE = ordinal, role
+                    row = holder.hold(role, path, cap, A0_TARGETS[role], executable=role != "LOADER_CACHE")
+                    if role == "LOADER_CACHE":
+                        cache_row = row
+                    else:
+                        need(elf_nominal(row["fd"], row["stamp"][6], holder.deadline) == A0_GEOMETRIES[role])
+                        geometry = holder.geometry(row, elf)
+                        need(tuple(geometry["needed"]) == root_needed[role])
+                        roots.append(geometry)
+                        root_rows.append(row)
+                need(cache_row is not None and len(roots) == 3)
+                PH = "cache-and-package"
+                NOMINAL_ROLE, ORDINAL = "LOADER_CACHE", -1
+                cache_raw = holder.collect(cache_row, MIB)
+                NOMINAL_ROLE = "PACKAGE_STATUS"
+                status_row = holder.hold("PACKAGE_STATUS", STATUS, 16 * MIB)
+                status_raw = holder.collect(status_row, 16 * MIB)
+                packages = status_parser(status_raw)
+                package_proofs = []
+                for ordinal, (role, first, second) in enumerate(PACKAGE_LISTS):
+                    ORDINAL, NOMINAL_ROLE = ordinal, role
+                    proof = package_listing(role, first, second)
+                    row = holder.hold(role + "_LIST", proof[1], 4 * MIB)
+                    need(row["stamp"] == next(stamp for path, stamp in proof[2] if path == proof[1]))
+                    listed = holder.collect(row, 4 * MIB)
+                    relation = list_parser(listed, role)
+                    need(relation["sha256"] == row["digest"] and relation["bytes"] == row["stamp"][6])
+                    package_proofs.append((proof, row, listed, relation))
+                PH = "library-alias"
+                ORDINAL, NOMINAL_ROLE = -1, "GLIBC_LOADER"
+                usr_alias = exact_usr_alias()
+                loader_stamp, loader_digest = stock[str(LOADER)]
+                need(loader_digest == A0_LOADER)
+                loader = holder.hold("GLIBC_LOADER", LOADER, 64 * MIB, (loader_stamp[6], loader_digest), allow_stock=True)
+                loader_geometry = holder.geometry(loader, elf)
+                variants = [variant_type("GLIBC_LOADER", "FIXED_LOADER", "BASE", loader_geometry)]
+                variant_rows = [(None, None, loader, loader_geometry)]
+                queue = ["GLIBC_LOADER"]
+                for geometry in roots:
+                    queue.extend(geometry["needed"])
+                visited = set()
+                observations = []
+                queued = len(queue)
+                while queue:
+                    need(time.monotonic() < holder.deadline and queued <= 256)
+                    role = queue.pop(0)
+                    if role in visited:
+                        continue
+                    need(role in role_names and len(visited) < len(role_names))
+                    visited.add(role)
+                    NOMINAL_ROLE, ORDINAL = role, len(visited) - 1
+                    PH = "cache-candidates"
+                    if role == "GLIBC_LOADER":
+                        selected = ((None, None, loader, loader_geometry),)
+                    else:
+                        observation = cache_parser(cache_raw, (role,))
+                        need(
+                            observation.raw_sha256 == cache_row["digest"]
+                            and observation.selected
+                            and any(item.hwcap == "BASE" for item in observation.selected)
+                        )
+                        observations.append((role, observation))
+                        selected = []
+                        for item in observation.selected:
+                            need(len(variants) < 128)
+                            PH = "candidate-hold"
+                            target_proof = candidate_target(item, candidate_type, role_names, usr_alias)
+                            row = holder.hold(role, target_proof[0], 64 * MIB, allow_stock=True)
+                            geometry = holder.geometry(row, elf)
+                            need(candidate_target(item, candidate_type, role_names, usr_alias) == target_proof)
+                            variant = variant_type(role, item.path_class, item.hwcap, geometry)
+                            variants.append(variant)
+                            joined = (item, target_proof, row, geometry)
+                            variant_rows.append(joined)
+                            selected.append(joined)
+                    for _, _, _, geometry in selected:
+                        targets = list(geometry["needed"])
+                        if geometry["interpreter"] == "GLIBC_X64_STANDARD" and "GLIBC_LOADER" not in targets:
+                            targets.append("GLIBC_LOADER")
+                        queued += len(targets)
+                        need(queued <= 256)
+                        queue.extend(targets)
+                PH = "nominal-closure"
+                ORDINAL, NOMINAL_ROLE = -1, "UNASSESSED"
+                closure = closure_parser(tuple(roots), tuple(variants))
+                need(set(closure["roles"]) == visited and closure["variants"] == len(variant_rows) == len(variants))
+                PH = "held-repeat"
+                holder.repeat()
+                need(
+                    exact_usr_alias() == usr_alias
+                    and snapshot(holder.deadline) == stock
+                    and alias_metadata() == aliases
+                    and socket_metadata() == socket_proof
+                    and stock_identity(stock) == A0_STOCK
+                    and PROBE == 1
+                    and not _a5
+                )
+                need(
+                    holder.collect(cache_row, MIB) == cache_raw
+                    and holder.collect(status_row, 16 * MIB) == status_raw
+                    and status_parser(status_raw) == packages
+                )
+                for role, observation in observations:
+                    need(cache_parser(cache_raw, (role,)) == observation)
+                for proof, row, listed, relation in package_proofs:
+                    role = proof[0]
+                    _, first, second = next(item for item in PACKAGE_LISTS if item[0] == role)
+                    need(
+                        package_listing(role, first, second) == proof
+                        and holder.collect(row, 4 * MIB) == listed
+                        and list_parser(listed, role) == relation
+                    )
+                for row, geometry in zip(root_rows, roots, strict=True):
+                    need(
+                        holder.geometry(row, elf) == geometry
+                        and elf_nominal(row["fd"], row["stamp"][6], holder.deadline) == A0_GEOMETRIES[row["role"]]
+                    )
+                for item, proof, row, geometry in variant_rows:
+                    need(holder.geometry(row, elf) == geometry)
+                    if item is not None:
+                        need(candidate_target(item, candidate_type, role_names, usr_alias) == proof)
+                need(closure_parser(tuple(roots), tuple(variants)) == closure)
+                holder.repeat()
+                need(
+                    snapshot(holder.deadline) == stock
+                    and alias_metadata() == aliases
+                    and socket_metadata() == socket_proof
+                    and exact_usr_alias() == usr_alias
+                    and stock_identity(stock) == A0_STOCK
+                    and time.monotonic() < holder.deadline
+                    and not _a5
+                    and PROBE == 1
+                )
+                _a9(holder.owned)
+                # No path, package content, cache string, loader instruction or credential.
+                return {
+                    "pythonStockFiles": A0_STOCK[0],
+                    "pythonStockBytes": A0_STOCK[1],
+                    "pythonStockSHA256": A0_STOCK[2],
+                    "rootBodies": [
+                        {"role": row["role"], "bytes": row["stamp"][6], "sha256": row["digest"], "nominal": geometry}
+                        for row, geometry in zip(root_rows, roots, strict=True)
+                    ],
+                    "cache": {"bytes": cache_row["stamp"][6], "sha256": cache_row["digest"]},
+                    "packages": packages,
+                    "packageStatus": {"bytes": status_row["stamp"][6], "sha256": status_row["digest"]},
+                    "packageLists": [relation for _, _, _, relation in package_proofs],
+                    "variants": [
+                        {
+                            "role": variant.role,
+                            "origin": variant.origin,
+                            "hwcap": variant.cap,
+                            "bytes": row["stamp"][6],
+                            "sha256": row["digest"],
+                            "nominal": geometry,
+                        }
+                        for variant, (_, _, row, geometry) in zip(variants, variant_rows, strict=True)
+                    ],
+                    "closure": closure,
+                    "heldTargets": len(holder.by_path),
+                    "heldTargetBytes": holder.total,
+                    "loaderSHA256": A0_LOADER,
+                    "socket": socket_proof[2],
+                    "stockRepeat": True,
+                    "targetRepeat": True,
+                    "auditProbe": PROBE,
+                    "loaderActual": False,
+                }
+
+
+            def main():
+                global PH, ORDINAL, NOMINAL_ROLE
+                owned = {0, 1, 2}
+                retire = []
+                out = None
+                close = False
+                stock = None
+                nominal = None
+                predicate = "UNASSESSED"
+                try:
+                    boundary()
+                    PH = "startup-fds"
+                    _a10()
+                    PH = "limits"
+                    for role, cap in (
+                        (resource.RLIMIT_AS, 512 * MIB),
+                        (resource.RLIMIT_CPU, 45),
+                        (resource.RLIMIT_NOFILE, 64),
+                        (resource.RLIMIT_FSIZE, 512 * 1024),
+                        (resource.RLIMIT_CORE, 0),
+                    ):
+                        soft, hard = resource.getrlimit(role)
+                        n = min(v for v in (soft, hard, cap) if v != resource.RLIM_INFINITY)
+                        resource.setrlimit(role, (n, n))
+                        need(resource.getrlimit(role) == (n, n))
+                    need(resource.getrlimit(resource.RLIMIT_NOFILE)[0] >= HOLD_CAP + 2)
+                    deadline = time.monotonic() + 120
+                    PH = "audit-registration"
+                    sys.addaudithook(audit)
+                    sys.audit("flitz.gitleaks_stock.audit_probe", "fixed", 1)
+                    need(PROBE == 1 and not _a5)
+                    PH = "python-stock-before"
+                    stock = snapshot(deadline)
+                    need(
+                        str(PYTHON) in stock
+                        and str(LOADER) in stock
+                        and sys.modules.get("ssl") is ssl
+                        and sys.modules.get("http.client") is http.client
+                    )
+                    PH = "a0-exact-stock-binding"
+                    need(stock_identity(stock) == A0_STOCK and stock[str(LOADER)][1] == A0_LOADER)
+                    PH = "loader-alias"
+                    aliases = alias_metadata()
+                    need(sum(present for _, present, _, _ in aliases) == 2)
+                    PH = "daemon-socket"
+                    socket_proof = socket_metadata()
+                    need(socket_proof[2] == A0_SOCKET)
+                    PH = "static-nominal-source"
+                    nominal = nominal_scope()
+                    need(
+                        snapshot(deadline) == stock
+                        and alias_metadata() == aliases
+                        and socket_metadata() == socket_proof
+                        and PROBE == 1
+                        and not _a5
+                    )
+                    holder = StockHolder(owned, retire, stock, deadline)
+                    out = bounded_stock_observation(holder, aliases, socket_proof, stock, nominal)
+                except Exception as error:
+                    if (
+                        nominal is not None
+                        and type(error) is nominal[0]
+                        and len(error.args) == 1
+                        and type(error.args[0]) is str
+                        and error.args[0] in NOMINAL_PREDICATES
+                    ):
+                        predicate = error.args[0]
+                    out = None
+                finally:
+                    close = True
+                    for fd in reversed(retire):
+                        owned.discard(fd)
+                        try:
+                            os.close(fd)
+                            need(_a11(fd))
+                        except (Hold, OSError):
+                            close = False
+                    try:
+                        _a9({0, 1, 2})
+                    except (Hold, OSError):
+                        close = False
+                    close = close and owned == {0, 1, 2}
+                if not close or _a5:
+                    out = None
+                r = {
+                    "state": "INERT_NOMINAL_STOCK_OBSERVED" if out is not None else "HOLD",
+                    "phase": "complete" if out is not None else PH,
+                    "ordinal": -1 if out is not None else ORDINAL,
+                    "role": "UNASSESSED" if out is not None else NOMINAL_ROLE,
+                    "predicate": "UNASSESSED" if out is not None else predicate,
+                    "stock": out,
+                    "knownClose": close,
+                    "closeScope": "LOCAL_TARGET_FD_ROSTER_ONLY",
+                    "fdSeen": FD_SEEN,
+                    "fdRetired": _a4,
+                    "toolExecution": "NO",
+                    "daemonConnect": "NO",
+                    "imageAcquisition": "NO",
+                    "container": "NO",
+                    "scanner": "NO",
+                    "loaderAuthority": "UNASSESSED",
+                    "rights": "UNASSESSED",
+                    "successor": "NO",
+                }
+                rendered = json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+                if len(rendered) > 128 * 1024:
+                    out = None
+                    r.update(state="HOLD", phase="receipt-size", ordinal=-1, role="UNASSESSED", predicate="UNASSESSED", stock=None)
+                    rendered = json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+                print("FLITZ_GITLEAKS_A0B_INERT_NOMINAL_STOCK_R1 " + rendered, flush=True)
+                return 0 if out is not None else 78
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_GITLEAKS_A0B_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          [[ -z "${GLIBC_TUNABLES-}" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE GLIBC_TUNABLES
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-gitleaks-a0b-nominal-stock-only.yml@refs/heads/main &&
+          "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+          "$EXPECTED_PARENT" == 65eacf814190293ae5ffa047aeb5e3e1eeae373a ]] || hold provider
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath gnusha256sum bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          piece_digest(){
+          local body="$1" extent="$2" expected="$3" digest
+          [[ ${#body} == "$extent" ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == "$expected" ]] || hold source-digest
+          }
+          readonly FLITZ_GITLEAKS_A0B_SOURCE_1 FLITZ_GITLEAKS_A0B_SOURCE_2 FLITZ_GITLEAKS_A0B_SOURCE_3
+          actor_digest(){
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 22060 273e31ca344899f1d105a1e0698075bd6660a3c7077fd1875ec21f879aeadc58
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 22073 e5a129c6c9c797072803a0e664cdeda885b0ea5d58b0062030ee8c93279ef038
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 22099 e30fd075ac78bc9deb0fd77327376f32079e52ce39fc54c7886f3d602db1f2fb
+          piece_digest "$actor" 66232 2dd317e306833d260073448a5f1441dae25b23e15742885202d0fbea6ed703b1
+          }
+          actor="$FLITZ_GITLEAKS_A0B_SOURCE_1$FLITZ_GITLEAKS_A0B_SOURCE_2$FLITZ_GITLEAKS_A0B_SOURCE_3"
+          readonly actor
+          actor_digest
+          rc=0
+          builtin printf '%s' "$actor" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - || rc=$?
+          actor_digest
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_GITLEAKS_A0B_OUTER INERT_NOMINAL_STOCK_OBSERVATION_COMPLETE toolExecution=NO daemonConnect=NO imageAcquisition=NO scanner=NO successor=NO'
