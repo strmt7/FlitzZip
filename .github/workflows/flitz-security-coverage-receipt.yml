@@ -1895,7 +1895,7 @@ jobs:
   ruff-http-body-crawl-direct-fixed2-r3:
     name: "Exact fixed Ruff measured HTTP body custody without tool invocation"
     if: >-
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '2d4e7eeab30c3124e6eeb2d57bba6e00d0b86ae4' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -1916,7 +1916,7 @@ jobs:
       - name: Observe fixed public download body custody without tool invocation
         shell: bash
         env:
-          FLITZ_EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
+          FLITZ_EXPECTED_BEFORE: '2d4e7eeab30c3124e6eeb2d57bba6e00d0b86ae4'
           FLITZ_RUFF_TOKEN: ${{ github.token }}
           FLITZ_RUFF_EVENT_PATH_HELPER: |2
             """Closed one-push immutable commit-path relation for Flitz hosted actors.
