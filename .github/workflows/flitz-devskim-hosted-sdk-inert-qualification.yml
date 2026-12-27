@@ -691,8 +691,8 @@ jobs:
                 return t1_mark(row)[:5]
 
 
-          FLITZ_DEVSKIM_SDK_CHILD_2: |2
             def t1_absent(basefd, name):
+          FLITZ_DEVSKIM_SDK_CHILD_2: |2
                 try:
                     os.stat(name, dir_fd=basefd, follow_symlinks=False)
                 except FileNotFoundError:
@@ -3242,8 +3242,8 @@ jobs:
           parent="$FLITZ_DEVSKIM_SDK_PARENT_1$FLITZ_DEVSKIM_SDK_PARENT_2"
           readonly child parent
           source_digests(){
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_1" 19462 9e4cdeaedb9e33ec49730f04da3cb934a88797ccae9a0aed730533304560724d
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_2" 19473 8c09b1096a84c78c722c416a46da09b9ffa2f0c08984075f282707319b43a41c
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_1" 19491 8ba4c51e4c59c601e50b05b65a2700c3695c6c22fc783f54ad503d3c3b5a21bb
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_2" 19444 d77a388cdd2d44651a27a611d8c122b34f03dbb6d560179e451a02a06c27b38b
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_3" 19442 c732e8c2adc237d35c5d573f7735115d1e5640eb5530672237ebfc76c128d094
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_4" 19469 f490b7f50eebe76a12e976ac068afe53c4cef971a06b5b756be6e5b676247427
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_5" 11851 de47db1686c179907d08f133679699b7d58dd8a7c2ff7abbb4bd9c46190b013e
