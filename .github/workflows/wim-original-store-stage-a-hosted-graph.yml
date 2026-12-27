@@ -23,7 +23,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
       toJSON(github.event.repository.private) == 'false' &&
-      github.event.before == '87e5fea63ddf087d9909d659e0fc9dbdb2a09141' &&
+      github.event.before == '553e41b5c38eba0afa6b8b25e58cd6453b2217dd' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.created) == 'false' &&
@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:STAGEA_BEFORE -cne '87e5fea63ddf087d9909d659e0fc9dbdb2a09141' -or
+          if ($env:STAGEA_BEFORE -cne '553e41b5c38eba0afa6b8b25e58cd6453b2217dd' -or
               $env:STAGEA_BEFORE -cnotmatch '\A[0-9a-f]{40}\z' -or
               $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
               $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'push' -or
@@ -73,21 +73,43 @@ jobs:
           }
           $stageAWrapperPath = Join-Path $env:GITHUB_WORKSPACE 'tools/native_qualification/observe_original_store_stage_a_graph.ps1'
           $stageAWrapperBefore = Get-Item -LiteralPath $stageAWrapperPath -Force
-          $stageAWrapperExtent = 29013
-          $stageAWrapperStrong = 'bd11a21a112acd60c99d879728b8e96b03ad8f71564ab04984342156bf6b3af2'
-          $stageAWrapperLfExtent = 28537
-          $stageAWrapperLfStrong = '30a34e99dd39a71fc3993b1855da568ec56572bdab189b10e775852c69f8f783'
+          $stageAWrapperExtent = 29161
+          $stageAWrapperStrong = 'beefb0b6d1db9e6bcc58811c12ae5de71e2b1cf7d1b22f5305548cd21bcc2584'
+          $stageAWrapperLfExtent = 28684
+          $stageAWrapperLfStrong = '48d3c42f6bc64716a4e94072cada52c8a384f983536589ac2aa05b117e26a14c'
           if ($stageAWrapperBefore.PSIsContainer -or
               (([uint32]$stageAWrapperBefore.Attributes -band 0x455e40) -ne 0) -or
               $stageAWrapperBefore.Length -ne $stageAWrapperExtent) { throw 'HOLD: Stage A fixed actor file.' }
-          $stageAWrapperParent = $stageAWrapperBefore.Directory
+          # PSIsContainer is a provider-added note, not a DirectoryInfo CLR property.
+          # Reobserve every exact nominal parent through the provider; keep the old unsafe mask.
           $stageAWrapperDepth = 0
-          while ($null -ne $stageAWrapperParent) {
-              if (++$stageAWrapperDepth -gt 32 -or !$stageAWrapperParent.PSIsContainer -or
-                  (([uint32]$stageAWrapperParent.Attributes -band 0x455e40) -ne 0)) {
-                  throw 'HOLD: Stage A fixed actor ancestors.'
+          try {
+              $stageAWrapperParentPath = [IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($stageAWrapperBefore.FullName))
+          } catch { throw 'HOLD: Stage A fixed actor ancestor depth=0 code=1.' }
+          if ([string]::IsNullOrEmpty($stageAWrapperParentPath)) { throw 'HOLD: Stage A fixed actor ancestor depth=0 code=1.' }
+          while (![string]::IsNullOrEmpty($stageAWrapperParentPath)) {
+              $stageAWrapperDepth++
+              if ($stageAWrapperDepth -gt 32) { throw ('HOLD: Stage A fixed actor ancestor depth={0} code=2.' -f $stageAWrapperDepth) }
+              try {
+                  $stageAWrapperParent = Get-Item -LiteralPath $stageAWrapperParentPath -Force
+              } catch { throw ('HOLD: Stage A fixed actor ancestor depth={0} code=3.' -f $stageAWrapperDepth) }
+              if ($stageAWrapperParent -isnot [IO.DirectoryInfo] -or !$stageAWrapperParent.PSIsContainer -or
+                  (([uint32]$stageAWrapperParent.Attributes -band 0x10) -eq 0)) {
+                  throw ('HOLD: Stage A fixed actor ancestor depth={0} code=4.' -f $stageAWrapperDepth)
               }
-              $stageAWrapperParent = $stageAWrapperParent.Parent
+              if (![string]::Equals($stageAWrapperParent.FullName, $stageAWrapperParentPath, [StringComparison]::OrdinalIgnoreCase)) {
+                  throw ('HOLD: Stage A fixed actor ancestor depth={0} code=5.' -f $stageAWrapperDepth)
+              }
+              if (([uint32]$stageAWrapperParent.Attributes -band 0x455e40) -ne 0) {
+                  throw ('HOLD: Stage A fixed actor ancestor depth={0} code=6.' -f $stageAWrapperDepth)
+              }
+              try {
+                  $stageAWrapperNextParent = [IO.Path]::GetDirectoryName($stageAWrapperParentPath)
+              } catch { throw ('HOLD: Stage A fixed actor ancestor depth={0} code=7.' -f $stageAWrapperDepth) }
+              if ([string]::Equals($stageAWrapperNextParent, $stageAWrapperParentPath, [StringComparison]::OrdinalIgnoreCase)) {
+                  throw ('HOLD: Stage A fixed actor ancestor depth={0} code=7.' -f $stageAWrapperDepth)
+              }
+              $stageAWrapperParentPath = $stageAWrapperNextParent
           }
           $stageAWrapperRaw = [byte[]]::new($stageAWrapperExtent)
           $stageAWrapperStream = [IO.File]::Open($stageAWrapperPath,[IO.FileMode]::Open,
