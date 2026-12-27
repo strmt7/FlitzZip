@@ -82,8 +82,8 @@ ACTOR_LEAF = "tools/semgrep_active_wcmatch_held.py"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        33123,
-        "155bd6ffd7bfb09fba44111baaf0aa13a5656d0eefdc9d0ef2283a111759fa0a",
+        33093,
+        "d414150e5c45d494873076ea2eb73ba9d2d6b881534cc4f5ca3c8f9f145b478d",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
@@ -122,7 +122,7 @@ SEALS = 0x002F
 ANON_NAME = "flitz-r3-held-original-source"
 SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
-ARCHIVE_PIN = (71606, "e12441d2203e686281ebfc5de90a62a1bc6ef17ff65858338a37e9ffb1f321cf")
+ARCHIVE_PIN = (71576, "082611801f1890615cbd2e6341df6ce552aeabc7187a7a3426e863b6bbd413e2")
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1

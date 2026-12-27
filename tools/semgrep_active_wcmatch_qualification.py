@@ -610,9 +610,7 @@ def same_member(old: zipfile.ZipFile, a: zipfile.ZipInfo, new: zipfile.ZipFile, 
         need(left.read(1) == right.read(1) == b"", "unchanged member EOF")
 
 
-def _derive(
-    source: BinaryIO, destination: BinaryIO, publisher_notice: bytes | None = None
-) -> dict[str, int | str]:
+def _derive(source: BinaryIO, destination: BinaryIO, publisher_notice: bytes | None = None) -> dict[str, int | str]:
     """Synthetic core only; production caller must enter derive_exact_active."""
     need(source is not destination and file_extent(destination) == 0, "fresh distinct output stream")
     repair_notice = publisher_notice is not None
@@ -689,9 +687,7 @@ def _derive(
         complete[new_record] = record_pin
         predicted = 22 + sum(76 + 2 * len(name) + size for name, (_digest, size, _mode) in complete.items())
         need(
-            0 < predicted <= CAP
-            and len(complete) <= 4096
-            and sum(row[1] for row in complete.values()) <= CAP,
+            0 < predicted <= CAP and len(complete) <= 4096 and sum(row[1] for row in complete.values()) <= CAP,
             "bounded output geometry",
         )
         with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_STORED, allowZip64=False) as out:
