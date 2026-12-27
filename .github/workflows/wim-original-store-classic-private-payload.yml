@@ -26,7 +26,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
       toJSON(github.event.repository.private) == 'false' &&
-      github.event.before == '1b80c35ea7e756e4f643bd571615df33285c4ac2' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.created) == 'false' &&
@@ -58,7 +58,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:STORECLASSICPHYSICAL_BEFORE -cne '1b80c35ea7e756e4f643bd571615df33285c4ac2' -or
+          if ($env:STORECLASSICPHYSICAL_BEFORE -cne '0000000000000000000000000000000000000000' -or
               $env:STORECLASSICPHYSICAL_BEFORE -cnotmatch '\A[0-9a-f]{40}\z' -or
               $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
               $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'push' -or
@@ -125,10 +125,10 @@ jobs:
           }
           $stageClassicPhysicalWrapperPath = [IO.Path]::Combine($env:GITHUB_WORKSPACE,'tools','native_qualification',
               'observe_original_store_classic_private_payload.ps1')
-          $stageClassicPhysicalWrapperExtent = 87869
-          $stageClassicPhysicalWrapperStrong = '400567f176e0bfdf6eea3b24766d39111c3f4900836d81d466c4b6fb7b28302e'
-          $stageClassicPhysicalWrapperLfExtent = 86361
-          $stageClassicPhysicalWrapperLfStrong = '5d91b3e9c8fb17fad5d48e0829bb52bd5ba426de044c76065c63c5178415466e'
+          $stageClassicPhysicalWrapperExtent = 87925
+          $stageClassicPhysicalWrapperStrong = '0afdba3253ad73e3b454b29952db6426f6abac13cb5a0926912a5ea5fa2a9ed6'
+          $stageClassicPhysicalWrapperLfExtent = 86416
+          $stageClassicPhysicalWrapperLfStrong = '9b6a65fc86bdc4225d50d424d6326146e3db00215c50e2ae8ecf92adb0d7aeba'
           $stageClassicPhysicalWrapperParents = ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress
           $stageClassicPhysicalWrapperBefore = Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent
           $stageClassicPhysicalWrapperKnown = $true
