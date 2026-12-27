@@ -1,0 +1,213 @@
+name: FlitzZip original-classic Store candidate format observation
+
+# Exact one-event read-only formatter output, not a substitute for lint.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-store-classic-format.yml'
+      - 'tools/native_qualification/observe_original_store_classic_format.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-store-classic-format-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  observe-format:
+    name: Observe fixed original-classic candidate formatting
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '1ccab037a9463d4e5d9ebea957486b100e679063' &&
+      github.event.after == github.sha &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == '1'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      FORMAT_BEFORE: ${{ github.event.before }}
+      FORMAT_AFTER: ${{ github.event.after }}
+      FORMAT_PUBLIC: ${{ toJSON(github.event.repository.private) == 'false' }}
+      FORMAT_CREATED: ${{ toJSON(github.event.created) }}
+      FORMAT_DELETED: ${{ toJSON(github.event.deleted) }}
+      FORMAT_FORCED: ${{ toJSON(github.event.forced) }}
+    steps:
+      - name: Checkout exact pushed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Setup existing pinned lint Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.8"
+      - name: Verify exact event, checkout, actor and existing lint lock
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:FORMAT_BEFORE -cne '1ccab037a9463d4e5d9ebea957486b100e679063' -or
+              $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or
+              $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:FORMAT_PUBLIC -cne 'true' -or
+              $env:FORMAT_CREATED -cne 'false' -or
+              $env:FORMAT_DELETED -cne 'false' -or
+              $env:FORMAT_FORCED -cne 'false' -or
+              $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:FORMAT_AFTER -cne $env:GITHUB_SHA -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA -or
+              $env:GITHUB_WORKFLOW_REF -cne
+              'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-format.yml@refs/heads/main' -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+              $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64' -or
+              $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'Unexpected fixed format observation context.'
+          }
+          $head = @(git rev-parse --verify HEAD)
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:GITHUB_SHA) {
+            throw 'Fixed formatter checkout mismatch.'
+          }
+          $changes = @(git status --porcelain --untracked-files=no)
+          if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 0) {
+            throw 'Fixed formatter requires unchanged source.'
+          }
+          $lock = Get-Item -LiteralPath '.github/requirements/requirements-lint-windows.txt'
+          $actor = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
+          if ($lock.PSIsContainer -or $lock.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              $lock.Length -ne 33779 -or
+              (Get-FileHash -LiteralPath $lock.FullName -Algorithm SHA256).Hash -cne
+              'EC828B83E1CFC776A10A9F93274BAE886766EF8514DD4D846C44C1A8C933B959' -or
+              $actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              $actor.Length -ne 31377 -or
+              (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
+              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+            throw 'Unexpected exact format actor or existing lint lock.'
+          }
+      - name: Install existing hash-pinned Python linters
+        shell: pwsh
+        run: |
+          python -m pip install `
+            --disable-pip-version-check `
+            --force-reinstall `
+            --no-cache-dir `
+            --require-hashes `
+            --only-binary=:all: `
+            -r .github/requirements/requirements-lint-windows.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Existing lint tool acquisition failed.' }
+      - name: Require existing Ruff no-fix and format check on the exact actor
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $actor = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
+          if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              $actor.Length -ne 31377 -or
+              (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
+              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+            throw 'Exact format actor changed before source lint.'
+          }
+          $ruff = Join-Path $env:pythonLocation 'Scripts/ruff.exe'
+          $ruffInfo = Get-Item -LiteralPath $ruff
+          if ($ruffInfo.PSIsContainer -or $ruffInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Existing Ruff command is not an ordinary file.'
+          }
+          $version = @(& $ruffInfo.FullName --version)
+          if ($LASTEXITCODE -ne 0 -or $version.Count -ne 1 -or $version[0] -cne 'ruff 0.17.8') {
+            throw 'Unexpected pinned Ruff version.'
+          }
+          $config = Get-Item -LiteralPath '.ruff.toml'
+          $configHash = (Get-FileHash -LiteralPath $config.FullName -Algorithm SHA256).Hash
+          if ($config.PSIsContainer -or $config.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              !(($config.Length -eq 134 -and $configHash -ceq
+              '925431CC9616915DD27F00F3D7CB68A2BBAAB8A020233E4A0E86E2FA94101F44') -or
+              ($config.Length -eq 142 -and $configHash -ceq
+              '7C947ADD46778D0C4A59AD1C03F1B0AACD63CC25BBB1344442744CC072FC686A'))) {
+            throw 'Unexpected exact existing Ruff configuration.'
+          }
+          $check = @(& $ruffInfo.FullName check --config $config.FullName --no-fix `
+            --output-format concise -- $actor.FullName 2>&1)
+          $checkCode = $LASTEXITCODE
+          $format = @(& $ruffInfo.FullName format --config $config.FullName --check -- $actor.FullName 2>&1)
+          $formatCode = $LASTEXITCODE
+          if ($check.Count -gt 256 -or $format.Count -gt 16 -or
+              @($check + $format | Where-Object { ([string]$_).Length -gt 1024 }).Count -ne 0) {
+            throw 'Fixed Ruff diagnostic output is outside the observation bound.'
+          }
+          foreach ($line in $check + $format) {
+            $bytes = [Text.UTF8Encoding]::new($false,$true).GetBytes([string]$line)
+            Write-Output ('FLITZ_CLASSIC_FORMAT_RUFF_DIAG ' + [Convert]::ToBase64String($bytes))
+          }
+          if ($formatCode -eq 1) {
+            $diff = @(& $ruffInfo.FullName format --config $config.FullName --diff -- $actor.FullName 2>&1)
+            $diffCode = $LASTEXITCODE
+            if ($diffCode -ne 1 -or $diff.Count -gt 2048 -or
+                @($diff | Where-Object { ([string]$_).Length -gt 1024 }).Count -ne 0) {
+              throw 'Fixed Ruff read-only format diff is outside the observation bound.'
+            }
+            $diffText = ($diff | ForEach-Object { [string]$_ }) -join [char]10
+            $diffBytes = [Text.UTF8Encoding]::new($false,$true).GetBytes($diffText)
+            if ($diffBytes.Length -gt 65536) { throw 'Fixed Ruff diff extent exceeds the observation bound.' }
+            $encoded = [Convert]::ToBase64String($diffBytes)
+            for ($offset = 0; $offset -lt $encoded.Length; $offset += 2048) {
+              $length = [Math]::Min(2048, $encoded.Length - $offset)
+              Write-Output ('FLITZ_CLASSIC_FORMAT_RUFF_DIFF ' + $encoded.Substring($offset,$length))
+            }
+          }
+          $actorAfter = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
+          $configAfter = Get-Item -LiteralPath '.ruff.toml'
+          if ($actorAfter.PSIsContainer -or $actorAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              $actorAfter.Length -ne 31377 -or
+              (Get-FileHash -LiteralPath $actorAfter.FullName -Algorithm SHA256).Hash -cne
+              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4' -or
+              $configAfter.PSIsContainer -or $configAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              $configAfter.Length -ne $config.Length -or
+              (Get-FileHash -LiteralPath $configAfter.FullName -Algorithm SHA256).Hash -cne $configHash) {
+            throw 'Existing Ruff checks must not change the pinned actor or configuration.'
+          }
+          if ($checkCode -ne 0 -or $formatCode -ne 0) {
+            Write-Output ('FLITZ_CLASSIC_FORMAT_RUFF_HOLD check=' + $checkCode + ' format=' + $formatCode)
+            exit 78
+          }
+          Write-Output 'FLITZ_CLASSIC_FORMAT_RUFF_PASS check=0 format=0 sourceMutation=NO'
+      - name: Observe ten exact source formatter results without writeback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $actor = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
+          if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              $actor.Length -ne 31377 -or
+              (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
+              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+            throw 'Exact format actor changed before execution.'
+          }
+          python -I -S -B $actor.FullName
+          $formatExit = $LASTEXITCODE
+          $after = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
+          $head = @(git rev-parse --verify HEAD)
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:GITHUB_SHA -or
+              $after.PSIsContainer -or $after.Attributes -band [IO.FileAttributes]::ReparsePoint -or
+              $after.Length -ne 31377 -or
+              (Get-FileHash -LiteralPath $after.FullName -Algorithm SHA256).Hash -cne
+              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+            throw 'Exact format actor or checkout changed after observation.'
+          }
+          $changes = @(git status --porcelain --untracked-files=no)
+          if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 0) {
+            throw 'Formatter observation must leave tracked source unchanged.'
+          }
+          exit $formatExit
