@@ -82,13 +82,13 @@ ACTOR_LEAF = "tools/semgrep_active_wcmatch_held.py"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        27433,
-        "eb44a6413de82357df6630943728c1e7d34e629be68e71b12ab71e9f17ef3931",
+        33029,
+        "ba9bc396646a0aed734457c5f859b790e02e311f7f48054b3b96b4d10ee2bb08",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        23981,
-        "1bdde477d4e3883ad0e93a1eec1793503b09becdfcf5a25072904f6aa04875e4",
+        27834,
+        "ce5d00d16495a75dfeb1623a98444c3f356e53bf0086a78ac9eb7d55b990fc75",
     ),
     (
         ".github/requirements/semgrep-distribution.json",
@@ -101,13 +101,18 @@ SOURCE = (
         80779,
         "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49",
     ),
+    (
+        ".github/requirements/semgrep-security3-upstream-LICENSE.txt",
+        26526,
+        "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331",
+    ),
 )
 ACTIVE = (
     "semgrep-1.185.0+flitzzip.security1-"
     "cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314-none-manylinux_2_34_x86_64.whl"
 )
 ACTIVE_SHA = "1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab"
-CANDIDATE = "semgrep-1.185.0+flitzzip.security4-cp314-none-manylinux_2_34_x86_64.whl"
+CANDIDATE = "semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl"
 ACTOR = "semgrep_active_wcmatch_held"
 MODULES = frozenset({ACTOR, MODULE, TEST})
 STOCK_PATH = ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
@@ -117,7 +122,7 @@ SEALS = 0x002F
 ANON_NAME = "flitz-r3-held-original-source"
 SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
-ARCHIVE_PIN = (61219, "f29f6472697f122a9a64bc84e37e6701f36bd6d9a6b3bc3c0dc5dc0aca3f4dfc")
+ARCHIVE_PIN = (71512, "3e5e125d68b6a8eed832aed91d99ff758bbfb09c08970cec6c1792e061a5855d")
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1
@@ -178,6 +183,9 @@ CANDIDATE_LABELS = (
     "exact active derived wheel identity",
     "active input repeat",
     "candidate full repeat",
+    "exact publisher notice identity",
+    "exact notice metadata version",
+    "exact notice repair premise",
 )
 CANDIDATE_DETAIL = "unentered"
 STICKY = False
@@ -979,7 +987,7 @@ def main():
             need(actual == expected_digest)
             sources.append(source)
             bodies.append(body)
-        need(len(sources) == 6 and len(identities) == 6)
+        need(len(sources) == 7 and len(identities) == 7)
         PHASE = "archive"
         rows = tuple((name + ".py", body) for name, body in zip((ACTOR, MODULE, TEST), bodies[:3], strict=True))
         need(all(type(body) is bytes and 0 < len(body) <= SOURCE_CAP for _, body in rows))
@@ -1054,7 +1062,7 @@ def main():
             candidate = HeldFile(private, CANDIDATE, stack, owned, identities, output=True)
             need(
                 bounded_names(private.fd, 3) == {"home", "tmp", CANDIDATE}
-                and len(identities) == 9
+                and len(identities) == 10
                 and archive_mark[:2] not in identities
             )
             fd_roster(owned)
@@ -1080,8 +1088,9 @@ def main():
             producer_hash, producer_body = producer.digest(producer.initial, deadline, collect=True, cap=4096)
             actor.verify_producer(bodies[3], producer_body)
             PHASE = "pure-controls"
-            controls = actor.pure_controls()
-            need(type(controls) is int and controls == 18 and not STICKY)
+            publisher_notice = bodies[6]
+            controls = actor.pure_controls(publisher_notice)
+            need(type(controls) is int and controls == 19 and not STICKY)
             PHASE = "stock-pre-body"
             need(stock_snapshot(stage, deadline) == before and not STICKY)
             import_repeat(actor, importer, archive_path, cached, module_names, hooks)
@@ -1102,7 +1111,7 @@ def main():
             )
             CANDIDATE_DETAIL = "actor-observation"
             try:
-                row, out_mark = actor.observe_candidate(active, candidate, deadline)
+                row, out_mark = actor.observe_candidate(active, candidate, publisher_notice, deadline)
             except actor.q.MemberHold as error:
                 if (
                     type(error) is actor.q.MemberHold
@@ -1262,7 +1271,9 @@ def main():
         held_objects_repeated=True,
         known_inner_close=True,
         known_actor_close=True,
-        first_party_source_roles=len(sources),
+        first_party_source_roles=len(sources) - 1,
+        publisher_notice_roles=1,
+        held_source_roles=len(sources),
         sealed_source_bytes=len(raw),
         sealed_source_sha256=archive_sha,
         sealed_source_roles=3,
