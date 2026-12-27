@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == '84129ff2149292dfbbed6c92c08fa70729add46c' &&
+      github.event.before == '2b8e8442a9549369c02964303ba0f77c48856fbe' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -2646,7 +2646,7 @@ jobs:
                            $st.Name-ceq$names[$i]) 'LITERAL_FUNCTION_ROSTER'
               }
           }
-          $decision=78;$pureOnly=$true
+          $decision=78;$pureOnly=$false
           try{
               Require ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
                   $env:GITHUB_ACTIONS -ceq 'true' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
@@ -2655,7 +2655,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '84129ff2149292dfbbed6c92c08fa70729add46c' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq '2b8e8442a9549369c02964303ba0f77c48856fbe' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -2738,7 +2738,12 @@ jobs:
               Repeat-Roles;Repeat-Chains $shellChain
               Require ($script:directCount-eq0 -and -not $script:unknownDirect -and $script:held.Count-eq2) 'PURE_ROSTER'
               Write-Host 'FLITZ_PRIVATE_MSIX_REFERENCE_AND_READER_PRECHECK PASS literals=9 deflate_positive=15 deflate_refusals=24 extent_types=6 trace_relations=9 trace_refusals=14 stored_positive=4 stored_refusals=19 mixed_positive=2 mixed_refusals=16 profiles=3 v4_positive=1 v4_archive_refusals=4 v4_blockmap_refusals=12 stock_repeat=1 direct=0 actual_package=0'
-              Require ($pureOnly -and $script:directCount-eq0 -and $script:held.Count-eq2) 'DIAGNOSTIC_SCOPE'
+              Require (-not $pureOnly -and $script:v4PurePoint-ceq'FINAL_REPEAT' -and $script:v4PureOrdinal-eq -1 -and
+                       $script:auxClosed -and $script:directCount-eq0 -and -not $script:unknownDirect -and $script:held.Count-eq2) 'V4_PREPACK_PURE'
+              $script:phase='TOOL_LITERAL'
+              $toolBlock=[ScriptBlock]::Create($toolText)
+              . $toolBlock
+              $receipt=Invoke-PrivatePackageTool $shellChain
               $decision=0
           }catch{
               Write-Host ("MSIX_TOOL HOLD phase={0} direct_count={1} unknown_direct={2}" -f $script:phase,$script:directCount,[int]$script:unknownDirect)
@@ -2769,8 +2774,10 @@ jobs:
                   $script:held.Clear()
               }
           }
-          if($decision-eq0 -and $script:closed -and $pureOnly -and $script:directCount-eq0){
-              Write-Host 'FLITZ_PRIVATE_MSIX_V4_DIAGNOSTIC_PURE PASS literals=9 v4_positive=1 archive_refusals=4 blockmap_refusals=12 tuple_shape=1 direct=0 package=0 managed_dispose=1'
+          if($decision-eq0 -and $script:closed -and -not $pureOnly -and $script:directCount-eq2 -and -not $script:unknownDirect){
+              Write-Host ("FLITZ_PRIVATE_MSIX_MAKEAPPX_MIXED_V4 PASS direct=2 default_validation=1 stored=5 deflated=3 payload=6 blockmap_profile=V4_NAMED whole_file_hashes=1 package_bytes={0} package_sha256={1} zip64={2} blocks={3} types_defaults={4} types_overrides={5} manifest_size_relation={6} bounded_decoder=1 held_repeat=1 managed_dispose=1 target_execution=0 sign=0 install=0 submit=0 export=0 store_certification=UNASSESSED" -f
+                  $receipt.packageBytes,$receipt.packageSHA256,[int]$receipt.zip64,$receipt.blockMapBlocks,
+                  $receipt.contentTypeDefaults,$receipt.contentTypeOverrides,$receipt.manifestSizeRelation)
               exit 0
           }
           Write-Host ("FLITZ_PRIVATE_MSIX_TOOL HOLD direct={0} known_managed_dispose={1} unknown_direct={2}" -f $script:directCount,[int]$script:closed,[int]$script:unknownDirect)
