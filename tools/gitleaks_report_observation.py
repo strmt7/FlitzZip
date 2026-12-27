@@ -285,6 +285,35 @@ LOCATOR_ENV = {
     "GIT_TERMINAL_PROMPT": "0",
     "GIT_PROTOCOL_FROM_USER": "0",
 }
+# Exact local Git context diagnostics; only public fixed ordinals and finite phases.
+GIT_CONTEXT_REASONS = frozenset(
+    (
+        "LOCATOR_GIT_CONTEXT_ROOT_ABSOLUTE",
+        "LOCATOR_GIT_CONTEXT_ROOT_CANONICAL",
+        "LOCATOR_GIT_CONTEXT_PRE_STOCK",
+        "LOCATOR_GIT_CONTEXT_POST_NATURAL",
+        "LOCATOR_GIT_CONTEXT_POST_STOCK",
+        "LOCATOR_GIT_CONTEXT_FINAL_DEADLINE",
+        "LOCATOR_GIT_CONTEXT_FINAL_STOCK",
+        *(
+            f"LOCATOR_GIT_CONTEXT_D{ordinal}_{predicate}"
+            for ordinal in range(6)
+            for predicate in ("KIND", "OWNER", "MODE", "CANONICAL")
+        ),
+        *(f"LOCATOR_GIT_CONTEXT_A{ordinal}_PRESENT" for ordinal in range(7)),
+        *(
+            f"LOCATOR_GIT_CONTEXT_F{ordinal}_{predicate}"
+            for ordinal in range(2)
+            for predicate in ("KIND", "OWNER", "LINK", "MODE")
+        ),
+        *(f"LOCATOR_GIT_CONTEXT_{phase}_ROW{ordinal}" for phase in ("PRE", "POST", "FINAL") for ordinal in range(8)),
+        *(
+            f"LOCATOR_GIT_CONTEXT_{phase}_{predicate}"
+            for phase in ("PRE", "POST", "FINAL")
+            for predicate in ("CONFIG_MARK", "CONFIG_BYTES", "REPEAT")
+        ),
+    )
+)
 LOCATOR_REASONS = frozenset(
     (
         "LOCATOR_COUNT",
@@ -308,6 +337,7 @@ LOCATOR_REASONS = frozenset(
         "LOCATOR_REPORT_REPEAT",
         "LOCATOR_UNCLASSIFIED",
         "REPORT_UNASSESSED",
+        *GIT_CONTEXT_REASONS,
     )
 )
 REASONS = frozenset(
@@ -850,32 +880,53 @@ def private_config(path: Path) -> tuple:
 
 
 def git_context(root: Path) -> tuple:
-    locator_need(root.is_absolute() and root.resolve(strict=True) == root, "LOCATOR_GIT_CONTEXT")
+    locator_need(root.is_absolute(), "LOCATOR_GIT_CONTEXT_ROOT_ABSOLUTE")
+    locator_need(root.resolve(strict=True) == root, "LOCATOR_GIT_CONTEXT_ROOT_CANONICAL")
     git = root / ".git"
     rows = []
-    for path in (root, git, git / "objects", git / "objects/info", git / "objects/pack", git / "refs"):
-        row = path.lstat()
-        locator_need(directory_ok(row) and path.resolve(strict=True) == path, "LOCATOR_GIT_CONTEXT")
-        rows.append((path, mark(row)))
-    for relative in (
-        "commondir",
-        "config.worktree",
-        "shallow",
-        "info/grafts",
-        "objects/info/alternates",
-        "objects/info/http-alternates",
-        "index.lock",
+    for ordinal, path in enumerate(
+        (root, git, git / "objects", git / "objects/info", git / "objects/pack", git / "refs")
     ):
-        locator_need(not os.path.lexists(git / relative), "LOCATOR_GIT_CONTEXT")
-    for relative in ("HEAD", "index"):
+        row = path.lstat()
+        locator_need(stat.S_ISDIR(row.st_mode), f"LOCATOR_GIT_CONTEXT_D{ordinal}_KIND")
+        locator_need(row.st_uid == os.geteuid(), f"LOCATOR_GIT_CONTEXT_D{ordinal}_OWNER")
+        locator_need(not row.st_mode & 0o022, f"LOCATOR_GIT_CONTEXT_D{ordinal}_MODE")
+        locator_need(path.resolve(strict=True) == path, f"LOCATOR_GIT_CONTEXT_D{ordinal}_CANONICAL")
+        rows.append((path, mark(row)))
+    for ordinal, relative in enumerate(
+        (
+            "commondir",
+            "config.worktree",
+            "shallow",
+            "info/grafts",
+            "objects/info/alternates",
+            "objects/info/http-alternates",
+            "index.lock",
+        )
+    ):
+        locator_need(not os.path.lexists(git / relative), f"LOCATOR_GIT_CONTEXT_A{ordinal}_PRESENT")
+    for ordinal, relative in enumerate(("HEAD", "index")):
         path = git / relative
         row = path.lstat()
-        locator_need(
-            stat.S_ISREG(row.st_mode) and row.st_uid == os.geteuid() and row.st_nlink == 1 and not row.st_mode & 0o7022,
-            "LOCATOR_GIT_CONTEXT",
-        )
+        locator_need(stat.S_ISREG(row.st_mode), f"LOCATOR_GIT_CONTEXT_F{ordinal}_KIND")
+        locator_need(row.st_uid == os.geteuid(), f"LOCATOR_GIT_CONTEXT_F{ordinal}_OWNER")
+        locator_need(row.st_nlink == 1, f"LOCATOR_GIT_CONTEXT_F{ordinal}_LINK")
+        locator_need(not row.st_mode & 0o7022, f"LOCATOR_GIT_CONTEXT_F{ordinal}_MODE")
         rows.append((path, mark(row)))
     return tuple(rows), private_config(git / "config")
+
+
+def git_context_repeat(root: Path, expected: tuple, phase: str) -> None:
+    """The same exact equality; on refusal identify only the first fixed role or config class."""
+    locator_need(phase in ("PRE", "POST", "FINAL"), "LOCATOR_UNCLASSIFIED")
+    observed = git_context(root)
+    if observed == expected:
+        return
+    for ordinal in range(8):
+        locator_need(observed[0][ordinal] == expected[0][ordinal], f"LOCATOR_GIT_CONTEXT_{phase}_ROW{ordinal}")
+    locator_need(observed[1][0] == expected[1][0], f"LOCATOR_GIT_CONTEXT_{phase}_CONFIG_MARK")
+    locator_need(observed[1][1] == expected[1][1], f"LOCATOR_GIT_CONTEXT_{phase}_CONFIG_BYTES")
+    raise LocatorRefusal(f"LOCATOR_GIT_CONTEXT_{phase}_REPEAT")
 
 
 def worktree_metadata(root: Path, relative: str) -> tuple:
@@ -929,7 +980,8 @@ def git_output(root: Path, context: tuple, stock: tuple, args: tuple[str, ...], 
         hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal") and time.monotonic() < deadline,
         "LOCATOR_GIT_DEADLINE",
     )
-    locator_need(protected_git() == stock and git_context(root) == context, "LOCATOR_GIT_CONTEXT")
+    locator_need(protected_git() == stock, "LOCATOR_GIT_CONTEXT_PRE_STOCK")
+    git_context_repeat(root, context, "PRE")
     child = None
     pidfd = None
     natural = False
@@ -1002,7 +1054,9 @@ def git_output(root: Path, context: tuple, stock: tuple, args: tuple[str, ...], 
             except OSError:
                 close_ok = False
         locator_need(close_ok, "LOCATOR_GIT_RETIRE")
-    locator_need(natural and protected_git() == stock and git_context(root) == context, "LOCATOR_GIT_CONTEXT")
+    locator_need(natural, "LOCATOR_GIT_CONTEXT_POST_NATURAL")
+    locator_need(protected_git() == stock, "LOCATOR_GIT_CONTEXT_POST_STOCK")
+    git_context_repeat(root, context, "POST")
     return bytes(output)
 
 
@@ -1083,10 +1137,9 @@ def observe_locator(root: Path, lane: str, scanner_rc: int, raw: bytes, count: i
             lambda args: git_output(root, context, stock, args, deadline),
             lambda path: worktree_metadata(root, path),
         )
-        locator_need(
-            time.monotonic() < deadline and protected_git() == stock and git_context(root) == context,
-            "LOCATOR_GIT_CONTEXT",
-        )
+        locator_need(time.monotonic() < deadline, "LOCATOR_GIT_CONTEXT_FINAL_DEADLINE")
+        locator_need(protected_git() == stock, "LOCATOR_GIT_CONTEXT_FINAL_STOCK")
+        git_context_repeat(root, context, "FINAL")
         return locator_receipt(lane, scanner_rc, count, "LOCATORS_OBSERVED", "TRACKED_PATH_METADATA_ONLY", rows)
     except LocatorRefusal as exc:
         return locator_receipt(lane, scanner_rc, count, "HOLD", exc.code)

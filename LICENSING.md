@@ -1094,3 +1094,8 @@ previous grants, tools and combined works are excluded. Existing AGPL and
 third-party obligations remain unchanged. No ownership, commercial package
 eligibility, secret validity, scan completeness or new third-party grant is
 implied.
+
+
+### Gitleaks fixed local context diagnostics
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the finite local Git context refusal diagnostics and their synthetic controls in `tools/gitleaks_report_observation.py` and `tools/test_gitleaks_report_observation.py` is designated under the existing owner-original terms, to the extent the project owner holds the applicable rights. The pre-existing report producer, Git and Gitleaks implementations, scanner data, independent third-party terms, notices and historical grants remain unaffected. The diagnostic preserves the original scanner exit and refusal; it does not establish a credential, secret validity, coverage, disposition, authorization to rotate or rewrite history, commercial title, or release eligibility.

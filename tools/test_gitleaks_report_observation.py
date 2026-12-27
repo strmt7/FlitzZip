@@ -7,6 +7,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from tools import gitleaks_report_observation as observer
@@ -195,6 +196,127 @@ class GitleaksLocatorTests(unittest.TestCase):
         b"\turl = https://github.com/strmt7/FlitzZip\n"
         b"\tfetch = +refs/heads/*:refs/remotes/origin/*\n[gc]\n\tauto = 0\n"
     )
+
+    def test_git_context_finite_guard_diagnostics(self) -> None:
+        root = Path("/fixture-checkout")
+        git = root / ".git"
+        dirs = (root, git, git / "objects", git / "objects/info", git / "objects/pack", git / "refs")
+        absent = tuple(
+            git / item
+            for item in (
+                "commondir",
+                "config.worktree",
+                "shallow",
+                "info/grafts",
+                "objects/info/alternates",
+                "objects/info/http-alternates",
+                "index.lock",
+            )
+        )
+        controls = (git / "HEAD", git / "index")
+        uid = os.geteuid()
+
+        def metadata(path, mode=None, owner=uid, links=1):
+            default_mode = 0o40700 if path in dirs else 0o100600
+            return SimpleNamespace(
+                st_mode=default_mode if mode is None else mode,
+                st_uid=owner,
+                st_gid=uid,
+                st_nlink=links,
+                st_dev=1,
+                st_ino=2,
+                st_size=3,
+                st_mtime_ns=4,
+                st_ctime_ns=5,
+            )
+
+        def fixture(changed=None, override=None, alias=None, present=None, first_root_alias=False):
+            root_calls = 0
+
+            def fake_lstat(path):
+                return override if path == changed else metadata(path)
+
+            def fake_resolve(path, strict=False):
+                self.assertTrue(strict)
+                nonlocal root_calls
+                if path == root:
+                    root_calls += 1
+                    if root_calls == 1:
+                        return root / "alias" if first_root_alias else root
+                return root / "alias" if path == alias else path
+
+            with (
+                mock.patch.object(type(root), "lstat", autospec=True, side_effect=fake_lstat),
+                mock.patch.object(type(root), "resolve", autospec=True, side_effect=fake_resolve),
+                mock.patch.object(observer.os.path, "lexists", side_effect=lambda path: path == present),
+                mock.patch.object(observer, "private_config", return_value=((1,), b"private")),
+            ):
+                return observer.git_context(root)
+
+        self.assertEqual(len(fixture()[0]), 8)
+        with self.assertRaisesRegex(observer.LocatorRefusal, "^LOCATOR_GIT_CONTEXT_ROOT_ABSOLUTE$"):
+            observer.git_context(Path("relative-fixture"))
+        with self.assertRaisesRegex(observer.LocatorRefusal, "^LOCATOR_GIT_CONTEXT_ROOT_CANONICAL$"):
+            fixture(first_root_alias=True)
+        for ordinal, path in enumerate(dirs):
+            for predicate, row in (
+                ("KIND", metadata(path, mode=0o100600)),
+                ("OWNER", metadata(path, owner=uid + 1)),
+                ("MODE", metadata(path, mode=0o40720)),
+            ):
+                reason = f"LOCATOR_GIT_CONTEXT_D{ordinal}_{predicate}"
+                with self.subTest(reason=reason), self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"):
+                    fixture(changed=path, override=row)
+            reason = f"LOCATOR_GIT_CONTEXT_D{ordinal}_CANONICAL"
+            with self.subTest(reason=reason), self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"):
+                fixture(alias=path)
+        for ordinal, path in enumerate(absent):
+            reason = f"LOCATOR_GIT_CONTEXT_A{ordinal}_PRESENT"
+            with self.subTest(reason=reason), self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"):
+                fixture(present=path)
+        for ordinal, path in enumerate(controls):
+            for predicate, row in (
+                ("KIND", metadata(path, mode=0o40700)),
+                ("OWNER", metadata(path, owner=uid + 1)),
+                ("LINK", metadata(path, links=2)),
+                ("MODE", metadata(path, mode=0o100602)),
+            ):
+                reason = f"LOCATOR_GIT_CONTEXT_F{ordinal}_{predicate}"
+                with self.subTest(reason=reason), self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"):
+                    fixture(changed=path, override=row)
+
+    def test_git_context_repeat_diagnostic_privacy(self) -> None:
+        root = Path("/fixture-checkout")
+        rows = tuple((root / str(i), (i,)) for i in range(8))
+        baseline = (rows, ((1,), b"private fixture"))
+        for phase in ("PRE", "POST", "FINAL"):
+            with mock.patch.object(observer, "git_context", return_value=baseline) as observed:
+                observer.git_context_repeat(root, baseline, phase)
+                observed.assert_called_once_with(root)
+            for ordinal in range(8):
+                altered = list(rows)
+                altered[ordinal] = (rows[ordinal][0], (999,))
+                reason = f"LOCATOR_GIT_CONTEXT_{phase}_ROW{ordinal}"
+                with (
+                    self.subTest(reason=reason),
+                    mock.patch.object(observer, "git_context", return_value=(tuple(altered), baseline[1])),
+                    self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"),
+                ):
+                    observer.git_context_repeat(root, baseline, phase)
+            for predicate, changed in (
+                ("CONFIG_MARK", (rows, ((2,), baseline[1][1]))),
+                ("CONFIG_BYTES", (rows, (baseline[1][0], b"private changed fixture"))),
+            ):
+                reason = f"LOCATOR_GIT_CONTEXT_{phase}_{predicate}"
+                with (
+                    self.subTest(reason=reason),
+                    mock.patch.object(observer, "git_context", return_value=changed),
+                    self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"),
+                ):
+                    observer.git_context_repeat(root, baseline, phase)
+                self.assertNotIn("private", reason)
+        self.assertEqual(observer.LocatorRefusal("LOCATOR_GIT_CONTEXT_A7_PRESENT").code, "LOCATOR_UNCLASSIFIED")
+        self.assertEqual(observer.LocatorRefusal("LOCATOR_GIT_CONTEXT_PRE_ROW8").code, "LOCATOR_UNCLASSIFIED")
 
     def test_exact_closed_rule_and_locator_projection(self) -> None:
         self.assertEqual(len(observer.RULE_IDS), 222)
