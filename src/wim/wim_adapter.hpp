@@ -31,6 +31,8 @@ enum class WimReadBackend : std::uint8_t {
     OriginalClassicStreamedOrdinaryAttributesPayloadCandidate,
     // Aggregate verification only; security references remain metadata, never a restore or access decision.
     OriginalClassicStreamedSecurityReferencesVerificationCandidate,
+    // Aggregate verification only; per-image security references never create a global ACL namespace.
+    OriginalClassicStreamedMultiImageSecurityReferencesVerificationCandidate,
 };
 
 // Purpose: List the members of a standalone WIM at their eventual restore paths.
@@ -76,6 +78,8 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
 // then projects paths, payloads and modification times only; archive attributes and security are never applied.
 // The separate security-reference candidate verifies a bounded ASCII single-image reference relation and every
 // distinct payload digest on one held source; it exposes no inventory, destination or security application.
+// The separate multi-image security-reference verifier retains independent image namespaces and checks
+// the complete shared data-resource relation; it likewise exposes only aggregate verification statistics.
 ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_path,
                                           const ProgressCheckpoint& checkpoint, WimReadBackend backend);
 OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path,

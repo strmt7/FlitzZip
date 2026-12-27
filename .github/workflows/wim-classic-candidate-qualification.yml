@@ -136,7 +136,8 @@ jobs:
               'wim_classic_streamed_multi_image_verification_candidate',
               'wim_classic_streamed_ordinary_attributes_verification_candidate',
               'wim_classic_streamed_ordinary_attributes_payload_candidate',
-              'wim_classic_streamed_security_references_verification_candidate'
+              'wim_classic_streamed_security_references_verification_candidate',
+              'wim_classic_streamed_multi_image_security_references_verification_candidate'
           )
           foreach ($name in $tests) {
             $lines = @(& $exe.FullName ("=" + $name))
@@ -160,7 +161,8 @@ jobs:
                     'wim_classic_streamed_multi_image_verification_candidate',
                     'wim_classic_streamed_ordinary_attributes_verification_candidate',
                     'wim_classic_streamed_ordinary_attributes_payload_candidate',
-                    'wim_classic_streamed_security_references_verification_candidate') -and
+                    'wim_classic_streamed_security_references_verification_candidate',
+                    'wim_classic_streamed_multi_image_security_references_verification_candidate') -and
                 @($lines | Where-Object { $_ -ceq
                     'FLITZ_WIM_CLASSIC_CANDIDATE_MODULE before=ABSENT after=ABSENT' }).Count -ne 1) {
               throw 'HOLD: original classic WIM test loaded the legacy runtime.'
@@ -201,6 +203,14 @@ jobs:
                     'cancelled=2 completion=18 held=38 retired=52 strong=48 repeat=1 no_output=YES') }).Count -ne 1) {
               throw 'HOLD: exact native security-reference verification receipt missing.'
             }
+            if ($name -ceq 'wim_classic_streamed_multi_image_security_references_verification_candidate' -and
+                @($lines | Where-Object { $_ -ceq (
+                    'FLITZ_WIM_MULTI_SECURITY_REFERENCE_NATIVE positive=18 raw=6 packed=12 shared=12 distinct=3 ' +
+                    'directory_only=3 entries=66 expanded=87 mutation=24 prior_single=3 old_multi_refused=3 ' +
+                    'new_single_refused=3 no_complete=30 verify_only=57 split_refused=1 cancelled=2 completion=18 ' +
+                    'held=38 retired=51 strong=45 repeat=1 no_output=YES acl=NO') }).Count -ne 1) {
+              throw 'HOLD: exact native multi-image security-reference verification receipt missing.'
+            }
             $current = Get-Item -LiteralPath $exe.FullName
             if ($current.PSIsContainer -or ($current.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                 $current.Length -ne $size -or
@@ -210,9 +220,10 @@ jobs:
           }
           Test-ExactCheckout
           Write-Output ("FLITZ_WIM_CLASSIC_CANDIDATE_NATIVE_OK commit=$($env:GITHUB_SHA) " +
-              'tests=15 legacy_module_absent=13 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
+              'tests=16 legacy_module_absent=14 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
               'checked_publication=1 checked_empty_publication=1 streamed_extraction=1 ' +
               'compressed_xpress=1 streamed_unicode_verify=1 streamed_unicode_extraction=1 valid_compressed_metadata=1 ' +
-              'multi_image_verify=1 ordinary_attributes_verify=1 ordinary_attributes_payload=1 security_references_verify=1 cpu=YES')
+              'multi_image_verify=1 ordinary_attributes_verify=1 ordinary_attributes_payload=1 security_references_verify=1 ' +
+              'multi_security_references_verify=1 cpu=YES')
           Write-Output ("test_executable_sha256=$digest test_executable_bytes=$size " +
                         'packaging=NO retail=NO install=NO binary_upload=NO')

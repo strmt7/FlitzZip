@@ -67,6 +67,11 @@ inline void charge(std::uint64_t& used, std::uint64_t amount, std::uint64_t cap)
     used += amount;
 }
 
+struct ResourceCounts {
+    std::size_t unique_data_resources{}, data_references{};
+    std::uint64_t unique_logical_bytes{}, expanded_logical_bytes{};
+};
+
 // Transaction-owned counter only. No external callbacks, partial receipt,
 // retained path/name/descriptor body, or map in the returned aggregate.
 class ResourceCounter {
@@ -116,6 +121,17 @@ class ResourceCounter {
         ++row.seen;
         ++references_;
         expanded_ += row.logical;
+    }
+
+    // Internal multi-image caller has already completed all independent metadata walks.
+    // The total file count is explicit; no synthetic single-image receipt is accepted.
+    [[nodiscard]] ResourceCounts finish_counts(std::size_t expected_files) const {
+        for (const auto& [hash, row] : data_) {
+            (void)hash;
+            require(row.seen == row.refs, "security dentry data reference closure");
+        }
+        require(references_ == expected_files, "security dentry data file closure");
+        return {data_.size(), references_, unique_, expanded_};
     }
 
     [[nodiscard]] SecurityReferenceDataCensus finish(SecurityDentryReferenceReceipt metadata) const {

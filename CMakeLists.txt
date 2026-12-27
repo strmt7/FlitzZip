@@ -1304,6 +1304,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_unix_compress_compat.cpp
     tests/cpp/test_uue_compat.cpp
     tests/cpp/test_wim_classic_candidate.cpp
+    tests/cpp/test_wim_multi_security_reference_candidate.cpp
     tests/cpp/test_wim_inventory_admission.cpp
     tests/cpp/test_xar_compat.cpp
     tests/cpp/test_xxe_compat.cpp
