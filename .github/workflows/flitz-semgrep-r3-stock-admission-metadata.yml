@@ -1,0 +1,982 @@
+name: "FlitzZip Semgrep protected stock admission metadata only"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-semgrep-r3-stock-admission-metadata.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-semgrep-r3-stock-admission-metadata-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  stock-admission:
+    name: "Observe fixed protected stock admission refusal"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == '1c3f9371acd5a03e9418a8180ccdf2661198b504' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed source-role metadata without target body
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          FLITZ_R3_STOCK_META_SOURCE: |
+            # Fixed inert R3 stock metadata diagnosis. Same warm stock imports and prior
+            # admission predicates; no checkout, scanner, candidate, supplier, or target body reads.
+            import __future__
+
+            import _imp
+            import ast
+            import base64
+            import binascii
+            import csv
+            import dataclasses
+            import datetime
+            import email._encoded_words
+            import email.iterators
+            import email.message
+            import email.parser
+            import encodings.cp437
+            import enum
+            import errno
+            import fcntl
+            import hashlib
+            import importlib.machinery as machinery
+            import io
+            import itertools
+            import json
+            import os
+            import re
+            import resource
+            import stat
+            import struct
+            import sys
+            import time
+            import types
+            import typing
+            import unittest
+            import zipfile
+            import zipimport
+            from contextlib import ExitStack
+            from pathlib import Path
+
+            # Every fixed source dependency is imported through ordinary stock import
+            # machinery before the closed archive path is selected. Keep exact identities
+            # and repeat them inside every independently protected stock snapshot.
+            PRELOADED = (
+                ("__future__", __future__),
+                ("base64", base64),
+                ("csv", csv),
+                ("dataclasses", dataclasses),
+                ("datetime", datetime),
+                ("email._encoded_words", email._encoded_words),
+                ("email.iterators", email.iterators),
+                ("email.message", email.message),
+                ("email.parser", email.parser),
+                ("encodings.cp437", encodings.cp437),
+                ("enum", enum),
+                ("io", io),
+                ("itertools", itertools),
+                ("struct", struct),
+                ("typing", typing),
+                ("zipfile", zipfile),
+                ("unittest", unittest),
+            )
+
+            MIB = 1024 * 1024
+            CAP = 512 * MIB
+            STOCK_CAP = 64 * MIB
+            PYTHON = Path("/usr/bin/python3.14")
+            TEMP = Path("/home/runner/work/_temp")
+            EMPTY_INIT = Path("/usr/lib/python3.14/urllib/__init__.py")
+            MODULES = frozenset(
+                {
+                    "semgrep_active_wcmatch_held",
+                    "semgrep_active_wcmatch_qualification",
+                    "semgrep_active_wcmatch_qualification_pure_tests",
+                }
+            )
+            STOCK_PATH = ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
+            PHASE = "bootstrap"
+            STOCK_DETAIL = "unentered"
+            STOCK_ORDINAL = -1
+            STICKY = False
+            AUDIT_PROBE_COUNT = 0
+            FORBIDDEN = frozenset(
+                {
+                    "os.system",
+                    "os.exec",
+                    "os.posix_spawn",
+                    "os.spawn",
+                    "os.fork",
+                    "os.forkpty",
+                    "subprocess.Popen",
+                    "os.remove",
+                    "os.rename",
+                    "os.mkdir",
+                    "os.rmdir",
+                    "os.symlink",
+                    "os.link",
+                    "os.chmod",
+                    "os.chown",
+                    "os.utime",
+                    "os.truncate",
+                    "os.putenv",
+                    "os.unsetenv",
+                    "os.kill",
+                    "os.killpg",
+                    "os.chdir",
+                    "resource.setrlimit",
+                    "resource.prlimit",
+                }
+            )
+            READ_FLAGS = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
+            DIR_FLAGS = READ_FLAGS | os.O_DIRECTORY
+
+
+            class Hold(ValueError):
+                """Fixed typed source refusal."""
+
+
+            def need(ok):
+                if not ok:
+                    raise Hold()
+
+
+            def live(deadline):
+                need(time.monotonic() < deadline)
+
+
+            def mark(row):
+                return (
+                    row.st_dev,
+                    row.st_ino,
+                    row.st_mode,
+                    row.st_uid,
+                    row.st_gid,
+                    row.st_nlink,
+                    row.st_size,
+                    row.st_mtime_ns,
+                    row.st_ctime_ns,
+                )
+
+
+            def audit(event, args):
+                global STICKY, AUDIT_PROBE_COUNT
+                if event == "flitz.held_sealed_source.audit_probe":
+                    if (
+                        type(args) is not tuple
+                        or len(args) != 2
+                        or type(args[0]) is not str
+                        or type(args[1]) is not int
+                        or args != ("fixed-held-registration", 1)
+                        or AUDIT_PROBE_COUNT != 0
+                    ):
+                        STICKY = True
+                        raise Hold()
+                    AUDIT_PROBE_COUNT = 1
+                    return
+                forbidden = event in FORBIDDEN or event.startswith(("socket.", "ctypes.", "subprocess."))
+                if event == "open":
+                    mode = args[1] if len(args) > 1 else None
+                    flags = args[2] if len(args) > 2 else None
+                    forbidden |= isinstance(mode, str) and any(ch in mode for ch in "wax+")
+                    forbidden |= type(flags) is int and bool(
+                        flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)
+                    )
+                if forbidden:
+                    STICKY = True
+                    raise Hold()
+
+
+            def bounded_names(path_or_fd, cap):
+                names = set()
+                with os.scandir(path_or_fd) as entries:
+                    for entry in entries:
+                        need(len(names) < cap and entry.name not in names)
+                        names.add(entry.name)
+                return names
+
+
+            def fd_roster(expected):
+                need(len(expected) <= 120 and {0, 1, 2} <= expected)
+                names = bounded_names("/proc/self/fd", len(expected) + 1)
+                need(all(re.fullmatch(r"0|[1-9][0-9]{0,2}", name) for name in names))
+                observed = set()
+                vanished = 0
+                for name in names:
+                    fd = int(name)
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd not in expected)
+                        vanished += 1
+                    else:
+                        need(type(flags) is int and (fd < 3 or flags == fcntl.FD_CLOEXEC))
+                        observed.add(fd)
+                need(observed == expected and vanished <= 1)
+
+
+            def boundary(stage):
+                need(sys.platform == "linux" and os.uname().machine == "x86_64")
+                need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
+                need(sys.executable == str(PYTHON) and os.readlink("/proc/self/exe") == str(PYTHON))
+                need(
+                    sys.flags.isolated
+                    and sys.flags.no_site
+                    and sys.flags.ignore_environment
+                    and sys.flags.dont_write_bytecode
+                    and sys.flags.optimize == 0
+                )
+                need(sys.path == ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"])
+                need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
+                need(set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"})
+                need(os.environ["PATH"] == "/usr/bin:/bin" and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8")
+                need(stage.parent == TEMP and re.fullmatch(r"flitz-semgrep-wcmatch-held-[A-Za-z0-9]{8}", stage.name))
+                need(os.environ["HOME"] == str(stage / "home") and os.environ["TMPDIR"] == str(stage / "tmp"))
+                with Path("/proc/self/status").open("rb") as stream:
+                    raw = stream.read(16385)
+                need(len(raw) <= 16384)
+                for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                need(bounded_names("/proc/self/task", 1) == {str(os.getpid())})
+
+
+            def protected_parent(path):
+                need(path.is_absolute() and path.resolve(strict=True) == path)
+                for parent in (path, *path.parents):
+                    row = parent.lstat()
+                    need(stat.S_ISDIR(row.st_mode) and row.st_uid == row.st_gid == 0 and not row.st_mode & 0o7022)
+
+
+            def identity_roster():
+                expected = (machinery.BuiltinImporter, machinery.FrozenImporter, machinery.PathFinder)
+                need(len(sys.meta_path) == 3 and all(a is b for a, b in zip(sys.meta_path, expected, strict=True)))
+                need(len(sys.path_hooks) == 2 and sys.path_hooks[0] is zipimport.zipimporter)
+                hook = sys.path_hooks[1]
+                need(
+                    type(hook) is types.FunctionType
+                    and hook.__module__ == "_frozen_importlib_external"
+                    and hook.__qualname__ == "FileFinder.path_hook.<locals>.path_hook_for_FileFinder"
+                    and hook.__code__.co_filename == "<frozen importlib._bootstrap_external>"
+                    and hook.__code__.co_freevars == ("cls", "loader_details")
+                    and hook.__closure__ is not None
+                    and len(hook.__closure__) == 2
+                )
+                cls, details = (cell.cell_contents for cell in hook.__closure__)
+                need(cls is machinery.FileFinder and type(details) is tuple and len(details) == 3)
+                loader_roles = (
+                    (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),
+                    (machinery.SourceFileLoader, machinery.SOURCE_SUFFIXES),
+                    (machinery.SourcelessFileLoader, machinery.BYTECODE_SUFFIXES),
+                )
+                for (loader, suffixes), (want, want_suffixes) in zip(details, loader_roles, strict=True):
+                    need(loader is want and suffixes == want_suffixes)
+                suffixes = machinery.EXTENSION_SUFFIXES
+                need(
+                    type(suffixes) is list
+                    and suffixes == _imp.extension_suffixes()
+                    and 3 <= len(suffixes) <= 4
+                    and len(set(suffixes)) == len(suffixes)
+                    and suffixes[0] == ".cpython-314-x86_64-linux-gnu.so"
+                    and suffixes[-1] == ".so"
+                    and set(suffixes[1:-1]) <= {".abi3.so", ".abi3-x86_64-linux-gnu.so"}
+                    and ".abi3.so" in suffixes
+                    and machinery.SOURCE_SUFFIXES == [".py"]
+                    and machinery.BYTECODE_SUFFIXES == [".pyc"]
+                )
+                need(zipimport.__spec__.origin == "frozen")
+                need(sys.path == STOCK_PATH)
+                return tuple(sys.meta_path), tuple(sys.path_hooks)
+
+
+            # Exact fixed source-role catalog from official CPython v3.14.4 Lib trees.
+            # Index only is emitted. Unknown distro, extension or map roles remain unknown.
+            PUBLIC_ROLES = (
+                "/usr/bin/python3.14",
+                "/usr/lib/python314.zip",
+                "/usr/lib/python3.14/__future__.py",
+                "/usr/lib/python3.14/__hello__.py",
+                "/usr/lib/python3.14/_aix_support.py",
+                "/usr/lib/python3.14/_android_support.py",
+                "/usr/lib/python3.14/_apple_support.py",
+                "/usr/lib/python3.14/_ast_unparse.py",
+                "/usr/lib/python3.14/_collections_abc.py",
+                "/usr/lib/python3.14/_colorize.py",
+                "/usr/lib/python3.14/_compat_pickle.py",
+                "/usr/lib/python3.14/_ios_support.py",
+                "/usr/lib/python3.14/_markupbase.py",
+                "/usr/lib/python3.14/_opcode_metadata.py",
+                "/usr/lib/python3.14/_osx_support.py",
+                "/usr/lib/python3.14/_py_abc.py",
+                "/usr/lib/python3.14/_py_warnings.py",
+                "/usr/lib/python3.14/_pydatetime.py",
+                "/usr/lib/python3.14/_pydecimal.py",
+                "/usr/lib/python3.14/_pyio.py",
+                "/usr/lib/python3.14/_pylong.py",
+                "/usr/lib/python3.14/_sitebuiltins.py",
+                "/usr/lib/python3.14/_strptime.py",
+                "/usr/lib/python3.14/_threading_local.py",
+                "/usr/lib/python3.14/_weakrefset.py",
+                "/usr/lib/python3.14/abc.py",
+                "/usr/lib/python3.14/annotationlib.py",
+                "/usr/lib/python3.14/antigravity.py",
+                "/usr/lib/python3.14/argparse.py",
+                "/usr/lib/python3.14/ast.py",
+                "/usr/lib/python3.14/base64.py",
+                "/usr/lib/python3.14/bdb.py",
+                "/usr/lib/python3.14/bisect.py",
+                "/usr/lib/python3.14/bz2.py",
+                "/usr/lib/python3.14/cProfile.py",
+                "/usr/lib/python3.14/calendar.py",
+                "/usr/lib/python3.14/cmd.py",
+                "/usr/lib/python3.14/code.py",
+                "/usr/lib/python3.14/codecs.py",
+                "/usr/lib/python3.14/codeop.py",
+                "/usr/lib/python3.14/collections/__init__.py",
+                "/usr/lib/python3.14/colorsys.py",
+                "/usr/lib/python3.14/compileall.py",
+                "/usr/lib/python3.14/configparser.py",
+                "/usr/lib/python3.14/contextlib.py",
+                "/usr/lib/python3.14/contextvars.py",
+                "/usr/lib/python3.14/copy.py",
+                "/usr/lib/python3.14/copyreg.py",
+                "/usr/lib/python3.14/csv.py",
+                "/usr/lib/python3.14/dataclasses.py",
+                "/usr/lib/python3.14/datetime.py",
+                "/usr/lib/python3.14/decimal.py",
+                "/usr/lib/python3.14/difflib.py",
+                "/usr/lib/python3.14/dis.py",
+                "/usr/lib/python3.14/doctest.py",
+                "/usr/lib/python3.14/email/__init__.py",
+                "/usr/lib/python3.14/email/_encoded_words.py",
+                "/usr/lib/python3.14/email/_header_value_parser.py",
+                "/usr/lib/python3.14/email/_parseaddr.py",
+                "/usr/lib/python3.14/email/_policybase.py",
+                "/usr/lib/python3.14/email/base64mime.py",
+                "/usr/lib/python3.14/email/charset.py",
+                "/usr/lib/python3.14/email/contentmanager.py",
+                "/usr/lib/python3.14/email/encoders.py",
+                "/usr/lib/python3.14/email/errors.py",
+                "/usr/lib/python3.14/email/feedparser.py",
+                "/usr/lib/python3.14/email/generator.py",
+                "/usr/lib/python3.14/email/header.py",
+                "/usr/lib/python3.14/email/headerregistry.py",
+                "/usr/lib/python3.14/email/iterators.py",
+                "/usr/lib/python3.14/email/message.py",
+                "/usr/lib/python3.14/email/mime/__init__.py",
+                "/usr/lib/python3.14/email/mime/application.py",
+                "/usr/lib/python3.14/email/mime/audio.py",
+                "/usr/lib/python3.14/email/mime/base.py",
+                "/usr/lib/python3.14/email/mime/image.py",
+                "/usr/lib/python3.14/email/mime/message.py",
+                "/usr/lib/python3.14/email/mime/multipart.py",
+                "/usr/lib/python3.14/email/mime/nonmultipart.py",
+                "/usr/lib/python3.14/email/mime/text.py",
+                "/usr/lib/python3.14/email/parser.py",
+                "/usr/lib/python3.14/email/policy.py",
+                "/usr/lib/python3.14/email/quoprimime.py",
+                "/usr/lib/python3.14/email/utils.py",
+                "/usr/lib/python3.14/encodings/__init__.py",
+                "/usr/lib/python3.14/encodings/_win_cp_codecs.py",
+                "/usr/lib/python3.14/encodings/aliases.py",
+                "/usr/lib/python3.14/encodings/ascii.py",
+                "/usr/lib/python3.14/encodings/base64_codec.py",
+                "/usr/lib/python3.14/encodings/big5.py",
+                "/usr/lib/python3.14/encodings/big5hkscs.py",
+                "/usr/lib/python3.14/encodings/bz2_codec.py",
+                "/usr/lib/python3.14/encodings/charmap.py",
+                "/usr/lib/python3.14/encodings/cp037.py",
+                "/usr/lib/python3.14/encodings/cp1006.py",
+                "/usr/lib/python3.14/encodings/cp1026.py",
+                "/usr/lib/python3.14/encodings/cp1125.py",
+                "/usr/lib/python3.14/encodings/cp1140.py",
+                "/usr/lib/python3.14/encodings/cp1250.py",
+                "/usr/lib/python3.14/encodings/cp1251.py",
+                "/usr/lib/python3.14/encodings/cp1252.py",
+                "/usr/lib/python3.14/encodings/cp1253.py",
+                "/usr/lib/python3.14/encodings/cp1254.py",
+                "/usr/lib/python3.14/encodings/cp1255.py",
+                "/usr/lib/python3.14/encodings/cp1256.py",
+                "/usr/lib/python3.14/encodings/cp1257.py",
+                "/usr/lib/python3.14/encodings/cp1258.py",
+                "/usr/lib/python3.14/encodings/cp273.py",
+                "/usr/lib/python3.14/encodings/cp424.py",
+                "/usr/lib/python3.14/encodings/cp437.py",
+                "/usr/lib/python3.14/encodings/cp500.py",
+                "/usr/lib/python3.14/encodings/cp720.py",
+                "/usr/lib/python3.14/encodings/cp737.py",
+                "/usr/lib/python3.14/encodings/cp775.py",
+                "/usr/lib/python3.14/encodings/cp850.py",
+                "/usr/lib/python3.14/encodings/cp852.py",
+                "/usr/lib/python3.14/encodings/cp855.py",
+                "/usr/lib/python3.14/encodings/cp856.py",
+                "/usr/lib/python3.14/encodings/cp857.py",
+                "/usr/lib/python3.14/encodings/cp858.py",
+                "/usr/lib/python3.14/encodings/cp860.py",
+                "/usr/lib/python3.14/encodings/cp861.py",
+                "/usr/lib/python3.14/encodings/cp862.py",
+                "/usr/lib/python3.14/encodings/cp863.py",
+                "/usr/lib/python3.14/encodings/cp864.py",
+                "/usr/lib/python3.14/encodings/cp865.py",
+                "/usr/lib/python3.14/encodings/cp866.py",
+                "/usr/lib/python3.14/encodings/cp869.py",
+                "/usr/lib/python3.14/encodings/cp874.py",
+                "/usr/lib/python3.14/encodings/cp875.py",
+                "/usr/lib/python3.14/encodings/cp932.py",
+                "/usr/lib/python3.14/encodings/cp949.py",
+                "/usr/lib/python3.14/encodings/cp950.py",
+                "/usr/lib/python3.14/encodings/euc_jis_2004.py",
+                "/usr/lib/python3.14/encodings/euc_jisx0213.py",
+                "/usr/lib/python3.14/encodings/euc_jp.py",
+                "/usr/lib/python3.14/encodings/euc_kr.py",
+                "/usr/lib/python3.14/encodings/gb18030.py",
+                "/usr/lib/python3.14/encodings/gb2312.py",
+                "/usr/lib/python3.14/encodings/gbk.py",
+                "/usr/lib/python3.14/encodings/hex_codec.py",
+                "/usr/lib/python3.14/encodings/hp_roman8.py",
+                "/usr/lib/python3.14/encodings/hz.py",
+                "/usr/lib/python3.14/encodings/idna.py",
+                "/usr/lib/python3.14/encodings/iso2022_jp.py",
+                "/usr/lib/python3.14/encodings/iso2022_jp_1.py",
+                "/usr/lib/python3.14/encodings/iso2022_jp_2.py",
+                "/usr/lib/python3.14/encodings/iso2022_jp_2004.py",
+                "/usr/lib/python3.14/encodings/iso2022_jp_3.py",
+                "/usr/lib/python3.14/encodings/iso2022_jp_ext.py",
+                "/usr/lib/python3.14/encodings/iso2022_kr.py",
+                "/usr/lib/python3.14/encodings/iso8859_1.py",
+                "/usr/lib/python3.14/encodings/iso8859_10.py",
+                "/usr/lib/python3.14/encodings/iso8859_11.py",
+                "/usr/lib/python3.14/encodings/iso8859_13.py",
+                "/usr/lib/python3.14/encodings/iso8859_14.py",
+                "/usr/lib/python3.14/encodings/iso8859_15.py",
+                "/usr/lib/python3.14/encodings/iso8859_16.py",
+                "/usr/lib/python3.14/encodings/iso8859_2.py",
+                "/usr/lib/python3.14/encodings/iso8859_3.py",
+                "/usr/lib/python3.14/encodings/iso8859_4.py",
+                "/usr/lib/python3.14/encodings/iso8859_5.py",
+                "/usr/lib/python3.14/encodings/iso8859_6.py",
+                "/usr/lib/python3.14/encodings/iso8859_7.py",
+                "/usr/lib/python3.14/encodings/iso8859_8.py",
+                "/usr/lib/python3.14/encodings/iso8859_9.py",
+                "/usr/lib/python3.14/encodings/johab.py",
+                "/usr/lib/python3.14/encodings/koi8_r.py",
+                "/usr/lib/python3.14/encodings/koi8_t.py",
+                "/usr/lib/python3.14/encodings/koi8_u.py",
+                "/usr/lib/python3.14/encodings/kz1048.py",
+                "/usr/lib/python3.14/encodings/latin_1.py",
+                "/usr/lib/python3.14/encodings/mac_arabic.py",
+                "/usr/lib/python3.14/encodings/mac_croatian.py",
+                "/usr/lib/python3.14/encodings/mac_cyrillic.py",
+                "/usr/lib/python3.14/encodings/mac_farsi.py",
+                "/usr/lib/python3.14/encodings/mac_greek.py",
+                "/usr/lib/python3.14/encodings/mac_iceland.py",
+                "/usr/lib/python3.14/encodings/mac_latin2.py",
+                "/usr/lib/python3.14/encodings/mac_roman.py",
+                "/usr/lib/python3.14/encodings/mac_romanian.py",
+                "/usr/lib/python3.14/encodings/mac_turkish.py",
+                "/usr/lib/python3.14/encodings/mbcs.py",
+                "/usr/lib/python3.14/encodings/oem.py",
+                "/usr/lib/python3.14/encodings/palmos.py",
+                "/usr/lib/python3.14/encodings/ptcp154.py",
+                "/usr/lib/python3.14/encodings/punycode.py",
+                "/usr/lib/python3.14/encodings/quopri_codec.py",
+                "/usr/lib/python3.14/encodings/raw_unicode_escape.py",
+                "/usr/lib/python3.14/encodings/rot_13.py",
+                "/usr/lib/python3.14/encodings/shift_jis.py",
+                "/usr/lib/python3.14/encodings/shift_jis_2004.py",
+                "/usr/lib/python3.14/encodings/shift_jisx0213.py",
+                "/usr/lib/python3.14/encodings/tis_620.py",
+                "/usr/lib/python3.14/encodings/undefined.py",
+                "/usr/lib/python3.14/encodings/unicode_escape.py",
+                "/usr/lib/python3.14/encodings/utf_16.py",
+                "/usr/lib/python3.14/encodings/utf_16_be.py",
+                "/usr/lib/python3.14/encodings/utf_16_le.py",
+                "/usr/lib/python3.14/encodings/utf_32.py",
+                "/usr/lib/python3.14/encodings/utf_32_be.py",
+                "/usr/lib/python3.14/encodings/utf_32_le.py",
+                "/usr/lib/python3.14/encodings/utf_7.py",
+                "/usr/lib/python3.14/encodings/utf_8.py",
+                "/usr/lib/python3.14/encodings/utf_8_sig.py",
+                "/usr/lib/python3.14/encodings/uu_codec.py",
+                "/usr/lib/python3.14/encodings/zlib_codec.py",
+                "/usr/lib/python3.14/enum.py",
+                "/usr/lib/python3.14/filecmp.py",
+                "/usr/lib/python3.14/fileinput.py",
+                "/usr/lib/python3.14/fnmatch.py",
+                "/usr/lib/python3.14/fractions.py",
+                "/usr/lib/python3.14/ftplib.py",
+                "/usr/lib/python3.14/functools.py",
+                "/usr/lib/python3.14/genericpath.py",
+                "/usr/lib/python3.14/getopt.py",
+                "/usr/lib/python3.14/getpass.py",
+                "/usr/lib/python3.14/gettext.py",
+                "/usr/lib/python3.14/glob.py",
+                "/usr/lib/python3.14/graphlib.py",
+                "/usr/lib/python3.14/gzip.py",
+                "/usr/lib/python3.14/hashlib.py",
+                "/usr/lib/python3.14/heapq.py",
+                "/usr/lib/python3.14/hmac.py",
+                "/usr/lib/python3.14/imaplib.py",
+                "/usr/lib/python3.14/importlib/__init__.py",
+                "/usr/lib/python3.14/importlib/_abc.py",
+                "/usr/lib/python3.14/importlib/_bootstrap.py",
+                "/usr/lib/python3.14/importlib/_bootstrap_external.py",
+                "/usr/lib/python3.14/importlib/abc.py",
+                "/usr/lib/python3.14/importlib/machinery.py",
+                "/usr/lib/python3.14/importlib/metadata/__init__.py",
+                "/usr/lib/python3.14/importlib/metadata/_adapters.py",
+                "/usr/lib/python3.14/importlib/metadata/_collections.py",
+                "/usr/lib/python3.14/importlib/metadata/_functools.py",
+                "/usr/lib/python3.14/importlib/metadata/_itertools.py",
+                "/usr/lib/python3.14/importlib/metadata/_meta.py",
+                "/usr/lib/python3.14/importlib/metadata/_text.py",
+                "/usr/lib/python3.14/importlib/metadata/diagnose.py",
+                "/usr/lib/python3.14/importlib/readers.py",
+                "/usr/lib/python3.14/importlib/resources/__init__.py",
+                "/usr/lib/python3.14/importlib/resources/_adapters.py",
+                "/usr/lib/python3.14/importlib/resources/_common.py",
+                "/usr/lib/python3.14/importlib/resources/_functional.py",
+                "/usr/lib/python3.14/importlib/resources/_itertools.py",
+                "/usr/lib/python3.14/importlib/resources/abc.py",
+                "/usr/lib/python3.14/importlib/resources/readers.py",
+                "/usr/lib/python3.14/importlib/resources/simple.py",
+                "/usr/lib/python3.14/importlib/simple.py",
+                "/usr/lib/python3.14/importlib/util.py",
+                "/usr/lib/python3.14/inspect.py",
+                "/usr/lib/python3.14/io.py",
+                "/usr/lib/python3.14/ipaddress.py",
+                "/usr/lib/python3.14/json/__init__.py",
+                "/usr/lib/python3.14/json/__main__.py",
+                "/usr/lib/python3.14/json/decoder.py",
+                "/usr/lib/python3.14/json/encoder.py",
+                "/usr/lib/python3.14/json/scanner.py",
+                "/usr/lib/python3.14/json/tool.py",
+                "/usr/lib/python3.14/keyword.py",
+                "/usr/lib/python3.14/linecache.py",
+                "/usr/lib/python3.14/locale.py",
+                "/usr/lib/python3.14/lzma.py",
+                "/usr/lib/python3.14/mailbox.py",
+                "/usr/lib/python3.14/mimetypes.py",
+                "/usr/lib/python3.14/modulefinder.py",
+                "/usr/lib/python3.14/netrc.py",
+                "/usr/lib/python3.14/ntpath.py",
+                "/usr/lib/python3.14/nturl2path.py",
+                "/usr/lib/python3.14/numbers.py",
+                "/usr/lib/python3.14/opcode.py",
+                "/usr/lib/python3.14/operator.py",
+                "/usr/lib/python3.14/optparse.py",
+                "/usr/lib/python3.14/os.py",
+                "/usr/lib/python3.14/pathlib/__init__.py",
+                "/usr/lib/python3.14/pathlib/_local.py",
+                "/usr/lib/python3.14/pathlib/_os.py",
+                "/usr/lib/python3.14/pathlib/types.py",
+                "/usr/lib/python3.14/pdb.py",
+                "/usr/lib/python3.14/pickle.py",
+                "/usr/lib/python3.14/pickletools.py",
+                "/usr/lib/python3.14/pkgutil.py",
+                "/usr/lib/python3.14/platform.py",
+                "/usr/lib/python3.14/plistlib.py",
+                "/usr/lib/python3.14/poplib.py",
+                "/usr/lib/python3.14/posixpath.py",
+                "/usr/lib/python3.14/pprint.py",
+                "/usr/lib/python3.14/profile.py",
+                "/usr/lib/python3.14/pstats.py",
+                "/usr/lib/python3.14/pty.py",
+                "/usr/lib/python3.14/py_compile.py",
+                "/usr/lib/python3.14/pyclbr.py",
+                "/usr/lib/python3.14/pydoc.py",
+                "/usr/lib/python3.14/queue.py",
+                "/usr/lib/python3.14/quopri.py",
+                "/usr/lib/python3.14/random.py",
+                "/usr/lib/python3.14/re/__init__.py",
+                "/usr/lib/python3.14/re/_casefix.py",
+                "/usr/lib/python3.14/re/_compiler.py",
+                "/usr/lib/python3.14/re/_constants.py",
+                "/usr/lib/python3.14/re/_parser.py",
+                "/usr/lib/python3.14/reprlib.py",
+                "/usr/lib/python3.14/rlcompleter.py",
+                "/usr/lib/python3.14/runpy.py",
+                "/usr/lib/python3.14/sched.py",
+                "/usr/lib/python3.14/secrets.py",
+                "/usr/lib/python3.14/selectors.py",
+                "/usr/lib/python3.14/shelve.py",
+                "/usr/lib/python3.14/shlex.py",
+                "/usr/lib/python3.14/shutil.py",
+                "/usr/lib/python3.14/signal.py",
+                "/usr/lib/python3.14/site.py",
+                "/usr/lib/python3.14/smtplib.py",
+                "/usr/lib/python3.14/socket.py",
+                "/usr/lib/python3.14/socketserver.py",
+                "/usr/lib/python3.14/sre_compile.py",
+                "/usr/lib/python3.14/sre_constants.py",
+                "/usr/lib/python3.14/sre_parse.py",
+                "/usr/lib/python3.14/ssl.py",
+                "/usr/lib/python3.14/stat.py",
+                "/usr/lib/python3.14/statistics.py",
+                "/usr/lib/python3.14/stringprep.py",
+                "/usr/lib/python3.14/struct.py",
+                "/usr/lib/python3.14/subprocess.py",
+                "/usr/lib/python3.14/symtable.py",
+                "/usr/lib/python3.14/tabnanny.py",
+                "/usr/lib/python3.14/tarfile.py",
+                "/usr/lib/python3.14/tempfile.py",
+                "/usr/lib/python3.14/textwrap.py",
+                "/usr/lib/python3.14/this.py",
+                "/usr/lib/python3.14/threading.py",
+                "/usr/lib/python3.14/timeit.py",
+                "/usr/lib/python3.14/token.py",
+                "/usr/lib/python3.14/tokenize.py",
+                "/usr/lib/python3.14/trace.py",
+                "/usr/lib/python3.14/traceback.py",
+                "/usr/lib/python3.14/tracemalloc.py",
+                "/usr/lib/python3.14/tty.py",
+                "/usr/lib/python3.14/turtle.py",
+                "/usr/lib/python3.14/types.py",
+                "/usr/lib/python3.14/typing.py",
+                "/usr/lib/python3.14/unittest/__init__.py",
+                "/usr/lib/python3.14/unittest/__main__.py",
+                "/usr/lib/python3.14/unittest/_log.py",
+                "/usr/lib/python3.14/unittest/async_case.py",
+                "/usr/lib/python3.14/unittest/case.py",
+                "/usr/lib/python3.14/unittest/loader.py",
+                "/usr/lib/python3.14/unittest/main.py",
+                "/usr/lib/python3.14/unittest/mock.py",
+                "/usr/lib/python3.14/unittest/result.py",
+                "/usr/lib/python3.14/unittest/runner.py",
+                "/usr/lib/python3.14/unittest/signals.py",
+                "/usr/lib/python3.14/unittest/suite.py",
+                "/usr/lib/python3.14/unittest/util.py",
+                "/usr/lib/python3.14/urllib/__init__.py",
+                "/usr/lib/python3.14/urllib/error.py",
+                "/usr/lib/python3.14/urllib/parse.py",
+                "/usr/lib/python3.14/urllib/request.py",
+                "/usr/lib/python3.14/urllib/response.py",
+                "/usr/lib/python3.14/urllib/robotparser.py",
+                "/usr/lib/python3.14/uuid.py",
+                "/usr/lib/python3.14/warnings.py",
+                "/usr/lib/python3.14/wave.py",
+                "/usr/lib/python3.14/weakref.py",
+                "/usr/lib/python3.14/webbrowser.py",
+                "/usr/lib/python3.14/zipapp.py",
+                "/usr/lib/python3.14/zipfile/__init__.py",
+                "/usr/lib/python3.14/zipfile/__main__.py",
+                "/usr/lib/python3.14/zipfile/_path/__init__.py",
+                "/usr/lib/python3.14/zipfile/_path/glob.py",
+                "/usr/lib/python3.14/zipimport.py",
+            )
+            WARM = (
+                ast,
+                binascii,
+                csv,
+                dataclasses,
+                datetime,
+                email._encoded_words,
+                email.iterators,
+                email.message,
+                email.parser,
+                encodings.cp437,
+                enum,
+                hashlib,
+                io,
+                itertools,
+                json,
+                os,
+                re,
+                resource,
+                stat,
+                struct,
+                sys,
+                time,
+                types,
+                typing,
+                unittest,
+                zipfile,
+                zipimport,
+            )
+            STAGE = TEMP / "flitz-semgrep-wcmatch-held-OBSERVE0"
+
+
+            def retire_fifos():
+                names = bounded_names("/proc/self/fd", 32)
+                need(all(re.fullmatch(r"0|[1-9][0-9]{0,2}", name) for name in names))
+                open_fds = set()
+                extras = []
+                vanished = 0
+                for name in names:
+                    fd = int(name)
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd >= 3)
+                        vanished += 1
+                    else:
+                        if fd < 3:
+                            open_fds.add(fd)
+                        else:
+                            need(flags == 0 and stat.S_ISFIFO(os.fstat(fd).st_mode))
+                            extras.append(fd)
+                need(open_fds == {0, 1, 2} and vanished <= 1 and len(extras) in (0, 2))
+                for fd in sorted(extras):
+                    os.close(fd)
+                    try:
+                        fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF)
+                    else:
+                        raise Hold()
+                fd_roster({0, 1, 2})
+                return len(extras)
+
+
+            def admission(path):
+                # Reproduce exactly the prior path/parent and five admission conjuncts.
+                need(path.is_relative_to(Path("/usr")) and path.resolve(strict=True) == path)
+                protected_parent(path.parent)
+                row = path.lstat()
+                checks = (
+                    stat.S_ISREG(row.st_mode),
+                    row.st_uid == row.st_gid == 0,
+                    row.st_nlink == 1,
+                    not row.st_mode & 0o7022,
+                    (path == EMPTY_INIT and row.st_size == 0) or (path != EMPTY_INIT and 0 < row.st_size <= STOCK_CAP),
+                )
+                role = PUBLIC_ROLES.index(str(path)) if str(path) in PUBLIC_ROLES else -1
+                # Finite classes; no raw mode, owner/group number, extent or path.
+                detail = (
+                    "ROOT" if row.st_uid == 0 else "NONROOT",
+                    "ROOT" if row.st_gid == 0 else "NONROOT",
+                    "ONE" if row.st_nlink == 1 else "OTHER",
+                    "CLEAR" if not row.st_mode & 0o7022 else "FORBIDDEN",
+                    "ZERO" if row.st_size == 0 else ("IN_BOUND" if 0 < row.st_size <= STOCK_CAP else "OTHER"),
+                    "EMPTY_ROLE" if path == EMPTY_INIT else "NONEMPTY_ROLE",
+                )
+                need(mark(path.lstat()) == mark(row))
+                protected_parent(path.parent)
+                return mark(row), checks, role, detail
+
+
+            def stock_paths(stage):
+                global STOCK_DETAIL, STOCK_ORDINAL
+                STOCK_ORDINAL = -1
+                STOCK_DETAIL = "boundary-repeat"
+                boundary(stage)
+                STOCK_DETAIL = "preloaded-roster"
+                need(
+                    len(PRELOADED) == 17
+                    and len({name for name, module in PRELOADED}) == 17
+                    and all(
+                        type(module) is types.ModuleType and module.__name__ == name and sys.modules.get(name) is module
+                        for name, module in PRELOADED
+                    )
+                )
+                STOCK_DETAIL = "path-roster"
+                paths = {PYTHON}
+                for path in map(Path, sys.path):
+                    protected_parent(path.parent if path.suffix == ".zip" else path)
+                    if path.suffix == ".zip" and os.path.lexists(path):
+                        paths.add(path)
+                STOCK_DETAIL = "module-roster"
+                for name, module in tuple(sys.modules.items()):
+                    if name in MODULES:
+                        continue
+                    spec = getattr(module, "__spec__", None)
+                    origin = getattr(spec, "origin", None)
+                    if origin is not None and origin not in ("built-in", "frozen"):
+                        path = Path(origin)
+                        need(path.is_absolute())
+                        paths.add(path.resolve(strict=True))
+                    locations = getattr(spec, "submodule_search_locations", None)
+                    if locations is not None:
+                        need(len(locations) <= 16)
+                        for location in locations:
+                            protected_parent(Path(location).resolve(strict=True))
+                STOCK_DETAIL = "map-roster"
+                with Path("/proc/self/maps").open("rb") as stream:
+                    maps = stream.read(MIB + 1)
+                need(len(maps) <= MIB)
+                for line in maps.decode("utf-8", "strict").splitlines():
+                    parts = line.split(maxsplit=5)
+                    if len(parts) == 6 and not parts[5].startswith("["):
+                        path = Path(parts[5])
+                        need(path.is_absolute() and not parts[5].endswith(" (deleted)"))
+                        paths.add(path.resolve(strict=True))
+                STOCK_DETAIL = "file-roster"
+                need(EMPTY_INIT in paths and 1 <= len(paths) <= 256)
+                return tuple(sorted(paths))
+
+
+            def observe_prefix(paths, deadline):
+                need(len(paths) >= 15)
+                rows = []
+                for ordinal, path in enumerate(paths[:15]):
+                    live(deadline)
+                    row = admission(path)
+                    rows.append(row)
+                    if not all(row[1]):
+                        return tuple(rows), ordinal
+                return tuple(rows), -1
+
+
+            def main():
+                global PHASE
+                need(sys.argv == ["-"] and Path.cwd().resolve(strict=True) == Path("/"))
+                boundary(STAGE)
+                hooks = identity_roster()
+                need(len(WARM) == 27 and all(type(module) is types.ModuleType for module in WARM))
+                need(ExitStack.__module__ == "contextlib" and not MODULES & set(sys.modules))
+                deadline = time.monotonic() + 120
+                for role, ceiling in (
+                    (resource.RLIMIT_AS, 768 * MIB),
+                    (resource.RLIMIT_CPU, 20),
+                    (resource.RLIMIT_FSIZE, CAP),
+                    (resource.RLIMIT_NOFILE, 128),
+                    (resource.RLIMIT_CORE, 0),
+                ):
+                    soft, hard = resource.getrlimit(role)
+                    target = min(value for value in (ceiling, soft, hard) if value != resource.RLIM_INFINITY)
+                    resource.setrlimit(role, (target, target))
+                    need(resource.getrlimit(role) == (target, target))
+                PHASE = "local-fds"
+                retired = retire_fifos()
+                PHASE = "audit-registration"
+                sys.addaudithook(audit)
+                sys.audit("flitz.held_sealed_source.audit_probe", "fixed-held-registration", 1)
+                need(AUDIT_PROBE_COUNT == 1 and not STICKY)
+                PHASE = "metadata-first"
+                paths = stock_paths(STAGE)
+                before, first = observe_prefix(paths, deadline)
+                PHASE = "metadata-repeat"
+                repeated = stock_paths(STAGE)
+                after, second = observe_prefix(repeated, deadline)
+                need(repeated == paths and after == before and first == second)
+                need(identity_roster() == hooks and not MODULES & set(sys.modules))
+                fd_roster({0, 1, 2})
+                need(not STICKY and AUDIT_PROBE_COUNT == 1)
+                live(deadline)
+                result = {
+                    "state": "STOCK_ADMISSION_METADATA_REFUSAL" if first >= 0 else "STOCK_ADMISSION_METADATA_ONLY",
+                    "observedRoster": len(paths),
+                    "prefixRows": len(before),
+                    "firstRefusal": first,
+                    "observedSameOrdinal": first == 14,
+                    "publicRole": -1,
+                    "conjuncts": [],
+                    "classes": [],
+                    "localFifosRetired": retired,
+                    "repeat": True,
+                    "localClose": True,
+                    "targetBodies": "NO",
+                    "checkout": "NO",
+                    "scanner": "NO",
+                    "candidate": "NO",
+                    "network": "NO",
+                    "successor": "NO",
+                }
+                if first == 14:
+                    result["publicRole"] = before[14][2]
+                    result["conjuncts"] = list(before[14][1])
+                    result["classes"] = list(before[14][3])
+                print(
+                    "FLITZ_SEMGREP_R3_STOCK_META " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
+                    flush=True,
+                )
+                return 78 if first >= 0 else 0
+
+
+            try:
+                code = main()
+            except BaseException:
+                phase = (
+                    PHASE
+                    if PHASE in {"bootstrap", "local-fds", "audit-registration", "metadata-first", "metadata-repeat"}
+                    else "internal"
+                )
+                print("FLITZ_SEMGREP_R3_STOCK_META HOLD phase=" + phase + " successor=NO", flush=True)
+                raise SystemExit(78) from None
+            raise SystemExit(code)
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_SEMGREP_R3_STOCK_META_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          [[ -z "${GLIBC_TUNABLES-}" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE GLIBC_TUNABLES
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-r3-stock-admission-metadata.yml@refs/heads/main &&
+          "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+          "$EXPECTED_PARENT" == 1c3f9371acd5a03e9418a8180ccdf2661198b504 ]] || hold provider
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath gnusha256sum bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          actor_digest(){
+          local digest
+          [[ ${#FLITZ_R3_STOCK_META_SOURCE} == 33091 ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_STOCK_META_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == 2d63da5b8ad69021f951c42eff15ea107bc72661b3f666736a6e759ca7b834a7 ]] || hold source-digest
+          }
+          readonly FLITZ_R3_STOCK_META_SOURCE
+          actor_digest
+          rc=0
+          builtin printf '%s' "$FLITZ_R3_STOCK_META_SOURCE" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/home/runner/work/_temp/flitz-semgrep-wcmatch-held-OBSERVE0/home TMPDIR=/home/runner/work/_temp/flitz-semgrep-wcmatch-held-OBSERVE0/tmp /usr/bin/python3.14 -I -S -B -u - || rc=$?
+          actor_digest
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_SEMGREP_R3_STOCK_META_OUTER INERT_STOCK_OBSERVATION_COMPLETE targetBodies=NO candidate=NO scanner=NO successor=NO'

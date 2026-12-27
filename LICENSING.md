@@ -996,3 +996,7 @@ assert ownership of WIM format facts, APIs, third-party code or data. The bounde
 portable relation establishes only declared metadata and data-reference geometry,
 not file payload proof, Windows security semantics, ACL application, production
 reader activation, signing, distribution or Store qualification.
+
+### Original inert stock admission metadata diagnosis
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the new `.github/workflows/flitz-semgrep-r3-stock-admission-metadata.yml` workflow, including the bounded finite ordinal-14 admission metadata diagnostic and repeated source-role relation, is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. Earlier source and grants, reused original expression, upstream CPython and hosted image terms, and all third-party rights remain unchanged. The separate one-event path neither changes the current scanner rules, opens a candidate body, invokes a supplier or scanner, lowers the stock admission policy, nor establishes dependency, runtime, signing, Store or product authority.
