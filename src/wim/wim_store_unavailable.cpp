@@ -39,6 +39,7 @@ namespace {
     case WimReadBackend::OriginalClassicStreamedOrdinaryAttributesVerificationCandidate:
     case WimReadBackend::OriginalClassicStreamedOrdinaryAttributesPayloadCandidate:
     case WimReadBackend::OriginalClassicStreamedSecurityReferencesVerificationCandidate:
+    case WimReadBackend::OriginalClassicStreamedMultiImageSecurityReferencesVerificationCandidate:
         throw ArchiveError("classic WIM candidate is not built");
     }
     throw ArchiveError("unknown WIM read backend");

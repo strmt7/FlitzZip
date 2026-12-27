@@ -79,7 +79,7 @@ void run_tests(const std::filesystem::path& root) {
     require_refused([&] { (void)flitzzip::extract_wim(missing, output, true, progress); }, kUnavailable);
     require_refused([&] { (void)flitzzip::extract_wim_in_context(missing, context, progress); }, kUnavailable);
 
-    constexpr std::array<WimReadBackend, 12U> backends{
+    constexpr std::array<WimReadBackend, 13U> backends{
         WimReadBackend::LegacyEngineeringWimlib,
         WimReadBackend::OriginalClassicCandidate,
         WimReadBackend::OriginalClassicUnicodeCandidate,
@@ -91,6 +91,7 @@ void run_tests(const std::filesystem::path& root) {
         WimReadBackend::OriginalClassicStreamedOrdinaryAttributesVerificationCandidate,
         WimReadBackend::OriginalClassicStreamedOrdinaryAttributesPayloadCandidate,
         WimReadBackend::OriginalClassicStreamedSecurityReferencesVerificationCandidate,
+        WimReadBackend::OriginalClassicStreamedMultiImageSecurityReferencesVerificationCandidate,
         static_cast<WimReadBackend>(255U)};
     for (const auto backend : backends) {
         const auto expected = backend == backends.front()
@@ -158,7 +159,7 @@ int main() {
             run_tests(reservation.directory);
         }
         need(GetModuleHandleW(L"libwim-15.dll") == nullptr, 254U);
-        std::cout << "FLITZ_WIM_STORE_CANDIDATE_DISABLED ordinary=4 explicit=48 route=4 "
+        std::cout << "FLITZ_WIM_STORE_CANDIDATE_DISABLED ordinary=4 explicit=52 route=4 "
                      "magic=3 inspection=6 callbacks=0 output=NO legacy_module=ABSENT retail=UNASSESSED\n";
         return 0;
     } catch (const FixtureFailure& failure) {

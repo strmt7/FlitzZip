@@ -184,12 +184,20 @@ $classicCandidateExpected = @('wim_classic_candidate_explicit_profile_availabili
 $classicCandidate = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_classic_candidate.cpp')
 Assert-NativeSelection ($classicCandidate.mode -ceq 'component' -and !$classicCandidate.requireHip -and
     (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact thirteen CPU cases'
+$multiSecurityReference = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_multi_security_reference_candidate.cpp')
+Assert-NativeSelection ($multiSecurityReference.mode -ceq 'component' -and !$multiSecurityReference.requireHip -and
+    @($multiSecurityReference.tests).Count -eq 1 -and
+    $multiSecurityReference.tests[0] -ceq 'wim_classic_streamed_multi_image_security_references_verification_candidate') 'direct multi-image security-reference candidate selects its exact CPU case'
+Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @(
+        'tests/cpp/wim_streamed_multi_security_reference_fixture.hpp',
+        'tests/cpp/test_wim_multi_security_reference_candidate.cpp')).mode -ceq 'full') 'Shared multi-image security-reference fixture retains full native coverage'
 foreach ($source in @('src/wim/classic/wim_classic_owned.hpp','src/wim/classic/wim_raw_metadata.hpp',
         'src/wim/classic/wim_lzx32_decode.hpp','src/wim/classic/wim_classic_streamed_inventory.hpp',
         'src/wim/classic/wim_classic_multi_image_inventory.hpp',
         'src/wim/classic/wim_classic_data_bindings.hpp', 'src/wim/classic/wim_classic_unicode_data_bindings.hpp',
         'src/wim/classic/wim_classic_ordinary_attribute_payload_bindings.hpp',
         'src/wim/classic/wim_classic_security_reference_inventory.hpp',
+        'src/wim/classic/wim_classic_multi_image_security_reference_inventory.hpp',
         'src/wim/wim_cabinet_codec.hpp',
         'src/core/file_publish.cpp', 'src/core/file_publish.hpp', 'src/core/integrity.cpp', 'src/core/integrity.hpp',
         'src/core/file_manifest.cpp', 'src/core/file_manifest.hpp')) {
@@ -220,7 +228,8 @@ foreach ($source in @('src/wim/wim_cabinet_codec.hpp', 'tests/cpp/wim_cabinet_st
         'tests/cpp/wim_streamed_unicode_fixture.hpp', 'tests/cpp/wim_valid_compressed_metadata_fixture.hpp',
         'tests/cpp/wim_streamed_multi_image_fixture.hpp',
         'tests/cpp/wim_streamed_ordinary_attributes_fixture.hpp',
-        'tests/cpp/wim_streamed_security_reference_fixture.hpp')) {
+        'tests/cpp/wim_streamed_security_reference_fixture.hpp',
+        'tests/cpp/wim_streamed_multi_security_reference_fixture.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Stock WIM Cabinet provider and standalone CTest retain full native coverage: $source"
 }
 Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/wim_valid_compressed_metadata_fixture.hpp',

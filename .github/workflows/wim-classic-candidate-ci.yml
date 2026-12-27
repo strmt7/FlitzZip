@@ -169,7 +169,8 @@ jobs:
               'wim_classic_streamed_multi_image_verification_candidate',
               'wim_classic_streamed_ordinary_attributes_verification_candidate',
               'wim_classic_streamed_ordinary_attributes_payload_candidate',
-              'wim_classic_streamed_security_references_verification_candidate'
+              'wim_classic_streamed_security_references_verification_candidate',
+              'wim_classic_streamed_multi_image_security_references_verification_candidate'
           )
           foreach ($name in $tests) {
             $lines = @(& $exe.FullName ("=" + $name))
@@ -197,6 +198,42 @@ jobs:
                 })
                 if ($finiteDiagnostic.Count -eq 1) { Write-Output $finiteDiagnostic[0] }
               }
+              # The separate multi-image fixture has its own closed finite diagnostic.
+              if ($status -ne 0 -and
+                  $name -ceq 'wim_classic_streamed_multi_image_security_references_verification_candidate' -and
+                  $lines.Count -le 128 -and
+                  @($lines | Where-Object { $_ -isnot [string] -or $_.Length -gt 4096 }).Count -eq 0) {
+                $multiDiagnosticPattern = (
+                    '\AFLITZ_WIM_MULTI_SECURITY_REFERENCE_REFUSAL_DIAGNOSTIC phase=' +
+                    '(?:[123] ordinal=(?:[0-9]|1[0-8]) expected_code=1|' +
+                    '4 ordinal=0 expected_code=2|' +
+                    '5 ordinal=(?:' +
+                    '0 expected_code=100|' +
+                    '(?:1|23) expected_code=101|' +
+                    '2 expected_code=102|' +
+                    '3 expected_code=103|' +
+                    '(?:4|5) expected_code=104|' +
+                    '6 expected_code=106|' +
+                    '(?:7|8) expected_code=107|' +
+                    '9 expected_code=109|' +
+                    '10 expected_code=110|' +
+                    '11 expected_code=111|' +
+                    '12 expected_code=112|' +
+                    '13 expected_code=113|' +
+                    '14 expected_code=5|' +
+                    '(?:15|19|20|21|22) expected_code=115|' +
+                    '16 expected_code=116|' +
+                    '17 expected_code=117|' +
+                    '18 expected_code=118)|' +
+                    '6 ordinal=[0-2] expected_code=5|' +
+                    '7 ordinal=[0-2] expected_code=4|' +
+                    '8 ordinal=[0-3] expected_code=3)' +
+                    ' actual_code=(?:0|1|2|3|4|5|100|101|102|103|104|106|107|109|110|111|112|113|115|116|117|118|199|255)\z')
+                $multiDiagnostic = @($lines | Where-Object {
+                    $_.Length -le 128 -and $_ -cmatch $multiDiagnosticPattern
+                })
+                if ($multiDiagnostic.Count -eq 1) { Write-Output $multiDiagnostic[0] }
+              }
               throw 'HOLD: exact classic WIM candidate native test failed.'
             }
             if ($name -cin @('wim_classic_candidate_explicit_profile_availability',
@@ -211,7 +248,8 @@ jobs:
                     'wim_classic_streamed_multi_image_verification_candidate',
                     'wim_classic_streamed_ordinary_attributes_verification_candidate',
                     'wim_classic_streamed_ordinary_attributes_payload_candidate',
-                    'wim_classic_streamed_security_references_verification_candidate') -and
+                    'wim_classic_streamed_security_references_verification_candidate',
+                    'wim_classic_streamed_multi_image_security_references_verification_candidate') -and
                 @($lines | Where-Object { $_ -ceq
                     'FLITZ_WIM_CLASSIC_CANDIDATE_MODULE before=ABSENT after=ABSENT' }).Count -ne 1) {
               throw 'HOLD: original classic WIM test loaded the legacy runtime.'
@@ -252,6 +290,14 @@ jobs:
                     'cancelled=2 completion=18 held=38 retired=52 strong=48 repeat=1 no_output=YES') }).Count -ne 1) {
               throw 'HOLD: exact native security-reference verification receipt missing.'
             }
+            if ($name -ceq 'wim_classic_streamed_multi_image_security_references_verification_candidate' -and
+                @($lines | Where-Object { $_ -ceq (
+                    'FLITZ_WIM_MULTI_SECURITY_REFERENCE_NATIVE positive=18 raw=6 packed=12 shared=12 distinct=3 ' +
+                    'directory_only=3 entries=66 expanded=87 mutation=24 prior_single=3 old_multi_refused=3 ' +
+                    'new_single_refused=3 no_complete=30 verify_only=57 split_refused=1 cancelled=2 completion=18 ' +
+                    'held=38 retired=51 strong=45 repeat=1 no_output=YES acl=NO') }).Count -ne 1) {
+              throw 'HOLD: exact native multi-image security-reference verification receipt missing.'
+            }
             $current = Get-Item -LiteralPath $exe.FullName
             if ($current.PSIsContainer -or ($current.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                 $current.Length -ne $size -or
@@ -262,9 +308,10 @@ jobs:
           }
           Test-ExactCheckout
           Write-Output ("FLITZ_WIM_CLASSIC_CANDIDATE_CI_OK commit=$($env:GITHUB_SHA) " +
-              'tests=15 legacy_module_absent=13 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
+              'tests=16 legacy_module_absent=14 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
               'checked_publication=1 checked_empty_publication=1 streamed_extraction=1 ' +
               'compressed_xpress=1 streamed_unicode_verify=1 streamed_unicode_extraction=1 valid_compressed_metadata=1 ' +
-              'multi_image_verify=1 ordinary_attributes_verify=1 ordinary_attributes_payload=1 security_references_verify=1 cpu=YES')
+              'multi_image_verify=1 ordinary_attributes_verify=1 ordinary_attributes_payload=1 security_references_verify=1 ' +
+              'multi_security_references_verify=1 cpu=YES')
           Write-Output ("test_executable_sha256=$digest test_executable_bytes=$size " +
                         'engineering_only=YES production_receipt=NO packaging=NO retail=NO install=NO binary_upload=NO')
