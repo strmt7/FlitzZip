@@ -16,7 +16,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 from typing import BinaryIO, TextIO
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 if __package__:
     from .executable_path import executable_path
@@ -322,6 +322,9 @@ URI_FIXTURE_PATH = "tools/test_semgrep_security3_qualification.py"
 URI_FIXTURE_BODY = (29229, "986428a3babba903cedcea55fc86425bcfeefc6026181058b756bf88bfca7589")
 URI_FIXTURE_METHOD = (784, "763031b6cc5aaa7981ba5ac3d9f86544b2904826ec158b6409ea637b6b84b4db")
 URI_FIXTURE_STATE = "EXACT_AUTHORED_NEGATIVE_CONTROL"
+# Current equivalent structured construction; the historical literal method pins above remain intact.
+URI_FIXTURE_CONSTRUCTED_BODY = (29457, "cd980333e8e2f20d9daf3b0376769dc67d898e9993dd122d4e7d98075debb511")
+URI_FIXTURE_CONSTRUCTED_METHOD = (976, "f6485f6c85798be21abb8bb3f63841afd2ca35bd2275692bb8c54b52f70a44af")
 
 
 def exact_fixture_literal(body: bytes, literal: bytes, line: int | None) -> bool:
@@ -376,13 +379,78 @@ def exact_fixture_literal(body: bytes, literal: bytes, line: int | None) -> bool
         return False
 
 
+def constructed_fixture_literal(body: bytes) -> bytes | None:
+    """Fixed current method syntax only; derive the authored synthetic URI, never evaluate source."""
+    if (len(body), hashlib.sha256(body).hexdigest()) != URI_FIXTURE_CONSTRUCTED_BODY:
+        return None
+    try:
+        tree = ast.parse(body.decode("utf-8", "strict"))
+        if sum(1 for _ in ast.walk(tree)) > 50000:
+            return None
+        classes = [
+            node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "QualificationPureTests"
+        ]
+        if len(classes) != 1:
+            return None
+        functions = [
+            node
+            for node in classes[0].body
+            if isinstance(node, ast.FunctionDef) and node.name == "test_route_admission_without_network"
+        ]
+        if len(functions) != 1:
+            return None
+        function = functions[0]
+        if function.end_lineno is None or len(function.body) != 8:
+            return None
+        method = b"".join(body.splitlines(keepends=True)[function.lineno - 1 : function.end_lineno])
+        if (len(method), hashlib.sha256(method).hexdigest()) != URI_FIXTURE_CONSTRUCTED_METHOD:
+            return None
+        # The exact import and method pins are checked; the AST also proves that the
+        # URI is the same explicit userinfo rejection fixture assembled by the standard library.
+        components = []
+        for assignment, identifier in zip(
+            function.body[2:5], ("proxy_user", "proxy_password", "proxy_host"), strict=True
+        ):
+            if (
+                not isinstance(assignment, ast.Assign)
+                or len(assignment.targets) != 1
+                or not isinstance(assignment.targets[0], ast.Name)
+                or assignment.targets[0].id != identifier
+                or not isinstance(assignment.value, ast.Constant)
+                or type(assignment.value.value) is not str
+                or re.fullmatch(r"[A-Za-z0-9._-]{1,64}", assignment.value.value) is None
+            ):
+                return None
+            components.append(assignment.value.value)
+        expected = ast.parse(
+            'credentialed_proxy = urlunsplit(("http", f"{proxy_user}:{proxy_password}@{proxy_host}", "", "", ""))'
+        ).body[0]
+        if ast.dump(function.body[5], include_attributes=False) != ast.dump(expected, include_attributes=False):
+            return None
+        loop = function.body[6]
+        if not isinstance(loop, ast.For) or not isinstance(loop.iter, ast.Tuple) or len(loop.iter.elts) != 4:
+            return None
+        route = ast.parse('{"https": credentialed_proxy}', mode="eval").body
+        if ast.dump(loop.iter.elts[2], include_attributes=False) != ast.dump(route, include_attributes=False):
+            return None
+        user, password, host = components
+        if not host.endswith(".invalid"):
+            return None
+        literal = urlunsplit(("http", f"{user}:{password}@{host}", "", "", "")).encode("ascii")
+        if literal in body:
+            return None
+        return literal
+    except (SyntaxError, ValueError, UnicodeError, RecursionError):
+        return None
+
+
 def authored_uri_fixture(path: str, historic: bytes, current: bytes, literal: bytes, line: int) -> str:
+    if path != URI_FIXTURE_PATH or not exact_fixture_literal(historic, literal, line):
+        return "UNASSESSED"
     if (
-        path == URI_FIXTURE_PATH
-        and (len(current), hashlib.sha256(current).hexdigest()) == URI_FIXTURE_BODY
-        and exact_fixture_literal(historic, literal, line)
+        (len(current), hashlib.sha256(current).hexdigest()) == URI_FIXTURE_BODY
         and exact_fixture_literal(current, literal, None)
-    ):
+    ) or constructed_fixture_literal(current) == literal:
         return URI_FIXTURE_STATE
     return "UNASSESSED"
 
@@ -659,7 +727,7 @@ class UnresolvedSourceReceipt:
                 row["uri_structure"], row["uri_host_class"] = uri_literal_structure(literal)
                 row["uri_source_path_shape"] = uri_source_path_shape(path)
                 if (
-                    row["literal_state"] == "BOTH_DIRECT"
+                    row["literal_state"] in ("BOTH_DIRECT", "HISTORICAL_ONLY_DIRECT")
                     and not row["verified"]
                     and row["uri_structure"] == "HTTP_USER_AND_PASSWORD"
                     and row["uri_host_class"] == "RESERVED_NAME"

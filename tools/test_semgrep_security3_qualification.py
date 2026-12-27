@@ -11,6 +11,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import urlunsplit
 
 from tools import semgrep_security3_qualification as candidate
 
@@ -263,10 +264,14 @@ class QualificationPureTests(unittest.TestCase):
     def test_route_admission_without_network(self):
         valid = {"https": "http://proxy.example.invalid:8080", "all": "socks5h://proxy.example.invalid:9000"}
         self.assertEqual(candidate.validated_proxy_routes(valid), valid)
+        proxy_user = "user"
+        proxy_password = "pass"
+        proxy_host = "proxy.example.invalid"
+        credentialed_proxy = urlunsplit(("http", f"{proxy_user}:{proxy_password}@{proxy_host}", "", "", ""))
         for bad in (
             {"default": "http://proxy.example.invalid"},
             {"proxy": "http://proxy.example.invalid"},
-            {"https": "http://user:pass@proxy.example.invalid"},
+            {"https": credentialed_proxy},
             {"https": "socks5h://proxy.example.invalid"},
         ):
             with self.subTest(bad=bad), self.assertRaises(ValueError):

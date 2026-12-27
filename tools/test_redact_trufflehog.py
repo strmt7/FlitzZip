@@ -867,8 +867,9 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
             self.assertEqual(redactor.uri_source_path_shape(path), kind)
 
     def test_exact_authored_uri_negative_control(self):
-        # The existing original Semgrep test is read as inert bytes only.
-        # Its actual URI is neither copied into this test nor printed.
+        # The selected original Semgrep test is read as inert bytes only.
+        # Its synthetic URI is reconstructed privately from selected AST constants,
+        # never copied as a raw literal into this test or emitted.
         path = Path(__file__).resolve().with_name(Path(redactor.URI_FIXTURE_PATH).name)
         self.assertTrue(path.resolve(strict=True) == path and not path.is_symlink())
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
@@ -887,10 +888,12 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
         with os.fdopen(fd, "rb") as stream:
             before = os.fstat(stream.fileno())
             self.assertTrue(stat.S_ISREG(before.st_mode) and before.st_nlink == 1)
-            body = stream.read(redactor.URI_FIXTURE_BODY[0] + 1)
+            body = stream.read(redactor.URI_FIXTURE_CONSTRUCTED_BODY[0] + 1)
             after = os.fstat(stream.fileno())
         self.assertTrue(file_stamp(before) == file_stamp(after) == file_stamp(path.stat()))
-        self.assertTrue((len(body), hashlib.sha256(body).hexdigest()) == redactor.URI_FIXTURE_BODY)
+        self.assertTrue((len(body), hashlib.sha256(body).hexdigest()) == redactor.URI_FIXTURE_CONSTRUCTED_BODY)
+        literal = redactor.constructed_fixture_literal(body)
+        self.assertTrue(type(literal) is bytes and literal not in body)
         tree = ast.parse(body.decode("utf-8", "strict"))
         owner = next(
             node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "QualificationPureTests"
@@ -900,22 +903,29 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
             for node in owner.body
             if isinstance(node, ast.FunctionDef) and node.name == "test_route_admission_without_network"
         )
-        literal_node = method.body[2].iter.elts[2].values[0]
-        self.assertTrue(isinstance(literal_node, ast.Constant) and type(literal_node.value) is str)
-        literal = literal_node.value.encode("utf-8")
-        line = literal_node.lineno
+        declaration = b"".join(body.splitlines(keepends=True)[method.body[2].lineno - 1 : method.body[5].end_lineno])
+        import_line = b"from urllib.parse import urlunsplit\n"
+        route_line = b'            {"https": credentialed_proxy},\n'
+        self.assertTrue(all(body.count(part) == 1 for part in (declaration, import_line, route_line)))
+        historic_route = b'            {"https": ' + json.dumps(literal.decode("ascii")).encode("ascii") + b"},\n"
+        historic = body.replace(route_line, historic_route, 1).replace(declaration, b"", 1).replace(import_line, b"", 1)
+        self.assertTrue((len(historic), hashlib.sha256(historic).hexdigest()) == redactor.URI_FIXTURE_BODY)
+        line = next(index for index, value in enumerate(historic.splitlines(), 1) if literal in value)
+        self.assertTrue(redactor.exact_fixture_literal(historic, literal, line))
         expected = redactor.URI_FIXTURE_STATE
         admit = redactor.authored_uri_fixture
         role = redactor.URI_FIXTURE_PATH
-        self.assertEqual(admit(role, body, body, literal, line), expected)
-        self.assertEqual(admit(role, b"# historical revision\n" + body, body, literal, line + 1), expected)
+        self.assertEqual(admit(role, historic, body, literal, line), expected)
+        self.assertEqual(admit(role, historic, historic, literal, line), expected)
+        self.assertEqual(admit(role, b"# historical revision\n" + historic, body, literal, line + 1), expected)
         for args in (
-            ("tools/test_other.py", body, body, literal, line),
-            (role, body, body + b"\n", literal, line),
-            (role, body, body, literal[:-1], line),
-            (role, body, body, literal, line + 10),
-            (role, body + b"\n# " + literal + b"\n", body, literal, line),
-            (role, body.replace(b"validated_proxy_routes(bad)", b"other_control(bad)"), body, literal, line),
+            ("tools/test_other.py", historic, body, literal, line),
+            (role, historic, body + b"\n", literal, line),
+            (role, historic, body, literal[:-1], line),
+            (role, historic, body, literal, line + 10),
+            (role, historic + b"\n# " + literal + b"\n", body, literal, line),
+            (role, historic.replace(b"validated_proxy_routes(bad)", b"other_control(bad)"), body, literal, line),
+            (role, historic, body.replace(b"credentialed_proxy", b"other_control", 1), literal, line),
         ):
             self.assertEqual(admit(*args), "UNASSESSED")
 

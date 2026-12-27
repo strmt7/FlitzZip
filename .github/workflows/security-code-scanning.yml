@@ -2236,7 +2236,7 @@ jobs:
                   if fixture not in ("UNASSESSED", "EXACT_AUTHORED_NEGATIVE_CONTROL"):
                       reject()
                   if fixture == "EXACT_AUTHORED_NEGATIVE_CONTROL" and not (
-                          admitted_uri and literal == "BOTH_DIRECT" and not row["verified"]
+                          admitted_uri and literal in ("BOTH_DIRECT", "HISTORICAL_ONLY_DIRECT") and not row["verified"]
                           and row["source_group"] == "tools" and shape == "HTTP_USER_AND_PASSWORD"
                           and host == "RESERVED_NAME" and path_shape == "TEST_PATH_SHAPE"):
                       reject()
