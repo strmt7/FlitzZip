@@ -82,13 +82,13 @@ ACTOR_LEAF = "tools/semgrep_active_wcmatch_held.py"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        20493,
-        "55eef3e932ee66fc88f7c541115cd9e04e73756b76d80ece79f7e0b73422b31a",
+        23309,
+        "ac02d9ae6d121d38b1d6faf36a149d4fdc9dbcd952f69814cf723657e3913987",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        14743,
-        "74a44a5019d323f77c29210a7d64d11a3ac637d3712cc29edc301f24de044c58",
+        19369,
+        "c2d7f861cfacc226a0540be1ebab773d39393ee695a6598b4923e10296281861",
     ),
     (
         ".github/requirements/semgrep-distribution.json",
@@ -117,7 +117,7 @@ SEALS = 0x002F
 ANON_NAME = "flitz-r3-held-original-source"
 SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
-ARCHIVE_PIN = (44862, "c03610af9e0f889665b3c6aea7a8a45ff18289aeabbc3c9d5a364ef43292f834")
+ARCHIVE_PIN = (52304, "472f8202b56167f7e2605e58f2fc64476bb4917fd44286b3edfb0757c22231d4")
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1
@@ -1111,10 +1111,24 @@ def main():
                     and 0 <= error.ordinal < 4096
                     and type(error.field) is int
                     and 0 <= error.field <= 13
+                    and type(error.path_class) is str
+                    and error.path_class
+                    in (
+                        "unassessed",
+                        "data-shape",
+                        "data-scheme",
+                        "data-root",
+                        "direct-shape",
+                        "info-shape",
+                        "path-shape",
+                    )
+                    and (error.field == 0 or error.path_class == "unassessed")
                 ):
                     CANDIDATE_DETAIL = (
                         "q-9-member-" + error.lane + "-" + str(error.ordinal) + "-field-" + str(error.field)
                     )
+                    if error.field == 0 and error.path_class != "unassessed":
+                        CANDIDATE_DETAIL += "-class-" + error.path_class
                 raise
             except actor.q.Hold as error:
                 if (

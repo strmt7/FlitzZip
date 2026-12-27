@@ -26,13 +26,13 @@ TEST = "semgrep_active_wcmatch_qualification_pure_tests"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        20493,
-        "55eef3e932ee66fc88f7c541115cd9e04e73756b76d80ece79f7e0b73422b31a",
+        23309,
+        "ac02d9ae6d121d38b1d6faf36a149d4fdc9dbcd952f69814cf723657e3913987",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        14743,
-        "74a44a5019d323f77c29210a7d64d11a3ac637d3712cc29edc301f24de044c58",
+        19369,
+        "c2d7f861cfacc226a0540be1ebab773d39393ee695a6598b4923e10296281861",
     ),
     (
         ".github/requirements/semgrep-distribution.json",
