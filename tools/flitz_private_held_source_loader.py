@@ -5,18 +5,20 @@ import importlib.machinery
 import sys
 import types
 
-FIXED_HELD_NAMES = frozenset({
-    "semgrep_private_registry_replay",
-    "flitz_semgrep_private_wheel_mirror",
-    "flitz_semgrep_private_wheel_selection",
-    "flitz_semgrep_private_pypi_transport",
-    "flitz_semgrep_private_metadata_replay",
-    "flitz_semgrep_private_wheel_body_direct",
-    "flitz_semgrep_private_wheel_custody",
-    "flitz_private_inert_wheel_stock",
-    "flitz_private_inert_wheel_inventory",
-    "flitz_private_wheel_body_parent",
-})
+FIXED_HELD_NAMES = frozenset(
+    {
+        "semgrep_private_registry_replay",
+        "flitz_semgrep_private_wheel_mirror",
+        "flitz_semgrep_private_wheel_selection",
+        "flitz_semgrep_private_pypi_transport",
+        "flitz_semgrep_private_metadata_replay",
+        "flitz_semgrep_private_wheel_body_direct",
+        "flitz_semgrep_private_wheel_custody",
+        "flitz_private_inert_wheel_stock",
+        "flitz_private_inert_wheel_inventory",
+        "flitz_private_wheel_body_parent",
+    }
+)
 
 
 class HeldSourceError(ValueError):
@@ -33,12 +35,17 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
 
     def __init__(self, name, raw, expected):
         held_need(type(name) is str and name in FIXED_HELD_NAMES)
-        held_need(type(raw) is bytes and 0 < len(raw) <= 262144
-                  and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw)
-        held_need(type(expected) is tuple and len(expected) == 2
-                  and type(expected[0]) is int and expected[0] == len(raw)
-                  and type(expected[1]) is str
-                  and hashlib.sha256(raw).hexdigest() == expected[1])
+        held_need(
+            type(raw) is bytes and 0 < len(raw) <= 262144 and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw
+        )
+        held_need(
+            type(expected) is tuple
+            and len(expected) == 2
+            and type(expected[0]) is int
+            and expected[0] == len(raw)
+            and type(expected[1]) is str
+            and hashlib.sha256(raw).hexdigest() == expected[1]
+        )
         super().__init__(name, "<flitz-held-" + name + ">")
         self.raw = raw
         self.expected = expected
@@ -70,8 +77,14 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
         self.demand(False)
 
     def source_to_code(self, data, path, *, _optimize=-1):
-        self.demand(type(path) is str and path == self.path and data is self.raw
-                    and self.requests == 1 and type(_optimize) is int and _optimize == -1)
+        self.demand(
+            type(path) is str
+            and path == self.path
+            and data is self.raw
+            and self.requests == 1
+            and type(_optimize) is int
+            and _optimize == -1
+        )
         return super().source_to_code(data, path, _optimize=_optimize)
 
     def get_resource_reader(self, fullname):
@@ -84,13 +97,20 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
     def verified(self, module):
         spec = getattr(module, "__spec__", None)
         return (
-            type(module) is types.ModuleType and module.__name__ == self.name
+            type(module) is types.ModuleType
+            and module.__name__ == self.name
             and sys.modules.get(self.name) is module
-            and type(spec) is importlib.machinery.ModuleSpec and spec.name == self.name
-            and spec.loader is self and module.__loader__ is self
-            and spec.origin is None and spec.has_location is False
-            and spec.submodule_search_locations is None and module.__package__ == ""
-            and not hasattr(module, "__file__") and self.requests == 1 and self.failed is False
+            and type(spec) is importlib.machinery.ModuleSpec
+            and spec.name == self.name
+            and spec.loader is self
+            and module.__loader__ is self
+            and spec.origin is None
+            and spec.has_location is False
+            and spec.submodule_search_locations is None
+            and module.__package__ == ""
+            and not hasattr(module, "__file__")
+            and self.requests == 1
+            and self.failed is False
             and (len(self.raw), hashlib.sha256(self.raw).hexdigest()) == self.expected
         )
 
@@ -107,8 +127,13 @@ def load_fixed_held_source(name, raw, expected):
     sys.modules[name] = module
     try:
         loader.exec_module(module)
-        held_need(loader.verified(module) and loader.name == name and loader.raw is raw
-                  and loader.expected == expected and loader.path == "<flitz-held-" + name + ">")
+        held_need(
+            loader.verified(module)
+            and loader.name == name
+            and loader.raw is raw
+            and loader.expected == expected
+            and loader.path == "<flitz-held-" + name + ">"
+        )
     except BaseException:
         if sys.modules.get(name) is module:
             del sys.modules[name]

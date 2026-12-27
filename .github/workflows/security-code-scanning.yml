@@ -1591,9 +1591,9 @@ jobs:
             SOURCE_NAME = "source.py"
             SOURCE_ROLES = (
                 (REPO / "tools/flitz_semgrep_private_wheel_body_child.py",
-                 (245135, "38d7ce1e662c12462eedb721812b0ede48cd80615766493ae991405c464b91f4"), "5f8a35f75e881546caffea5a21acc1b7605dada9"),
+                 (247352, "3bf4c88ad464a07b29baef983f9c835591fe94e61226ddd5eb50a0d495a2de1f"), "05bc4e01b18b9f927e36abd0daa2cdbb5ad16db9"),
                 (REPO / "tools/flitz_semgrep_private_wheel_body_parent.py",
-                 (74548, "5f10fe4a56c6428d5b08abfbadc6c02c9e0fda7481787b2f13304dbe22c539bb"), "d5ea3e19b7b7c294e96148bce05860802eb519ce"),
+                 (79502, "fdf2cd1b39f9417c954aa0758ec831596df4cf501b2982af494dabd1bca9d71f"), "199071eb05ae18fb2317f5fa0d67c4f23baa861c"),
             )
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
             DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -1783,18 +1783,20 @@ jobs:
                 need(gate["probe"] == 1 and not gate["bad"])
 
 
-            FIXED_HELD_NAMES = frozenset({
-                "semgrep_private_registry_replay",
-                "flitz_semgrep_private_wheel_mirror",
-                "flitz_semgrep_private_wheel_selection",
-                "flitz_semgrep_private_pypi_transport",
-                "flitz_semgrep_private_metadata_replay",
-                "flitz_semgrep_private_wheel_body_direct",
-                "flitz_semgrep_private_wheel_custody",
-                "flitz_private_inert_wheel_stock",
-                "flitz_private_inert_wheel_inventory",
-                "flitz_private_wheel_body_parent",
-            })
+            FIXED_HELD_NAMES = frozenset(
+                {
+                    "semgrep_private_registry_replay",
+                    "flitz_semgrep_private_wheel_mirror",
+                    "flitz_semgrep_private_wheel_selection",
+                    "flitz_semgrep_private_pypi_transport",
+                    "flitz_semgrep_private_metadata_replay",
+                    "flitz_semgrep_private_wheel_body_direct",
+                    "flitz_semgrep_private_wheel_custody",
+                    "flitz_private_inert_wheel_stock",
+                    "flitz_private_inert_wheel_inventory",
+                    "flitz_private_wheel_body_parent",
+                }
+            )
 
 
             class HeldSourceError(ValueError):
@@ -1811,12 +1813,17 @@ jobs:
 
                 def __init__(self, name, raw, expected):
                     held_need(type(name) is str and name in FIXED_HELD_NAMES)
-                    held_need(type(raw) is bytes and 0 < len(raw) <= 262144
-                              and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw)
-                    held_need(type(expected) is tuple and len(expected) == 2
-                              and type(expected[0]) is int and expected[0] == len(raw)
-                              and type(expected[1]) is str
-                              and hashlib.sha256(raw).hexdigest() == expected[1])
+                    held_need(
+                        type(raw) is bytes and 0 < len(raw) <= 262144 and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw
+                    )
+                    held_need(
+                        type(expected) is tuple
+                        and len(expected) == 2
+                        and type(expected[0]) is int
+                        and expected[0] == len(raw)
+                        and type(expected[1]) is str
+                        and hashlib.sha256(raw).hexdigest() == expected[1]
+                    )
                     super().__init__(name, "<flitz-held-" + name + ">")
                     self.raw = raw
                     self.expected = expected
@@ -1849,8 +1856,14 @@ jobs:
                     self.demand(False)
 
                 def source_to_code(self, data, path, *, _optimize=-1):
-                    self.demand(type(path) is str and path == self.path and data is self.raw
-                                and self.requests == 1 and type(_optimize) is int and _optimize == -1)
+                    self.demand(
+                        type(path) is str
+                        and path == self.path
+                        and data is self.raw
+                        and self.requests == 1
+                        and type(_optimize) is int
+                        and _optimize == -1
+                    )
                     return super().source_to_code(data, path, _optimize=_optimize)
 
                 def get_resource_reader(self, fullname):
@@ -1863,13 +1876,20 @@ jobs:
                 def verified(self, module):
                     spec = getattr(module, "__spec__", None)
                     return (
-                        type(module) is types.ModuleType and module.__name__ == self.name
+                        type(module) is types.ModuleType
+                        and module.__name__ == self.name
                         and sys.modules.get(self.name) is module
-                        and type(spec) is importlib.machinery.ModuleSpec and spec.name == self.name
-                        and spec.loader is self and module.__loader__ is self
-                        and spec.origin is None and spec.has_location is False
-                        and spec.submodule_search_locations is None and module.__package__ == ""
-                        and not hasattr(module, "__file__") and self.requests == 1 and self.failed is False
+                        and type(spec) is importlib.machinery.ModuleSpec
+                        and spec.name == self.name
+                        and spec.loader is self
+                        and module.__loader__ is self
+                        and spec.origin is None
+                        and spec.has_location is False
+                        and spec.submodule_search_locations is None
+                        and module.__package__ == ""
+                        and not hasattr(module, "__file__")
+                        and self.requests == 1
+                        and self.failed is False
                         and (len(self.raw), hashlib.sha256(self.raw).hexdigest()) == self.expected
                     )
 
@@ -1886,8 +1906,13 @@ jobs:
                 sys.modules[name] = module
                 try:
                     loader.exec_module(module)
-                    held_need(loader.verified(module) and loader.name == name and loader.raw is raw
-                              and loader.expected == expected and loader.path == "<flitz-held-" + name + ">")
+                    held_need(
+                        loader.verified(module)
+                        and loader.name == name
+                        and loader.raw is raw
+                        and loader.expected == expected
+                        and loader.path == "<flitz-held-" + name + ">"
+                    )
                 except BaseException:
                     if sys.modules.get(name) is module:
                         del sys.modules[name]
@@ -2087,9 +2112,9 @@ jobs:
           carrier="$FLITZ_WHEEL_TRACKED_CARRIER_00$FLITZ_WHEEL_TRACKED_CARRIER_01"
           readonly carrier
           source_digests(){
-          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_00" 11011 9e39a4878552ac7c1f6a17fb5fc1ef6ea4c003666323d42c08f17c859f5b9572
-          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_01" 8710 6626e3d20f52233ec77541b94b0277db172351d5e907aa95eb74a877d2173e5c
-          piece_digest "$carrier" 19721 356cb4436a6b943c82702e25b6a82d2039b0436a6372592834694b445d95a015
+          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_00" 11093 8470ecdbcb359688dc8db11288aab8557faa27c96f15a264b60be6149d59c1f0
+          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_01" 8908 1cbede6b19e47cd0ad00d6b78c05a198e48e03b6c4a4ccfb0ec6ffac1aca6450
+          piece_digest "$carrier" 20001 98b9cd5ccf3ef62caf90a74cc64d7315f186d11cdc465ecafecd1aa9f96dfadc
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2142,35 +2167,35 @@ jobs:
           }
           verify_tracked(){
           local path extent digest actual owner mode links
-          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_child.py"; extent=245135; digest=38d7ce1e662c12462eedb721812b0ede48cd80615766493ae991405c464b91f4
+          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_child.py"; extent=247352; digest=3bf4c88ad464a07b29baef983f9c835591fe94e61226ddd5eb50a0d495a2de1f
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
           (( (8#$mode & 8#7022) == 0 )) || hold tracked-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold tracked-source
           [[ "$actual" == "$digest" ]] || hold tracked-source
-          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_parent.py"; extent=74548; digest=5f10fe4a56c6428d5b08abfbadc6c02c9e0fda7481787b2f13304dbe22c539bb
+          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_parent.py"; extent=79502; digest=fdf2cd1b39f9417c954aa0758ec831596df4cf501b2982af494dabd1bca9d71f
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
           (( (8#$mode & 8#7022) == 0 )) || hold tracked-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold tracked-source
           [[ "$actual" == "$digest" ]] || hold tracked-source
-          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_inventory.py"; extent=29682; digest=2e05b96e1221f6cdfe2c126d55963a57aaaee46b8b5d96c1e50715f9bf669c13
+          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_inventory.py"; extent=31331; digest=2a58c563fd299b3bf2a828716e1e3710d4494c776a8e93d93cd74a9db69c45d0
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
           (( (8#$mode & 8#7022) == 0 )) || hold tracked-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold tracked-source
           [[ "$actual" == "$digest" ]] || hold tracked-source
-          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_stock.py"; extent=10846; digest=2be93f3b16ffb1f7a5f6247f49baef6f68cf495f5705da71a3caf3a272b510d5
+          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_stock.py"; extent=11932; digest=c58e06c1f4af71914a7b3c27bde94b6c5ed5d27ec1626aec8d958de280ab0211
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
           (( (8#$mode & 8#7022) == 0 )) || hold tracked-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold tracked-source
           [[ "$actual" == "$digest" ]] || hold tracked-source
-          path="$GITHUB_WORKSPACE/tools/flitz_private_held_source_loader.py"; extent=4749; digest=2350e1164eedc84b727ba2c565550ee3a2f2668c851be623f986e675e0760d51
+          path="$GITHUB_WORKSPACE/tools/flitz_private_held_source_loader.py"; extent=5029; digest=dbb4a881ed0d16c8703217957f71f7bb57511bfa3a33cc9bf6eec11369f36eea
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
@@ -2195,9 +2220,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 245135 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 247352 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 38d7ce1e662c12462eedb721812b0ede48cd80615766493ae991405c464b91f4 ]] || hold private-source
+          [[ "$digest" == 3bf4c88ad464a07b29baef983f9c835591fe94e61226ddd5eb50a0d495a2de1f ]] || hold private-source
           }
           rc=0
           builtin printf '%s' "$carrier" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - "$stage" "$mirror" "$STAGE" "$MARK" || rc=$?
