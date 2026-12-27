@@ -15,7 +15,15 @@
 #include <span>
 #include <thread>
 
+extern "C" unsigned flitzzip_zstd_cve_2026_124851_probe(void);
+
 namespace {
+
+// Purpose: Verify the canonical generated security correction on bounded private
+// literal-buffer layouts and streaming-history geometries. No public DLL ABI.
+TEST_CASE(zstd_cve_2026_124851_owned_padding_and_history_window) {
+    REQUIRE_EQ(flitzzip_zstd_cve_2026_124851_probe(), 13U);
+}
 
 struct ScopedThreadErrorMode {
     DWORD previous = 0;
