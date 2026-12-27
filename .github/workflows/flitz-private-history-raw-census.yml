@@ -1,0 +1,1555 @@
+name: Private raw history census
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/flitz-private-history-raw-census.yml'
+permissions: {}
+jobs:
+  observe:
+    name: Observe exact original parent raw history
+    if: >-
+      github.repository == 'strmt7/FlitzZip' && github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && github.event.repository.private == false &&
+      github.event.before == '6463d4a8ececaf7e62111473128ca2e857153a16' && github.event.after == github.sha &&
+      github.workflow_sha == github.sha && github.event.head_commit.id == github.sha &&
+      github.event.commits[0].id == github.sha && github.event.commits[1] == null &&
+      github.event.created == false && github.event.deleted == false &&
+      github.event.forced == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Observe raw parent graph without identity changes
+        shell: bash
+        env:
+          FLITZ_HISTORY_PROOF_A: |2
+            """Fixed nominal Ubuntu24.04 Git public-read stock roles, inert only.
+
+            The caller supplies the exact current hosted event and image boundary.
+            This module holds/repeats only fixed protected stock files/alias metadata.
+            No invocation, package acquisition, trust or loader authority.
+            """
+            import errno
+            import fcntl
+            import hashlib
+            import os
+            import stat
+            from pathlib import Path
+
+
+            GIT = "/usr/bin/git"
+            PYTHON = "/usr/bin/python3.12"
+            CORE = "/usr/lib/git-core"
+            CA = "/etc/ssl/certs/ca-certificates.crt"
+            GIT_PIN = (4640384, "08ca4d2ee4d8915e86f1faaa52603752507c57af1d16d451dec9992bc9b6d801")
+            PYTHON_PIN = (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f")
+            IMAGE = "20261129.29.1"
+            ROLES = (
+                ("GIT", GIT, 16 * 1024**2, False),
+                ("PYTHON", PYTHON, 16 * 1024**2, False),
+                ("CORE_GIT", CORE + "/git", 16 * 1024**2, True),
+                ("INDEX_PACK", CORE + "/git-index-pack", 16 * 1024**2, False),
+                ("HTTP", CORE + "/git-remote-http", 16 * 1024**2, False),
+                ("HTTPS", CORE + "/git-remote-https", 16 * 1024**2, False),
+                ("TLS_CA", CA, 8 * 1024**2, False),
+            )
+            DIRS = tuple(
+                Path(p) for p in ("/", "/usr", "/usr/bin", "/usr/lib", CORE, "/etc", "/etc/ssl", "/etc/ssl/certs")
+            )
+            ALIAS_TARGETS = {
+                "CORE_GIT": {"../../bin/git": "GIT", GIT: "GIT"},
+                "INDEX_PACK": {"../../bin/git": "GIT", GIT: "GIT", "git": "CORE_GIT", CORE + "/git": "CORE_GIT"},
+                "HTTPS": {"git-remote-http": "HTTP", CORE + "/git-remote-http": "HTTP"},
+            }
+            OPEN = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+
+
+            class StockHold(ValueError):
+                """Finite stock refusal; caller must never log raw exception text."""
+
+
+            def need(ok, code):
+                if not ok:
+                    raise StockHold(code)
+
+
+            def mark(row):
+                return (
+                    row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink,
+                    row.st_size, row.st_mtime_ns, row.st_ctime_ns,
+                )
+
+
+            def closed(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as err:
+                    return err.errno == errno.EBADF
+                return False
+
+
+            def absent(path):
+                try:
+                    path.lstat()
+                except FileNotFoundError:
+                    return True
+                return False
+
+
+            def safe_dir(path):
+                row = path.lstat()
+                need(
+                    stat.S_ISDIR(row.st_mode) and row.st_uid == row.st_gid == 0
+                    and not row.st_mode & 0o7022 and not os.access(path, os.W_OK, effective_ids=True),
+                    "STOCK_DIRECTORY",
+                )
+                return mark(row)
+
+
+            class HeldStock:
+                def __init__(self):
+                    self.fds = [None] * len(ROLES)
+                    self.details = [None] * len(ROLES)
+                    self.rows = {}
+                    self.marks = {}
+                    self.aliases = {}
+                    self.dirs = {}
+                    self.known_close = True
+                    self.observed = False
+
+                def _read(self, role, fd, path, extent, initial):
+                    need(mark(os.fstat(fd)) == initial == mark(path.lstat()), "STOCK_REPEAT")
+                    need(os.lseek(fd, 0, os.SEEK_SET) == 0, "STOCK_SEEK")
+                    h = hashlib.sha256()
+                    head = bytearray()
+                    at = 0
+                    while at < extent:
+                        data = os.read(fd, min(65536, extent - at))
+                        need(bool(data), "STOCK_EOF")
+                        h.update(data)
+                        if len(head) < 64:
+                            head.extend(data[:64 - len(head)])
+                        at += len(data)
+                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == initial == mark(path.lstat()), "STOCK_REPEAT")
+                    if role != "TLS_CA":
+                        need(
+                            len(head) == 64 and head[:6] == b"\x7fELF\x02\x01"
+                            and head[6] == 1 and int.from_bytes(head[18:20], "little") == 62
+                            and int.from_bytes(head[16:18], "little") in (2, 3),
+                            "STOCK_ELF",
+                        )
+                    else:
+                        need(head.startswith(b"-----BEGIN CERTIFICATE-----"), "STOCK_CA_SHAPE")
+                    return h.hexdigest()
+
+                def open(self):
+                    need(all(fd is None for fd in self.fds) and not self.rows and not self.observed, "STOCK_STATE")
+                    need(os.geteuid() == os.getuid() != 0 and os.getegid() == os.getgid() != 0, "STOCK_OWNER")
+                    self.dirs = {p: safe_dir(p) for p in DIRS}
+                    for index, (role, name, cap, optional) in enumerate(ROLES):
+                        path = Path(name)
+                        need(path.parent in self.dirs, "STOCK_PARENT")
+                        if absent(path):
+                            need(optional, "STOCK_ABSENT")
+                            self.rows[role] = {"kind": "ABSENT"}
+                            continue
+                        row = path.lstat()
+                        m = mark(row)
+                        self.marks[role] = m
+                        if stat.S_ISLNK(row.st_mode):
+                            need(role in ALIAS_TARGETS and row.st_uid == row.st_gid == 0, "STOCK_ALIAS")
+                            link = os.readlink(path)
+                            need(link in ALIAS_TARGETS[role], "STOCK_ALIAS")
+                            target = ALIAS_TARGETS[role][link]
+                            self.aliases[role] = (link, target)
+                            need(mark(path.lstat()) == m and os.readlink(path) == link, "STOCK_REPEAT")
+                            self.rows[role] = {"kind": "FIXED_ALIAS", "target": target}
+                            continue
+                        mode = stat.S_IMODE(row.st_mode)
+                        need(
+                            stat.S_ISREG(row.st_mode) and row.st_uid == row.st_gid == 0
+                            and row.st_nlink >= 1 and 0 < row.st_size <= cap
+                            and mode == (0o644 if role == "TLS_CA" else 0o755)
+                            and not os.access(path, os.W_OK, effective_ids=True),
+                            "STOCK_FILE",
+                        )
+                        self.details[index] = (role, path, row.st_size, m)
+                        self.fds[index] = os.open(path, OPEN)
+                        fd = self.fds[index]
+                        digest = self._read(role, fd, path, row.st_size, m)
+                        self.rows[role] = {
+                            "kind": "REGULAR", "bytes": row.st_size, "sha256": digest,
+                            "mode": mode, "links": row.st_nlink,
+                        }
+                    self._relation()
+                    self.repeat()
+                    self.observed = True
+                    return self.rows
+
+                def _resolved(self, role):
+                    seen = set()
+                    at = role
+                    while at in self.aliases:
+                        need(at not in seen and len(seen) < 3, "STOCK_ALIAS_CYCLE")
+                        seen.add(at)
+                        at = self.aliases[at][1]
+                    row = self.rows[at]
+                    need(row["kind"] == "REGULAR", "STOCK_ALIAS_TARGET")
+                    return row
+
+                def _relation(self):
+                    git = self._resolved("GIT")
+                    py = self._resolved("PYTHON")
+                    need((git["bytes"], git["sha256"]) == GIT_PIN and git["links"] == 1, "GIT_PIN")
+                    need((py["bytes"], py["sha256"]) == PYTHON_PIN and py["links"] == 1, "PYTHON_PIN")
+                    for role in ("CORE_GIT", "INDEX_PACK"):
+                        if self.rows[role]["kind"] == "ABSENT":
+                            need(role == "CORE_GIT", "INDEX_PACK_ABSENT")
+                        else:
+                            r = self._resolved(role)
+                            need((r["bytes"], r["sha256"]) == GIT_PIN, "GIT_ALIAS_PIN")
+                    http = self._resolved("HTTP")
+                    https = self._resolved("HTTPS")
+                    need(
+                        (http["bytes"], http["sha256"]) == (https["bytes"], https["sha256"]),
+                        "HTTPS_RELATION",
+                    )
+                    need(self._resolved("TLS_CA")["kind"] == "REGULAR", "TLS_CA")
+
+                def repeat(self):
+                    need(all(safe_dir(p) == m for p, m in self.dirs.items()), "STOCK_DIR_REPEAT")
+                    for role, name, _, _ in ROLES:
+                        path = Path(name)
+                        row = self.rows[role]
+                        if row["kind"] == "ABSENT":
+                            need(absent(path), "STOCK_ABSENCE_REPEAT")
+                        elif row["kind"] == "FIXED_ALIAS":
+                            need(
+                                mark(path.lstat()) == self.marks[role] and os.readlink(path) == self.aliases[role][0],
+                                "STOCK_ALIAS_REPEAT",
+                            )
+                    for index, fd in enumerate(self.fds):
+                        if fd is not None:
+                            role, path, extent, initial = self.details[index]
+                            need(self._read(role, fd, path, extent, initial) == self.rows[role]["sha256"], "STOCK_BODY_REPEAT")
+                    self._relation()
+                    return True
+
+                def close(self):
+                    for index in range(len(self.fds) - 1, -1, -1):
+                        fd = self.fds[index]
+                        self.fds[index] = None
+                        if fd is not None:
+                            try:
+                                os.close(fd)
+                                if not closed(fd):
+                                    self.known_close = False
+                            except OSError:
+                                self.known_close = False
+                    return self.known_close
+
+            # Exact one-event stock-only wrapper. No process or Git operation.
+            import json
+            import re
+            import resource
+            import sys
+
+
+            REPO = "strmt7/FlitzZip"
+            PARENT = "6463d4a8ececaf7e62111473128ca2e857153a16"
+            WORKFLOW = ".github/workflows/flitz-private-history-raw-census.yml"
+            BASE_ENV = {
+                "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+                "HOME": "/nonexistent", "TMPDIR": "/nonexistent",
+            }
+            EVENT_FIELDS = (
+                "GITHUB_REPOSITORY", "GITHUB_REF", "GITHUB_SHA", "GITHUB_WORKFLOW_SHA",
+                "GITHUB_ACTOR", "GITHUB_TRIGGERING_ACTOR",
+                "GITHUB_WORKFLOW_REF", "GITHUB_EVENT_NAME", "GITHUB_RUN_ATTEMPT", "GITHUB_RUN_ID",
+                "GITHUB_WORKSPACE", "GITHUB_EVENT_PATH", "RUNNER_TEMP", "RUNNER_ENVIRONMENT",
+                "RUNNER_OS", "RUNNER_ARCH", "ImageVersion",
+            )
+
+
+            def strict_pairs(pairs):
+                out = {}
+                for key, value in pairs:
+                    need(key not in out, "EVENT_DUPLICATE")
+                    out[key] = value
+                return out
+
+
+            def event_read(path, owner):
+                row = path.lstat()
+                need(
+                    stat.S_ISREG(row.st_mode) and row.st_nlink == 1
+                    and (row.st_uid, row.st_gid) == owner
+                    and stat.S_IMODE(row.st_mode) in (0o600, 0o644)
+                    and 0 < row.st_size <= 2 * 1024**2,
+                    "EVENT_FILE",
+                )
+                before = mark(row)
+                fd = os.open(path, OPEN)
+                try:
+                    need(mark(os.fstat(fd)) == before, "EVENT_REPEAT")
+                    def take():
+                        need(os.lseek(fd, 0, os.SEEK_SET) == 0, "EVENT_SEEK")
+                        raw = bytearray()
+                        while len(raw) < row.st_size:
+                            block = os.read(fd, min(65536, row.st_size - len(raw)))
+                            need(bool(block), "EVENT_EOF")
+                            raw.extend(block)
+                        need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == before == mark(path.lstat()), "EVENT_REPEAT")
+                        return bytes(raw)
+                    raw = take()
+                    need(take() == raw, "EVENT_REPEAT")
+                    value = json.loads(raw, object_pairs_hook=strict_pairs)
+                finally:
+                    try:
+                        os.close(fd)
+                        need(closed(fd), "EVENT_CLOSE")
+                    except OSError as err:
+                        raise StockHold("EVENT_CLOSE") from err
+                return value
+
+
+            def event_guard(extra=()):
+                env = os.environ
+                width = len(PARENT)
+                need(
+                    sys.argv == ["-c"] and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode
+                    and sys.version_info[:3] == (3, 12, 3) and sys.executable == PYTHON
+                    and Path("/proc/self/exe").resolve(strict=True) == Path(PYTHON),
+                    "STOCK_RUNTIME",
+                )
+                need(set(env) == set(BASE_ENV) | set(EVENT_FIELDS) | set(extra), "ENV_ROSTER")
+                need(all(env[k] == v for k, v in BASE_ENV.items()), "BASE_ENV")
+                after = env["GITHUB_SHA"]
+                need(
+                    env["GITHUB_REPOSITORY"] == REPO and env["GITHUB_REF"] == "refs/heads/main"
+                    and env["GITHUB_ACTOR"] == "strmt7" and env["GITHUB_TRIGGERING_ACTOR"] == "strmt7"
+                    and env["GITHUB_EVENT_NAME"] == "push" and env["GITHUB_RUN_ATTEMPT"] == "1"
+                    and env["GITHUB_WORKFLOW_SHA"] == after
+                    and env["GITHUB_WORKFLOW_REF"] == REPO + "/" + WORKFLOW + "@refs/heads/main"
+                    and re.fullmatch(r"[0-9a-f]{" + str(width) + r"}", after) is not None
+                    and after != PARENT
+                    and env["RUNNER_ENVIRONMENT"] == "github-hosted" and env["RUNNER_OS"] == "Linux"
+                    and env["RUNNER_ARCH"] == "X64" and env["ImageVersion"] == IMAGE
+                    and re.fullmatch(r"[1-9][0-9]{0,31}", env["GITHUB_RUN_ID"]) is not None,
+                    "EVENT",
+                )
+                owner = (os.getuid(), os.getgid())
+                need(owner == (os.geteuid(), os.getegid()) and owner[0] > 0 and owner[1] > 0, "EVENT_OWNER")
+                tmp = Path("/home/runner/work/_temp")
+                folder = tmp / "_github_workflow"
+                event = folder / "event.json"
+                name = REPO.split("/")[1]
+                workspace = Path("/home/runner/work") / name / name
+                need(env["RUNNER_TEMP"] == str(tmp) and env["GITHUB_EVENT_PATH"] == str(event)
+                     and env["GITHUB_WORKSPACE"] == str(workspace), "EVENT_PATH")
+                for p in (Path("/"), Path("/home"), Path("/home/runner"), Path("/home/runner/work"), tmp, folder):
+                    row = p.lstat()
+                    need(stat.S_ISDIR(row.st_mode) and not row.st_mode & 0o022 and row.st_uid in (0, owner[0]), "EVENT_DIRECTORY")
+                ev = event_read(event, owner)
+                need(
+                    ev["before"] == PARENT and ev["after"] == after and ev["ref"] == "refs/heads/main"
+                    and ev["created"] is False and ev["forced"] is False and ev["deleted"] is False
+                    and ev["repository"]["full_name"] == REPO and ev["repository"]["private"] is False
+                    and ev["sender"]["login"] == "strmt7"
+                    and type(ev["commits"]) is list and len(ev["commits"]) == 1
+                    and ev["commits"][0]["id"] == after and ev["head_commit"]["id"] == after,
+                    "EVENT_BIND",
+                )
+                return after
+
+
+            def limits():
+                resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+                resource.setrlimit(resource.RLIMIT_AS, (768 * 1024**2, 768 * 1024**2))
+                resource.setrlimit(resource.RLIMIT_CPU, (150, 150))
+                resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024**2, 16 * 1024**2))
+                resource.setrlimit(resource.RLIMIT_NOFILE, (64, 64))
+
+
+            # Private proof transport. Exact held stock pins required before any subprocess.
+            import selectors
+            import signal
+            import subprocess
+            import tempfile
+            import time
+            import types
+
+
+            CORE_BYTES = 10821
+            CORE_SHA = "a701527ca1889ec791ffaa15ba43168df95e1fbb0d5381c8e57bdd7a01bc3800"
+            # Exact canonical stock rows from the independently measured stock-only event.
+            STOCK_ROWS_SHA = "30a40306b672d2cccfb927f1669500d8fc471ab8bfbcde8114168a9483f55a61"
+            PROFILE_BYTES = 11735
+            PROFILE_SHA = "3e0bdec2719b6932ff58a1858d7a30533cafec68ebcfc2e166d07c438d4708af"
+            URL = "https://github.com/" + REPO + ".git"
+            DIRECTS = []
+            ACTOR_DEADLINE = time.monotonic() + 230
+            PROOF_FIELDS = ("FLITZ_HISTORY_CORE", "FLITZ_HISTORY_PROFILE")
+            MAX_STAGE = 32 * 1024**2
+            MOUNTROOT = Path("/dev/shm")
+
+
+            def compact(value):
+                return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+            def digest(raw):
+                return hashlib.sha256(raw).hexdigest()
+
+
+            def source_literal(name, extent, expected):
+                value = os.environ[name].encode("ascii", "strict")
+                need(len(value) == extent and digest(value) == expected, "SOURCE_LITERAL")
+                return value
+
+
+            def terminal_status(pidfd, pid, deadline):
+                while True:
+                    row = os.waitid(os.P_PIDFD, pidfd, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                    if row is not None:
+                        need(row.si_pid == pid, "DIRECT_WAIT_ID")
+                        return row
+                    if time.monotonic() >= deadline:
+                        return None
+                    time.sleep(0.01)
+
+
+            def exact_rc(row):
+                if row.si_code == os.CLD_EXITED:
+                    return row.si_status
+                need(row.si_code in (os.CLD_KILLED, os.CLD_DUMPED), "DIRECT_STATUS")
+                return -row.si_status
+
+
+            def direct(argv, cwd, env, caps, request=None):
+                """Fixed direct parent; descendant/loader closure deliberately unassessed."""
+                need(len(DIRECTS) < 10 and argv[0] == GIT and all(type(x) is str for x in argv), "DIRECT_ARGV")
+                data = {"stdout": bytearray(), "stderr": bytearray()}
+                eof = set()
+                mem = child = pidfd = mux = None
+                status = None
+                retired = False
+                known = True
+                cause = "NATURAL"
+                deadline = min(time.monotonic() + 40, ACTOR_DEADLINE)
+                need(time.monotonic() < deadline, "DIRECT_DEADLINE")
+                try:
+                    try:
+                        if request is not None:
+                            need(type(request) is bytes and 0 < len(request) <= 524288, "DIRECT_INPUT")
+                            mem = os.memfd_create("flitz-history-private-request", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
+                            at = 0
+                            while at < len(request):
+                                n = os.write(mem, request[at:at + 65536])
+                                need(n > 0, "DIRECT_INPUT")
+                                at += n
+                            fcntl.fcntl(mem, fcntl.F_ADD_SEALS,
+                                        fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW | fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+                            need(fcntl.fcntl(mem, fcntl.F_GET_SEALS) == 15 and os.lseek(mem, 0, os.SEEK_SET) == 0, "DIRECT_SEAL")
+                        mux = selectors.DefaultSelector()
+                        child = subprocess.Popen(
+                            argv, executable=GIT, cwd=str(cwd), env=env,
+                            stdin=subprocess.DEVNULL if mem is None else mem,
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            close_fds=True, start_new_session=True,
+                        )
+                        pidfd = os.pidfd_open(child.pid, 0)
+                        need(fcntl.fcntl(pidfd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC, "DIRECT_PIDFD")
+                        for name in data:
+                            pipe = getattr(child, name)
+                            os.set_blocking(pipe.fileno(), False)
+                            mux.register(pipe, selectors.EVENT_READ, name)
+                        while mux.get_map():
+                            remaining = deadline - time.monotonic()
+                            if remaining <= 0:
+                                cause = "WALL"
+                                break
+                            for key, _ in mux.select(min(0.1, remaining)):
+                                name = key.data
+                                room = caps[name] + 1 - len(data[name])
+                                need(room > 0, "DIRECT_CAP")
+                                try:
+                                    block = os.read(key.fileobj.fileno(), min(65536, room))
+                                except BlockingIOError:
+                                    continue
+                                if block:
+                                    data[name].extend(block)
+                                    if len(data[name]) > caps[name]:
+                                        cause = "CAP"
+                                        break
+                                else:
+                                    eof.add(name)
+                                    mux.unregister(key.fileobj)
+                            if cause != "NATURAL":
+                                break
+                        if cause == "NATURAL":
+                            status = terminal_status(pidfd, child.pid, deadline)
+                            if status is None:
+                                cause = "WALL"
+                    except Exception:
+                        cause = "CAPTURE"
+                        if child is None:
+                            known = False
+                    # A pidfd identifies only the still-owned direct process. No numeric
+                    # signal/group query is made after reaping or to any descendant.
+                    if child is not None and pidfd is not None:
+                        try:
+                            if status is None:
+                                status = terminal_status(pidfd, child.pid, time.monotonic())
+                            if status is None and cause != "NATURAL":
+                                try:
+                                    signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+                                except ProcessLookupError:
+                                    pass
+                                status = terminal_status(pidfd, child.pid, time.monotonic() + 3)
+                            if status is not None:
+                                want = exact_rc(status)
+                                got = child.wait(timeout=1)
+                                retired = got == want
+          FLITZ_HISTORY_PROOF_B: |2
+                        except Exception:
+                            known = False
+                    if child is not None and not retired:
+                        known = False
+                    if mem is not None and cause == "NATURAL":
+                        need(os.lseek(mem, 0, os.SEEK_CUR) == len(request), "DIRECT_INPUT_CONSUME")
+                finally:
+                    if mux is not None:
+                        n = None
+                        try:
+                            n = mux.fileno()
+                        except Exception:
+                            known = False
+                        try:
+                            mux.close()
+                            if n is None or not closed(n):
+                                known = False
+                        except Exception:
+                            known = False
+                    if child is not None:
+                        for pipe in (child.stdout, child.stderr):
+                            if pipe is not None:
+                                try:
+                                    n = pipe.fileno()
+                                    pipe.close()
+                                    if not closed(n):
+                                        known = False
+                                except Exception:
+                                    known = False
+                    for fd in (pidfd, mem):
+                        if fd is not None:
+                            try:
+                                os.close(fd)
+                                if not closed(fd):
+                                    known = False
+                            except Exception:
+                                known = False
+                    DIRECTS.append({
+                        "ordinal": len(DIRECTS), "created": child is not None,
+                        "natural": cause == "NATURAL", "cause": cause, "retired": retired,
+                        "dualEOF": eof == set(data), "knownClose": known,
+                        "rc": None if child is None else child.returncode,
+                        "descendantCoverage": "UNASSESSED",
+                    })
+                need(
+                    known and retired and eof == set(data) and cause == "NATURAL"
+                    and child.returncode == 0,
+                    "DIRECT_HOLD",
+                )
+                return bytes(data["stdout"]), bytes(data["stderr"])
+
+
+            def git_env(network, trace, tmp=None):
+                need(not os.path.lexists("/nonexistent") and not os.path.lexists("/.git"), "FIXED_ABSENCE")
+                env = BASE_ENV | {
+                    "GIT_EXEC_PATH": CORE,
+                    "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+                    "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_TERMINAL_PROMPT": "0",
+                    "GIT_PROTOCOL_FROM_USER": "0", "GIT_ALLOW_PROTOCOL": "https" if network else "",
+                    "GIT_NO_LAZY_FETCH": "1", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_OPTIONAL_LOCKS": "0",
+                    "GIT_CEILING_DIRECTORIES": "/",
+                }
+                # No GIT_SSL_NO_VERIFY variable, and fixed sslVerify=true in argv.
+                if trace:
+                    env["GIT_TRACE_PACKET"] = "1"
+                if tmp is not None:
+                    env["TMPDIR"] = str(tmp)
+                return env
+
+
+            def git_prefix():
+                return [
+                    GIT, "--no-replace-objects", "--no-lazy-fetch",
+                    "-c", "protocol.version=2", "-c", "protocol.allow=never", "-c", "protocol.https.allow=always",
+                    "-c", "credential.helper=", "-c", "http.proxy=", "-c", "http.followRedirects=false",
+                    "-c", "http.sslVerify=true", "-c", "http.sslCAInfo=" + CA,
+                    "-c", "core.hooksPath=/nonexistent", "-c", "gc.auto=0",
+                    "-c", "maintenance.auto=false", "-c", "fetch.writeCommitGraph=false",
+                    "-c", "fetch.unpackLimit=1", "-c", "pack.writeReverseIndex=false",
+                    "-c", "pack.threads=1", "-c", "fetch.parallel=1",
+                    "-c", "fetch.fsckObjects=true", "-c", "transfer.fsckObjects=true",
+                ]
+
+
+            def packet_lines(raw, direction, prefix):
+                pattern = rb" packet:[ \t]+[A-Za-z0-9_.-]+" + direction + rb" " + prefix + rb"([^\r\n]*)$"
+                return re.findall(pattern, raw, re.MULTILINE)
+
+
+            def remote_head(after, fmt):
+                out, trace = direct(
+                    git_prefix() + ["ls-remote", "--heads", "--tags", URL],
+                    Path("/"), git_env(True, True), {"stdout": 4096, "stderr": 262144},
+                )
+                need(out == (after + "\trefs/heads/main\n").encode("ascii"), "REMOTE_HEAD")
+                versions = packet_lines(trace, b"<", b"version ")
+                caps = packet_lines(trace, b"<", b"fetch=")
+                formats = packet_lines(trace, b"<", b"object-format=")
+                need(
+                    bool(versions) and set(versions) == {b"2"}
+                    and bool(caps) and all(b"filter" in c.split(b" ") for c in caps)
+                    and bool(formats) and set(formats) == {fmt.encode("ascii")},
+                    "REMOTE_FILTER",
+                )
+                return True
+
+
+            def mount_root():
+                row = MOUNTROOT.lstat()
+                need(stat.S_ISDIR(row.st_mode) and row.st_uid == row.st_gid == 0 and stat.S_IMODE(row.st_mode) == 0o1777,
+                     "TMPFS_ROOT")
+                fd = os.open("/proc/self/mountinfo", OPEN)
+                try:
+                    raw = bytearray()
+                    while len(raw) <= 262144:
+                        block = os.read(fd, min(65536, 262145 - len(raw)))
+                        if not block:
+                            break
+                        raw.extend(block)
+                    need(len(raw) <= 262144 and raw.endswith(b"\n"), "MOUNTINFO_CAP")
+                    found = []
+                    for line in raw.splitlines():
+                        left, sep, right = line.partition(b" - ")
+                        fields = left.split(b" ")
+                        tail = right.split(b" ")
+                        if len(fields) >= 6 and fields[4] == b"/dev/shm":
+                            need(sep and len(tail) == 3, "MOUNTINFO")
+                            found.append((fields[5].split(b","), tail[0]))
+                    need(len(found) == 1 and found[0][1] == b"tmpfs" and b"rw" in found[0][0], "TMPFS_MOUNT")
+                finally:
+                    os.close(fd)
+                    need(closed(fd), "MOUNT_CLOSE")
+                v = os.statvfs(MOUNTROOT)
+                need(not v.f_flag & os.ST_RDONLY and v.f_bavail * v.f_frsize >= MAX_STAGE, "TMPFS_CAP")
+                return row.st_dev
+
+
+            def stage_dir():
+                dev = mount_root()
+                path = Path(tempfile.mkdtemp(prefix="flitz-history-proof-", dir=MOUNTROOT))
+                row = path.lstat()
+                need(
+                    path.parent == MOUNTROOT and re.fullmatch(r"flitz-history-proof-[a-z0-9_]{8}", path.name)
+                    and stat.S_ISDIR(row.st_mode) and stat.S_IMODE(row.st_mode) == 0o700
+                    and (row.st_uid, row.st_gid) == (os.getuid(), os.getgid()) and row.st_dev == dev,
+                    "TMPFS_STAGE",
+                )
+                return path, (row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid)
+
+
+            def stage_repeat(path, initial):
+                row = path.lstat()
+                need((row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid) == initial, "TMPFS_REPEAT")
+
+
+            def folder_names(path, cap):
+                row = path.lstat()
+                need(
+                    stat.S_ISDIR(row.st_mode) and (row.st_uid, row.st_gid) == (os.getuid(), os.getgid())
+                    and not row.st_mode & 0o022,
+                    "STAGE_DIRECTORY",
+                )
+                names = []
+                with os.scandir(path) as iterator:
+                    for entry in iterator:
+                        names.append(entry.name)
+                        need(len(names) <= cap, "STAGE_ROSTER")
+                return set(names)
+
+
+            def private_read(path, cap):
+                row = path.lstat()
+                need(
+                    stat.S_ISREG(row.st_mode) and row.st_nlink == 1
+                    and (row.st_uid, row.st_gid) == (os.getuid(), os.getgid())
+                    and not row.st_mode & 0o022 and 0 < row.st_size <= cap, "STAGE_FILE",
+                )
+                m = mark(row)
+                fd = os.open(path, OPEN)
+                try:
+                    need(mark(os.fstat(fd)) == m, "STAGE_REPEAT")
+                    raw = bytearray()
+                    while len(raw) < row.st_size:
+                        b = os.read(fd, min(65536, row.st_size - len(raw)))
+                        need(bool(b), "STAGE_EOF")
+                        raw.extend(b)
+                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == m == mark(path.lstat()), "STAGE_REPEAT")
+                    return bytes(raw)
+                finally:
+                    os.close(fd)
+                    need(closed(fd), "STAGE_CLOSE")
+
+
+            def bare_state(repo, fmt):
+                names = folder_names(repo, 7)
+                need({"HEAD", "config", "objects", "refs"} <= names <= {"HEAD", "config", "objects", "refs", "info", "hooks", "branches"}, "LOCAL_ROOT")
+                for optional in ("info", "hooks", "branches"):
+                    if optional in names:
+                        need(not folder_names(repo / optional, 0), "LOCAL_EXTRA")
+                need(folder_names(repo / "refs", 2) == {"heads", "tags"}, "LOCAL_REFS")
+                need(not folder_names(repo / "refs" / "heads", 0) and not folder_names(repo / "refs" / "tags", 0), "LOCAL_REFS")
+                for p in (repo/"packed-refs", repo/"FETCH_HEAD", repo/"shallow", repo/"commondir", repo/"logs",
+                          repo/"info"/"grafts", repo/"objects"/"info"/"alternates", repo/"objects"/"info"/"http-alternates"):
+                    need(not os.path.lexists(p), "LOCAL_ALIAS")
+                need(private_read(repo / "HEAD", 128) == b"ref: refs/heads/main\n", "LOCAL_HEAD")
+                config = private_read(repo / "config", 4096)
+                need(config.endswith(b"\n") and b"\r" not in config and b"\0" not in config, "LOCAL_CONFIG")
+                sections = {}
+                current = None
+                for line in config[:-1].split(b"\n"):
+                    if line in (b"[core]", b"[extensions]"):
+                        need(line not in sections, "LOCAL_CONFIG")
+                        current = line
+                        sections[current] = {}
+                        continue
+                    need(current is not None, "LOCAL_CONFIG")
+                    m = re.fullmatch(rb"[ \t]+([a-zA-Z]+)[ \t]*=[ \t]*([a-zA-Z0-9]+)", line)
+                    need(m is not None, "LOCAL_CONFIG")
+                    k, v = m.groups()
+                    k = k.lower()
+                    need(k not in sections[current], "LOCAL_CONFIG")
+                    sections[current][k] = v
+                exact = {b"[core]": {
+                    b"repositoryformatversion": b"0" if fmt == "sha1" else b"1",
+                    b"filemode": b"true", b"bare": b"true",
+                }}
+                if fmt == "sha256":
+                    exact[b"[extensions]"] = {b"objectformat": b"sha256"}
+                need(sections == exact, "LOCAL_CONFIG")
+                need(folder_names(repo / "objects", 2) == {"info", "pack"} and not folder_names(repo / "objects" / "info", 0),
+                     "LOCAL_OBJECT_ROSTER")
+
+
+            class PackHold:
+                def __init__(self):
+                    self.fds = [None] * 3
+                    self.details = [None] * 3
+                    self.known_close = True
+
+                def _digest(self, fd, p, initial):
+                    need(mark(os.fstat(fd)) == initial == mark(p.lstat()), "PACK_REPEAT")
+                    need(os.lseek(fd, 0, os.SEEK_SET) == 0, "PACK_SEEK")
+                    h = hashlib.sha256()
+                    at = 0
+                    while at < initial[6]:
+                        b = os.read(fd, min(65536, initial[6] - at))
+                        need(bool(b), "PACK_EOF")
+                        h.update(b)
+                        at += len(b)
+                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == initial == mark(p.lstat()), "PACK_REPEAT")
+                    return h.hexdigest()
+
+                def open(self, repo, fmt):
+                    path = repo / "objects" / "pack"
+                    names = folder_names(path, 3)
+                    width = 40 if fmt == "sha1" else 64
+                    need(len(names) == 3 and all(re.fullmatch(r"pack-[0-9a-f]{" + str(width) + r"}\.(pack|idx|promisor)", x)
+                                               for x in names), "PACK_ROSTER")
+                    bases = {x.rsplit(".", 1)[0] for x in names}
+                    need(len(bases) == 1 and {x.rsplit(".", 1)[1] for x in names} == {"pack", "idx", "promisor"}, "PACK_ROSTER")
+                    total = 0
+                    for i, name in enumerate(sorted(names)):
+                        p = path / name
+                        row = p.lstat()
+                        need(
+                            stat.S_ISREG(row.st_mode) and row.st_nlink == 1
+                            and (row.st_uid, row.st_gid) == (os.getuid(), os.getgid())
+                            and not row.st_mode & 0o022 and 0 <= row.st_size <= 16 * 1024**2
+                            and (name.endswith(".promisor") or row.st_size > 0),
+                            "PACK_FILE",
+                        )
+                        total += row.st_size
+                        need(total <= MAX_STAGE, "PACK_CAP")
+                        initial = mark(row)
+                        self.details[i] = (p, initial, "")
+                        self.fds[i] = os.open(p, OPEN)
+                        self.details[i] = (p, initial, self._digest(self.fds[i], p, initial))
+                    self.repeat()
+
+                def repeat(self):
+                    for i, fd in enumerate(self.fds):
+                        need(fd is not None, "PACK_STATE")
+                        p, initial, h = self.details[i]
+                        need(self._digest(fd, p, initial) == h, "PACK_REPEAT")
+                    need(folder_names(self.details[0][0].parent, 3) == {row[0].name for row in self.details}, "PACK_ROSTER_REPEAT")
+                    return True
+
+                def close(self):
+                    for i in range(len(self.fds) - 1, -1, -1):
+                        fd = self.fds[i]
+                        self.fds[i] = None
+                        if fd is not None:
+                            try:
+                                os.close(fd)
+                                if not closed(fd):
+                                    self.known_close = False
+                            except OSError:
+                                self.known_close = False
+                    return self.known_close
+
+
+            def local_git(repo, args, caps, request=None):
+                return direct(
+                    git_prefix() + ["--git-dir=" + str(repo), *args],
+                    repo.parent, git_env(False, False, repo.parent), caps, request,
+                )
+
+
+            def receive_objects(stage, after, fmt, core, count, packs):
+                template = stage / "empty-template"
+                os.mkdir(template, 0o700)
+                need(not folder_names(template, 0), "TEMPLATE")
+                repo = stage / "repo.git"
+                out, err = direct(
+                    git_prefix() + [
+                        "init", "--bare", "--initial-branch=main", "--ref-format=files",
+                        "--object-format=" + fmt, "--template=" + str(template), str(repo),
+                    ],
+                    stage, git_env(False, False, stage), {"stdout": 4096, "stderr": 4096},
+                )
+                need(not err and bool(out), "INIT_STDIO")
+                bare_state(repo, fmt)
+                need(not folder_names(repo / "objects" / "pack", 0), "INIT_PACK")
+                out, trace = direct(
+                    git_prefix() + [
+                        "--git-dir=" + str(repo),
+                        "-c", "remote.origin.url=" + URL, "-c", "remote.origin.promisor=true",
+                        "-c", "remote.origin.partialclonefilter=tree:0",
+                        "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=",
+                        "--no-auto-maintenance", "--no-write-commit-graph",
+                        "--no-recurse-submodules", "--no-progress", "--filter=tree:0",
+                        "origin", after,
+                    ],
+                    stage, git_env(True, True, stage), {"stdout": 4096, "stderr": 262144},
+                )
+                need(not out and b"filtering not recognized" not in trace and b"ignoring filter" not in trace, "FETCH_STDIO")
+                need(
+                    bool(packet_lines(trace, b">", b"filter tree:0"))
+                    and set(packet_lines(trace, b">", b"filter tree:0")) == {b""}
+                    and set(packet_lines(trace, b">", b"want ")) == {after.encode("ascii")},
+                    "FETCH_FILTER_WANT",
+                )
+                bare_state(repo, fmt)
+                packs.open(repo, fmt)
+                caps = {"stdout": 524288, "stderr": 4096}
+                lsarg = ["cat-file", "--batch-all-objects", "--batch-check=%(objectname) %(objecttype) %(objectsize)"]
+                roster_raw, err = local_git(repo, lsarg, caps)
+                need(not err, "ROSTER_STDERR")
+                roster = core.parse_roster(roster_raw, fmt, count)
+                req = b"".join((oid + "\n").encode("ascii") for oid in roster)
+                expected_tape = sum(len(f"{oid} commit {size}\n".encode("ascii")) + size + 1 for oid, size in roster.items())
+                need(expected_tape <= 9 * 1024**2, "BATCH_EXPECTED_CAP")
+                batarg = ["cat-file", "--batch"]
+                tape, err = local_git(repo, batarg, {"stdout": expected_tape, "stderr": 4096}, req)
+                need(not err and len(tape) == expected_tape, "BATCH_STDIO")
+                raw = core.parse_batch(tape, fmt, roster)
+                bare_state(repo, fmt)
+                packs.repeat()
+                repeat, err = local_git(repo, lsarg, caps)
+                need(not err and repeat == roster_raw, "ROSTER_REPEAT")
+                repeat, err = local_git(repo, batarg, {"stdout": expected_tape, "stderr": 4096}, req)
+                need(not err and repeat == tape, "BATCH_REPEAT")
+                need(core.parse_batch(repeat, fmt, roster) == raw, "RAW_REPEAT")
+                bare_state(repo, fmt)
+                packs.repeat()
+                return raw
+
+
+            def proof_entry():
+                phase = "entry"
+                holder = HeldStock()
+                packs = PackHold()
+                event_close = False
+                positive = False
+                core = None
+                cause = "UNEXPECTED"
+                result = {
+                    "state": "HOLD", "profile": "PRIVATE_NATIVE_RAW_HISTORY_CENSUS",
+                    "refMutation": False, "rawBodyExport": False,
+                    "publicBackup": False, "paidToolRequested": False, "runnerClass": "STANDARD_PUBLIC_FREE",
+                    "remoteReadAttempted": False, "localStageCreationAttempted": False, "localStageCreated": False,
+                    "stockRepeat": False, "rawRepeat": False, "noLocalCommitRefs": False,
+                    "loaderClosure": "UNASSESSED", "descendantCoverage": "UNASSESSED",
+                    "rights": "UNASSESSED", "stageDisposal": "HOSTED_TEARDOWN_UNASSESSED",
+                }
+                try:
+                    limits()
+                    phase = "event"
+                    after = event_guard(PROOF_FIELDS)
+                    event_close = True
+                    result["event"] = after
+                    phase = "source"
+                    core_raw = source_literal(PROOF_FIELDS[0], CORE_BYTES, CORE_SHA)
+                    profile_raw = source_literal(PROOF_FIELDS[1], PROFILE_BYTES, PROFILE_SHA)
+                    profile = json.loads(profile_raw, object_pairs_hook=strict_pairs)
+                    need(
+                        type(profile) is dict and profile["head"] == PARENT
+                        and profile["format"] == ("sha1" if len(PARENT) == 40 else "sha256"),
+                        "PROFILE_BIND",
+                    )
+                    fmt = profile["format"]
+                    core = types.ModuleType("flitz_zip_history_census")
+                    exec(compile(core_raw, "<held-original-history-core>", "exec"), core.__dict__)
+                    phase = "stock"
+                    rows = holder.open()
+                    need(
+                        STOCK_ROWS_SHA != "0" * 64 and digest(compact(rows)) == STOCK_ROWS_SHA,
+                        "STOCK_PROOF_PIN",
+                    )
+                    phase = "remote-before"
+                    result["remoteReadAttempted"] = True
+                    need(remote_head(after, fmt), "REMOTE_BEFORE")
+                    phase = "stage"
+                    result["localStageCreationAttempted"] = True
+                    stage, stamp = stage_dir()
+                    result["localStageCreated"] = True
+                    phase = "objects"
+                    expected = profile["count"] + 1
+                    raw = receive_objects(stage, after, fmt, core, expected, packs)
+                    stage_repeat(stage, stamp)
+                    result["rawRepeat"] = True
+                    result["noLocalCommitRefs"] = True
+                    phase = "census"
+                    census = core.census(profile, raw, after)
+                    need(census["state"] == "EXACT_RAW_HISTORY_CENSUS" and census["nativeAll"] and not census["mappingAttempted"], "CENSUS")
+                    del raw
+                    phase = "remote-after"
+                    need(remote_head(after, fmt), "REMOTE_AFTER")
+                    stage_repeat(stage, stamp)
+                    phase = "repeat"
+                    need(packs.repeat() and holder.repeat(), "FINAL_REPEAT")
+                    result["stockRepeat"] = True
+                    positive = True
+                except StockHold as err:
+                    cause = str(err)
+                except Exception as err:
+                    if core is not None and type(err) is core.__dict__.get("Hold"):
+                        cause = str(err)
+                    else:
+                        cause = "UNEXPECTED"
+                finally:
+                    # Private tmpfs Git object data is never uploaded, exported or used as
+                    # a retained backup. Local filesystem disposal is hosted teardown,
+                    # not falsely asserted as complete descendant retirement or erasure.
+                    pack_close = packs.close()
+                    stock_close = holder.close()
+                    result["knownLocalClose"] = (
+                        positive and event_close and pack_close and stock_close
+                        and all(r["knownClose"] and r["retired"] and r["dualEOF"] and r["natural"] for r in DIRECTS)
+                    )
+                    result["directs"] = DIRECTS
+                if positive and result["knownLocalClose"] and result["rawRepeat"] and result["stockRepeat"]:
+                    result["state"] = "PASS"
+                    result["census"] = census
+                else:
+                    result["phase"] = phase
+                    result["reason"] = cause
+                print(json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+                return 0 if result["state"] == "PASS" else 78
+
+
+            if __name__ == "__main__":
+                sys.exit(proof_entry())
+          FLITZ_HISTORY_CORE: |2
+            """Inert independent raw Git DAG census. No identity mapping or ref effects.
+
+            Original raw native objects only. Known historical subset and current overlays
+            are hash-pinned; eleven prior metadata-only roles are compared, not rewritten.
+            Outputs only public OIDs, strong body digests, counts and finite relations.
+            """
+            import hashlib
+            import json
+            import re
+
+
+            class Hold(ValueError):
+                """Finite nonrevealing model refusal."""
+
+
+            def need(ok, code):
+                if not ok:
+                    raise Hold(code)
+
+
+            def strong(raw):
+                return hashlib.sha256(raw).hexdigest()
+
+
+            def native(fmt, raw):
+                framed = b"commit " + str(len(raw)).encode("ascii") + b"\0" + raw
+                if fmt == "sha1":
+                    return hashlib.sha1(framed, usedforsecurity=False).hexdigest()
+                need(fmt == "sha256", "FORMAT")
+                return strong(framed)
+
+
+            def hexid(value, width):
+                return type(value) is str and re.fullmatch(r"[0-9a-f]{" + str(width) + r"}", value) is not None
+
+
+            def records(domain, rows):
+                h = hashlib.sha256(b"flitz-history-preview/1 " + domain + b"\0")
+                for row in rows:
+                    h.update(str(len(row)).encode("ascii") + b"\0")
+                    h.update(row)
+                return h.hexdigest()
+
+
+            def corpus(raws):
+                return records(
+                    b"corpus",
+                    (
+                        f"{oid} {len(body)} {strong(body)}".encode("ascii")
+                        for oid, body in sorted(raws.items())
+                    ),
+                )
+
+
+            def parse_identity(line, role):
+                p = role + b" "
+                need(line.startswith(p), "ROLE")
+                m = re.fullmatch(rb"([^\r\n\0<>]+ <[^<>\r\n\0]+>) (-?[0-9]{1,20} [+-][0-9]{4})", line[len(p):])
+                need(m is not None, "ROLE_GRAMMAR")
+                identity, stamp = m.groups()
+                t, zone = stamp.split(b" ")
+                need(
+                    len(identity) <= 1024
+                    and -(2**63) <= int(t) <= 2**64 - 1
+                    and int(zone[1:3]) <= 23
+                    and int(zone[3:]) <= 59,
+                    "ROLE_STAMP",
+                )
+                return identity, stamp
+
+
+            def parse_roster(raw, fmt, expected):
+                width = 40 if fmt == "sha1" else 64
+                need(fmt in ("sha1", "sha256") and type(raw) is bytes and 0 < len(raw) <= 524288, "ROSTER_EXTENT")
+                need(raw.endswith(b"\n"), "ROSTER_END")
+                rows = raw[:-1].split(b"\n")
+                need(len(rows) == expected and 0 < expected <= 4097, "ROSTER_COUNT")
+                result = {}
+                total = 0
+                for line in rows:
+                    parts = line.split(b" ")
+                    need(len(parts) == 3 and parts[1] == b"commit", "OBJECT_TYPE")
+                    oid = parts[0].decode("ascii", "strict")
+                    size = parts[2]
+                    need(hexid(oid, width) and oid not in result and re.fullmatch(rb"[1-9][0-9]{0,5}", size), "ROSTER_ROW")
+                    n = int(size)
+                    total += n
+                    need(n <= 524288 and total <= 8 * 1024**2, "ROSTER_CAP")
+                    result[oid] = n
+                return dict(sorted(result.items()))
+
+
+            def parse_batch(raw, fmt, roster):
+                need(type(raw) is bytes and len(raw) <= 9 * 1024**2, "BATCH_CAP")
+                at = 0
+                result = {}
+                for oid, n in roster.items():
+                    marker = f"{oid} commit {n}\n".encode("ascii")
+                    need(raw[at:at + len(marker)] == marker, "BATCH_HEADER")
+                    at += len(marker)
+                    need(at + n < len(raw) and raw[at + n:at + n + 1] == b"\n", "BATCH_BODY")
+                    body = raw[at:at + n]
+                    need(native(fmt, body) == oid, "BATCH_NATIVE")
+                    result[oid] = body
+                    at += n + 1
+                need(at == len(raw), "BATCH_TRAILING")
+                return result
+
+
+
+            def parse_commit(fmt, oid, raw):
+                need(fmt == "sha1" and hexid(oid, 40) and type(raw) is bytes and 0 < len(raw) <= 524288, "OBJECT")
+                need(native(fmt, raw) == oid, "NATIVE")
+                end = raw.find(b"\n\n", 0, 65538)
+                need(0 < end <= 65536, "HEADER")
+                header, message = raw[:end], raw[end + 2:]
+                need(b"\0" not in header and b"\r" not in header, "HEADER")
+                lines = header.split(b"\n")
+                need(3 <= len(lines) <= 2048 and lines[0].startswith(b"tree "), "HEADER")
+                tree = lines[0][5:].decode("ascii", "strict")
+                need(hexid(tree, 40), "TREE")
+                parents = []
+                at = 1
+                while at < len(lines) and lines[at].startswith(b"parent "):
+                    need(len(parents) < 32, "PARENT_CAP")
+                    oid_parent = lines[at][7:].decode("ascii", "strict")
+                    need(hexid(oid_parent, 40) and oid_parent not in parents, "PARENT")
+                    parents.append(oid_parent)
+                    at += 1
+                need(at + 1 < len(lines), "ROLE")
+                author, adate = parse_identity(lines[at], b"author")
+                committer, cdate = parse_identity(lines[at + 1], b"committer")
+                extras = lines[at + 2:]
+                keys = set()
+                prior = None
+                for line in extras:
+                    if line.startswith(b" "):
+                        need(prior is not None and prior != b"encoding", "EXTRA_CONTINUATION")
+                        continue
+                    key, sep, value = line.partition(b" ")
+                    need(
+                        sep == b" " and bool(value) and re.fullmatch(rb"[A-Za-z0-9-]{1,64}", key)
+                        and key not in (b"tree", b"parent", b"author", b"committer")
+                        and key not in keys and len(keys) < 64,
+                        "EXTRA",
+                    )
+                    keys.add(key)
+                    prior = key
+                return {
+                    "tree":tree, "parents":tuple(parents),
+                    "author":strong(author), "committer":strong(committer),
+                    "authorEpoch":int(adate.split(b" ")[0]), "committerEpoch":int(cdate.split(b" ")[0]),
+                    "message":strong(message), "signed":bool(keys & {b"gpgsig", b"gpgsig-sha256"}),
+                    "mergetag":b"mergetag" in keys, "extraCount":len(keys),
+                }
+
+
+            def ancestors(parts, head, cap):
+                todo = [head]
+                seen = set()
+                while todo:
+                    current = todo.pop()
+                    if current in seen:
+                        continue
+                    need(current in parts and len(seen) < cap, "REACHABLE")
+                    seen.add(current)
+                    todo.extend(parts[current]["parents"])
+                    need(len(todo) <= 65536, "EDGE_CAP")
+                return seen
+
+
+            def dag(parts, roster):
+                need(all(parent in roster for oid in roster for parent in parts[oid]["parents"]), "PARENT_CLOSURE")
+                waiting = {oid:len(parts[oid]["parents"]) for oid in roster}
+                children = {oid:[] for oid in roster}
+                for oid in roster:
+                    for parent in parts[oid]["parents"]:
+                        children[parent].append(oid)
+                queue = [oid for oid in roster if waiting[oid] == 0]
+                roots = len(queue)
+                at = 0
+                while at < len(queue):
+                    oid = queue[at]
+                    at += 1
+                    for child in children[oid]:
+                        waiting[child] -= 1
+                        if waiting[child] == 0:
+                            queue.append(child)
+                need(at == len(roster), "DAG_CYCLE")
+                return roots
+
+
+            def census(profile, raw, event_oid=None):
+                need(profile["format"] == "sha1", "FORMAT")
+                count = profile["count"]
+                base_count = profile["base_count"]
+                need(type(raw) is dict and len(raw) == count + int(event_oid is not None), "ROSTER")
+                need(all(type(b) is bytes for b in raw.values()) and 0 < count <= 4096
+                     and sum(len(b) for b in raw.values()) <= 8 * 1024**2, "CAP")
+                parts = {oid:parse_commit("sha1", oid, body) for oid, body in raw.items()}
+                head = profile["head"]
+                if event_oid is not None:
+                    need(event_oid in parts and parts[event_oid]["parents"] == (head,)
+                         and parts[event_oid]["author"] == parts[event_oid]["committer"] == profile["canonical_digest"]
+                         and parts[event_oid]["extraCount"] == 0, "EVENT_OBJECT")
+                closure = ancestors(parts, head, count)
+                need(len(closure) == count and set(raw) == closure | ({event_oid} if event_oid else set()), "CLOSURE")
+                need(dag(parts, closure) == 1 and parts[head]["tree"] == profile["tree"], "HEAD")
+                base = profile["base"]
+                base_set = ancestors(parts, base, base_count)
+                need(len(base_set) == base_count and base_set <= closure and dag(parts, base_set) == 1, "BASE_GRAPH")
+                unknown = {row["oid"]:row for row in profile["unknown"]}
+                need(len(unknown) == len(profile["unknown"]) == 11 and set(unknown) <= base_set, "UNKNOWN_ROSTER")
+                known = base_set - set(unknown)
+                known_raw = {oid:raw[oid] for oid in known}
+                need(
+                    len(known) == profile["known_count"] and sum(len(b) for b in known_raw.values()) == profile["known_bytes"]
+                    and corpus(known_raw) == profile["known_corpus"],
+                    "KNOWN_CORPUS",
+                )
+                need(
+                    {oid for oid in known if parts[oid]["signed"]} == set(profile["known_signed"]),
+                    "KNOWN_SIGNATURE",
+                )
+                resolved = []
+                metadata_matches = 0
+                for oid in sorted(unknown):
+                    want = unknown[oid]
+                    got = parts[oid]
+                    need(got["tree"] == want["tree"] and got["parents"] == tuple(want["parents"]), "UNKNOWN_GRAPH")
+                    role_match = (
+                        got["author"] == want["authorDigest"] and got["committer"] == want["committerDigest"]
+                        and got["authorEpoch"] == want["authorEpoch"] and got["committerEpoch"] == want["committerEpoch"]
+                    )
+                    message_match = got["message"] in want["messageDigests"]
+                    signed_match = got["signed"] == want["officialSigned"]
+                    joined = role_match and message_match and signed_match
+                    metadata_matches += int(joined)
+                    resolved.append({
+                        "oid":oid, "bodyBytes":len(raw[oid]), "bodySHA256":strong(raw[oid]),
+                        "normalizedRoleMatch":role_match, "normalizedMessageMatch":message_match,
+                        "signedHeaderMatch":signed_match, "extraHeaders":got["extraCount"],
+                    })
+                prior = base
+                seen_overlay = set()
+                for item in profile["overlays"]:
+                    oid = item["oid"]
+                    need(oid in closure - base_set and oid not in seen_overlay and item["parent"] == prior, "OVERLAY_ROSTER")
+                    got = parts[oid]
+                    need(
+                        got["parents"] == (prior,) and got["tree"] == item["tree"] and got["extraCount"] == 0
+                        and got["author"] == got["committer"] == profile["canonical_digest"]
+                        and len(raw[oid]) == item["bytes"] and strong(raw[oid]) == item["bodySha"],
+                        "OVERLAY",
+                    )
+                    seen_overlay.add(oid)
+                    prior = oid
+                need(prior == head and seen_overlay == closure - base_set and sum(len(parts[o]["parents"]) > 1 for o in closure)
+                     == profile["merges"], "FINAL_GRAPH")
+                return {
+                    "state":"EXACT_RAW_HISTORY_CENSUS", "head":head, "tree":parts[head]["tree"],
+                    "commits":count, "rawBytes":sum(len(raw[o]) for o in closure),
+                    "rawCorpusSHA256":corpus({o:raw[o] for o in closure}), "knownMatches":len(known),
+                    "overlayMatches":len(seen_overlay), "previousUnknownRawRead":len(resolved),
+                    "resolved":resolved, "normalizedMetadataMatches":metadata_matches,
+                    "normalizedMetadataHolds":len(resolved)-metadata_matches,
+                    "signedHeaders":sum(parts[o]["signed"] for o in closure),
+                    "mergeCommits":profile["merges"], "nativeAll":True,
+                    "sourceAuthority":"EXTERNAL_PRECONDITION",
+                    "roleAuthority":"UNASSESSED_UNLINKED", "unlinkedRoles":profile["unlinked_roles"],
+                    "verifiedOwnerAliasCount":0, "identityChanges":False, "mappingAttempted":False,
+                    "copyrightTitle":"UNASSESSED", "rawBodyExport":False, "refMutation":False,
+                }
+          FLITZ_HISTORY_PROFILE: |2
+            {
+              "format": "sha1",
+              "head": "6463d4a8ececaf7e62111473128ca2e857153a16",
+              "tree": "f71384a3dc33cf2d1613cab32856954d8c07233d",
+              "count": 1360,
+              "base": "aef8072b3bcbcfef4ebe6be6aef6046efa8205c8",
+              "base_count": 1351,
+              "known_count": 1340,
+              "known_bytes": 538844,
+              "known_corpus": "6dc38a5390d12c9df4c8f51828824c3b8dff81e7332da6af8c4a68909fff65f4",
+              "known_signed": [
+                "0c430c73ba6708aa1adc12ee2f02232f60357259",
+                "ebc54f5166ec2241d756cd9fd03156597d063b0f",
+                "ced2ce3705b0c62cd8e346ebc17b1031ab70e9d3",
+                "3a35c32c8fedfc1c53bbeceba9730ace19574d81"
+              ],
+              "unknown": [
+                {
+                  "oid": "8a5a46d49a8b3ddaa7e4176950735434e3c3178d",
+                  "tree": "875e67bc2625b84bdac3cadc91c1a049f0cae1b3",
+                  "parents": [
+                    "f2a913541cf7633b667156e3dc8f553d0f3d35dc"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793059286,
+                  "committerEpoch": 1793059286,
+                  "messageDigests": [
+                    "89ec07043ac7aa16753ea75e69b3a159dd25b9fadd2b628717374bc3523bfaa6",
+                    "95f8b1df540f421917cf98dc45e6c381e468e7dd7200f0b8646bc4ea34831b38",
+                    "ae62ea29607633a98c14105a654ce4fc2e174c3982315b1f69f74875fb3b760b"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "f2a913541cf7633b667156e3dc8f553d0f3d35dc",
+                  "tree": "fe24c976a21d87f945a7c928c36a14abe1bd039d",
+                  "parents": [
+                    "e204b179c26660a971a1f3dcc4edd9c6f9ee1984"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793057436,
+                  "committerEpoch": 1793057436,
+                  "messageDigests": [
+                    "991e60419953769c5f2b689d8d128737598e61cc949f87fdcad2d23e37a24dcc",
+                    "0bde85ffbd8e64a681460fc351aa693a94c8f879d8f2b9eae55d0eed31451a3a",
+                    "9c5959e61d219a5c3dd136e9635078d165907cc565363b16d665325d9ed792d3"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "e204b179c26660a971a1f3dcc4edd9c6f9ee1984",
+                  "tree": "3eb3f982be75122c0e2fafc2b89414d3de45945d",
+                  "parents": [
+                    "4e6a1bb0d144611a09dcbc65276faa676e923882"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793057111,
+                  "committerEpoch": 1793057111,
+                  "messageDigests": [
+                    "23fa26e94a9539cf0d7f74b84468fc4a6a4fff3f89aff27e86b01b8276ee40b2",
+                    "6f5422065f2cc30a6807e6b20db5bbd06e3fe0cea623cb43da06e97e11820915",
+                    "fc2a2f2d30e01657ad599e569b7f281b68a0991bd4e061ec47e81b7713f72f89"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "4e6a1bb0d144611a09dcbc65276faa676e923882",
+                  "tree": "6961c4b1996f5a6dc43a9e5165a86c77dfe37bef",
+                  "parents": [
+                    "b1bab7271cc7f8dfc851bfe6809945227fc5027d"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793056278,
+                  "committerEpoch": 1793056278,
+                  "messageDigests": [
+                    "de97c92ca87d431fb09b893a6e99c2b6eab0b9e45f95042ab8c0d77b7c92bad6",
+                    "c31e5764540557d856b1c8eef7581fe869950ab608a1779253424d22e398bbf0",
+                    "cd8bb02bee703fb8c961fa3f451c96fc18eb1064cd8edf4fc04bfaba27cbe6a6"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "b1bab7271cc7f8dfc851bfe6809945227fc5027d",
+                  "tree": "f3ead2e18f8a20564fc2167fdf4ad814028a523a",
+                  "parents": [
+                    "7087c379858ad652795cf970d75cbf5836580fc7"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793054867,
+                  "committerEpoch": 1793054867,
+                  "messageDigests": [
+                    "f99bb1052f5ccf73b9c9976b05818e0830489f3f4927ae3c0fb7e5bc02058917",
+                    "e79530a5a5357c98c3b7d1d44a84f092f7b8c0188cb4777ea6121e2345223966",
+                    "75f12502c2ba6cd2d6759f90388eadde36eb5533d67cdfec31a6a5d719d355b5"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "7087c379858ad652795cf970d75cbf5836580fc7",
+                  "tree": "a2949008cb42a8d2b5b234099912e6dc09defa98",
+                  "parents": [
+                    "b571720a9d677a5ccb07f5df87e2ccff8243e29c"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793053007,
+                  "committerEpoch": 1793053007,
+                  "messageDigests": [
+                    "4bc8b039563259af247a02817883343f42291f72a52930551adb4eea19c541c8",
+                    "878ba8d628e0dda568f4418e0132ae80982aa87a7fdc3b4d2cd91788ae5137c6",
+                    "75897e9e28d347d80ea280e55e6c932fccde9b9ef2298d11b6176b46c12ab752"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "b571720a9d677a5ccb07f5df87e2ccff8243e29c",
+                  "tree": "4472625687a915ee3e7be1e57d8b4c6734b74327",
+                  "parents": [
+                    "fb4a182173a8c8006aa25030b1a974c0245922cb"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793051665,
+                  "committerEpoch": 1793051665,
+                  "messageDigests": [
+                    "04e6db13762f55bc664a33ba4da009424ab907975f246f0b72ef1238bf0ad2ab",
+                    "9494a975e48b2f85e26d03855ce986736bcbbb05fc1f3c86cfb73e2e7566e0a6",
+                    "d364175fb5b24d0becfe56b25deeb452cbd0d3e1a48a6ec1de5331daa6911ccb"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "fb4a182173a8c8006aa25030b1a974c0245922cb",
+                  "tree": "834c1b028f4a843c9ecd754bda0b52027f0675a8",
+                  "parents": [
+                    "2ad571dcb76b000edc5584013013fd044004837b"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793050374,
+                  "committerEpoch": 1793050374,
+                  "messageDigests": [
+                    "c08aaabd6db4f3129a11e0bb9822556bc56ffc53d79b35c5324e32e5caafae92",
+                    "cbb3ffa2b070f2155ec34475271d693a7c534558665708a5f4d0fb96baefb119",
+                    "b2ca06c06ee4e2264eeed733476c7fd6c07b07df2dd0b31d63009c5d81d7a403"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "2ad571dcb76b000edc5584013013fd044004837b",
+                  "tree": "a0f86d856daa8238d02a352af66b0992626a91bc",
+                  "parents": [
+                    "9dbcbb263fe3e10f8250e7a2e794005106821107"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "authorEpoch": 1793046608,
+                  "committerEpoch": 1793046608,
+                  "messageDigests": [
+                    "74101c40331126462ebe775882b4873a33d52a41681a625b68c1a5588225e3c3",
+                    "2ce95afd31d26c0a30364de595036586c8261331c961e9486b596345f7feaa00",
+                    "6a8e466acd61c9a8f69ad45ffc31a3b197446c194058012555f99f09fbb05db9"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "0cee37559d35fb21bbb2afa0b74ca6f924e9c5a6",
+                  "tree": "3573f22428e6f088251a4b722007a6c58f2d0ed5",
+                  "parents": [
+                    "9b84f5df82f9ff305564cec5c11de5a1daedef51",
+                    "d9714e8f2bb008bfdffcf49dfc70bb93e05f9d54"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "42fcc3ed5b24c4780bbcecb719d07dcef72a5881fdb8cdf8ee334b412f107c5b",
+                  "authorEpoch": 1791920042,
+                  "committerEpoch": 1791920042,
+                  "messageDigests": [
+                    "288786154f5fcf84fbf137eaf940902223db0e860bc66d640fb505742261b252",
+                    "6e1ba618e9ceb00c97d0a62f3d1d1011e28d6c138fb8482bfd4568c4130a97e0",
+                    "2f7a6977fff6e9f43d1ce0d37f1eb1ad09ab70d424e54982b1059e36b96e8995"
+                  ],
+                  "officialSigned": false
+                },
+                {
+                  "oid": "9b84f5df82f9ff305564cec5c11de5a1daedef51",
+                  "tree": "0d2abbd206d0d382bcc07dd3f0a916f25b496abf",
+                  "parents": [
+                    "8f07255e8c70129e4fc6be5722d98e6b8c94abea",
+                    "dc2cbe4d60d7e0ed04f8b8ddae243a64682194b2"
+                  ],
+                  "authorDigest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+                  "committerDigest": "42fcc3ed5b24c4780bbcecb719d07dcef72a5881fdb8cdf8ee334b412f107c5b",
+                  "authorEpoch": 1791920033,
+                  "committerEpoch": 1791920033,
+                  "messageDigests": [
+                    "89c43983f187b299c2e1da191036cf295b7801a245c8d3a0b80e7c011e8f7d52",
+                    "2cd9780f8ae252c8da64aa6c31184a8757de46b831f87250995c16642b1465b6",
+                    "b071b61e47b966ba74026004fb833f31107eaa5bc1cc3d405d09c3930802997f"
+                  ],
+                  "officialSigned": false
+                }
+              ],
+              "canonical_digest": "d86388f4d75f943ade17cf84d428c0e330f19c94e94cb88dcfc55657d9fcd8c1",
+              "overlays": [
+                {
+                  "oid": "c2616ea4bd1130f88094c196f258a3aea0d83c12",
+                  "tree": "367434695b4100bd86f33c7cbba5b0daa2f34176",
+                  "parent": "aef8072b3bcbcfef4ebe6be6aef6046efa8205c8",
+                  "bytes": 410,
+                  "bodySha": "76e5854eb95abef999a7201ce417b5b8a9ef21742f98e15c113da054b29ac73e"
+                },
+                {
+                  "oid": "0db95498b66aa9a1283930a6dedf4ef17367f0bf",
+                  "tree": "8f3060844ec9abf1ae682b564b0e025671185180",
+                  "parent": "c2616ea4bd1130f88094c196f258a3aea0d83c12",
+                  "bytes": 467,
+                  "bodySha": "14818bf470b6921ceaf4322c6a39eae841f2b23f9e2f198e70b44d63fb2ce613"
+                },
+                {
+                  "oid": "10f39411ff56b7466e7369eceab816c817dd503a",
+                  "tree": "ea52e85f9b3910c2ec1ca2f4a030269e3ca44fb2",
+                  "parent": "0db95498b66aa9a1283930a6dedf4ef17367f0bf",
+                  "bytes": 307,
+                  "bodySha": "2d063ec8309f04cec91dd38b9cf880f75fef1938868eaf4e664bd0dfde9e140e"
+                },
+                {
+                  "oid": "12113a062f78a028e582d6514bca1daa03080990",
+                  "tree": "2edc875ca0d8fce618e41236d601c823160b8168",
+                  "parent": "10f39411ff56b7466e7369eceab816c817dd503a",
+                  "bytes": 311,
+                  "bodySha": "798775327e3933bcb286d9efc7830192f09e1ad2a4b72211d3cc2b6dd7a37cbd"
+                },
+                {
+                  "oid": "4abbdf4355910e52d6b6d3ab12068f9a14592597",
+                  "tree": "1f518e4f7401d57a5cfacc6826f94a33edf05329",
+                  "parent": "12113a062f78a028e582d6514bca1daa03080990",
+                  "bytes": 312,
+                  "bodySha": "9acac1558ccfb23b5aed06f37ebd148933932dc1288ac572627441feb7312aad"
+                },
+                {
+                  "oid": "0fd0dc943b60dfcc8a2fa4550c1b7587690762b1",
+                  "tree": "08f6f5232753ef3755a7aabae51bf6de9eee0a33",
+                  "parent": "4abbdf4355910e52d6b6d3ab12068f9a14592597",
+                  "bytes": 316,
+                  "bodySha": "6535bdd652fb84ff74eb1626ce497ebab40ab1dde6189ae03b6a50e281e74ec5"
+                },
+                {
+                  "oid": "bd4d181c69af6c715343d8bbabfb88eb4d89faa4",
+                  "tree": "d3ba7dc435376a040d600f65358784a56d562b8f",
+                  "parent": "0fd0dc943b60dfcc8a2fa4550c1b7587690762b1",
+                  "bytes": 319,
+                  "bodySha": "d5dc1ac3680aa278b7c18f6249d0608b3d05435b088c3998136068d49de88114"
+                },
+                {
+                  "oid": "6fee50a963337fddc7e21dce6a3db64e12309d5d",
+                  "tree": "37bde395f35ff2baa047dab03a02f0509754c36d",
+                  "parent": "bd4d181c69af6c715343d8bbabfb88eb4d89faa4",
+                  "bytes": 323,
+                  "bodySha": "bd4ac814763481566872b6f3806775da3c5683d9908fe7206b03fc773ff88208"
+                },
+                {
+                  "oid": "6463d4a8ececaf7e62111473128ca2e857153a16",
+                  "tree": "f71384a3dc33cf2d1613cab32856954d8c07233d",
+                  "parent": "6fee50a963337fddc7e21dce6a3db64e12309d5d",
+                  "bytes": 321,
+                  "bodySha": "b7ad7105b82891034ef14537411dfadf90108529c18641c8e1e1074331b7b5f7"
+                }
+              ],
+              "merges": 9,
+              "unlinked_roles": 10
+            }
+        run: |2
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          actor="${FLITZ_HISTORY_PROOF_A}${FLITZ_HISTORY_PROOF_B}"
+          exec /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
+            "GITHUB_REPOSITORY=${GITHUB_REPOSITORY:?}" \
+            "GITHUB_REF=${GITHUB_REF:?}" \
+            "GITHUB_SHA=${GITHUB_SHA:?}" \
+            "GITHUB_WORKFLOW_SHA=${GITHUB_WORKFLOW_SHA:?}" \
+            "GITHUB_ACTOR=${GITHUB_ACTOR:?}" \
+            "GITHUB_TRIGGERING_ACTOR=${GITHUB_TRIGGERING_ACTOR:?}" \
+            "GITHUB_WORKFLOW_REF=${GITHUB_WORKFLOW_REF:?}" \
+            "GITHUB_EVENT_NAME=${GITHUB_EVENT_NAME:?}" \
+            "GITHUB_RUN_ATTEMPT=${GITHUB_RUN_ATTEMPT:?}" \
+            "GITHUB_RUN_ID=${GITHUB_RUN_ID:?}" \
+            "GITHUB_WORKSPACE=${GITHUB_WORKSPACE:?}" \
+            "GITHUB_EVENT_PATH=${GITHUB_EVENT_PATH:?}" \
+            "RUNNER_TEMP=${RUNNER_TEMP:?}" \
+            "RUNNER_ENVIRONMENT=${RUNNER_ENVIRONMENT:?}" \
+            "RUNNER_OS=${RUNNER_OS:?}" \
+            "RUNNER_ARCH=${RUNNER_ARCH:?}" \
+            "ImageVersion=${ImageVersion:?}" \
+            "FLITZ_HISTORY_CORE=${FLITZ_HISTORY_CORE:?}" \
+            "FLITZ_HISTORY_PROFILE=${FLITZ_HISTORY_PROFILE:?}" \
+            /usr/bin/python3.12 -I -S -B -c "$actor"

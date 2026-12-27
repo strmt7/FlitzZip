@@ -1227,3 +1227,19 @@ and are not claimed as owner-original expression. This engineering source
 update does not establish commercial title, patent clearance, a release archive
 equivalence, advisory disposition, retail distribution, Store entitlement,
 signing, installation or submission authorization.
+
+## Private raw history exact parent census
+
+The newly authored original census transport and bounded inert raw-history
+observation expression in
+`.github/workflows/flitz-private-history-raw-census.yml` is designated under
+the existing root `LICENSE` only to the extent Efstratios Mitridis holds the
+applicable rights. Earlier and independent grants, signed historical
+objects, author and committer provenance, supplier code, third-party
+notices, stock toolchain and provider terms remain unchanged. This isolated
+standard public hosted census reads only the exact admitted public
+current-parent commit closure into transient private storage, with no
+remote mutation, source checkout, retained backup, raw identity export or
+credential transfer. It makes no identity mapping, author reattribution,
+title or commercial rights determination, prior-license change, later ref
+rewrite, product distribution, signing, installation or Store submission.
