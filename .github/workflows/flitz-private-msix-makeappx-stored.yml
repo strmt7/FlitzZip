@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == '2b8e8442a9549369c02964303ba0f77c48856fbe' &&
+      github.event.before == '24b510562dd0c381433ddc4c0e2e435fc34d2157' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -871,6 +871,83 @@ jobs:
                 }
                 return $blocks
             }
+            # Descriptive exact private Content_Types roster only. No raw fields or
+            # alternate MIME acceptance. The independent strict RB-Content still runs.
+            function RB-TypeMimeClass([string]$value) {
+                switch -CaseSensitive ($value) {
+                    'application/x-msdownload' {return 'MSDOWNLOAD'}
+                    'application/octet-stream' {return 'OCTETS'}
+                    'binary/octet-stream' {return 'BINARY_OCTETS'}
+                    'application/x-msdos-program' {return 'MSDOS'}
+                    'application/vnd.microsoft.portable-executable' {return 'PORTABLE_EXE'}
+                    'image/png' {return 'PNG'}
+                    'text/plain' {return 'PLAIN_TEXT'}
+                    'text/xml' {return 'TEXT_XML'}
+                    'application/xml' {return 'APP_XML'}
+                    'application/vnd.ms-appx.manifest+xml' {return 'APPX_MANIFEST'}
+                    'application/vnd.ms-appx.blockmap+xml' {return 'APPX_BLOCKMAP'}
+                    'application/vnd.ms-appx.signature' {return 'APPX_SIGNATURE'}
+                    'application/x-pkcs7-signature' {return 'PKCS7'}
+                    'application/vnd.ms-appx.codeintegrity' {return 'APPX_INTEGRITY'}
+                    'application/vnd.openxmlformats-package.relationships+xml' {return 'OPC_RELS'}
+                    default {return 'OTHER'}
+                }
+            }
+            function RB-ContentProfile($files) {
+                RB-Need ($files.Count-eq8 -and $files.ContainsKey('[Content_Types].xml')) 'RB_TYPES_PROFILE_SCOPE'
+                $ns='http://schemas.openxmlformats.org/package/2006/content-types'
+                $root=RB-Xml $files['[Content_Types].xml'].body 'Types' $ns
+                $rootClass=if($root.Attributes.Count-eq1 -and $root.GetAttribute('xmlns')-ceq$ns){'EXACT'}else{'OTHER'}
+                RB-Need ($root.ChildNodes.Count-ge1 -and $root.ChildNodes.Count-le15) 'RB_TYPES_COUNT'
+                $partNames=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+                $partNames.Add('/AppxManifest.xml','MANIFEST');$partNames.Add('/AppxBlockMap.xml','BLOCKMAP')
+                $partNames.Add('/bin/FlitzPrivateFixture.exe','EXE');$partNames.Add('/notices/FIXTURE.txt','NOTICE')
+                $partNames.Add('/resources/brand/msix/StoreLogo.png','LOGO_STORE')
+                $partNames.Add('/resources/brand/msix/Square44x44Logo.png','LOGO_44')
+                $partNames.Add('/resources/brand/msix/Square150x150Logo.png','LOGO_150')
+                $partNames.Add('/[Content_Types].xml','TYPES_RESERVED')
+                $partNames.Add('/AppxSignature.p7x','SIGNATURE_RESERVED')
+                $partNames.Add('/AppxMetadata/CodeIntegrity.cat','INTEGRITY_RESERVED')
+                $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+                $rows=[Collections.Generic.List[object]]::new(15);$unknown=0;$ordinal=0
+                foreach($node in $root.ChildNodes){
+                    $kind='OTHER';$role='OTHER';$keyClass='OTHER';$mimeClass='OTHER';$shape='OTHER';$repeatRole=$false
+                    if($node.NodeType-eq[Xml.XmlNodeType]::Element -and $node.NamespaceURI-ceq$ns -and $node.Prefix-ceq'' -and
+                       $node.LocalName-cin@('Default','Override')){
+                        $kind=if($node.LocalName-ceq'Default'){'DEFAULT'}else{'OVERRIDE'}
+                        $keyName=if($kind-ceq'DEFAULT'){'Extension'}else{'PartName'}
+                        $keyAttr=$node.GetAttributeNode($keyName);$mimeAttr=$node.GetAttributeNode('ContentType')
+                        if($node.ChildNodes.Count-eq0 -and $node.Attributes.Count-eq2 -and $null-ne$keyAttr -and $null-ne$mimeAttr -and
+                           $keyAttr.NamespaceURI-ceq'' -and $keyAttr.Prefix-ceq'' -and $keyAttr.Name-ceq$keyName -and
+                           $mimeAttr.NamespaceURI-ceq'' -and $mimeAttr.Prefix-ceq'' -and $mimeAttr.Name-ceq'ContentType'){
+                            $shape='EXACT'
+                            $key=$keyAttr.Value;$mimeClass=RB-TypeMimeClass $mimeAttr.Value
+                            if($kind-ceq'DEFAULT'){
+                                foreach($ext in @('exe','png','txt','xml','p7x','cat','rels')){
+                                    if([string]::Equals($key,$ext,[StringComparison]::OrdinalIgnoreCase)){
+                                        $role=$ext.ToUpperInvariant()
+                                        $keyClass=if($key-ceq$ext){'EXACT'}else{'KNOWN_CASE'}
+                                        break
+                                    }
+                                }
+                            }else{
+                                foreach($part in $partNames.Keys){
+                                    if([string]::Equals($key,$part,[StringComparison]::OrdinalIgnoreCase)){
+                                        $role=$partNames[$part]
+                                        $keyClass=if($key-ceq$part){'EXACT'}else{'KNOWN_CASE'}
+                                        break
+                                    }
+                                }
+                            }
+                            if($role-cne'OTHER'){$repeatRole=-not $seen.Add($kind+':'+$role)}
+                        }
+                    }
+                    if($shape-ceq'OTHER' -or $role-ceq'OTHER' -or $mimeClass-ceq'OTHER'){$unknown++}
+                    $rows.Add(@{ordinal=$ordinal;kind=$kind;shape=$shape;role=$role;keyClass=$keyClass;mimeClass=$mimeClass;repeatRole=$repeatRole})
+                    $ordinal++
+                }
+                return @{rootClass=$rootClass;rootChildren=$root.ChildNodes.Count;unknownRows=$unknown;rows=$rows.ToArray();strictAcceptance=$false}
+            }
             function RB-Content($files) {
                 $ns='http://schemas.openxmlformats.org/package/2006/content-types'
                 $root=RB-Xml $files['[Content_Types].xml'].body 'Types' $ns
@@ -944,7 +1021,12 @@ jobs:
                     Write-Host ('FLITZ_PRIVATE_MSIX_BLOCKMAP_PROFILE '+(ConvertTo-Json -InputObject $shape -Depth 6 -Compress))
                 }
                 $blocks=RB-Blocks $files $pins $footprints $v4
+                if($reportProfile -and $v4){
+                    $contentShape=RB-ContentProfile $files
+                    Write-Host ('FLITZ_PRIVATE_MSIX_CONTENT_TYPES_PROFILE '+(ConvertTo-Json -InputObject $contentShape -Depth 5 -Compress))
+                }
                 $types=RB-Content $files
+                if($reportProfile -and $v4){throw 'RB_TYPES_PROFILE_ONLY'}
                 RB-Need ((RB-SHA $archive)-ceq$packageSHA) 'RB_PACKAGE_REPEAT'
                 $result=@{state='PRIVATE_STORED_MSIX_READBACK';packageBytes=[long]$archive.LongLength;packageSHA256=$packageSHA;
                     zip64=$terminal.zip64;packageRoles=$files.Count;payloadRoles=$pins.Count;payloadBytes=$total;
@@ -2076,6 +2158,101 @@ jobs:
                 RB-Need ((RB-SHA $raw)-ceq$packetSHA) 'RB_V4_TEST_REPEAT'
                 Write-Host 'FLITZ_PRIVATE_MSIX_V4_NAMED_PURE positive=1 archive_refusals=4 blockmap_refusals=12 exact_exe_blocks=2 whole_file_hash=1 zip64=1 stored=5 deflated=3 actual_package=0'
             }
+
+            # Original bounded descriptive-only Content_Types controls. No real ZIP/package.
+            function RB-ContentProfileStrictRefusal($files,[string]$wanted) {
+                $caught=$false
+                try{$null=RB-Content $files}catch{
+                    RB-Need ($_.Exception.Message-ceq$wanted) 'RB_TYPES_KAT_REASON'
+                    $caught=$true
+                }
+                RB-Need $caught 'RB_TYPES_KAT_REFUSAL'
+            }
+            function Test-PrivateContentTypeProfile {
+                $enc=[Text.UTF8Encoding]::new($false,$true)
+                $scope=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                foreach($name in @('AppxManifest.xml','AppxBlockMap.xml','bin/FlitzPrivateFixture.exe','notices/FIXTURE.txt',
+                                  'resources/brand/msix/StoreLogo.png','resources/brand/msix/Square44x44Logo.png',
+                                  'resources/brand/msix/Square150x150Logo.png','[Content_Types].xml')){
+                    $scope.Add($name,@{body=[byte[]]@(1)})
+                }
+                $positive=@(
+                    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+                    '<Default Extension="exe" ContentType="application/x-msdownload"/>',
+                    '<Default Extension="png" ContentType="image/png"/>',
+                    '<Default Extension="txt" ContentType="text/plain"/>',
+                    '<Override PartName="/AppxManifest.xml" ContentType="application/vnd.ms-appx.manifest+xml"/>',
+                    '<Override PartName="/AppxBlockMap.xml" ContentType="application/vnd.ms-appx.blockmap+xml"/>',
+                    '</Types>'
+                )-join''
+                $scope['[Content_Types].xml'].body=$enc.GetBytes($positive)
+                $good=RB-ContentProfile $scope
+                RB-Need ($good.rootClass-ceq'EXACT' -and $good.rootChildren-eq5 -and $good.unknownRows-eq0 -and
+                         $good.strictAcceptance-is[bool] -and -not$good.strictAcceptance -and $good.rows.Count-eq5) 'RB_TYPES_KAT_PROFILE'
+                $expected=@(
+                    @('DEFAULT','EXE','MSDOWNLOAD'),
+                    @('DEFAULT','PNG','PNG'),
+                    @('DEFAULT','TXT','PLAIN_TEXT'),
+                    @('OVERRIDE','MANIFEST','APPX_MANIFEST'),
+                    @('OVERRIDE','BLOCKMAP','APPX_BLOCKMAP')
+                )
+                for($i=0;$i-lt$expected.Count;$i++){
+                    $row=$good.rows[$i];$want=$expected[$i]
+                    RB-Need ($row.ordinal-eq$i -and $row.kind-ceq$want[0] -and $row.shape-ceq'EXACT' -and
+                             $row.role-ceq$want[1] -and $row.keyClass-ceq'EXACT' -and $row.mimeClass-ceq$want[2] -and -not$row.repeatRole) 'RB_TYPES_KAT_ROW'
+                }
+                $actual=RB-Content $scope
+                RB-Need ($actual.defaults-eq3 -and $actual.overrides-eq2) 'RB_TYPES_KAT_STRICT'
+                $mixed=@(
+                    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+                    '<Default Extension="EXE" ContentType="application/octet-stream"/>',
+                    '<Default Extension="exe" ContentType="application/x-msdownload"/>',
+                    '<Default Extension="exe" ContentType="application/xml"/>',
+                    '<Default Extension="p7x" ContentType="application/vnd.ms-appx.signature"/>',
+                    '<Default Extension="x-unknown-fixture" ContentType="application/x-unknown-fixture"/>',
+                    '<Override PartName="/AppxManifest.xml" ContentType="application/vnd.ms-appx.manifest+xml"/>',
+                    '<Override PartName="/appxblockmap.xml" ContentType="application/vnd.ms-appx.blockmap+xml"/>',
+                    '<Override PartName="/AppxSignature.p7x" ContentType="application/x-pkcs7-signature"/>',
+                    '<Default Extension="txt" ContentType="text/plain" Extra="unknown-fixture"/>',
+                    '<UnknownFixture/>',
+                    '</Types>'
+                )-join''
+                $scope['[Content_Types].xml'].body=$enc.GetBytes($mixed)
+                $bad=RB-ContentProfile $scope
+                RB-Need ($bad.rootClass-ceq'EXACT' -and $bad.rootChildren-eq10 -and $bad.unknownRows-eq3 -and
+                         -not$bad.strictAcceptance -and $bad.rows.Count-eq10) 'RB_TYPES_KAT_MIXED'
+                $expected=@(
+                    @('DEFAULT','EXACT','EXE','KNOWN_CASE','OCTETS',$false),
+                    @('DEFAULT','EXACT','EXE','EXACT','MSDOWNLOAD',$true),
+                    @('DEFAULT','EXACT','EXE','EXACT','APP_XML',$true),
+                    @('DEFAULT','EXACT','P7X','EXACT','APPX_SIGNATURE',$false),
+                    @('DEFAULT','EXACT','OTHER','OTHER','OTHER',$false),
+                    @('OVERRIDE','EXACT','MANIFEST','EXACT','APPX_MANIFEST',$false),
+                    @('OVERRIDE','EXACT','BLOCKMAP','KNOWN_CASE','APPX_BLOCKMAP',$false),
+                    @('OVERRIDE','EXACT','SIGNATURE_RESERVED','EXACT','PKCS7',$false),
+                    @('DEFAULT','OTHER','OTHER','OTHER','OTHER',$false),
+                    @('OTHER','OTHER','OTHER','OTHER','OTHER',$false)
+                )
+                for($i=0;$i-lt$expected.Count;$i++){
+                    $row=$bad.rows[$i];$want=$expected[$i]
+                    RB-Need ($row.ordinal-eq$i -and $row.kind-ceq$want[0] -and $row.shape-ceq$want[1] -and
+                             $row.role-ceq$want[2] -and $row.keyClass-ceq$want[3] -and $row.mimeClass-ceq$want[4] -and
+                             $row.repeatRole-is[bool] -and $row.repeatRole-eq$want[5]) 'RB_TYPES_KAT_MIXED_ROW'
+                }
+                RB-Need ((ConvertTo-Json -InputObject $bad -Depth 5 -Compress)-cnotmatch 'unknown-fixture|UnknownFixture') 'RB_TYPES_KAT_PRIVATE'
+                RB-ContentProfileStrictRefusal $scope 'RB_TYPES_DEFAULT'
+                $scope['[Content_Types].xml'].body=$enc.GetBytes($positive.Replace('<Types ','<Types Extra="fixture" '))
+                $rootBad=RB-ContentProfile $scope
+                RB-Need ($rootBad.rootClass-ceq'OTHER' -and $rootBad.rootChildren-eq5 -and -not$rootBad.strictAcceptance) 'RB_TYPES_KAT_ROOT'
+                RB-ContentProfileStrictRefusal $scope 'RB_XML_ATTRS'
+                $shape=$positive.Replace('Extension="exe"','Extension="exe" Extra="fixture"')
+                $scope['[Content_Types].xml'].body=$enc.GetBytes($shape)
+                $shapeBad=RB-ContentProfile $scope
+                RB-Need ($shapeBad.rootClass-ceq'EXACT' -and $shapeBad.unknownRows-eq1 -and $shapeBad.rows[0].shape-ceq'OTHER' -and
+                         -not$shapeBad.strictAcceptance) 'RB_TYPES_KAT_ATTRS'
+                RB-ContentProfileStrictRefusal $scope 'RB_XML_ATTRS'
+                Write-Host 'FLITZ_PRIVATE_MSIX_CONTENT_TYPES_PROFILE_PURE profiles=4 rows=25 strict_positive=1 strict_refusals=3 finite_classes=1 actual_package=0'
+            }
           FLITZ_PRIVATE_MSIX_TOOL: |2
             function Collect-Exact($r,[long]$cap) {
                 Require ($r.mark.bytes-ge1 -and $r.mark.bytes-le$cap -and $cap-le2097152L) 'COLLECT_CAP'
@@ -2655,7 +2832,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '2b8e8442a9549369c02964303ba0f77c48856fbe' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq '24b510562dd0c381433ddc4c0e2e435fc34d2157' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -2669,11 +2846,11 @@ jobs:
               $decoderText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_DECODER' 12200 '5e2ec919a69606a7ab276020e348b5a5350a7685764ac7bd65ee3fb545a2d714' 12430 '532afa37d5f45f254b6afc00842e29882f138e4b7fb5f71aa81bc1f6a116f7c3'
               $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE' 8842 '393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8' 8977 'bb8af72d3bd644e23a9ad8538c05ae3bed424deb3bc2eff572f9bd4b2a1fe6d3'
               $traceText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_TRACE' 4796 'ae33923925da651d833fcc237819974393a9ba65de77334befaa2bd56b11b904' 4873 '6d7221a9aadecea0becc9fd51f091cebffcd12c325c7ab710014a19f2d181966'
-              $readerText=Literal 'FLITZ_PRIVATE_MSIX_STORED_MIXED_READER' 29813 '6cff1c25edf3ef4b3fad731717de900b735b30a0f7287f038c44dece0453de09' 30298 '5b2fc9061f2779823ae3bed7f2bb27cbc2e3a080a1c10df0709a663f6b1293b7'
+              $readerText=Literal 'FLITZ_PRIVATE_MSIX_STORED_MIXED_READER' 34969 '2e345902e195043137b8d6e8db8d4d7fd8867a2dd0caf5bd60ad9dd53329d187' 35536 '081d07f543dd40b45c6d122130877e738bcb73df6064ebbbe5c3197c525a9e71'
               $legacyText=Literal 'FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE' 31621 '8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' 31970 '34a03ee376a2a8e73bec12b5c559d26b6c975b330bcfe7abf1581e73b5493f03'
               $mixedAText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A' 21332 '630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' 21523 '78f6b94f9be9393ac0778a147b0c36fda65dfdbd74b7ddbc12bc5ae72d7061ab'
               $mixedBText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B' 20593 'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' 20777 '6e468dba482cd107e2df095827d73892b4e99b661936747a15bf507db583ad6f'
-              $mixedHarnessText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS' 29506 'b56f103c9ae826323eaf7bfc25a2137f9af45476a9a4ce66345d7fedce2230fc' 29880 '94f9f5cf5f0ed88050366f25750cb9ab18ec6127aaba78aafff923b6ade1dd83'
+              $mixedHarnessText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS' 35384 '7f17302054409a95e57162d90b8eea043cb4af03401823743a5c604c24b7be61' 35853 'b961bf83e5223526cd1d776a6cc97e8e623bcad8cf10939e9dfec00d6a6072b6'
               $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 30798 '93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb' 31217 '846d25bc4750719f2119b3ceb5355d0c6401aacaab67a5d5b0cb914df2b03cc8'
               foreach($name in @('FLITZ_PRIVATE_MSIX_DEFLATE_DECODER','FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE','FLITZ_PRIVATE_MSIX_DEFLATE_TRACE','FLITZ_PRIVATE_MSIX_STORED_MIXED_READER','FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B','FLITZ_PRIVATE_MSIX_MIXED_HARNESS','FLITZ_PRIVATE_MSIX_TOOL')){
                   [Environment]::SetEnvironmentVariable($name,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
@@ -2682,20 +2859,20 @@ jobs:
               Verify-LiteralAst $decoderText @('DF-Need','DF-Read','DF-Tree','DF-Symbol','DF-FixedTrees','DF-DynamicTrees','DF-Length','DF-Distance','DF-DecodeMember','DF-ClassifyFootprintSize')
               Verify-LiteralAst $fixtureText @('DF-TestRefusal','Test-PrivateDeflateReference')
               Verify-LiteralAst $traceText @('DF-TestTraceRefusal','Test-PrivateDeflateTrace')
-              Verify-LiteralAst $readerText @('RB-Need','RB-Span','RB-U16','RB-U32','RB-U64','RB-Name','RB-SHA','RB-CRC','RB-Extra','RB-Terminal','RB-Entries','RB-Xml','RB-Attrs','RB-Number','RB-BlockMapProfile','RB-V4Root','RB-V4Whole','RB-Blocks','RB-Content','RB-ObservePrivateMsix','Observe-PrivateStoredMsix','Observe-PrivateThreeFootprintMsix','Observe-PrivateThreeFootprintV4Msix')
+              Verify-LiteralAst $readerText @('RB-Need','RB-Span','RB-U16','RB-U32','RB-U64','RB-Name','RB-SHA','RB-CRC','RB-Extra','RB-Terminal','RB-Entries','RB-Xml','RB-Attrs','RB-Number','RB-BlockMapProfile','RB-V4Root','RB-V4Whole','RB-Blocks','RB-TypeMimeClass','RB-ContentProfile','RB-Content','RB-ObservePrivateMsix','Observe-PrivateStoredMsix','Observe-PrivateThreeFootprintMsix','Observe-PrivateThreeFootprintV4Msix')
               Verify-LiteralAst $legacyText @('RB-PureFixtures')
               Verify-LiteralAst $mixedAText @('Get-PrivateMixedFixtureA')
               Verify-LiteralAst $mixedBText @('Get-PrivateMixedFixtureB')
-              Verify-LiteralAst $mixedHarnessText @('RB-MixedTestExpected','RB-MixedRefusal','Test-PrivateMixedMsix','Test-PrivateMixedBlockMapProfile','Get-PrivateMixedV4Fixture','RB-V4FixtureRefusal','RB-V4ReplaceOnce','RB-V4BlockRefusal','Test-PrivateMixedV4Msix')
+              Verify-LiteralAst $mixedHarnessText @('RB-MixedTestExpected','RB-MixedRefusal','Test-PrivateMixedMsix','Test-PrivateMixedBlockMapProfile','Get-PrivateMixedV4Fixture','RB-V4FixtureRefusal','RB-V4ReplaceOnce','RB-V4BlockRefusal','Test-PrivateMixedV4Msix','RB-ContentProfileStrictRefusal','Test-PrivateContentTypeProfile')
               Verify-LiteralAst $toolText @('Collect-Exact','Write-Exact','Show-Direct','Stage-Roster','PE-Rva','PE-Directory','Verify-FixtureImage','Show-EocdDiagnostic','Invoke-PrivatePackageTool')
               Require ((Sha ($script:utf8.GetBytes($decoderText)))-ceq'5e2ec919a69606a7ab276020e348b5a5350a7685764ac7bd65ee3fb545a2d714' -and
                        (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8' -and
                        (Sha ($script:utf8.GetBytes($traceText)))-ceq'ae33923925da651d833fcc237819974393a9ba65de77334befaa2bd56b11b904' -and
-                       (Sha ($script:utf8.GetBytes($readerText)))-ceq'6cff1c25edf3ef4b3fad731717de900b735b30a0f7287f038c44dece0453de09' -and
+                       (Sha ($script:utf8.GetBytes($readerText)))-ceq'2e345902e195043137b8d6e8db8d4d7fd8867a2dd0caf5bd60ad9dd53329d187' -and
                        (Sha ($script:utf8.GetBytes($legacyText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
                        (Sha ($script:utf8.GetBytes($mixedAText)))-ceq'630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' -and
                        (Sha ($script:utf8.GetBytes($mixedBText)))-ceq'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' -and
-                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'b56f103c9ae826323eaf7bfc25a2137f9af45476a9a4ce66345d7fedce2230fc' -and
+                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'7f17302054409a95e57162d90b8eea043cb4af03401823743a5c604c24b7be61' -and
                        (Sha ($script:utf8.GetBytes($toolText)))-ceq'93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb') 'LITERAL_CANONICAL'
               $script:phase='SHELL_STOCK'
               $shellChain=Dir-Chain $pw
@@ -2726,14 +2903,16 @@ jobs:
               Require ($null-eq$mixedPure -and $script:stockWatch.ElapsedMilliseconds-le420000) 'MIXED_RESULT'
               $v4Pure=Test-PrivateMixedV4Msix
               Require ($null-eq$v4Pure -and $script:stockWatch.ElapsedMilliseconds-le420000) 'V4_RESULT'
+              $typesPure=Test-PrivateContentTypeProfile
+              Require ($null-eq$typesPure -and $script:auxClosed -and $script:stockWatch.ElapsedMilliseconds-le420000) 'TYPES_PROFILE_RESULT'
               Require ((Sha ($script:utf8.GetBytes($decoderText)))-ceq'5e2ec919a69606a7ab276020e348b5a5350a7685764ac7bd65ee3fb545a2d714' -and
                        (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8' -and
                        (Sha ($script:utf8.GetBytes($traceText)))-ceq'ae33923925da651d833fcc237819974393a9ba65de77334befaa2bd56b11b904' -and
-                       (Sha ($script:utf8.GetBytes($readerText)))-ceq'6cff1c25edf3ef4b3fad731717de900b735b30a0f7287f038c44dece0453de09' -and
+                       (Sha ($script:utf8.GetBytes($readerText)))-ceq'2e345902e195043137b8d6e8db8d4d7fd8867a2dd0caf5bd60ad9dd53329d187' -and
                        (Sha ($script:utf8.GetBytes($legacyText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
                        (Sha ($script:utf8.GetBytes($mixedAText)))-ceq'630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' -and
                        (Sha ($script:utf8.GetBytes($mixedBText)))-ceq'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' -and
-                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'b56f103c9ae826323eaf7bfc25a2137f9af45476a9a4ce66345d7fedce2230fc' -and
+                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'7f17302054409a95e57162d90b8eea043cb4af03401823743a5c604c24b7be61' -and
                        (Sha ($script:utf8.GetBytes($toolText)))-ceq'93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
               Require ($script:directCount-eq0 -and -not $script:unknownDirect -and $script:held.Count-eq2) 'PURE_ROSTER'
@@ -2775,10 +2954,7 @@ jobs:
               }
           }
           if($decision-eq0 -and $script:closed -and -not $pureOnly -and $script:directCount-eq2 -and -not $script:unknownDirect){
-              Write-Host ("FLITZ_PRIVATE_MSIX_MAKEAPPX_MIXED_V4 PASS direct=2 default_validation=1 stored=5 deflated=3 payload=6 blockmap_profile=V4_NAMED whole_file_hashes=1 package_bytes={0} package_sha256={1} zip64={2} blocks={3} types_defaults={4} types_overrides={5} manifest_size_relation={6} bounded_decoder=1 held_repeat=1 managed_dispose=1 target_execution=0 sign=0 install=0 submit=0 export=0 store_certification=UNASSESSED" -f
-                  $receipt.packageBytes,$receipt.packageSHA256,[int]$receipt.zip64,$receipt.blockMapBlocks,
-                  $receipt.contentTypeDefaults,$receipt.contentTypeOverrides,$receipt.manifestSizeRelation)
-              exit 0
+              Write-Host 'FLITZ_PRIVATE_MSIX_CONTENT_TYPES_PROFILE_SCOPE_HOLD unexpected_strict_return=1 admission=NO'
           }
           Write-Host ("FLITZ_PRIVATE_MSIX_TOOL HOLD direct={0} known_managed_dispose={1} unknown_direct={2}" -f $script:directCount,[int]$script:closed,[int]$script:unknownDirect)
           exit 78
