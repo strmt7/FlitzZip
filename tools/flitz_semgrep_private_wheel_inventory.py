@@ -206,7 +206,7 @@ def directory_rows(read_at, extent, info_root, deadline):
     prefix_bytes = 0
     info_data = info_root[:-len(".dist-info")] + ".data"
     for _ordinal in range(count):
-        need(46 <= central_end - at, "CENTRAL_EXTENT")
+        need(central_end - at >= 46, "CENTRAL_EXTENT")
         (sig, made, needed, flags, method, mtime, mdate, crc, compressed, length,
          nlen, xlen, clen, disk, internal, external, local) = struct.unpack(
             "<4s6H3I5H2I", read(at, 46)
@@ -260,10 +260,10 @@ def directory_rows(read_at, extent, info_root, deadline):
         need(all("/".join(parts[:i]) not in files for i in range(1, len(parts))), "FILE_ANCESTOR")
     ordered = sorted(rows.items(), key=lambda item: item[1]["local"])
     next_at = 0
-    for ordinal, (name, row) in enumerate(ordered):
+    for ordinal, (_name, row) in enumerate(ordered):
         local = row["local"]
         following = ordered[ordinal + 1][1]["local"] if ordinal + 1 < count else central_at
-        need(local == next_at and 30 <= following - local, "LOCAL_GEOMETRY")
+        need(local == next_at and following - local >= 30, "LOCAL_GEOMETRY")
         sig, needed, flags, method, mtime, mdate, crc, compressed, length, nlen, xlen = struct.unpack(
             "<4s5H3I2H", read(local, 30)
         )

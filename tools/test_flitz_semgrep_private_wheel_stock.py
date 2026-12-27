@@ -65,9 +65,8 @@ class StockWheelTests(unittest.TestCase):
                 stock.builtin_candidate(frozen,"foreign")
             find.assert_not_called()
         spec.origin="frozen"
-        with patch.object(loader, "find_spec", return_value=spec):
-            with self.assertRaises(stock.StockHold):
-                stock.builtin_candidate(frozen,"zlib")
+        with patch.object(loader, "find_spec", return_value=spec), self.assertRaises(stock.StockHold):
+            stock.builtin_candidate(frozen,"zlib")
         self.assertIs(module.__spec__,spec)
 
     def test_builtin_module_identity_and_spec(self):
