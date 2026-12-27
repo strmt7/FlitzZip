@@ -739,6 +739,17 @@ class MsixDevelopmentTests(unittest.TestCase):
         self.put("licenses/" + APPLICATION_NOTICE, b"inconsistent")
         self.assert_hold("application notice differs")
 
+    def test_opened_stamp_diagnostic_keeps_every_field_strict(self) -> None:
+        baseline = (1, 2, 3, 4, 5, 6, 7, 8)
+        msix.require_opened_stamp(baseline, baseline)
+        for ordinal in range(8):
+            with self.subTest(ordinal=ordinal):
+                altered = tuple(value + int(i == ordinal) for i, value in enumerate(baseline))
+                with self.assertRaisesRegex(msix.AdmissionError, rf"stamp field mask 0x{1 << ordinal:02x}"):
+                    msix.require_opened_stamp(altered, baseline)
+        with self.assertRaisesRegex(msix.AdmissionError, "stamp field mask 0xff"):
+            msix.require_opened_stamp(tuple(value + 1 for value in baseline), baseline)
+
     def test_current_application_notice_and_component_notices_are_required(self) -> None:
         baseline = copy.deepcopy(self.notices)
         for source in (

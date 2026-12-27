@@ -200,6 +200,17 @@ def stamp(info: os.stat_result) -> tuple:
     )
 
 
+def require_opened_stamp(observed: tuple, expected: tuple) -> None:
+    # Preserve the exact comparison; a finite field mask explains only refusal.
+    if observed != expected:
+        need(len(observed) == len(expected) == 8, "opened file changed")
+        mask = 0
+        for ordinal in range(8):
+            if observed[ordinal] != expected[ordinal]:
+                mask |= 1 << ordinal
+        raise AdmissionError(f"opened file changed (stamp field mask 0x{mask:02x})")
+
+
 def ordinary(info: os.stat_result, directory: bool) -> None:
     reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
     need(not getattr(info, "st_file_attributes", 0) & reparse, "reparse point")
@@ -243,7 +254,7 @@ def stable_read(path: Path, expected: tuple, limit: int, capture: int = 0) -> tu
     with os.fdopen(fd, "rb") as stream:
         opened = os.fstat(stream.fileno())
         ordinary(opened, False)
-        need(stamp(opened) == expected, "opened file changed")
+        require_opened_stamp(stamp(opened), expected)
         remaining = before.st_size
         checksum = hashlib.sha256()
         head = bytearray()
