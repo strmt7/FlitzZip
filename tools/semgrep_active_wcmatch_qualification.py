@@ -242,7 +242,10 @@ def directory_geometry(stream: BinaryIO) -> tuple[int, int, int]:
 def roster(
     stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str, *, repair_notice: bool = False
 ) -> dict[str, zipfile.ZipInfo]:
-    need(type(repair_notice) is bool and (not repair_notice or info_prefix == ACTIVE_INFO), "exact notice repair premise")
+    need(
+        type(repair_notice) is bool and (not repair_notice or info_prefix == ACTIVE_INFO),
+        "exact notice repair premise",
+    )
     count, central_len, central_at = directory_geometry(stream)
     need(archive.comment == b"", "ordinary archive comment")
     entries = archive.infolist()
@@ -722,7 +725,10 @@ def _derive(
                     need(read_small(new, selected, cap) == edited[name], "exact edited byte receipt")
                 elif name in added:
                     payload = read_small(new, selected, PUBLISHER_NOTICE_BYTES)
-                    need(payload == added[name] and publisher_notice_identity(payload), "exact publisher notice identity")
+                    need(
+                        payload == added[name] and publisher_notice_identity(payload),
+                        "exact publisher notice identity",
+                    )
                 else:
                     same_member(old, rows[original[name]], new, selected)
         engine = before[original_engine]
