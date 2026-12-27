@@ -739,14 +739,14 @@ int run_extract_command(const std::vector<std::string>& args) {
                                          flitzzip::BackendRequestOrigin::CommandLine);
 #if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
     if (const auto explicit_format = flitzzip::parse_archive_format_token(command.format)) {
-        flitzzip::require_store_candidate_archive_format_available(*explicit_format);
+        flitzzip::require_store_candidate_archive_path_available(*explicit_format, command.archive);
     }
 #endif
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     command.archive = archive_source.path();
 #if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
     const auto archive_format = resolve_cli_archive_format(command.format, archive_source.path(), true);
-    flitzzip::require_store_candidate_archive_format_available(archive_format);
+    flitzzip::require_store_candidate_archive_path_available(archive_format, archive_source.path());
 #endif
     std::optional<flitzzip::IntegrityResult> matched_hash;
     if (command.expected_sha256) {
@@ -1054,7 +1054,7 @@ int run_verify_command(const std::vector<std::string>& args) {
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     const auto& archive = archive_source.path();
     const auto format = flitzzip::detect_archive_format(archive);
-    flitzzip::require_store_candidate_archive_format_available(format);
+    flitzzip::require_store_candidate_archive_path_available(format, archive);
     const auto verify = flitzzip::archive_verifier_for(format);
     if (!verify) {
         throw flitzzip::ArchiveError(

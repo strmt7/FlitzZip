@@ -2826,6 +2826,7 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
                                           const ProgressCheckpoint& checkpoint, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
+    require_store_candidate_archive_path_available(ArchiveFormat::Wim, archive_path);
     if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate ||
         backend == WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate)
         throw ArchiveError("classic streamed WIM extraction candidate supports extraction only");
@@ -2897,6 +2898,7 @@ OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path
                                        const ProgressCallback& progress_callback, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
+    require_store_candidate_archive_path_available(ArchiveFormat::Wim, archive_path);
     if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate ||
         backend == WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate)
         throw ArchiveError("classic streamed WIM extraction candidate supports extraction only");
@@ -3053,6 +3055,7 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
 #if defined(_WIN32)
     const auto started = std::chrono::steady_clock::now();
     require_wim_backend(backend);
+    require_store_candidate_archive_path_available(ArchiveFormat::Wim, archive_path);
     if (backend == WimReadBackend::OriginalClassicStreamedCandidate ||
         backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate) {
         throw ArchiveError("classic streamed WIM candidate supports inspection and verification only");

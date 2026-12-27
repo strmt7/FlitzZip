@@ -247,7 +247,7 @@ OperationStats extract_detected_archive(ArchiveFormat archive_format, const std:
                                         const ProgressCallback& progress_callback,
                                         std::optional<ArchivePathEncoding> name_encoding,
                                         DirectoryPublishTransaction* staging) {
-    require_store_candidate_archive_format_available(archive_format);
+    require_store_candidate_archive_path_available(archive_format, archive);
     if (name_encoding) {
         validate_archive_name_encoding(*name_encoding);
     }
@@ -264,7 +264,7 @@ OperationStats extract_detected_archive(ArchiveFormat archive_format, const std:
 OperationStats validate_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                          bool gpu_required, const ProgressCallback& progress_callback,
                                          std::optional<ArchivePathEncoding> name_encoding) {
-    require_store_candidate_archive_format_available(archive_format);
+    require_store_candidate_archive_path_available(archive_format, archive);
     if (const auto verify = archive_verifier_for(archive_format)) {
         return verify(archive, {.native = {.gpu_required = gpu_required}, .name_encoding = name_encoding},
                       progress_callback);

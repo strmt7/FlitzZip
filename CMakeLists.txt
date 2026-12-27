@@ -31,20 +31,41 @@ option(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
        "Enable the historical wimlib engineering route (not Store eligible)"
        ON)
 option(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
-       "Build the private CPU-only original Store candidate, WIM disabled"
+       "Build the private CPU-only Store baseline or explicit classic derivative"
        OFF)
+option(
+  FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE
+  "Qualify the private Store candidate with bounded original classic WIM reads"
+  OFF)
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE
+   AND (NOT FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+        OR NOT FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE))
+  message(FATAL_ERROR
+          "Original Store classic candidate requires both explicit profiles")
+endif()
 if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
-  set(_flitzzip_wim_graph_profile "original-store-candidate")
+  if(FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE)
+    set(_flitzzip_wim_graph_profile "original-store-classic-candidate")
+  else()
+    set(_flitzzip_wim_graph_profile "original-store-candidate")
+  endif()
   if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
-     OR FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+     OR (FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+         AND NOT FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE)
      OR FLITZZIP_ENABLE_HIP OR NOT FLITZZIP_BUILD_GUI
      OR NOT FLITZZIP_BUILD_TESTS OR NOT WIN32 OR NOT MSVC
      OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
      OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8
      OR NOT CMAKE_GENERATOR_PLATFORM STREQUAL "x64")
-    message(FATAL_ERROR
-            "Original Store candidate requires Windows x64 MSVC, CPU, GUI, "
-            "tests and explicit legacy/classic WIM OFF")
+    if(FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE)
+      message(FATAL_ERROR
+              "Original Store classic candidate requires Windows x64 MSVC, "
+              "CPU, GUI, tests and explicit legacy WIM OFF")
+    else()
+      message(FATAL_ERROR
+              "Original Store candidate requires Windows x64 MSVC, CPU, GUI, "
+              "tests and explicit legacy/classic WIM OFF")
+    endif()
   endif()
   if(_flitzzip_existing_cache
      AND NOT DEFINED _FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE)
@@ -516,7 +537,8 @@ function(flitzzip_copy_wimlib_runtime target_name)
 endfunction()
 
 set(_flitzzip_wim_adapter_source src/wim/wim_adapter.cpp)
-if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+   AND NOT FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE)
   set(_flitzzip_wim_adapter_source src/wim/wim_store_unavailable.cpp)
 endif()
 add_library(
@@ -619,6 +641,10 @@ if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
 else()
   target_compile_definitions(
     flitzzip_core PUBLIC FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE=0)
+endif()
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE)
+  target_compile_definitions(
+    flitzzip_core PUBLIC FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE=1)
 endif()
 if(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE)
   target_compile_definitions(
@@ -1319,6 +1345,21 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_zip_verification.cpp)
   if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
     target_sources(flitzzip_test_objects PRIVATE tests/cpp/test_wim_compat.cpp)
+  elseif(FLITZZIP_BUILD_ORIGINAL_STORE_CLASSIC_CANDIDATE)
+    add_executable(flitzzip_wim_store_classic_candidate_tests
+                   tests/cpp/test_wim_original_only.cpp)
+    target_link_libraries(flitzzip_wim_store_classic_candidate_tests
+                          PRIVATE flitzzip_core)
+    target_compile_definitions(flitzzip_wim_store_classic_candidate_tests
+                               PRIVATE _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+    target_compile_options(flitzzip_wim_store_classic_candidate_tests
+                           PRIVATE /W4 /WX /permissive- /EHsc)
+    flitzzip_copy_zstd_runtime(flitzzip_wim_store_classic_candidate_tests)
+    add_test(NAME flitzzip_wim_store_classic_candidate_tests
+             COMMAND flitzzip_wim_store_classic_candidate_tests)
+    set_tests_properties(
+      flitzzip_wim_store_classic_candidate_tests
+      PROPERTIES TIMEOUT 60 LABELS "correctness;original-store-classic-candidate")
   elseif(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
     add_executable(flitzzip_wim_store_candidate_tests
                    tests/cpp/test_wim_store_candidate_unavailable.cpp)
