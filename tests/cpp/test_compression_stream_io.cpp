@@ -2,6 +2,7 @@
 #include "test_source_session.hpp"
 
 #include "bzip2/bzip2_stream.hpp"
+#include "core/pinned_archive_input.hpp"
 #include "core/result.hpp"
 #include "core/windows_handle.hpp"
 #include "gzip/gzip_stream.hpp"
@@ -377,6 +378,67 @@ TEST_CASE(compression_stream_payload_ranges_use_exact_extent) {
     require_exact_codec_range<flitzzip::Bzip2InputStream>(root / "bzip2", kBzip2Range);
     require_exact_codec_range<flitzzip::XzInputStream>(root / "xz", kXzRange);
     require_exact_codec_range<flitzzip::ZstdInputStream>(root / "zstd", kZstdRange);
+}
+
+// A decoder cursor may consume only bytes in its current borrowed window.
+// Refused counts do not cross a window, underflow its remainder, or change the
+// captured input range. Valid consumers still see exact neighboring bytes.
+TEST_CASE(compression_stream_pinned_window_rejects_excess_consumption) {
+    const auto root = test_temp_dir("compression-stream-window-consumption");
+    const auto path = root / "bounded";
+    constexpr std::array<unsigned char, 8> wire{0x99U, 1U, 2U, 3U, 4U, 5U, 6U, 0x88U};
+    write_stream_lock_wire(path, wire);
+    {
+        flitzzip::PinnedArchiveInputWindow<4U> input(path, "Fixture", {}, flitzzip::ArchiveInputRange{1U, 6U});
+        constexpr std::string_view diagnostic = "Fixture compressed input consumption exceeds the current window";
+        const auto refuse = [&](std::size_t count) {
+            const auto position = input.position();
+            const auto fetched = input.fetched();
+            const auto remaining = input.remaining();
+            require_stream_native_error([&] { input.advance(count); }, diagnostic);
+            REQUIRE_EQ(input.position(), position);
+            REQUIRE_EQ(input.fetched(), fetched);
+            REQUIRE_EQ(input.remaining(), remaining);
+        };
+        input.advance(0U);
+        refuse(1U);
+        REQUIRE_EQ(input.position(), 0U);
+        REQUIRE_EQ(input.remaining(), 6U);
+        REQUIRE_TRUE(std::ranges::equal(input.available(), std::span(wire).subspan(1U, 4U)));
+        input.advance(3U);
+        refuse(2U);
+        refuse(std::numeric_limits<std::size_t>::max());
+        REQUIRE_TRUE(std::ranges::equal(input.available(), std::span(wire).subspan(4U, 1U)));
+        input.advance(1U);
+        refuse(1U);  // Refill is explicit: the next window is not yet borrowed.
+        REQUIRE_TRUE(std::ranges::equal(input.available(), std::span(wire).subspan(5U, 2U)));
+        refuse(3U);
+        std::array<unsigned char, 2> tail{};
+        input.read(tail, "Fixture unexpected short read");
+        REQUIRE_TRUE(std::ranges::equal(tail, std::span(wire).subspan(5U, 2U)));
+        REQUIRE_EQ(input.position(), 6U);
+        REQUIRE_EQ(input.remaining(), 0U);
+        REQUIRE_TRUE(input.available().empty());
+        input.advance(0U);
+        refuse(1U);
+        refuse(std::numeric_limits<std::size_t>::max());
+    }
+    require_stream_file_owners_released(path);
+    {
+        flitzzip::PinnedArchiveInputWindow<4U> empty(path, "Fixture", {}, flitzzip::ArchiveInputRange{8U, 0U});
+        REQUIRE_TRUE(empty.available().empty());
+        empty.advance(0U);
+        require_stream_native_error([&] { empty.advance(1U); },
+                                    "Fixture compressed input consumption exceeds the current window");
+        REQUIRE_EQ(empty.position(), 0U);
+        REQUIRE_EQ(empty.fetched(), 0U);
+        REQUIRE_EQ(empty.remaining(), 0U);
+    }
+    require_stream_file_owners_released(path);
+    std::ifstream source(path, std::ios::binary);
+    REQUIRE_TRUE(source.good());
+    const std::string actual(std::istreambuf_iterator<char>(source), {});
+    REQUIRE_EQ(actual, std::string(reinterpret_cast<const char*>(wire.data()), wire.size()));
 }
 
 // Purpose: Reject actual late source I/O refusal even when an independent Gzip member has a valid decoded prefix.

@@ -79,7 +79,12 @@ template <std::size_t WindowBytes = 64U * 1024U> class PinnedArchiveInputWindow 
         return std::span(window_).subspan(offset_, window_size_ - offset_);
     }
 
+    // Admit consumption only within the current borrowed window, even when a
+    // decoder reports an out-of-contract cursor. A refusal changes no state.
     void advance(std::size_t count) {
+        if (offset_ > window_size_ || count > window_size_ - offset_) {
+            throw ArchiveError(format_ + " compressed input consumption exceeds the current window");
+        }
         offset_ += count;
     }
 
