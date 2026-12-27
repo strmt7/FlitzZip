@@ -6,25 +6,39 @@ import sys
 
 def boot_need(ok):
     if not ok:
-        print('FLITZ_PRIVATE_WHEEL_BODY {"state":"HOLD","phase":"bootstrap","reason":"STOCK_BOOTSTRAP","ordinal":-1,'
-              '"network_attempted":false,"completed":0,"socket_close_known":true,'
-              '"wheel_bytes":0,"custody_close_known":true,"supplier_execution":false,"successor":false}', flush=True)
+        print(
+            'FLITZ_PRIVATE_WHEEL_BODY {"state":"HOLD","phase":"bootstrap","reason":"STOCK_BOOTSTRAP","ordinal":-1,'
+            '"network_attempted":false,"completed":0,"socket_close_known":true,'
+            '"wheel_bytes":0,"custody_close_known":true,"supplier_execution":false,"successor":false}',
+            flush=True,
+        )
         raise SystemExit(78)
 
 
 boot_need(
-    sys.platform == "linux" and tuple(sys.version_info) == (3, 14, 4, "final", 0)
-    and sys.executable == "/usr/bin/python3.14" and os.readlink("/proc/self/exe") == sys.executable
+    sys.platform == "linux"
+    and tuple(sys.version_info) == (3, 14, 4, "final", 0)
+    and sys.executable == "/usr/bin/python3.14"
+    and os.readlink("/proc/self/exe") == sys.executable
     and sys.flags.isolated == sys.flags.no_site == sys.flags.ignore_environment == sys.flags.dont_write_bytecode == 1
     and sys.flags.optimize == 0
     and sys.path == ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
-    and os.getuid() == os.geteuid() != 0 and os.getgid() == os.getegid()
+    and os.getuid() == os.geteuid() != 0
+    and os.getgid() == os.getegid()
     and set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
-    and os.environ["PATH"] == "/usr/bin:/bin" and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8"
+    and os.environ["PATH"] == "/usr/bin:/bin"
+    and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8"
 )
 for fixed in (
-    "/", "/usr", "/usr/bin", "/usr/lib", "/usr/lib/python3.14",
-    "/usr/lib/python3.14/lib-dynload", "/etc", "/etc/ssl", "/etc/ssl/certs",
+    "/",
+    "/usr",
+    "/usr/bin",
+    "/usr/lib",
+    "/usr/lib/python3.14",
+    "/usr/lib/python3.14/lib-dynload",
+    "/etc",
+    "/etc/ssl",
+    "/etc/ssl/certs",
 ):
     observed = os.lstat(fixed)
     boot_need(
@@ -54,10 +68,12 @@ def _boot_stock_tag_imports():
 _boot_stock_tag_imports()
 
 EXECUTABLE = "/usr/bin/python3.14"
-INTERPRETERS = frozenset({
-    b"/lib64/ld-linux-x86-64.so.2\0",
-    b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\0",
-})
+INTERPRETERS = frozenset(
+    {
+        b"/lib64/ld-linux-x86-64.so.2\0",
+        b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\0",
+    }
+)
 MAX_EXE = 64 * 1024**2
 SHA = re.compile(r"[a-f0-9]{64}")
 
@@ -96,13 +112,15 @@ class HostFacts:
 def build_tags(facts):
     need(type(facts) is HostFacts, "HOST_FACTS")
     need(
-        type(facts.version) is tuple and len(facts.version) == 5
+        type(facts.version) is tuple
+        and len(facts.version) == 5
         and all(type(facts.version[i]) is int for i in (0, 1, 2, 4))
         and facts.version == (3, 14, 4, "final", 0)
         and facts.implementation == "cpython"
         and facts.cache_tag == "cpython-314"
         and facts.abi_flags == ""
-        and type(facts.debug) is int and facts.debug == 0
+        and type(facts.debug) is int
+        and facts.debug == 0
         and (facts.gil_disabled is None or type(facts.gil_disabled) is int and facts.gil_disabled == 0)
         and facts.soabi == "cpython-314-x86_64-linux-gnu"
         and facts.extension == ".cpython-314-x86_64-linux-gnu.so"
@@ -113,7 +131,8 @@ def build_tags(facts):
     need(
         (facts.platform, facts.system, facts.machine, facts.pointer_bytes, facts.byteorder)
         == ("linux-x86_64", "Linux", "x86_64", 8, "little")
-        and type(facts.interpreter) is bytes and facts.interpreter in INTERPRETERS
+        and type(facts.interpreter) is bytes
+        and facts.interpreter in INTERPRETERS
         and facts.manylinux_override is False,
         "HOST_PLATFORM",
     )
@@ -134,7 +153,9 @@ def build_tags(facts):
     need(len(platforms) == minor and len(set(platforms)) == minor, "TAG_MATH")
     python_compat = ("py314", "py3") + tuple(f"py3{value}" for value in range(13, -1, -1))
     families = [
-        ("cp314", "cp314"), ("cp314", "abi3"), ("cp314", "none"),
+        ("cp314", "cp314"),
+        ("cp314", "abi3"),
+        ("cp314", "none"),
         *((f"cp3{value}", "abi3") for value in range(13, 1, -1)),
         *((value, "none") for value in python_compat),
     ]
@@ -151,8 +172,15 @@ def tag_digest(tags):
 
 def elf_mark(info):
     return (
-        info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid, info.st_nlink,
-        info.st_size, info.st_mtime_ns, info.st_ctime_ns,
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_uid,
+        info.st_gid,
+        info.st_nlink,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
     )
 
 
@@ -183,8 +211,14 @@ def parse_interp(header, table, extent):
         "<16sHHIQQQIHHHHHH", header
     )
     need(
-        ident[:7] == b"\x7fELF\x02\x01\x01" and kind in (2, 3) and machine == 62 and version == 1
-        and ehsize == 64 and phsize == 56 and 1 <= phnum <= 128 and 64 <= offset <= extent,
+        ident[:7] == b"\x7fELF\x02\x01\x01"
+        and kind in (2, 3)
+        and machine == 62
+        and version == 1
+        and ehsize == 64
+        and phsize == 56
+        and 1 <= phnum <= 128
+        and 64 <= offset <= extent,
         "ELF_HEADER",
     )
     need(type(table) is bytes and len(table) == phnum * phsize <= extent - offset, "ELF_TABLE")
@@ -207,8 +241,13 @@ def held_interpreter(fd, extent, digest):
     info = os.fstat(fd)
     initial = elf_mark(info)
     need(
-        stat.S_ISREG(info.st_mode) and info.st_uid == 0 and info.st_nlink == 1
-        and info.st_dev > 0 and info.st_ino > 0 and info.st_size == extent and not (info.st_mode & 0o7022),
+        stat.S_ISREG(info.st_mode)
+        and info.st_uid == 0
+        and info.st_nlink == 1
+        and info.st_dev > 0
+        and info.st_ino > 0
+        and info.st_size == extent
+        and not (info.st_mode & 0o7022),
         "ELF_FD",
     )
     current = os.stat("/proc/self/exe")
@@ -223,7 +262,8 @@ def held_interpreter(fd, extent, digest):
     interp = held_read(fd, extent, offset, size)
     need(interp in INTERPRETERS, "ELF_INTERP")
     need(
-        held_hash(fd, extent) == digest and elf_mark(os.fstat(fd)) == initial
+        held_hash(fd, extent) == digest
+        and elf_mark(os.fstat(fd)) == initial
         and elf_mark(os.stat("/proc/self/exe")) == initial,
         "ELF_REPEAT",
     )
@@ -233,8 +273,11 @@ def held_interpreter(fd, extent, digest):
 def stock_tags(fd, extent, digest):
     """Actual protected stock CP314 metadata. Caller owns the validated fd/close."""
     need(
-        sys.executable == EXECUTABLE and os.readlink("/proc/self/exe") == EXECUTABLE
-        and sys.flags.isolated == 1 and sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1
+        sys.executable == EXECUTABLE
+        and os.readlink("/proc/self/exe") == EXECUTABLE
+        and sys.flags.isolated == 1
+        and sys.flags.no_site == 1
+        and sys.flags.dont_write_bytecode == 1
         and sys.flags.ignore_environment == 1,
         "STOCK_INTERPRETER",
     )
@@ -248,10 +291,24 @@ def stock_tags(fd, extent, digest):
     host = os.uname()
     cfg = sysconfig.get_config_var
     facts = HostFacts(
-        tuple(sys.version_info), sys.implementation.name, sys.implementation.cache_tag, sys.abiflags,
-        cfg("Py_DEBUG"), cfg("Py_GIL_DISABLED"), cfg("SOABI"), cfg("EXT_SUFFIX"), cfg("MULTIARCH"),
-        str(cfg("py_version_nodot")), sysconfig.get_platform(), host.sysname, host.machine,
-        struct.calcsize("P"), sys.byteorder, os.confstr("CS_GNU_LIBC_VERSION"), interp, override,
+        tuple(sys.version_info),
+        sys.implementation.name,
+        sys.implementation.cache_tag,
+        sys.abiflags,
+        cfg("Py_DEBUG"),
+        cfg("Py_GIL_DISABLED"),
+        cfg("SOABI"),
+        cfg("EXT_SUFFIX"),
+        cfg("MULTIARCH"),
+        str(cfg("py_version_nodot")),
+        sysconfig.get_platform(),
+        host.sysname,
+        host.machine,
+        struct.calcsize("P"),
+        sys.byteorder,
+        os.confstr("CS_GNU_LIBC_VERSION"),
+        interp,
+        override,
     )
     tags = build_tags(facts)
     # This tuple stays private and only feeds exact wheel selection.
@@ -286,11 +343,13 @@ CA = pathlib.Path("/etc/ssl/certs/ca-certificates.crt")
 CACHE = pathlib.Path("/etc/ld.so.cache")
 CONFIG = pathlib.Path("/etc/ssl/openssl.cnf")
 STOCK_EXTRA = {CA: 4 * 1024**2, CACHE: 1024**2, CONFIG: 1024**2}
-EMPTY = frozenset({
-    "/usr/lib/python3.14/urllib/__init__.py",
-    "/usr/lib/python3.14/compression/__init__.py",
-    "/usr/lib/python3.14/compression/_common/__init__.py",
-})
+EMPTY = frozenset(
+    {
+        "/usr/lib/python3.14/urllib/__init__.py",
+        "/usr/lib/python3.14/compression/__init__.py",
+        "/usr/lib/python3.14/compression/_common/__init__.py",
+    }
+)
 FIXED_SYS_PATH = ("/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload")
 PHASE = "boundary"
 STOCK_ORDINAL = -1
@@ -299,8 +358,14 @@ AUDIT_PROBE = 0
 machinery = importlib.machinery
 STOCK_PATH = list(FIXED_SYS_PATH)
 PRELOADED = (
-    ("http.client", http.client), ("socket", socket), ("ssl", ssl), ("uuid", uuid),
-    ("math", math), ("itertools", itertools), ("urllib.parse", urllib.parse), ("collections.abc", collections.abc),
+    ("http.client", http.client),
+    ("socket", socket),
+    ("ssl", ssl),
+    ("uuid", uuid),
+    ("math", math),
+    ("itertools", itertools),
+    ("urllib.parse", urllib.parse),
+    ("collections.abc", collections.abc),
 )
 
 
@@ -426,8 +491,12 @@ def stable_path(path, cap, collect=False):
     mark = path.lstat()
     initial = elf_mark(mark)
     need(
-        stat.S_ISREG(mark.st_mode) and mark.st_uid == mark.st_gid == 0 and mark.st_nlink == 1
-        and not mark.st_mode & 0o7022 and mark.st_dev > 0 and mark.st_ino > 0
+        stat.S_ISREG(mark.st_mode)
+        and mark.st_uid == mark.st_gid == 0
+        and mark.st_nlink == 1
+        and not mark.st_mode & 0o7022
+        and mark.st_dev > 0
+        and mark.st_ino > 0
         and (0 < mark.st_size <= cap or str(path) in EMPTY and mark.st_size == 0),
         "STOCK_FILE",
     )
@@ -490,8 +559,10 @@ def stock_closure():
     paths.update(mapped)
     basenames = {path.name for path in mapped}
     need(
-        "python3.14" in basenames and "ld-linux-x86-64.so.2" in basenames
-        and "libssl.so.3" in basenames and "libcrypto.so.3" in basenames
+        "python3.14" in basenames
+        and "ld-linux-x86-64.so.2" in basenames
+        and "libssl.so.3" in basenames
+        and "libcrypto.so.3" in basenames
         and any(name.startswith("_ssl.cpython-314-") and name.endswith(".so") for name in basenames)
         and any(name.startswith("_hashlib.cpython-314-") and name.endswith(".so") for name in basenames),
         "STOCK_TLS_MAP",
@@ -543,9 +614,27 @@ def audit(event, args):
             AUDIT_STICKY = True
             raise Hold("AUDIT") from None
     forbidden = event.startswith(("ctypes.", "subprocess.")) or event in {
-        "os.system", "os.exec", "os.posix_spawn", "os.fork", "os.forkpty", "os.kill", "os.remove",
-        "os.rename", "os.mkdir", "os.rmdir", "os.link", "os.symlink", "os.chmod", "os.chdir",
-        "os.chown", "os.truncate", "os.fchdir", "os.utime", "os.setxattr", "os.removexattr", "os.mknod",
+        "os.system",
+        "os.exec",
+        "os.posix_spawn",
+        "os.fork",
+        "os.forkpty",
+        "os.kill",
+        "os.remove",
+        "os.rename",
+        "os.mkdir",
+        "os.rmdir",
+        "os.link",
+        "os.symlink",
+        "os.chmod",
+        "os.chdir",
+        "os.chown",
+        "os.truncate",
+        "os.fchdir",
+        "os.utime",
+        "os.setxattr",
+        "os.removexattr",
+        "os.mknod",
     }
     if event == "open":
         mode, flags = args[1], args[2]
@@ -595,7 +684,8 @@ def stock_main():
     need(
         set(counts) == {"x509", "x509_ca", "crl"}
         and all(type(value) is int and 0 <= value <= 4096 for value in counts.values())
-        and counts["x509_ca"] > 0 and counts["x509"] >= counts["x509_ca"],
+        and counts["x509_ca"] > 0
+        and counts["x509"] >= counts["x509_ca"],
         "CA_STORE",
     )
     need(
@@ -608,10 +698,14 @@ def stock_main():
     hooks, cache = identity_roster(), stock_cache()
     second, total_again = stock_closure()
     need(
-        first == second and total_again == total and not AUDIT_STICKY and AUDIT_PROBE == 1
+        first == second
+        and total_again == total
+        and not AUDIT_STICKY
+        and AUDIT_PROBE == 1
         and set(sys.modules) == set(module_roster)
         and all(sys.modules[name] is module for name, module in module_roster.items())
-        and identity_roster() == hooks and cache_matches(cache),
+        and identity_roster() == hooks
+        and cache_matches(cache),
         "STOCK_REPEAT",
     )
     ca_again, ca_digest, ca_body = stable_path(CA, 4 * 1024**2, collect=True)
@@ -645,53 +739,55 @@ def stock_main():
     return result, first, ca, tags
 
 
-REFUSALS = frozenset({
-    "AUDIT",
-    "AUDIT_PROBE",
-    "CA_PIN",
-    "CA_REPEAT",
-    "CA_STORE",
-    "ELF_EXTENT",
-    "ELF_FD",
-    "ELF_HEADER",
-    "ELF_INTERP",
-    "ELF_PIN",
-    "ELF_RANGE",
-    "ELF_READ",
-    "ELF_REPEAT",
-    "ELF_TABLE",
-    "FD_ROSTER",
-    "HOST_ABI",
-    "HOST_FACTS",
-    "HOST_GLIBC",
-    "HOST_PLATFORM",
-    "ROSTER",
-    "STOCK_CLOSE",
-    "STOCK_EOF",
-    "STOCK_FILE",
-    "STOCK_HOOKS",
-    "STOCK_INTERPRETER",
-    "STOCK_LOCATION",
-    "STOCK_MAP",
-    "STOCK_MODULE",
-    "STOCK_OPEN",
-    "STOCK_ORIGIN",
-    "STOCK_PARENT",
-    "STOCK_PATH",
-    "STOCK_PRELOAD",
-    "STOCK_PROCESS",
-    "STOCK_READ",
-    "STOCK_REPEAT",
-    "STOCK_ROLE",
-    "STOCK_ROSTER",
-    "STOCK_TLS_MAP",
-    "STOCK_TOTAL",
-    "STOCK_UID",
-    "STOCK_WALL",
-    "TAG_MATH",
-    "TAG_REPEAT",
-    "TLS_VERSION",
-})
+REFUSALS = frozenset(
+    {
+        "AUDIT",
+        "AUDIT_PROBE",
+        "CA_PIN",
+        "CA_REPEAT",
+        "CA_STORE",
+        "ELF_EXTENT",
+        "ELF_FD",
+        "ELF_HEADER",
+        "ELF_INTERP",
+        "ELF_PIN",
+        "ELF_RANGE",
+        "ELF_READ",
+        "ELF_REPEAT",
+        "ELF_TABLE",
+        "FD_ROSTER",
+        "HOST_ABI",
+        "HOST_FACTS",
+        "HOST_GLIBC",
+        "HOST_PLATFORM",
+        "ROSTER",
+        "STOCK_CLOSE",
+        "STOCK_EOF",
+        "STOCK_FILE",
+        "STOCK_HOOKS",
+        "STOCK_INTERPRETER",
+        "STOCK_LOCATION",
+        "STOCK_MAP",
+        "STOCK_MODULE",
+        "STOCK_OPEN",
+        "STOCK_ORIGIN",
+        "STOCK_PARENT",
+        "STOCK_PATH",
+        "STOCK_PRELOAD",
+        "STOCK_PROCESS",
+        "STOCK_READ",
+        "STOCK_REPEAT",
+        "STOCK_ROLE",
+        "STOCK_ROSTER",
+        "STOCK_TLS_MAP",
+        "STOCK_TOTAL",
+        "STOCK_UID",
+        "STOCK_WALL",
+        "TAG_MATH",
+        "TAG_REPEAT",
+        "TLS_VERSION",
+    }
+)
 DEADLINE = time.monotonic() + 120.0
 BODY_ORDINAL = -1
 BODY_COMPLETED = 0
@@ -705,15 +801,15 @@ OWN_MODULES = (
         "semgrep_private_registry_replay",
         8041,
         "825ad96a38ebd1f8ce00bb7195f601700d61e16e141d91f38c00024fe5c82225",
-        "\"\"\"Strict private replay geometry for two fixed Semgrep CE registry packs.\n\nNo transpor"
+        '"""Strict private replay geometry for two fixed Semgrep CE registry packs.\n\nNo transpor'
         "t, Semgrep import, scanner patch, file access or execution here.\nOnly caller-held compl"
-        "ete authenticated response bodies are eligible.\n\"\"\"\nfrom __future__ import annotations\n"
+        'ete authenticated response bodies are eligible.\n"""\nfrom __future__ import annotations\n'
         "\nimport hashlib\nimport json\nimport math\nimport re\nfrom dataclasses import dataclass, fi"
-        "eld\n\nROLES = (\n    \"https://semgrep.dev/c/p/default\",\n    \"https://semgrep.dev/c/p/gith"
-        "ub-actions\",\n)\nMAX_BODY = 32 * 1024 * 1024\nMAX_TEXT = 64 * 1024 * 1024\nMAX_DEPTH = 64\nM"
-        "AX_NODES = 2_000_000\nMAX_RULES = 20_000\nHEX = re.compile(r\"[0-9a-f]{64}\\Z\", re.ASCII)\n\n"
-        "\nclass Refusal(ValueError):\n    \"\"\"Finite private replay refusal without configuration "
-        "text.\"\"\"\n\n    def __init__(self, reason: str) -> None:\n        super().__init__(reason)"
+        'eld\n\nROLES = (\n    "https://semgrep.dev/c/p/default",\n    "https://semgrep.dev/c/p/gith'
+        'ub-actions",\n)\nMAX_BODY = 32 * 1024 * 1024\nMAX_TEXT = 64 * 1024 * 1024\nMAX_DEPTH = 64\nM'
+        'AX_NODES = 2_000_000\nMAX_RULES = 20_000\nHEX = re.compile(r"[0-9a-f]{64}\\Z", re.ASCII)\n\n'
+        '\nclass Refusal(ValueError):\n    """Finite private replay refusal without configuration '
+        'text."""\n\n    def __init__(self, reason: str) -> None:\n        super().__init__(reason)'
         "\n        self.reason = reason\n\n\ndef require(condition: bool, reason: str) -> None:\n    "
         "if not condition:\n        raise Refusal(reason)\n\n\ndef sha(raw: bytes) -> str:\n    retur"
         "n hashlib.sha256(raw).hexdigest()\n\n\ndef depth(raw: bytes) -> None:\n    stack: list[int]"
@@ -721,79 +817,79 @@ OWN_MODULES = (
         "          if escaped:\n                escaped = False\n            elif byte == 92:\n    "
         "            escaped = True\n            elif byte == 34:\n                quoted = False\n"
         "        elif byte == 34:\n            quoted = True\n        elif byte in (91, 123):\n    "
-        "        require(len(stack) < MAX_DEPTH, \"JSON_DEPTH\")\n            stack.append(93 if by"
+        '        require(len(stack) < MAX_DEPTH, "JSON_DEPTH")\n            stack.append(93 if by'
         "te == 91 else 125)\n        elif byte in (93, 125):\n            require(bool(stack) and "
-        "stack.pop() == byte, \"JSON_SHAPE\")\n    require(not stack and not quoted and not escaped"
-        ", \"JSON_SHAPE\")\n\n\ndef unique(pairs: list[tuple[str, object]]) -> dict[str, object]:\n   "
+        'stack.pop() == byte, "JSON_SHAPE")\n    require(not stack and not quoted and not escaped'
+        ', "JSON_SHAPE")\n\n\ndef unique(pairs: list[tuple[str, object]]) -> dict[str, object]:\n   '
         " result: dict[str, object] = {}\n    for key, value in pairs:\n        require(key not in"
-        " result, \"JSON_DUPLICATE\")\n        result[key] = value\n    return result\n\n\ndef constant"
-        "(_value: str) -> None:\n    raise Refusal(\"JSON_CONSTANT\")\n\n\n@dataclass(frozen=True)\ncla"
+        ' result, "JSON_DUPLICATE")\n        result[key] = value\n    return result\n\n\ndef constant'
+        '(_value: str) -> None:\n    raise Refusal("JSON_CONSTANT")\n\n\n@dataclass(frozen=True)\ncla'
         "ss HeldBodyPin:\n    url: str\n    extent: int\n    sha256: str\n\n\n@dataclass(frozen=True)\n"
         "class ReplayPack:\n    url: str\n    response_bytes: int\n    response_sha256: str\n    con"
         "fig_text: str = field(repr=False)\n    config_bytes: int\n    config_sha256: str\n    rule"
         "_count: int\n    ordered_rule_ids_sha256: str\n\n\ndef bounded_values(root: object) -> None"
         ":\n    pending = [root]\n    nodes = 0\n    while pending:\n        value = pending.pop()\n "
-        "       nodes += 1\n        require(nodes <= MAX_NODES, \"JSON_NODES\")\n        if type(val"
+        '       nodes += 1\n        require(nodes <= MAX_NODES, "JSON_NODES")\n        if type(val'
         "ue) is dict:\n            # A private SAST-only arm must not accidentally admit a remote"
         "\n            # executable rule validator or postprocessor.\n            require(\n       "
-        "         not ({\"validators\", \"postprocessor\", \"postprocessors\"} & value.keys()),\n      "
-        "          \"RULE_ACTIVE_CONTENT\",\n            )\n            require(len(pending) + len(v"
-        "alue) <= MAX_NODES, \"JSON_NODES\")\n            pending.extend(value.values())\n        el"
-        "if type(value) is list:\n            require(len(pending) + len(value) <= MAX_NODES, \"JS"
-        "ON_NODES\")\n            pending.extend(value)\n        elif type(value) is float:\n       "
-        "     require(math.isfinite(value), \"JSON_CONSTANT\")\n\n\ndef pack(raw: bytes, pin: HeldBod"
-        "yPin) -> ReplayPack:\n    require(type(pin) is HeldBodyPin, \"PIN_TYPE\")\n    require(type"
-        "(pin.url) is str and pin.url in ROLES, \"PIN_URL\")\n    require(type(pin.extent) is int a"
-        "nd 0 < pin.extent <= MAX_BODY, \"PIN_EXTENT\")\n    require(\n        type(pin.sha256) is s"
-        "tr and HEX.fullmatch(pin.sha256) is not None,\n        \"PIN_DIGEST\",\n    )\n    require(t"
-        "ype(raw) is bytes and len(raw) == pin.extent, \"RESPONSE_EXTENT\")\n    require(sha(raw) ="
-        "= pin.sha256, \"RESPONSE_DIGEST\")\n    depth(raw)\n    try:\n        root = json.loads(\n   "
-        "         raw.decode(\"utf-8\", errors=\"strict\"),\n            object_pairs_hook=unique,\n  "
+        '         not ({"validators", "postprocessor", "postprocessors"} & value.keys()),\n      '
+        '          "RULE_ACTIVE_CONTENT",\n            )\n            require(len(pending) + len(v'
+        'alue) <= MAX_NODES, "JSON_NODES")\n            pending.extend(value.values())\n        el'
+        'if type(value) is list:\n            require(len(pending) + len(value) <= MAX_NODES, "JS'
+        'ON_NODES")\n            pending.extend(value)\n        elif type(value) is float:\n       '
+        '     require(math.isfinite(value), "JSON_CONSTANT")\n\n\ndef pack(raw: bytes, pin: HeldBod'
+        'yPin) -> ReplayPack:\n    require(type(pin) is HeldBodyPin, "PIN_TYPE")\n    require(type'
+        '(pin.url) is str and pin.url in ROLES, "PIN_URL")\n    require(type(pin.extent) is int a'
+        'nd 0 < pin.extent <= MAX_BODY, "PIN_EXTENT")\n    require(\n        type(pin.sha256) is s'
+        'tr and HEX.fullmatch(pin.sha256) is not None,\n        "PIN_DIGEST",\n    )\n    require(t'
+        'ype(raw) is bytes and len(raw) == pin.extent, "RESPONSE_EXTENT")\n    require(sha(raw) ='
+        '= pin.sha256, "RESPONSE_DIGEST")\n    depth(raw)\n    try:\n        root = json.loads(\n   '
+        '         raw.decode("utf-8", errors="strict"),\n            object_pairs_hook=unique,\n  '
         "          parse_constant=constant,\n        )\n    except Refusal:\n        raise\n    exce"
-        "pt (UnicodeError, ValueError, RecursionError, OverflowError):\n        raise Refusal(\"RE"
-        "SPONSE_JSON\") from None\n    require(type(root) is dict, \"RESPONSE_SHAPE\")\n    bounded_v"
+        'pt (UnicodeError, ValueError, RecursionError, OverflowError):\n        raise Refusal("RE'
+        'SPONSE_JSON") from None\n    require(type(root) is dict, "RESPONSE_SHAPE")\n    bounded_v'
         "alues(root)\n    # Exact upstream structured JSON branches only. String/YAML and unknown"
         "\n    # envelope shapes are deliberately unqualified, not silently normalized.\n    if ro"
-        "ot.keys() == {\"rules\"}:\n        config = root\n    elif root.keys() == {\"rule_config\"} a"
-        "nd type(root[\"rule_config\"]) is dict:\n        config = root[\"rule_config\"]\n        requ"
-        "ire(config.keys() == {\"rules\"}, \"CONFIG_SHAPE\")\n    else:\n        raise Refusal(\"RESPON"
-        "SE_SHAPE\")\n    rules = config[\"rules\"]\n    require(type(rules) is list and 0 < len(rule"
-        "s) <= MAX_RULES, \"RULE_COUNT\")\n    ids: list[str] = []\n    for rule in rules:\n        r"
-        "equire(type(rule) is dict, \"RULE_SHAPE\")\n        ident = rule.get(\"id\")\n        require"
+        'ot.keys() == {"rules"}:\n        config = root\n    elif root.keys() == {"rule_config"} a'
+        'nd type(root["rule_config"]) is dict:\n        config = root["rule_config"]\n        requ'
+        'ire(config.keys() == {"rules"}, "CONFIG_SHAPE")\n    else:\n        raise Refusal("RESPON'
+        'SE_SHAPE")\n    rules = config["rules"]\n    require(type(rules) is list and 0 < len(rule'
+        's) <= MAX_RULES, "RULE_COUNT")\n    ids: list[str] = []\n    for rule in rules:\n        r'
+        'equire(type(rule) is dict, "RULE_SHAPE")\n        ident = rule.get("id")\n        require'
         "(\n            type(ident) is str\n            and 0 < len(ident) <= 512\n            and "
-        "all(32 < ord(char) < 127 for char in ident),\n            \"RULE_ID\",\n        )\n        m"
-        "etadata = rule.get(\"metadata\")\n        require(metadata is None or type(metadata) is di"
-        "ct, \"RULE_METADATA\")\n        require(\n            \"r2c-internal-project-depends-on\" not"
-        " in rule\n            and (\n                metadata is None\n                or \"product"
-        "\" not in metadata\n                or metadata[\"product\"] == \"sast\"\n            ),\n     "
-        "       \"RULE_PRODUCT\",\n        )\n        ids.append(ident)\n    # Match the publisher's "
+        'all(32 < ord(char) < 127 for char in ident),\n            "RULE_ID",\n        )\n        m'
+        'etadata = rule.get("metadata")\n        require(metadata is None or type(metadata) is di'
+        'ct, "RULE_METADATA")\n        require(\n            "r2c-internal-project-depends-on" not'
+        ' in rule\n            and (\n                metadata is None\n                or "product'
+        '" not in metadata\n                or metadata["product"] == "sast"\n            ),\n     '
+        '       "RULE_PRODUCT",\n        )\n        ids.append(ident)\n    # Match the publisher\'s '
         "json.dumps(config object) semantics exactly:\n    # default separators, insertion order,"
         " escaped Unicode, no key sorting.\n    try:\n        text = json.dumps(config)\n        en"
-        "coded = text.encode(\"ascii\", errors=\"strict\")\n    except (UnicodeError, ValueError, Rec"
-        "ursionError, OverflowError):\n        raise Refusal(\"CONFIG_ENCODING\") from None\n    req"
-        "uire(0 < len(encoded) <= MAX_TEXT, \"CONFIG_EXTENT\")\n    ordered = json.dumps(ids, separ"
-        "ators=(\",\", \":\"), ensure_ascii=True).encode(\"ascii\")\n    return ReplayPack(\n        pin"
+        'coded = text.encode("ascii", errors="strict")\n    except (UnicodeError, ValueError, Rec'
+        'ursionError, OverflowError):\n        raise Refusal("CONFIG_ENCODING") from None\n    req'
+        'uire(0 < len(encoded) <= MAX_TEXT, "CONFIG_EXTENT")\n    ordered = json.dumps(ids, separ'
+        'ators=(",", ":"), ensure_ascii=True).encode("ascii")\n    return ReplayPack(\n        pin'
         ".url,\n        len(raw),\n        pin.sha256,\n        text,\n        len(encoded),\n       "
-        " sha(encoded),\n        len(ids),\n        sha(ordered),\n    )\n\n\nclass Replay:\n    \"\"\"Sin"
+        ' sha(encoded),\n        len(ids),\n        sha(ordered),\n    )\n\n\nclass Replay:\n    """Sin'
         "gle-use per arm, strict ordered acquisition-only replay.\n\n    The actual qualified pare"
         "nt must independently prove held bodies, source\n    identity, stock/runtime closure, ex"
         "ternal side-effect containment, and\n    original ConfigFile construction. This helper m"
-        "akes none of those claims.\n    \"\"\"\n\n    def __init__(\n        self, raw: tuple[bytes, b"
+        'akes none of those claims.\n    """\n\n    def __init__(\n        self, raw: tuple[bytes, b'
         "ytes], pins: tuple[HeldBodyPin, HeldBodyPin]\n    ) -> None:\n        require(type(raw) i"
-        "s tuple and len(raw) == 2, \"REPLAY_ROSTER\")\n        require(type(pins) is tuple and len"
-        "(pins) == 2, \"REPLAY_ROSTER\")\n        require(all(type(pin) is HeldBodyPin for pin in p"
-        "ins), \"PIN_TYPE\")\n        require(tuple(pin.url for pin in pins) == ROLES, \"REPLAY_ROST"
-        "ER\")\n        self._packs = tuple(\n            pack(body, pin) for body, pin in zip(raw,"
+        's tuple and len(raw) == 2, "REPLAY_ROSTER")\n        require(type(pins) is tuple and len'
+        '(pins) == 2, "REPLAY_ROSTER")\n        require(all(type(pin) is HeldBodyPin for pin in p'
+        'ins), "PIN_TYPE")\n        require(tuple(pin.url for pin in pins) == ROLES, "REPLAY_ROST'
+        'ER")\n        self._packs = tuple(\n            pack(body, pin) for body, pin in zip(raw,'
         " pins, strict=True)\n        )\n        self._next = 0\n        self._held = False\n       "
         " self._finished = False\n\n    def take(self, url: str) -> tuple[None, str, str]:\n       "
         " if (\n            self._held\n            or self._finished\n            or self._next >="
         " len(self._packs)\n            or type(url) is not str\n            or url != ROLES[self."
-        "_next]\n        ):\n            self._held = True\n            raise Refusal(\"REPLAY_CALL\""
+        '_next]\n        ):\n            self._held = True\n            raise Refusal("REPLAY_CALL"'
         ")\n        selected = self._packs[self._next]\n        self._next += 1\n        return Non"
         "e, selected.config_text, selected.url\n\n    def finish(self) -> tuple[tuple[str, int, st"
         "r, int, str, int, str], ...]:\n        if self._held or self._finished or self._next != "
-        "len(self._packs):\n            self._held = True\n            raise Refusal(\"REPLAY_INCOM"
-        "PLETE\")\n        self._finished = True\n        return tuple(\n            (\n             "
+        'len(self._packs):\n            self._held = True\n            raise Refusal("REPLAY_INCOM'
+        'PLETE")\n        self._finished = True\n        return tuple(\n            (\n             '
         "   item.url,\n                item.response_bytes,\n                item.response_sha256,"
         "\n                item.config_bytes,\n                item.config_sha256,\n               "
         " item.rule_count,\n                item.ordered_rule_ids_sha256,\n            )\n         "
@@ -803,168 +899,168 @@ OWN_MODULES = (
         "flitz_semgrep_private_wheel_mirror",
         5374,
         "029ce11d1459bb61efbde06277a2193159198820a73eef1d759f84ba6b1a28bb",
-        "\"\"\"Closed private wheel mirror plan. No acquisition, install, execution or distribution"
-        ".\"\"\"\n\nimport hashlib\nimport re\nfrom dataclasses import dataclass\n\nPLAN_PINS = (\n    (80"
-        "779, \"f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49\"),\n    (80523, \""
-        "583d920b16158b5932ce705317085d72d63137dd504e827f47bc4b6ee18f1435\"),\n)\nCHANGED = {\n    \""
-        "bracex\": (\n        \"3.2.2\", \"3.4\", \"bracex-3.4-py3-none-any.whl\", 15320,\n        \"75f19"
-        "57b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe25623f86f\",\n    ),\n    \"semgrep\": (\n "
-        "       \"1.185.0+flitzzip.security1\", \"1.185.0+flitzzip.security5\",\n        \"semgrep-1.1"
-        "85.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl\", 286716565,\n        \"326b"
-        "63955c896c86ff5f1eba80349c16f2cc2b71445c9bf2367c18711bb9cd4f\",\n    ),\n    \"wcmatch\": (\n"
-        "        \"8.5.2\", \"13.0.2\", \"wcmatch-13.0.2-py3-none-any.whl\", 59556,\n        \"e1ec0c2dd"
-        "63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9\",\n    ),\n}\nACTIVE_SEMGREP = (\n "
-        "   \"semgrep-1.185.0+flitzzip.security1-cp310.cp311.cp312.cp313.cp314.\"\n    \"py310.py311"
-        ".py312.py313.py314-none-manylinux_2_34_x86_64.whl\",\n    286679378,\n    \"1fc1b677d03d3c1"
-        "4d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab\",\n)\nSHA = re.compile(r\"[0-9a-f]{64}\")"
-        "\nNAME = re.compile(r\"[a-z0-9]+(?:-[a-z0-9]+)*\")\nVERSION = re.compile(r\"[A-Za-z0-9][A-Za"
-        "-z0-9.+_]{0,127}\")\nWHEEL = re.compile(\n    r\"([a-z0-9]+(?:_[a-z0-9]+)*)-([A-Za-z0-9][A-"
-        "Za-z0-9.+_]{0,127})-\"\n    r\"(?:[0-9][A-Za-z0-9_]*-)?([A-Za-z0-9_.]+)-([A-Za-z0-9_.]+)-("
-        "[A-Za-z0-9_.]+)\\.whl\"\n)\nCAP = 1024**3\n\n\nclass Hold(ValueError):\n    \"\"\"Finite private-p"
-        "lan refusal, never a body or path.\"\"\"\n\n\ndef need(ok, reason):\n    if not ok:\n        ra"
+        '"""Closed private wheel mirror plan. No acquisition, install, execution or distribution'
+        '."""\n\nimport hashlib\nimport re\nfrom dataclasses import dataclass\n\nPLAN_PINS = (\n    (80'
+        '779, "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49"),\n    (80523, "'
+        '583d920b16158b5932ce705317085d72d63137dd504e827f47bc4b6ee18f1435"),\n)\nCHANGED = {\n    "'
+        'bracex": (\n        "3.2.2", "3.4", "bracex-3.4-py3-none-any.whl", 15320,\n        "75f19'
+        '57b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe25623f86f",\n    ),\n    "semgrep": (\n '
+        '       "1.185.0+flitzzip.security1", "1.185.0+flitzzip.security5",\n        "semgrep-1.1'
+        '85.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl", 286716565,\n        "326b'
+        '63955c896c86ff5f1eba80349c16f2cc2b71445c9bf2367c18711bb9cd4f",\n    ),\n    "wcmatch": (\n'
+        '        "8.5.2", "13.0.2", "wcmatch-13.0.2-py3-none-any.whl", 59556,\n        "e1ec0c2dd'
+        '63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9",\n    ),\n}\nACTIVE_SEMGREP = (\n '
+        '   "semgrep-1.185.0+flitzzip.security1-cp310.cp311.cp312.cp313.cp314."\n    "py310.py311'
+        '.py312.py313.py314-none-manylinux_2_34_x86_64.whl",\n    286679378,\n    "1fc1b677d03d3c1'
+        '4d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab",\n)\nSHA = re.compile(r"[0-9a-f]{64}")'
+        '\nNAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")\nVERSION = re.compile(r"[A-Za-z0-9][A-Za'
+        '-z0-9.+_]{0,127}")\nWHEEL = re.compile(\n    r"([a-z0-9]+(?:_[a-z0-9]+)*)-([A-Za-z0-9][A-'
+        'Za-z0-9.+_]{0,127})-"\n    r"(?:[0-9][A-Za-z0-9_]*-)?([A-Za-z0-9_.]+)-([A-Za-z0-9_.]+)-('
+        '[A-Za-z0-9_.]+)\\.whl"\n)\nCAP = 1024**3\n\n\nclass Hold(ValueError):\n    """Finite private-p'
+        'lan refusal, never a body or path."""\n\n\ndef need(ok, reason):\n    if not ok:\n        ra'
         "ise Hold(reason)\n\n\ndef pin(raw):\n    return len(raw), hashlib.sha256(raw).hexdigest()\n\n"
-        "\ndef lock(raw, expected):\n    need(type(raw) is bytes and pin(raw) == expected, \"LOCK_P"
-        "IN\")\n    need(raw.isascii() and raw.endswith(b\"\\n\"), \"LOCK_ENCODING\")\n    lines = raw.d"
-        "ecode(\"ascii\").splitlines()\n    need(lines[:3] == [\"--index-url https://pypi.org/simple"
-        "\", \"--only-binary :all:\", \"\"], \"LOCK_HEADER\")\n    rows = {}\n    i = 3\n    while i < len"
-        "(lines):\n        line = lines[i]\n        need(line.endswith(\" \\\\\") and line.count(\"==\")"
-        " == 1, \"LOCK_PACKAGE\")\n        name, version = line[:-2].split(\"==\")\n        need(NAME."
-        "fullmatch(name) and VERSION.fullmatch(version) and name not in rows, \"LOCK_PACKAGE\")\n  "
+        '\ndef lock(raw, expected):\n    need(type(raw) is bytes and pin(raw) == expected, "LOCK_P'
+        'IN")\n    need(raw.isascii() and raw.endswith(b"\\n"), "LOCK_ENCODING")\n    lines = raw.d'
+        'ecode("ascii").splitlines()\n    need(lines[:3] == ["--index-url https://pypi.org/simple'
+        '", "--only-binary :all:", ""], "LOCK_HEADER")\n    rows = {}\n    i = 3\n    while i < len'
+        '(lines):\n        line = lines[i]\n        need(line.endswith(" \\\\") and line.count("==")'
+        ' == 1, "LOCK_PACKAGE")\n        name, version = line[:-2].split("==")\n        need(NAME.'
+        'fullmatch(name) and VERSION.fullmatch(version) and name not in rows, "LOCK_PACKAGE")\n  '
         "      i += 1\n        hashes = []\n        while i < len(lines):\n            line = lines"
-        "[i]\n            cont = line.endswith(\" \\\\\")\n            value = (line[:-2] if cont else"
-        " line).removeprefix(\"    --hash=sha256:\")\n            need(line.startswith(\"    --hash="
-        "sha256:\") and SHA.fullmatch(value), \"LOCK_HASH\")\n            hashes.append(value)\n     "
+        '[i]\n            cont = line.endswith(" \\\\")\n            value = (line[:-2] if cont else'
+        ' line).removeprefix("    --hash=sha256:")\n            need(line.startswith("    --hash='
+        'sha256:") and SHA.fullmatch(value), "LOCK_HASH")\n            hashes.append(value)\n     '
         "       i += 1\n            if not cont:\n                break\n        need(hashes and no"
-        "t cont and hashes == sorted(set(hashes)), \"LOCK_HASH_ROSTER\")\n        rows[name] = (ver"
-        "sion, tuple(hashes))\n    need(len(rows) == 67 and list(rows) == sorted(rows), \"LOCK_ROS"
-        "TER\")\n    return rows\n\n\n@dataclass(frozen=True)\nclass HeldWheel:\n    filename: str\n    "
+        't cont and hashes == sorted(set(hashes)), "LOCK_HASH_ROSTER")\n        rows[name] = (ver'
+        'sion, tuple(hashes))\n    need(len(rows) == 67 and list(rows) == sorted(rows), "LOCK_ROS'
+        'TER")\n    return rows\n\n\n@dataclass(frozen=True)\nclass HeldWheel:\n    filename: str\n    '
         "extent: int\n    sha256: str\n\n\ndef wheel_roster(wheels, rows, lane):\n    need(type(wheel"
-        "s) is tuple and len(wheels) == 67, \"WHEEL_ROSTER\")\n    selected = {}\n    extent = 0\n   "
+        's) is tuple and len(wheels) == 67, "WHEEL_ROSTER")\n    selected = {}\n    extent = 0\n   '
         " for wheel in wheels:\n        need(type(wheel) is HeldWheel and type(wheel.filename) is"
-        " str and len(wheel.filename) <= 256, \"WHEEL_ROLE\")\n        match = WHEEL.fullmatch(whee"
-        "l.filename)\n        need(match is not None, \"WHEEL_NAME\")\n        name, version = match"
-        ".group(1).replace(\"_\", \"-\"), match.group(2)\n        need(name in rows and name not in s"
-        "elected and rows[name][0] == version, \"WHEEL_ROLE\")\n        need(\n            type(whee"
+        ' str and len(wheel.filename) <= 256, "WHEEL_ROLE")\n        match = WHEEL.fullmatch(whee'
+        'l.filename)\n        need(match is not None, "WHEEL_NAME")\n        name, version = match'
+        '.group(1).replace("_", "-"), match.group(2)\n        need(name in rows and name not in s'
+        'elected and rows[name][0] == version, "WHEEL_ROLE")\n        need(\n            type(whee'
         "l.extent) is int and 0 < wheel.extent <= CAP\n            and type(wheel.sha256) is str "
         "and SHA.fullmatch(wheel.sha256)\n            and wheel.sha256 in rows[name][1],\n        "
-        "    \"WHEEL_PIN\",\n        )\n        extent += wheel.extent\n        need(extent <= CAP, \""
-        "WHEEL_EXTENT\")\n        if lane == \"CANDIDATE\" and name in CHANGED:\n            need((wh"
-        "eel.filename, wheel.extent, wheel.sha256) == CHANGED[name][2:], \"CANDIDATE_WHEEL\")\n    "
-        "    if lane == \"BASE\" and name == \"semgrep\":\n            need((wheel.filename, wheel.ex"
-        "tent, wheel.sha256) == ACTIVE_SEMGREP, \"BASE_WHEEL\")\n        selected[name] = wheel\n   "
-        " need(set(selected) == set(rows), \"WHEEL_ROSTER\")\n    return selected\n\n\ndef offline_loc"
-        "k(rows, wheels):\n    records = [\n        f\"{name}=={version} --hash=sha256:{wheels[name"
-        "].sha256}\"\n        for name, (version, _) in rows.items()\n    ]\n    return (\"--no-index"
-        "\\n--only-binary :all:\\n\\n\" + \"\\n\".join(records) + \"\\n\").encode(\"ascii\")\n\n\ndef plan(base"
+        '    "WHEEL_PIN",\n        )\n        extent += wheel.extent\n        need(extent <= CAP, "'
+        'WHEEL_EXTENT")\n        if lane == "CANDIDATE" and name in CHANGED:\n            need((wh'
+        'eel.filename, wheel.extent, wheel.sha256) == CHANGED[name][2:], "CANDIDATE_WHEEL")\n    '
+        '    if lane == "BASE" and name == "semgrep":\n            need((wheel.filename, wheel.ex'
+        'tent, wheel.sha256) == ACTIVE_SEMGREP, "BASE_WHEEL")\n        selected[name] = wheel\n   '
+        ' need(set(selected) == set(rows), "WHEEL_ROSTER")\n    return selected\n\n\ndef offline_loc'
+        'k(rows, wheels):\n    records = [\n        f"{name}=={version} --hash=sha256:{wheels[name'
+        '].sha256}"\n        for name, (version, _) in rows.items()\n    ]\n    return ("--no-index'
+        '\\n--only-binary :all:\\n\\n" + "\\n".join(records) + "\\n").encode("ascii")\n\n\ndef plan(base'
         ", candidate, base_wheels, candidate_wheels):\n    before, after = lock(base, PLAN_PINS[0"
-        "]), lock(candidate, PLAN_PINS[1])\n    need(set(before) == set(after), \"LOCK_RELATION\")\n"
-        "    need({name for name in before if before[name] != after[name]} == set(CHANGED), \"LOC"
-        "K_RELATION\")\n    for name, (old, new, _, _, digest) in CHANGED.items():\n        need(be"
-        "fore[name][0] == old and after[name] == (new, (digest,)), \"LOCK_RELATION\")\n    old_whee"
-        "ls = wheel_roster(base_wheels, before, \"BASE\")\n    new_wheels = wheel_roster(candidate_"
-        "wheels, after, \"CANDIDATE\")\n    need(\n        all(old_wheels[name] == new_wheels[name] "
-        "for name in before if name not in CHANGED),\n        \"UNCHANGED_WHEEL\",\n    )\n    return"
+        ']), lock(candidate, PLAN_PINS[1])\n    need(set(before) == set(after), "LOCK_RELATION")\n'
+        '    need({name for name in before if before[name] != after[name]} == set(CHANGED), "LOC'
+        'K_RELATION")\n    for name, (old, new, _, _, digest) in CHANGED.items():\n        need(be'
+        'fore[name][0] == old and after[name] == (new, (digest,)), "LOCK_RELATION")\n    old_whee'
+        'ls = wheel_roster(base_wheels, before, "BASE")\n    new_wheels = wheel_roster(candidate_'
+        'wheels, after, "CANDIDATE")\n    need(\n        all(old_wheels[name] == new_wheels[name] '
+        'for name in before if name not in CHANGED),\n        "UNCHANGED_WHEEL",\n    )\n    return'
         " offline_lock(before, old_wheels), offline_lock(after, new_wheels)\n",
     ),
     (
         "flitz_semgrep_private_wheel_selection",
         8418,
         "77c4acac926dc551ddbb02c2aaefb940975c55d8c8056f209bb7a7c2af8d5ee4",
-        "\"\"\"Closed PyPI metadata-to-one-wheel selection for private runtime preparation.\n\nNo HTT"
-        "P, disk access, installer, wheel body, or runtime authority.\n\"\"\"\n\nimport hashlib\nimport"
+        '"""Closed PyPI metadata-to-one-wheel selection for private runtime preparation.\n\nNo HTT'
+        'P, disk access, installer, wheel body, or runtime authority.\n"""\n\nimport hashlib\nimport'
         " itertools\nimport json\nimport math\nimport re\nfrom dataclasses import dataclass\nfrom url"
         "lib.parse import quote\n\nfrom flitz_semgrep_private_wheel_mirror import ACTIVE_SEMGREP, "
         "CAP, CHANGED, PLAN_PINS, SHA, WHEEL, Hold, lock, need\nfrom semgrep_private_registry_rep"
         "lay import Refusal, constant, depth, unique\n\nMAX_META = 8 * 1024**2\nMAX_META_TOTAL = 12"
         "8 * 1024**2\nMAX_NODES = 250_000\nMAX_FILES = 512\nMAX_TAGS = 2048\nMAX_WHEEL = 256 * 1024*"
-        "*2\nMETA_BASE = \"https://pypi.org/pypi/\"\nFILE_BASE = \"https://files.pythonhosted.org/pac"
-        "kages/\"\nNAME_FORM = re.compile(r\"[A-Za-z0-9]+(?:[._-]+[A-Za-z0-9]+)*\")\nTAG = re.compile"
-        "(r\"[a-z0-9_]{1,128}\")\nNEW_URLS = {\n    \"bracex\": (\n        \"https://files.pythonhosted."
-        "org/packages/e4/4b/\"\n        \"b322c5385edcae83de32f8a00cbf573c4d01f300cd45d05f9372fd0da"
-        "86a/bracex-3.4-py3-none-any.whl\"\n    ),\n    \"wcmatch\": (\n        \"https://files.pythonh"
-        "osted.org/packages/53/7c/\"\n        \"f87a69260483dc5a871cc95fbd2f07feb0e65ece3901d2daf2c"
-        "9a88e882c/wcmatch-13.0.2-py3-none-any.whl\"\n    ),\n}\n\n\ndef canonical_name(value):\n    ne"
-        "ed(type(value) is str and value.isascii() and NAME_FORM.fullmatch(value), \"META_PROJECT"
-        "\")\n    return re.sub(r\"[._-]+\", \"-\", value).lower()\n\n\ndef tag_order(tags):\n    need(typ"
-        "e(tags) is tuple and 0 < len(tags) <= MAX_TAGS, \"TAG_ROSTER\")\n    rank = {}\n    for i, "
+        '*2\nMETA_BASE = "https://pypi.org/pypi/"\nFILE_BASE = "https://files.pythonhosted.org/pac'
+        'kages/"\nNAME_FORM = re.compile(r"[A-Za-z0-9]+(?:[._-]+[A-Za-z0-9]+)*")\nTAG = re.compile'
+        '(r"[a-z0-9_]{1,128}")\nNEW_URLS = {\n    "bracex": (\n        "https://files.pythonhosted.'
+        'org/packages/e4/4b/"\n        "b322c5385edcae83de32f8a00cbf573c4d01f300cd45d05f9372fd0da'
+        '86a/bracex-3.4-py3-none-any.whl"\n    ),\n    "wcmatch": (\n        "https://files.pythonh'
+        'osted.org/packages/53/7c/"\n        "f87a69260483dc5a871cc95fbd2f07feb0e65ece3901d2daf2c'
+        '9a88e882c/wcmatch-13.0.2-py3-none-any.whl"\n    ),\n}\n\n\ndef canonical_name(value):\n    ne'
+        'ed(type(value) is str and value.isascii() and NAME_FORM.fullmatch(value), "META_PROJECT'
+        '")\n    return re.sub(r"[._-]+", "-", value).lower()\n\n\ndef tag_order(tags):\n    need(typ'
+        'e(tags) is tuple and 0 < len(tags) <= MAX_TAGS, "TAG_ROSTER")\n    rank = {}\n    for i, '
         "tag in enumerate(tags):\n        need(\n            type(tag) is tuple and len(tag) == 3 "
-        "and all(type(part) is str and TAG.fullmatch(part) for part in tag),\n            \"TAG_RO"
-        "STER\",\n        )\n        need(tag not in rank, \"TAG_ROSTER\")\n        rank[tag] = i\n    "
-        "need(\n        (\"cp314\", \"cp314\", \"manylinux_2_34_x86_64\") in rank and (\"py3\", \"none\", \""
-        "any\") in rank,\n        \"TAG_HOST\",\n    )\n    return rank\n\n\ndef metadata(raw):\n    need("
-        "type(raw) is bytes and 0 < len(raw) <= MAX_META, \"META_EXTENT\")\n    try:\n        depth("
-        "raw)\n        value = json.loads(raw.decode(\"utf-8\"), object_pairs_hook=unique, parse_co"
+        'and all(type(part) is str and TAG.fullmatch(part) for part in tag),\n            "TAG_RO'
+        'STER",\n        )\n        need(tag not in rank, "TAG_ROSTER")\n        rank[tag] = i\n    '
+        'need(\n        ("cp314", "cp314", "manylinux_2_34_x86_64") in rank and ("py3", "none", "'
+        'any") in rank,\n        "TAG_HOST",\n    )\n    return rank\n\n\ndef metadata(raw):\n    need('
+        'type(raw) is bytes and 0 < len(raw) <= MAX_META, "META_EXTENT")\n    try:\n        depth('
+        'raw)\n        value = json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_co'
         "nstant=constant)\n    except (Refusal, UnicodeError, ValueError, RecursionError):\n      "
-        "  raise Hold(\"META_JSON\") from None\n    pending = [value]\n    count = 0\n    while pendi"
-        "ng:\n        row = pending.pop()\n        count += 1\n        need(count <= MAX_NODES, \"ME"
-        "TA_NODES\")\n        if type(row) is list or type(row) is dict:\n            need(count + "
-        "len(pending) + len(row) <= MAX_NODES, \"META_NODES\")\n            pending.extend(row if t"
+        '  raise Hold("META_JSON") from None\n    pending = [value]\n    count = 0\n    while pendi'
+        'ng:\n        row = pending.pop()\n        count += 1\n        need(count <= MAX_NODES, "ME'
+        'TA_NODES")\n        if type(row) is list or type(row) is dict:\n            need(count + '
+        'len(pending) + len(row) <= MAX_NODES, "META_NODES")\n            pending.extend(row if t'
         "ype(row) is list else row.values())\n        elif type(row) is float:\n            need(m"
-        "ath.isfinite(row), \"META_JSON\")\n    return value\n\n\ndef file_url(url, filename):\n    nee"
+        'ath.isfinite(row), "META_JSON")\n    return value\n\n\ndef file_url(url, filename):\n    nee'
         "d(type(url) is str and url.isascii() and len(url) <= 1024 and url.startswith(FILE_BASE)"
-        ", \"META_URL\")\n    suffix = url[len(FILE_BASE):]\n    pieces = suffix.split(\"/\")\n    need"
-        "(\n        len(pieces) == 4\n        and all(\n            re.fullmatch(r\"[a-f0-9]{\" + str"
-        "(length) + \"}\", item)\n            for item, length in zip(pieces[:3], (2, 2, 60), stric"
-        "t=True)\n        )\n        and pieces[3] == quote(filename, safe=\"\"),\n        \"META_URL\""
+        ', "META_URL")\n    suffix = url[len(FILE_BASE):]\n    pieces = suffix.split("/")\n    need'
+        '(\n        len(pieces) == 4\n        and all(\n            re.fullmatch(r"[a-f0-9]{" + str'
+        '(length) + "}", item)\n            for item, length in zip(pieces[:3], (2, 2, 60), stric'
+        't=True)\n        )\n        and pieces[3] == quote(filename, safe=""),\n        "META_URL"'
         ",\n    )\n    return url\n\n\ndef wheel_tag_rank(match, rank):\n    parts = tuple(group.split"
-        "(\".\") for group in match.groups()[2:])\n    need(\n        all(\n            len(group) <="
+        '(".") for group in match.groups()[2:])\n    need(\n        all(\n            len(group) <='
         " 64 and len(group) == len(set(group)) and all(TAG.fullmatch(tag) for tag in group)\n    "
         "        for group in parts\n        )\n        and math.prod(map(len, parts)) <= 512,\n   "
-        "     \"META_TAGS\",\n    )\n    matches = [rank[tag] for tag in itertools.product(*parts) i"
+        '     "META_TAGS",\n    )\n    matches = [rank[tag] for tag in itertools.product(*parts) i'
         "f tag in rank]\n    return min(matches) if matches else None\n\n\n@dataclass(frozen=True)\nc"
         "lass Choice:\n    name: str\n    version: str\n    filename: str\n    extent: int\n    sha25"
         "6: str\n    url: str\n    metadata_sha256: str\n\n\ndef select(raw, name, locked, rank):\n   "
         " version, hashes = locked\n    doc = metadata(raw)\n    need(type(doc) is dict and type(d"
-        "oc.get(\"info\")) is dict and type(doc.get(\"urls\")) is list, \"META_SHAPE\")\n    info, urls"
-        " = doc[\"info\"], doc[\"urls\"]\n    need(canonical_name(info.get(\"name\")) == name and info."
-        "get(\"version\") == version, \"META_PROJECT\")\n    need(0 < len(urls) <= MAX_FILES, \"META_F"
-        "ILES\")\n    choices = []\n    known = set()\n    for row in urls:\n        need(type(row) i"
-        "s dict and type(row.get(\"filename\")) is str and row[\"filename\"] not in known, \"META_FIL"
-        "E\")\n        filename = row[\"filename\"]\n        known.add(filename)\n        if row.get(\""
-        "packagetype\") != \"bdist_wheel\":\n            continue\n        digests = row.get(\"digests"
-        "\")\n        need(\n            type(digests) is dict and type(digests.get(\"sha256\")) is s"
-        "tr and SHA.fullmatch(digests[\"sha256\"]),\n            \"META_DIGEST\",\n        )\n        i"
-        "f digests[\"sha256\"] not in hashes:\n            continue\n        need(type(row.get(\"yank"
-        "ed\")) is bool, \"META_YANK\")\n        if row[\"yanked\"]:\n            continue\n        matc"
+        'oc.get("info")) is dict and type(doc.get("urls")) is list, "META_SHAPE")\n    info, urls'
+        ' = doc["info"], doc["urls"]\n    need(canonical_name(info.get("name")) == name and info.'
+        'get("version") == version, "META_PROJECT")\n    need(0 < len(urls) <= MAX_FILES, "META_F'
+        'ILES")\n    choices = []\n    known = set()\n    for row in urls:\n        need(type(row) i'
+        's dict and type(row.get("filename")) is str and row["filename"] not in known, "META_FIL'
+        'E")\n        filename = row["filename"]\n        known.add(filename)\n        if row.get("'
+        'packagetype") != "bdist_wheel":\n            continue\n        digests = row.get("digests'
+        '")\n        need(\n            type(digests) is dict and type(digests.get("sha256")) is s'
+        'tr and SHA.fullmatch(digests["sha256"]),\n            "META_DIGEST",\n        )\n        i'
+        'f digests["sha256"] not in hashes:\n            continue\n        need(type(row.get("yank'
+        'ed")) is bool, "META_YANK")\n        if row["yanked"]:\n            continue\n        matc'
         "h = WHEEL.fullmatch(filename)\n        need(match is not None and canonical_name(match.g"
-        "roup(1)) == name and match.group(2) == version, \"META_WHEEL\")\n        priority = wheel_"
+        'roup(1)) == name and match.group(2) == version, "META_WHEEL")\n        priority = wheel_'
         "tag_rank(match, rank)\n        if priority is None:\n            continue\n        size = "
-        "row.get(\"size\")\n        need(type(size) is int and 0 < size <= MAX_WHEEL, \"META_EXTENT\""
-        ")\n        url = file_url(row.get(\"url\"), filename)\n        choice = Choice(name, versio"
-        "n, filename, size, digests[\"sha256\"], url, hashlib.sha256(raw).hexdigest())\n        cho"
-        "ices.append((priority, choice))\n    need(choices, \"META_NO_LOCKED_WHEEL\")\n    choices.s"
+        'row.get("size")\n        need(type(size) is int and 0 < size <= MAX_WHEEL, "META_EXTENT"'
+        ')\n        url = file_url(row.get("url"), filename)\n        choice = Choice(name, versio'
+        'n, filename, size, digests["sha256"], url, hashlib.sha256(raw).hexdigest())\n        cho'
+        'ices.append((priority, choice))\n    need(choices, "META_NO_LOCKED_WHEEL")\n    choices.s'
         "ort(key=lambda row: row[0])\n    need(len(choices) == 1 or choices[0][0] != choices[1][0"
-        "], \"META_TAG_TIE\")\n    return choices[0][1]\n\n\nclass Selection:\n    \"\"\"Each fixed base d"
-        "istribution exactly once; no fallback/successor on refusal.\"\"\"\n\n    def __init__(self, "
+        '], "META_TAG_TIE")\n    return choices[0][1]\n\n\nclass Selection:\n    """Each fixed base d'
+        'istribution exactly once; no fallback/successor on refusal."""\n\n    def __init__(self, '
         "base_raw, candidate_raw, tags):\n        self.base = lock(base_raw, PLAN_PINS[0])\n      "
         "  self.candidate = lock(candidate_raw, PLAN_PINS[1])\n        need(set(self.base) == set"
-        "(self.candidate), \"META_ROSTER\")\n        need({name for name in self.base if self.base["
-        "name] != self.candidate[name]} == set(CHANGED), \"META_ROSTER\")\n        self.rank = tag_"
-        "order(tags)\n        self.names = tuple(name for name in self.base if name != \"semgrep\")"
+        '(self.candidate), "META_ROSTER")\n        need({name for name in self.base if self.base['
+        'name] != self.candidate[name]} == set(CHANGED), "META_ROSTER")\n        self.rank = tag_'
+        'order(tags)\n        self.names = tuple(name for name in self.base if name != "semgrep")'
         "\n        self.choices = []\n        self.total = 0\n        self.failed = False\n        s"
         "elf.finished = False\n\n    def next_url(self):\n        if self.failed or self.finished o"
         "r len(self.choices) >= len(self.names):\n            self.failed = True\n            rais"
-        "e Hold(\"META_SEQUENCE\")\n        name = self.names[len(self.choices)]\n        return MET"
-        "A_BASE + name + \"/\" + self.base[name][0] + \"/json\"\n\n    def admit(self, url, raw):\n    "
-        "    try:\n            need(url == self.next_url(), \"META_SEQUENCE\")\n            need(typ"
-        "e(raw) is bytes and self.total + len(raw) <= MAX_META_TOTAL, \"META_TOTAL\")\n            "
+        'e Hold("META_SEQUENCE")\n        name = self.names[len(self.choices)]\n        return MET'
+        'A_BASE + name + "/" + self.base[name][0] + "/json"\n\n    def admit(self, url, raw):\n    '
+        '    try:\n            need(url == self.next_url(), "META_SEQUENCE")\n            need(typ'
+        'e(raw) is bytes and self.total + len(raw) <= MAX_META_TOTAL, "META_TOTAL")\n            '
         "name = self.names[len(self.choices)]\n            choice = select(raw, name, self.base[n"
         "ame], self.rank)\n            self.total += len(raw)\n            self.choices.append(cho"
         "ice)\n        except Exception:\n            self.failed = True\n            raise\n\n    de"
         "f finish(self):\n        try:\n            need(not self.failed and not self.finished and"
-        " len(self.choices) == len(self.names) == 66, \"META_SEQUENCE\")\n            self.finished"
-        " = True\n            old = {row.name: row for row in self.choices}\n            old[\"semg"
-        "rep\"] = Choice(\"semgrep\", self.base[\"semgrep\"][0], *ACTIVE_SEMGREP, \"\", \"\")\n           "
+        ' len(self.choices) == len(self.names) == 66, "META_SEQUENCE")\n            self.finished'
+        ' = True\n            old = {row.name: row for row in self.choices}\n            old["semg'
+        'rep"] = Choice("semgrep", self.base["semgrep"][0], *ACTIVE_SEMGREP, "", "")\n           '
         " new = dict(old)\n            for name, (_, version, filename, size, digest) in CHANGED."
-        "items():\n                url = NEW_URLS.get(name, \"\")\n                if url:\n         "
+        'items():\n                url = NEW_URLS.get(name, "")\n                if url:\n         '
         "           file_url(url, filename)\n                new[name] = Choice(name, version, fi"
-        "lename, size, digest, url, \"\")\n            for role in (*old.values(), *new.values()):\n"
+        'lename, size, digest, url, "")\n            for role in (*old.values(), *new.values()):\n'
         "                match = WHEEL.fullmatch(role.filename)\n                need(match is no"
-        "t None and wheel_tag_rank(match, self.rank) is not None, \"META_TAG_HOST\")\n            n"
-        "eed(sum(row.extent for row in old.values()) <= CAP, \"META_TOTAL\")\n            need(sum("
-        "row.extent for row in new.values()) <= CAP, \"META_TOTAL\")\n            need(\n           "
+        't None and wheel_tag_rank(match, self.rank) is not None, "META_TAG_HOST")\n            n'
+        'eed(sum(row.extent for row in old.values()) <= CAP, "META_TOTAL")\n            need(sum('
+        'row.extent for row in new.values()) <= CAP, "META_TOTAL")\n            need(\n           '
         "     len(old) == len(new) == 67 and all(old[name] == new[name] for name in old if name "
-        "not in CHANGED),\n                \"META_ROSTER\",\n            )\n            return tuple("
+        'not in CHANGED),\n                "META_ROSTER",\n            )\n            return tuple('
         "old[name] for name in self.base), tuple(new[name] for name in self.candidate)\n        e"
         "xcept Exception:\n            self.failed = True\n            raise\n",
     ),
@@ -972,204 +1068,204 @@ OWN_MODULES = (
         "flitz_semgrep_private_pypi_transport",
         11489,
         "a407ef98d1c04184f1eab03f69be5f334da6cdbc6afd9c680803f72dbb2f5055",
-        "\"\"\"Closed direct HTTPS byte transfer for the private PyPI wheel mirror.\n\nNo generic cal"
+        '"""Closed direct HTTPS byte transfer for the private PyPI wheel mirror.\n\nNo generic cal'
         "ler URL or proxy, no redirect, auth, retries, or supplier load.\nThe stock CPython3.14.8"
-        " TLS, tag and external watchdog admission is separate.\n\"\"\"\n\nimport hashlib\nimport http."
+        ' TLS, tag and external watchdog admission is separate.\n"""\n\nimport hashlib\nimport http.'
         "client\nimport re\nimport ssl\nimport time\nfrom dataclasses import dataclass\n\nfrom flitz_s"
         "emgrep_private_wheel_selection import Choice, MAX_META, MAX_WHEEL, Selection, file_url\n"
-        "\nHOST_META = \"pypi.org\"\nHOST_WHEEL = \"files.pythonhosted.org\"\nMETA_PREFIX = \"https://py"
-        "pi.org\"\nWHEEL_PREFIX = \"https://files.pythonhosted.org\"\nPATH_META = re.compile(r\"/pypi/"
-        "[a-z0-9]+(?:-[a-z0-9]+)*/[A-Za-z0-9][A-Za-z0-9.+_]{0,127}/json\")\nCTYPE_META = re.compil"
+        '\nHOST_META = "pypi.org"\nHOST_WHEEL = "files.pythonhosted.org"\nMETA_PREFIX = "https://py'
+        'pi.org"\nWHEEL_PREFIX = "https://files.pythonhosted.org"\nPATH_META = re.compile(r"/pypi/'
+        '[a-z0-9]+(?:-[a-z0-9]+)*/[A-Za-z0-9][A-Za-z0-9.+_]{0,127}/json")\nCTYPE_META = re.compil'
         "e(\n    r'application/json(?:[ \\t]*;[ \\t]*charset[ \\t]*=[ \\t]*(?:utf-8|\"utf-8\"))?', re.A"
-        "SCII | re.I\n)\nCTYPE_WHEEL = frozenset({\"application/octet-stream\", \"binary/octet-stream"
-        "\", \"application/zip\"})\nLENGTH = re.compile(r\"[1-9][0-9]{0,8}\")\nSHA = re.compile(r\"[a-f0"
-        "-9]{64}\")\nMAX_CA = 4 * 1024**2\nCHUNK = 65536\nREASONS = frozenset({\n    \"WALL\", \"RESPONS"
-        "E_OWNERSHIP\", \"HTTP_STATUS\", \"HTTP_REDIRECT\", \"HTTP_CLIENT\", \"HTTP_SERVER\",\n    \"HEADER"
-        "S\", \"HEADER_CAP\", \"HEADER_DUPLICATE\", \"CONTENT_TYPE\", \"CONTENT_ENCODING\", \"FRAMING\",\n  "
-        "  \"BODY_CAP\", \"BODY_EXTENT\", \"BODY_READ\", \"BODY_PIN\",\n})\n\n\nclass TransportHold(ValueErr"
-        "or):\n    \"\"\"Finite private transport label and local close evidence only.\"\"\"\n\n    def _"
+        'SCII | re.I\n)\nCTYPE_WHEEL = frozenset({"application/octet-stream", "binary/octet-stream'
+        '", "application/zip"})\nLENGTH = re.compile(r"[1-9][0-9]{0,8}")\nSHA = re.compile(r"[a-f0'
+        '-9]{64}")\nMAX_CA = 4 * 1024**2\nCHUNK = 65536\nREASONS = frozenset({\n    "WALL", "RESPONS'
+        'E_OWNERSHIP", "HTTP_STATUS", "HTTP_REDIRECT", "HTTP_CLIENT", "HTTP_SERVER",\n    "HEADER'
+        'S", "HEADER_CAP", "HEADER_DUPLICATE", "CONTENT_TYPE", "CONTENT_ENCODING", "FRAMING",\n  '
+        '  "BODY_CAP", "BODY_EXTENT", "BODY_READ", "BODY_PIN",\n})\n\n\nclass TransportHold(ValueErr'
+        'or):\n    """Finite private transport label and local close evidence only."""\n\n    def _'
         "_init__(self, reason, known_local_close=False):\n        super().__init__(reason)\n      "
         "  self.reason = reason\n        self.known_local_close = known_local_close\n\n\ndef need(ok"
         ", reason):\n    if not ok:\n        raise TransportHold(reason)\n\n\n@dataclass(frozen=True)"
         "\nclass Transfer:\n    extent: int\n    sha256: str\n    framing: str\n    known_local_close"
         ": bool\n\n\ndef framing(headers, lane, max_body):\n    need(type(headers) is list and len(h"
-        "eaders) <= 128, \"HEADERS\")\n    selected = {}\n    total = 0\n    for row in headers:\n    "
-        "    need(type(row) is tuple and len(row) == 2, \"HEADERS\")\n        name, value = row\n   "
-        "     need(\n            type(name) is str and type(value) is str and \"\\r\" not in name + "
-        "value and \"\\n\" not in name + value,\n            \"HEADERS\",\n        )\n        total += l"
-        "en(name) + len(value)\n        need(total <= 65536, \"HEADER_CAP\")\n        lower = name.l"
-        "ower()\n        if lower in (\"content-type\", \"content-length\", \"transfer-encoding\", \"con"
-        "tent-encoding\"):\n            need(lower not in selected, \"HEADER_DUPLICATE\")\n          "
-        "  selected[lower] = value.strip(\" \\t\")\n    ctype = selected.get(\"content-type\", \"\")\n   "
-        " need(\n        bool(CTYPE_META.fullmatch(ctype)) if lane == \"META\" else ctype.lower() i"
-        "n CTYPE_WHEEL,\n        \"CONTENT_TYPE\",\n    )\n    need(selected.get(\"content-encoding\", "
-        "\"identity\").lower() == \"identity\", \"CONTENT_ENCODING\")\n    length = selected.get(\"conte"
-        "nt-length\")\n    transfer = selected.get(\"transfer-encoding\")\n    if length is not None:"
-        "\n        need(transfer is None and LENGTH.fullmatch(length), \"FRAMING\")\n        extent "
-        "= int(length)\n        need(0 < extent <= max_body, \"BODY_CAP\")\n        return \"CONTENT_"
-        "LENGTH\", extent\n    need(transfer is not None and transfer.lower() == \"chunked\", \"FRAMI"
-        "NG\")\n    return \"CHUNKED\", None\n\n\ndef role(lane, url, expected):\n    if lane == \"META\":"
-        "\n        need(type(url) is str and url.startswith(META_PREFIX) and expected is None, \"R"
-        "OLE\")\n        path = url[len(META_PREFIX):]\n        need(PATH_META.fullmatch(path), \"RO"
-        "LE\")\n        return HOST_META, path, MAX_META, \"application/json\", 45.0\n    need(lane ="
-        "= \"WHEEL\" and type(expected) is Choice and url == expected.url and bool(url), \"ROLE\")\n "
+        'eaders) <= 128, "HEADERS")\n    selected = {}\n    total = 0\n    for row in headers:\n    '
+        '    need(type(row) is tuple and len(row) == 2, "HEADERS")\n        name, value = row\n   '
+        '     need(\n            type(name) is str and type(value) is str and "\\r" not in name + '
+        'value and "\\n" not in name + value,\n            "HEADERS",\n        )\n        total += l'
+        'en(name) + len(value)\n        need(total <= 65536, "HEADER_CAP")\n        lower = name.l'
+        'ower()\n        if lower in ("content-type", "content-length", "transfer-encoding", "con'
+        'tent-encoding"):\n            need(lower not in selected, "HEADER_DUPLICATE")\n          '
+        '  selected[lower] = value.strip(" \\t")\n    ctype = selected.get("content-type", "")\n   '
+        ' need(\n        bool(CTYPE_META.fullmatch(ctype)) if lane == "META" else ctype.lower() i'
+        'n CTYPE_WHEEL,\n        "CONTENT_TYPE",\n    )\n    need(selected.get("content-encoding", '
+        '"identity").lower() == "identity", "CONTENT_ENCODING")\n    length = selected.get("conte'
+        'nt-length")\n    transfer = selected.get("transfer-encoding")\n    if length is not None:'
+        '\n        need(transfer is None and LENGTH.fullmatch(length), "FRAMING")\n        extent '
+        '= int(length)\n        need(0 < extent <= max_body, "BODY_CAP")\n        return "CONTENT_'
+        'LENGTH", extent\n    need(transfer is not None and transfer.lower() == "chunked", "FRAMI'
+        'NG")\n    return "CHUNKED", None\n\n\ndef role(lane, url, expected):\n    if lane == "META":'
+        '\n        need(type(url) is str and url.startswith(META_PREFIX) and expected is None, "R'
+        'OLE")\n        path = url[len(META_PREFIX):]\n        need(PATH_META.fullmatch(path), "RO'
+        'LE")\n        return HOST_META, path, MAX_META, "application/json", 45.0\n    need(lane ='
+        '= "WHEEL" and type(expected) is Choice and url == expected.url and bool(url), "ROLE")\n '
         "   try:\n        file_url(url, expected.filename)\n    except ValueError:\n        raise T"
-        "ransportHold(\"ROLE\") from None\n    need(\n        type(expected.extent) is int and 0 < e"
+        'ransportHold("ROLE") from None\n    need(\n        type(expected.extent) is int and 0 < e'
         "xpected.extent <= MAX_WHEEL\n        and type(expected.sha256) is str and SHA.fullmatch("
-        "expected.sha256),\n        \"ROLE\",\n    )\n    return HOST_WHEEL, url[len(WHEEL_PREFIX):],"
-        " expected.extent, \"application/octet-stream\", 180.0\n\n\ndef _transfer_one(lane, url, expe"
+        'expected.sha256),\n        "ROLE",\n    )\n    return HOST_WHEEL, url[len(WHEEL_PREFIX):],'
+        ' expected.extent, "application/octet-stream", 180.0\n\n\ndef _transfer_one(lane, url, expe'
         "cted, factory, now, sink, wall):\n    host, path, max_body, accept, interval = role(lane"
         ", url, expected)\n    conn = None\n    response = None\n    admitted = False\n    detached "
         "= False\n    known = False\n    failed = None\n    result = None\n    try:\n        deadline"
-        " = min(now() + interval, wall)\n        need(now() < deadline, \"WALL\")\n        conn = fa"
-        "ctory(host)\n        conn.request(\n            \"GET\",\n            path,\n            head"
-        "ers={\n                \"Accept\": accept,\n                \"Accept-Encoding\": \"identity\",\n"
-        "                \"Connection\": \"close\",\n                \"User-Agent\": \"Flitz-private-whe"
-        "el-qualification/1\",\n            },\n        )\n        response = conn.getresponse()\n   "
-        "     need(type(response.will_close) is bool, \"RESPONSE_OWNERSHIP\")\n        detached = r"
+        ' = min(now() + interval, wall)\n        need(now() < deadline, "WALL")\n        conn = fa'
+        'ctory(host)\n        conn.request(\n            "GET",\n            path,\n            head'
+        'ers={\n                "Accept": accept,\n                "Accept-Encoding": "identity",\n'
+        '                "Connection": "close",\n                "User-Agent": "Flitz-private-whe'
+        'el-qualification/1",\n            },\n        )\n        response = conn.getresponse()\n   '
+        '     need(type(response.will_close) is bool, "RESPONSE_OWNERSHIP")\n        detached = r'
         "esponse.will_close\n        admitted = True\n        status = response.status\n        nee"
-        "d(type(status) is int, \"HTTP_STATUS\")\n        if status != 200:\n            if 300 <= s"
-        "tatus <= 399:\n                raise TransportHold(\"HTTP_REDIRECT\")\n            if 400 <"
-        "= status <= 499:\n                raise TransportHold(\"HTTP_CLIENT\")\n            if 500 "
-        "<= status <= 599:\n                raise TransportHold(\"HTTP_SERVER\")\n            raise "
-        "TransportHold(\"HTTP_STATUS\")\n        kind, length = framing(response.getheaders(), lane"
-        ", max_body)\n        need(type(response.chunked) is bool, \"FRAMING\")\n        need(\n     "
-        "       (kind == \"CHUNKED\" and response.chunked and response.length is None)\n           "
-        " or (\n                kind == \"CONTENT_LENGTH\" and not response.chunked\n               "
+        'd(type(status) is int, "HTTP_STATUS")\n        if status != 200:\n            if 300 <= s'
+        'tatus <= 399:\n                raise TransportHold("HTTP_REDIRECT")\n            if 400 <'
+        '= status <= 499:\n                raise TransportHold("HTTP_CLIENT")\n            if 500 '
+        '<= status <= 599:\n                raise TransportHold("HTTP_SERVER")\n            raise '
+        'TransportHold("HTTP_STATUS")\n        kind, length = framing(response.getheaders(), lane'
+        ', max_body)\n        need(type(response.chunked) is bool, "FRAMING")\n        need(\n     '
+        '       (kind == "CHUNKED" and response.chunked and response.length is None)\n           '
+        ' or (\n                kind == "CONTENT_LENGTH" and not response.chunked\n               '
         " and type(response.length) is int and response.length == length\n            ),\n        "
-        "    \"FRAMING\",\n        )\n        if lane == \"WHEEL\" and length is not None:\n           "
-        " need(length == expected.extent, \"BODY_EXTENT\")\n        total = 0\n        digest = hash"
-        "lib.sha256()\n        while True:\n            need(now() < deadline, \"WALL\")\n           "
-        " ask = min(CHUNK, max_body + 1 - total)\n            need(ask > 0, \"BODY_CAP\")\n         "
-        "   data = response.read1(ask)\n            need(now() < deadline, \"WALL\")\n            ne"
-        "ed(type(data) is bytes and len(data) <= ask, \"BODY_READ\")\n            if not data:\n    "
+        '    "FRAMING",\n        )\n        if lane == "WHEEL" and length is not None:\n           '
+        ' need(length == expected.extent, "BODY_EXTENT")\n        total = 0\n        digest = hash'
+        'lib.sha256()\n        while True:\n            need(now() < deadline, "WALL")\n           '
+        ' ask = min(CHUNK, max_body + 1 - total)\n            need(ask > 0, "BODY_CAP")\n         '
+        '   data = response.read1(ask)\n            need(now() < deadline, "WALL")\n            ne'
+        'ed(type(data) is bytes and len(data) <= ask, "BODY_READ")\n            if not data:\n    '
         "            break\n            total += len(data)\n            need(total <= max_body and"
-        " (length is None or total <= length), \"BODY_CAP\")\n            digest.update(data)\n     "
+        ' (length is None or total <= length), "BODY_CAP")\n            digest.update(data)\n     '
         "       sink(data)\n        need(\n            now() < deadline and total > 0 and (length "
-        "is None or total == length)\n            and response.isclosed() is True,\n            \"B"
-        "ODY_EXTENT\",\n        )\n        actual = digest.hexdigest()\n        if lane == \"WHEEL\":\n"
-        "            need((total, actual) == (expected.extent, expected.sha256), \"BODY_PIN\")\n   "
+        'is None or total == length)\n            and response.isclosed() is True,\n            "B'
+        'ODY_EXTENT",\n        )\n        actual = digest.hexdigest()\n        if lane == "WHEEL":\n'
+        '            need((total, actual) == (expected.extent, expected.sha256), "BODY_PIN")\n   '
         "     result = (total, actual, kind)\n    except TransportHold as exc:\n        failed = e"
-        "xc.reason if exc.reason in REASONS else \"UNEXPECTED\"\n    except ssl.SSLError:\n        f"
-        "ailed = \"TLS\"\n    except TimeoutError:\n        failed = \"TIMEOUT\"\n    except http.clien"
-        "t.HTTPException:\n        failed = \"HTTP\"\n    except OSError:\n        failed = \"IO\"\n    "
-        "except Exception:\n        failed = \"UNEXPECTED\"\n    finally:\n        if conn is not Non"
+        'xc.reason if exc.reason in REASONS else "UNEXPECTED"\n    except ssl.SSLError:\n        f'
+        'ailed = "TLS"\n    except TimeoutError:\n        failed = "TIMEOUT"\n    except http.clien'
+        't.HTTPException:\n        failed = "HTTP"\n    except OSError:\n        failed = "IO"\n    '
+        'except Exception:\n        failed = "UNEXPECTED"\n    finally:\n        if conn is not Non'
         "e:\n            try:\n                # CPython3.14.8 getresponse detaches will_close res"
         "ponses.\n                # Otherwise HTTPConnection.close owns response.close.\n         "
         "       if admitted and detached:\n                    response.close()\n                e"
         "lse:\n                    conn.close()\n                known = (\n                    adm"
         "itted and conn.sock is None and response.closed is True and response.isclosed() is True"
         "\n                )\n            except Exception:\n                known = False\n        "
-        "        failed = \"CLOSE\"\n    if failed is not None:\n        raise TransportHold(failed,"
-        " known) from None\n    if not known or result is None:\n        raise TransportHold(\"CLOS"
-        "E\") from None\n    return Transfer(*result, known)\n\n\nclass Transport:\n    \"\"\"Actual fixe"
-        "d direct stock TLS transport, external watchdog must own lifetime.\"\"\"\n\n    def __init__"
+        '        failed = "CLOSE"\n    if failed is not None:\n        raise TransportHold(failed,'
+        ' known) from None\n    if not known or result is None:\n        raise TransportHold("CLOS'
+        'E") from None\n    return Transfer(*result, known)\n\n\nclass Transport:\n    """Actual fixe'
+        'd direct stock TLS transport, external watchdog must own lifetime."""\n\n    def __init__'
         "(self, ca, extent, digest, selection):\n        need(type(selection) is Selection and no"
-        "t selection.choices and not selection.failed, \"SEQUENCE\")\n        self.selection = sele"
+        't selection.choices and not selection.failed, "SEQUENCE")\n        self.selection = sele'
         "ction\n        need(type(ca) is bytes and type(extent) is int and 0 < extent <= MAX_CA, "
-        "\"CA\")\n        need(type(digest) is str and SHA.fullmatch(digest) and len(ca) == extent,"
-        " \"CA\")\n        need(hashlib.sha256(ca).hexdigest() == digest, \"CA\")\n        self.ca, se"
+        '"CA")\n        need(type(digest) is str and SHA.fullmatch(digest) and len(ca) == extent,'
+        ' "CA")\n        need(hashlib.sha256(ca).hexdigest() == digest, "CA")\n        self.ca, se'
         "lf.extent, self.digest = ca, extent, digest\n        try:\n            self.context = ssl"
         ".SSLContext(ssl.PROTOCOL_TLS_CLIENT)\n            self.context.check_hostname = True\n   "
         "         self.context.verify_mode = ssl.CERT_REQUIRED\n            self.context.minimum_"
         "version = ssl.TLSVersion.TLSv1_2\n            self.context.load_verify_locations(cadata="
-        "ca.decode(\"ascii\", errors=\"strict\"))\n        except Exception:\n            raise Transp"
-        "ortHold(\"TLS_CONTEXT\") from None\n        self.meta = 0\n        self.wheels = 0\n        "
-        "self.phase = \"META\"\n        self.failed = False\n        self.wall = time.monotonic() + "
+        'ca.decode("ascii", errors="strict"))\n        except Exception:\n            raise Transp'
+        'ortHold("TLS_CONTEXT") from None\n        self.meta = 0\n        self.wheels = 0\n        '
+        'self.phase = "META"\n        self.failed = False\n        self.wall = time.monotonic() + '
         "600.0\n\n    def _factory(self, host):\n        return http.client.HTTPSConnection(host, 4"
         "43, timeout=8, context=self.context)\n\n    def _repeat(self):\n        need(len(self.ca) "
-        "== self.extent and hashlib.sha256(self.ca).hexdigest() == self.digest, \"CA_REPEAT\")\n\n  "
+        '== self.extent and hashlib.sha256(self.ca).hexdigest() == self.digest, "CA_REPEAT")\n\n  '
         "  def get_metadata(self):\n        selection = self.selection\n        try:\n            n"
-        "eed(not self.failed and self.phase == \"META\" and self.meta < 66, \"SEQUENCE\")\n          "
-        "  need(len(selection.choices) == self.meta, \"SEQUENCE\")\n            url = selection.nex"
-        "t_url()\n            body = bytearray()\n            receipt = _transfer_one(\"META\", url,"
+        'eed(not self.failed and self.phase == "META" and self.meta < 66, "SEQUENCE")\n          '
+        '  need(len(selection.choices) == self.meta, "SEQUENCE")\n            url = selection.nex'
+        't_url()\n            body = bytearray()\n            receipt = _transfer_one("META", url,'
         " None, self._factory, time.monotonic, body.extend, self.wall)\n            need(len(body"
-        ") == receipt.extent and hashlib.sha256(body).hexdigest() == receipt.sha256, \"BODY_REPEA"
-        "T\")\n            self._repeat()\n            selection.admit(url, bytes(body))\n          "
+        ') == receipt.extent and hashlib.sha256(body).hexdigest() == receipt.sha256, "BODY_REPEA'
+        'T")\n            self._repeat()\n            selection.admit(url, bytes(body))\n          '
         "  self.meta += 1\n        except Exception:\n            self.failed = True\n            r"
         "aise\n\n    def wheel_plan(self):\n        selection = self.selection\n        try:\n       "
-        "     need(not self.failed and self.phase == \"META\" and self.meta == 66, \"SEQUENCE\")\n   "
+        '     need(not self.failed and self.phase == "META" and self.meta == 66, "SEQUENCE")\n   '
         "         before, after = selection.finish()\n            choices = tuple(row for row in "
-        "before if row.url) + tuple(\n                row for row in after if row.name in (\"brace"
-        "x\", \"wcmatch\")\n            )\n            need(len(choices) == 68 and len({row.filename "
-        "for row in choices}) == 68, \"WHEEL_ROSTER\")\n            self.plan = choices\n           "
-        " self.phase = \"WHEEL\"\n            self.wall = time.monotonic() + 900.0\n            retu"
+        'before if row.url) + tuple(\n                row for row in after if row.name in ("brace'
+        'x", "wcmatch")\n            )\n            need(len(choices) == 68 and len({row.filename '
+        'for row in choices}) == 68, "WHEEL_ROSTER")\n            self.plan = choices\n           '
+        ' self.phase = "WHEEL"\n            self.wall = time.monotonic() + 900.0\n            retu'
         "rn before, after\n        except Exception:\n            self.failed = True\n            r"
         "aise\n\n    def get_wheel(self, choice, sink):\n        try:\n            need(not self.fai"
-        "led and self.phase == \"WHEEL\" and self.wheels < len(self.plan), \"SEQUENCE\")\n           "
-        " need(type(choice) is Choice and choice == self.plan[self.wheels], \"SEQUENCE\")\n        "
-        "    receipt = _transfer_one(\"WHEEL\", choice.url, choice, self._factory, time.monotonic,"
+        'led and self.phase == "WHEEL" and self.wheels < len(self.plan), "SEQUENCE")\n           '
+        ' need(type(choice) is Choice and choice == self.plan[self.wheels], "SEQUENCE")\n        '
+        '    receipt = _transfer_one("WHEEL", choice.url, choice, self._factory, time.monotonic,'
         " sink, self.wall)\n            self._repeat()\n            self.wheels += 1\n            r"
         "eturn receipt\n        except Exception:\n            self.failed = True\n            rais"
         "e\n\n    def finish(self):\n        try:\n            need(not self.failed and self.phase ="
-        "= \"WHEEL\" and self.wheels == 68, \"SEQUENCE\")\n            self._repeat()\n            sel"
-        "f.phase = \"DONE\"\n        except Exception:\n            self.failed = True\n            r"
+        '= "WHEEL" and self.wheels == 68, "SEQUENCE")\n            self._repeat()\n            sel'
+        'f.phase = "DONE"\n        except Exception:\n            self.failed = True\n            r'
         "aise\n",
     ),
     (
         "flitz_semgrep_private_metadata_replay",
         5522,
         "b8f84f483262f8cae84fea7f38d9d796b9949765c296c8b9ae828fd310b8826e",
-        "\"\"\"Replay the exact completed public wheel metadata relation without more metadata GETs"
+        '"""Replay the exact completed public wheel metadata relation without more metadata GETs'
         ".\n\nOnly the previously observed, immutable 66-row receipt is admitted. No I/O,\nnetwork,"
-        " installer, supplier code, publication, or runtime authority.\n\"\"\"\n\nimport hashlib\nimpor"
+        ' installer, supplier code, publication, or runtime authority.\n"""\n\nimport hashlib\nimpor'
         "t json\nfrom dataclasses import dataclass\nfrom urllib.parse import quote\n\nfrom flitz_sem"
         "grep_private_wheel_mirror import (\n    ACTIVE_SEMGREP, CHANGED, PLAN_PINS, SHA, WHEEL, "
         "HeldWheel, lock, need, pin, plan,\n)\nfrom flitz_semgrep_private_wheel_selection import ("
         "\n    Choice, FILE_BASE, MAX_WHEEL, NEW_URLS, file_url, tag_order, wheel_tag_rank,\n)\nfro"
-        "m semgrep_private_registry_replay import constant, depth, unique\n\nROW_PIN = (17091, \"e2"
-        "b11c922e150970e727e5b144f559439cd5bc25edaff70422aa4c791f8ad44b\")\nTAG_PIN = (1350, \"19e4"
-        "4acea427165acc733d9000e86d3e6ad7ab377cfb165dd3fdc2b7caad53af\")\nTOTALS = (302258738, 302"
+        'm semgrep_private_registry_replay import constant, depth, unique\n\nROW_PIN = (17091, "e2'
+        'b11c922e150970e727e5b144f559439cd5bc25edaff70422aa4c791f8ad44b")\nTAG_PIN = (1350, "19e4'
+        '4acea427165acc733d9000e86d3e6ad7ab377cfb165dd3fdc2b7caad53af")\nTOTALS = (302258738, 302'
         "317253, 15654236, 589050179)\nPUBLIC_COUNT = 68\n\n\n@dataclass(frozen=True)\nclass Replay:\n"
         "    public: tuple\n    held_semgrep: tuple\n    base: tuple\n    candidate: tuple\n    offl"
         "ine_base: bytes\n    offline_candidate: bytes\n\n\ndef canonical(value):\n    return json.du"
-        "mps(value, separators=(\",\", \":\"), ensure_ascii=True).encode(\"ascii\") + b\"\\n\"\n\n\ndef _row"
-        "s(raw):\n    need(type(raw) is bytes and pin(raw) == ROW_PIN, \"REPLAY_RECEIPT_PIN\")\n    "
-        "depth(raw)\n    rows = json.loads(raw.decode(\"ascii\"), object_pairs_hook=unique, parse_c"
+        'mps(value, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\\n"\n\n\ndef _row'
+        's(raw):\n    need(type(raw) is bytes and pin(raw) == ROW_PIN, "REPLAY_RECEIPT_PIN")\n    '
+        'depth(raw)\n    rows = json.loads(raw.decode("ascii"), object_pairs_hook=unique, parse_c'
         "onstant=constant)\n    need(type(rows) is list and len(rows) == 66 and canonical(rows) ="
-        "= raw, \"REPLAY_RECEIPT_SHAPE\")\n    return rows\n\n\ndef _role(row, index, name, locked, ra"
+        '= raw, "REPLAY_RECEIPT_SHAPE")\n    return rows\n\n\ndef _role(row, index, name, locked, ra'
         "nk):\n    need(type(row) is list and len(row) == 6 and type(row[0]) is int and row[0] =="
-        " index, \"REPLAY_ROW\")\n    _, filename, extent, digest, code, metadata = row\n    need(\n "
+        ' index, "REPLAY_ROW")\n    _, filename, extent, digest, code, metadata = row\n    need(\n '
         "       type(filename) is str and filename.isascii() and len(filename) <= 256\n        an"
         "d type(extent) is int and 0 < extent <= MAX_WHEEL\n        and all(type(value) is str an"
-        "d SHA.fullmatch(value) for value in (digest, code, metadata)),\n        \"REPLAY_ROW\",\n  "
+        'd SHA.fullmatch(value) for value in (digest, code, metadata)),\n        "REPLAY_ROW",\n  '
         "  )\n    match = WHEEL.fullmatch(filename)\n    need(\n        match is not None and match"
-        ".group(1).replace(\"_\", \"-\") == name\n        and match.group(2) == locked[0] and digest "
-        "in locked[1]\n        and wheel_tag_rank(match, rank) is not None,\n        \"REPLAY_ROLE\""
+        '.group(1).replace("_", "-") == name\n        and match.group(2) == locked[0] and digest '
+        'in locked[1]\n        and wheel_tag_rank(match, rank) is not None,\n        "REPLAY_ROLE"'
         ",\n    )\n    # The receipt's path code is the concatenation of the exact 2/2/60\n    # pu"
-        "blisher path segments, not a salted or opaque hash of a URL.\n    url = FILE_BASE + \"/\"."
-        "join((code[:2], code[2:4], code[4:], quote(filename, safe=\"\")))\n    return Choice(name,"
+        'blisher path segments, not a salted or opaque hash of a URL.\n    url = FILE_BASE + "/".'
+        'join((code[:2], code[2:4], code[4:], quote(filename, safe="")))\n    return Choice(name,'
         " locked[0], filename, extent, digest, file_url(url, filename), metadata)\n\n\ndef replay(r"
         "aw, base_raw, candidate_raw, tags):\n    before, after = lock(base_raw, PLAN_PINS[0]), l"
-        "ock(candidate_raw, PLAN_PINS[1])\n    need(set(before) == set(after), \"REPLAY_LOCK\")\n   "
-        " need({name for name in before if before[name] != after[name]} == set(CHANGED), \"REPLAY"
-        "_LOCK\")\n    for name, (old, new, _, _, digest) in CHANGED.items():\n        need(before["
-        "name][0] == old and after[name] == (new, (digest,)), \"REPLAY_LOCK\")\n\n    rank = tag_ord"
+        'ock(candidate_raw, PLAN_PINS[1])\n    need(set(before) == set(after), "REPLAY_LOCK")\n   '
+        ' need({name for name in before if before[name] != after[name]} == set(CHANGED), "REPLAY'
+        '_LOCK")\n    for name, (old, new, _, _, digest) in CHANGED.items():\n        need(before['
+        'name][0] == old and after[name] == (new, (digest,)), "REPLAY_LOCK")\n\n    rank = tag_ord'
         "er(tags)\n    need((len(tags), hashlib.sha256(canonical(tags)).hexdigest()) == TAG_PIN, "
-        "\"REPLAY_TAG_PIN\")\n    rows = _rows(raw)\n    names = tuple(name for name in before if na"
-        "me != \"semgrep\")\n    old_roles = tuple(_role(row, i, name, before[name], rank)\n        "
+        '"REPLAY_TAG_PIN")\n    rows = _rows(raw)\n    names = tuple(name for name in before if na'
+        'me != "semgrep")\n    old_roles = tuple(_role(row, i, name, before[name], rank)\n        '
         "              for i, (row, name) in enumerate(zip(rows, names, strict=True)))\n    need("
         "\n        len(old_roles) == 66 and all(len({row[column] for row in rows}) == 66 for colu"
-        "mn in (1, 4, 5)),\n        \"REPLAY_UNIQUE\",\n    )\n    old = {role.name: role for role in"
-        " old_roles}\n    old[\"semgrep\"] = Choice(\"semgrep\", before[\"semgrep\"][0], *ACTIVE_SEMGRE"
-        "P, \"\", \"\")\n    new = dict(old)\n    for name, (_, version, filename, extent, digest) in "
-        "CHANGED.items():\n        url = NEW_URLS.get(name, \"\")\n        if name == \"semgrep\":\n   "
-        "         need(not url, \"REPLAY_ROLE\")\n        else:\n            need(type(url) is str a"
-        "nd file_url(url, filename) == url, \"REPLAY_ROLE\")\n        new[name] = Choice(name, vers"
-        "ion, filename, extent, digest, url, \"\")\n\n    need(len(old) == len(new) == 67 and all(ol"
-        "d[n] == new[n] for n in before if n not in CHANGED),\n         \"REPLAY_ROSTER\")\n    for "
+        'mn in (1, 4, 5)),\n        "REPLAY_UNIQUE",\n    )\n    old = {role.name: role for role in'
+        ' old_roles}\n    old["semgrep"] = Choice("semgrep", before["semgrep"][0], *ACTIVE_SEMGRE'
+        'P, "", "")\n    new = dict(old)\n    for name, (_, version, filename, extent, digest) in '
+        'CHANGED.items():\n        url = NEW_URLS.get(name, "")\n        if name == "semgrep":\n   '
+        '         need(not url, "REPLAY_ROLE")\n        else:\n            need(type(url) is str a'
+        'nd file_url(url, filename) == url, "REPLAY_ROLE")\n        new[name] = Choice(name, vers'
+        'ion, filename, extent, digest, url, "")\n\n    need(len(old) == len(new) == 67 and all(ol'
+        'd[n] == new[n] for n in before if n not in CHANGED),\n         "REPLAY_ROSTER")\n    for '
         "role in (*old.values(), *new.values()):\n        match = WHEEL.fullmatch(role.filename)\n"
-        "        need(match is not None and wheel_tag_rank(match, rank) is not None, \"REPLAY_ROL"
-        "E\")\n\n    base = tuple(old[name] for name in before)\n    candidate = tuple(new[name] for"
-        " name in after)\n    public = old_roles + tuple(new[name] for name in (\"bracex\", \"wcmatc"
-        "h\"))\n    held_semgrep = (old[\"semgrep\"], new[\"semgrep\"])\n    complete = public + held_s"
+        '        need(match is not None and wheel_tag_rank(match, rank) is not None, "REPLAY_ROL'
+        'E")\n\n    base = tuple(old[name] for name in before)\n    candidate = tuple(new[name] for'
+        ' name in after)\n    public = old_roles + tuple(new[name] for name in ("bracex", "wcmatc'
+        'h"))\n    held_semgrep = (old["semgrep"], new["semgrep"])\n    complete = public + held_s'
         "emgrep\n    need(\n        len(public) == PUBLIC_COUNT and len(complete) == 70\n        an"
         "d len({role.filename for role in complete}) == len({role.sha256 for role in complete}) "
         "== 70\n        and len({role.url for role in public}) == PUBLIC_COUNT and all(role.url f"
-        "or role in public)\n        and all(not role.url for role in held_semgrep),\n        \"REP"
-        "LAY_ROSTER\",\n    )\n    need(\n        (sum(r.extent for r in base), sum(r.extent for r i"
+        'or role in public)\n        and all(not role.url for role in held_semgrep),\n        "REP'
+        'LAY_ROSTER",\n    )\n    need(\n        (sum(r.extent for r in base), sum(r.extent for r i'
         "n candidate),\n         sum(r.extent for r in public), sum(r.extent for r in complete)) "
-        "== TOTALS,\n        \"REPLAY_TOTALS\",\n    )\n    old_wheels = tuple(HeldWheel(r.filename, "
+        '== TOTALS,\n        "REPLAY_TOTALS",\n    )\n    old_wheels = tuple(HeldWheel(r.filename, '
         "r.extent, r.sha256) for r in base)\n    new_wheels = tuple(HeldWheel(r.filename, r.exten"
         "t, r.sha256) for r in candidate)\n    offline_base, offline_candidate = plan(base_raw, c"
         "andidate_raw, old_wheels, new_wheels)\n    return Replay(public, held_semgrep, base, can"
@@ -1179,37 +1275,37 @@ OWN_MODULES = (
         "flitz_semgrep_private_wheel_body_direct",
         13232,
         "ba294d05cd46bf89f470c71173a7d948fb0d310902192695fbbe225cb9f485c2",
-        "\"\"\"Fixed private public wheel body request: one vetted IPv4 connect, no alternate.\n\nNo "
+        '"""Fixed private public wheel body request: one vetted IPv4 connect, no alternate.\n\nNo '
         "independent network authority. Actual use requires exact stock/custody,\nexternal watchd"
-        "og, held source and separate root authorization.\n\"\"\"\n\nimport hashlib\nimport http.client"
+        'og, held source and separate root authorization.\n"""\n\nimport hashlib\nimport http.client'
         "\nimport ipaddress\nimport socket\nimport ssl\nimport time\n\nfrom flitz_semgrep_private_meta"
         "data_replay import PUBLIC_COUNT, replay\nfrom flitz_semgrep_private_pypi_transport impor"
         "t HOST_WHEEL, WHEEL_PREFIX, Transfer, _transfer_one\nfrom flitz_semgrep_private_wheel_se"
-        "lection import Choice, file_url\n\n\nclass GateHold(ValueError):\n    \"\"\"Finite private aud"
-        "it/custody refusal; never a host address or body.\"\"\"\n\n\ndef need(ok):\n    if not ok:\n   "
-        "     raise GateHold(\"WHEEL_DIRECT_SCOPE\")\n\n\ndef ipv4_choice(rows):\n    need(type(rows) "
+        'lection import Choice, file_url\n\n\nclass GateHold(ValueError):\n    """Finite private aud'
+        'it/custody refusal; never a host address or body."""\n\n\ndef need(ok):\n    if not ok:\n   '
+        '     raise GateHold("WHEEL_DIRECT_SCOPE")\n\n\ndef ipv4_choice(rows):\n    need(type(rows) '
         "is list and 1 <= len(rows) <= 32)\n    result = []\n    for row in rows:\n        need(typ"
         "e(row) is tuple and len(row) == 5)\n        family, kind, proto, canonical, endpoint = r"
         "ow\n        need(\n            type(family) is socket.AddressFamily and family is socket."
         "AF_INET\n            and type(kind) is socket.SocketKind and kind is socket.SOCK_STREAM\n"
         "            and type(proto) is int and proto == socket.IPPROTO_TCP\n            and cano"
-        "nical == \"\" and type(endpoint) is tuple and len(endpoint) == 2\n            and type(end"
+        'nical == "" and type(endpoint) is tuple and len(endpoint) == 2\n            and type(end'
         "point[0]) is str and type(endpoint[1]) is int and endpoint[1] == 443\n        )\n        "
         "try:\n            ip = ipaddress.IPv4Address(endpoint[0])\n        except ValueError:\n   "
-        "         raise GateHold(\"WHEEL_DIRECT_SCOPE\") from None\n        need(\n            str(i"
+        '         raise GateHold("WHEEL_DIRECT_SCOPE") from None\n        need(\n            str(i'
         "p) == endpoint[0] and ip.is_global and not ip.is_multicast and not ip.is_reserved\n     "
         "       and not ip.is_unspecified and not ip.is_loopback and not ip.is_link_local\n      "
         "      and not ip.is_private and endpoint not in result\n        )\n        result.append("
         "endpoint)\n    return result[0]\n\n\ndef request_bytes(choice):\n    need(type(choice) is Ch"
         "oice and type(choice.url) is str and choice.url.startswith(WHEEL_PREFIX))\n    try:\n    "
         "    need(file_url(choice.url, choice.filename) == choice.url)\n    except ValueError:\n  "
-        "      raise GateHold(\"WHEEL_DIRECT_SCOPE\") from None\n    path = choice.url[len(WHEEL_PR"
-        "EFIX):]\n    need(path.startswith(\"/packages/\") and len(path) <= 1024)\n    return (\n    "
-        "    \"GET \" + path + \" HTTP/1.1\\r\\n\"\n        \"Host: files.pythonhosted.org\\r\\n\"\n        "
-        "\"Accept: application/octet-stream\\r\\n\"\n        \"Accept-Encoding: identity\\r\\n\"\n        "
-        "\"Connection: close\\r\\n\"\n        \"User-Agent: Flitz-private-wheel-qualification/1\\r\\n\\r\\"
-        "n\"\n    ).encode(\"ascii\")\n\n\nclass RequestScope:\n    \"\"\"One direct stock HTTPS request; a"
-        "ll external authority remains parent-held.\"\"\"\n\n    def __init__(self, plan):\n        ne"
+        '      raise GateHold("WHEEL_DIRECT_SCOPE") from None\n    path = choice.url[len(WHEEL_PR'
+        'EFIX):]\n    need(path.startswith("/packages/") and len(path) <= 1024)\n    return (\n    '
+        '    "GET " + path + " HTTP/1.1\\r\\n"\n        "Host: files.pythonhosted.org\\r\\n"\n        '
+        '"Accept: application/octet-stream\\r\\n"\n        "Accept-Encoding: identity\\r\\n"\n        '
+        '"Connection: close\\r\\n"\n        "User-Agent: Flitz-private-wheel-qualification/1\\r\\n\\r\\'
+        'n"\n    ).encode("ascii")\n\n\nclass RequestScope:\n    """One direct stock HTTPS request; a'
+        'll external authority remains parent-held."""\n\n    def __init__(self, plan):\n        ne'
         "ed(type(plan) is tuple and len(plan) == PUBLIC_COUNT and all(type(role) is Choice for r"
         "ole in plan))\n        self.plan = plan\n        self.active = False\n        self.failed "
         "= False\n        self.count = 0\n        self.known_close = True\n        self.request = N"
@@ -1221,63 +1317,63 @@ OWN_MODULES = (
         "oice)\n            self.active = True\n            self.known_close = False\n            s"
         "elf.conn = self.context = self.endpoint = None\n            self.sockets = []\n          "
         "  self.original_fd = -1\n            self.events = []\n        except Exception:\n        "
-        "    self.failed = True\n            raise\n\n    def event(self, event, args):\n        \"\"\""
-        "Called only by the already-installed protected actor audit hook.\"\"\"\n        try:\n      "
-        "      need(self.active and not self.failed)\n            if event == \"http.client.connec"
-        "t\":\n                need(\n                    not self.events and len(args) == 3 and ar"
+        '    self.failed = True\n            raise\n\n    def event(self, event, args):\n        """'
+        'Called only by the already-installed protected actor audit hook."""\n        try:\n      '
+        '      need(self.active and not self.failed)\n            if event == "http.client.connec'
+        't":\n                need(\n                    not self.events and len(args) == 3 and ar'
         "gs[0] is self.conn\n                    and type(self.conn) is http.client.HTTPSConnecti"
         "on and type(args[1]) is str and type(args[2]) is int\n                    and args[1:] ="
         "= (HOST_WHEEL, 443)\n                    and self.conn.host == HOST_WHEEL and self.conn."
         "port == 443\n                    and self.conn._tunnel_host is None and self.conn.source"
-        "_address is None\n                )\n                step = \"HTTP\"\n            elif event"
-        " == \"socket.getaddrinfo\":\n                need(\n                    self.events == [\"HT"
-        "TP\"] and len(args) == 5\n                    and type(args[0]) is str and all(type(value"
+        '_address is None\n                )\n                step = "HTTP"\n            elif event'
+        ' == "socket.getaddrinfo":\n                need(\n                    self.events == ["HT'
+        'TP"] and len(args) == 5\n                    and type(args[0]) is str and all(type(value'
         ") is int for value in args[1:])\n                    and args == (HOST_WHEEL, 443, socke"
         "t.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP)\n                )\n                st"
-        "ep = \"DNS\"\n            elif event == \"socket.__new__\":\n                need(\n          "
+        'ep = "DNS"\n            elif event == "socket.__new__":\n                need(\n          '
         "          len(args) == 4 and type(args[1]) is int and type(args[2]) is int and type(arg"
         "s[3]) is int\n                    and args[1:] == (socket.AF_INET, socket.SOCK_STREAM, s"
-        "ocket.IPPROTO_TCP)\n                )\n                if self.events == [\"HTTP\", \"DNS\"]:"
+        'ocket.IPPROTO_TCP)\n                )\n                if self.events == ["HTTP", "DNS"]:'
         "\n                    need(type(args[0]) is socket.socket and self.endpoint is not None "
         "and not self.sockets)\n                    self.sockets.append(args[0])\n                "
-        "    step = \"TCP\"\n                else:\n                    need(\n                      "
-        "  self.events == [\"HTTP\", \"DNS\", \"TCP\", \"CONNECT\"] and len(self.sockets) == 1\n         "
+        '    step = "TCP"\n                else:\n                    need(\n                      '
+        '  self.events == ["HTTP", "DNS", "TCP", "CONNECT"] and len(self.sockets) == 1\n         '
         "               and type(args[0]) is ssl.SSLSocket and self.original_fd >= 0\n           "
         "         )\n                    self.sockets.append(args[0])\n                    step = "
-        "\"TLS\"\n            elif event == \"socket.connect\":\n                need(\n               "
-        "     self.events == [\"HTTP\", \"DNS\", \"TCP\"] and len(args) == 2\n                    and l"
+        '"TLS"\n            elif event == "socket.connect":\n                need(\n               '
+        '     self.events == ["HTTP", "DNS", "TCP"] and len(args) == 2\n                    and l'
         "en(self.sockets) == 1 and args[0] is self.sockets[0] and type(args[1]) is tuple\n       "
         "             and args[1] == self.endpoint\n                    and self.original_fd >= 0"
-        "\n                )\n                step = \"CONNECT\"\n            elif event == \"http.cli"
-        "ent.send\":\n                need(\n                    self.events == [\"HTTP\", \"DNS\", \"TC"
-        "P\", \"CONNECT\", \"TLS\"] and len(args) == 2\n                    and args[0] is self.conn a"
+        '\n                )\n                step = "CONNECT"\n            elif event == "http.cli'
+        'ent.send":\n                need(\n                    self.events == ["HTTP", "DNS", "TC'
+        'P", "CONNECT", "TLS"] and len(args) == 2\n                    and args[0] is self.conn a'
         "nd type(args[1]) is bytes and args[1] == self.request\n                    and len(self."
         "sockets) == 2 and self.sockets[0].fileno() == -1\n                    and self.conn.sock"
         " is self.sockets[1] and self.sockets[1].fileno() == self.original_fd\n                  "
         "  and self.sockets[1].context is self.context and self.sockets[1].server_hostname == HO"
-        "ST_WHEEL\n                    and self.sockets[1].version() in (\"TLSv1.2\", \"TLSv1.3\")\n  "
+        'ST_WHEEL\n                    and self.sockets[1].version() in ("TLSv1.2", "TLSv1.3")\n  '
         "                  and self.sockets[1].getpeername() == self.endpoint\n                )\n"
-        "                step = \"SEND\"\n            else:\n                raise GateHold(\"WHEEL_D"
-        "IRECT_SCOPE\")\n            self.events.append(step)\n        except Exception:\n          "
-        "  self.failed = True\n            raise GateHold(\"WHEEL_DIRECT_SCOPE\") from None\n\n    de"
-        "f connector(self, address, timeout, source_address):\n        \"\"\"Exact HTTPConnection._c"
-        "reate_connection replacement; no address loop.\"\"\"\n        sock = None\n        try:\n    "
-        "        need(\n                self.active and not self.failed and self.events == [\"HTTP"
-        "\"]\n                and address == (HOST_WHEEL, 443) and type(timeout) in (int, float) a"
+        '                step = "SEND"\n            else:\n                raise GateHold("WHEEL_D'
+        'IRECT_SCOPE")\n            self.events.append(step)\n        except Exception:\n          '
+        '  self.failed = True\n            raise GateHold("WHEEL_DIRECT_SCOPE") from None\n\n    de'
+        'f connector(self, address, timeout, source_address):\n        """Exact HTTPConnection._c'
+        'reate_connection replacement; no address loop."""\n        sock = None\n        try:\n    '
+        '        need(\n                self.active and not self.failed and self.events == ["HTTP'
+        '"]\n                and address == (HOST_WHEEL, 443) and type(timeout) in (int, float) a'
         "nd timeout == 8\n                and source_address is None and self.endpoint is None\n  "
         "          )\n            addresses = socket.getaddrinfo(HOST_WHEEL, 443, socket.AF_INET,"
-        " socket.SOCK_STREAM, socket.IPPROTO_TCP)\n            need(self.events == [\"HTTP\", \"DNS\""
+        ' socket.SOCK_STREAM, socket.IPPROTO_TCP)\n            need(self.events == ["HTTP", "DNS"'
         "])\n            self.endpoint = ipv4_choice(addresses)\n            sock = socket.socket("
         "socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP)\n            need(self.events =="
-        " [\"HTTP\", \"DNS\", \"TCP\"] and self.sockets == [sock])\n            self.original_fd = sock"
+        ' ["HTTP", "DNS", "TCP"] and self.sockets == [sock])\n            self.original_fd = sock'
         ".fileno()\n            need(type(self.original_fd) is int and self.original_fd >= 0 and "
         "not sock.get_inheritable())\n            sock.settimeout(8)\n            need(sock.gettim"
         "eout() == 8.0)\n            sock.connect(self.endpoint)\n            need(self.events == "
-        "[\"HTTP\", \"DNS\", \"TCP\", \"CONNECT\"] and sock.getpeername() == self.endpoint)\n            "
+        '["HTTP", "DNS", "TCP", "CONNECT"] and sock.getpeername() == self.endpoint)\n            '
         "return sock\n        except Exception:\n            self.failed = True\n            if soc"
         "k is not None:\n                try:\n                    sock.close()\n                  "
         "  need(sock.fileno() == -1)\n                except Exception:\n                    self."
-        "known_close = False\n            raise GateHold(\"WHEEL_DIRECT_SCOPE\") from None\n\n    def"
+        'known_close = False\n            raise GateHold("WHEEL_DIRECT_SCOPE") from None\n\n    def'
         " factory(self, host, context):\n        try:\n            need(self.active and not self.f"
         "ailed and host == HOST_WHEEL and self.conn is None)\n            need(\n                t"
         "ype(context) is ssl.SSLContext and context.check_hostname is True\n                and c"
@@ -1288,25 +1384,25 @@ OWN_MODULES = (
         "                 and conn._tunnel_host is None and conn.debuglevel == 0)\n            co"
         "nn._create_connection = self.connector\n            self.conn = conn\n            return "
         "conn\n        except Exception:\n            self.failed = True\n            raise GateHol"
-        "d(\"WHEEL_DIRECT_SCOPE\") from None\n\n    def finish(self, success):\n        try:\n        "
+        'd("WHEEL_DIRECT_SCOPE") from None\n\n    def finish(self, success):\n        try:\n        '
         "    need(type(success) is bool and self.active)\n            known = (\n                s"
         "elf.conn is not None and self.conn.sock is None and len(self.sockets) == 2\n            "
         "    and all(sock.fileno() == -1 for sock in self.sockets)\n            )\n            sel"
         "f.known_close = known\n            need(\n                success and not self.failed and"
-        " known\n                and self.events == [\"HTTP\", \"DNS\", \"TCP\", \"CONNECT\", \"TLS\", \"SEN"
-        "D\"]\n            )\n            self.count += 1\n        except Exception:\n            sel"
-        "f.failed = True\n            raise GateHold(\"WHEEL_DIRECT_SCOPE\") from None\n        fina"
-        "lly:\n            self.active = False\n\n\nclass WheelBodyTransport:\n    \"\"\"Exact immutable"
-        " prior receipt replay; never re-read metadata or fetch either Semgrep wheel.\"\"\"\n\n    CA"
-        "_PIN = (167431, \"27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698\")\n\n  "
+        ' known\n                and self.events == ["HTTP", "DNS", "TCP", "CONNECT", "TLS", "SEN'
+        'D"]\n            )\n            self.count += 1\n        except Exception:\n            sel'
+        'f.failed = True\n            raise GateHold("WHEEL_DIRECT_SCOPE") from None\n        fina'
+        'lly:\n            self.active = False\n\n\nclass WheelBodyTransport:\n    """Exact immutable'
+        ' prior receipt replay; never re-read metadata or fetch either Semgrep wheel."""\n\n    CA'
+        '_PIN = (167431, "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698")\n\n  '
         "  def __init__(self, ca, rows, base, candidate, tags):\n        need(type(ca) is bytes a"
         "nd (len(ca), hashlib.sha256(ca).hexdigest()) == self.CA_PIN)\n        self.replay = repl"
         "ay(rows, base, candidate, tags)\n        self.plan = self.replay.public\n        self.sco"
         "pe = RequestScope(self.plan)\n        self.ca = ca\n        self.context = ssl.SSLContext"
         "(ssl.PROTOCOL_TLS_CLIENT)\n        self.context.check_hostname = True\n        self.conte"
         "xt.verify_mode = ssl.CERT_REQUIRED\n        self.context.minimum_version = ssl.TLSVersio"
-        "n.TLSv1_2\n        self.context.load_verify_locations(cadata=ca.decode(\"ascii\", \"strict\""
-        "))\n        need(self.context.cert_store_stats() == {\"x509\": 112, \"x509_ca\": 112, \"crl\":"
+        'n.TLSv1_2\n        self.context.load_verify_locations(cadata=ca.decode("ascii", "strict"'
+        '))\n        need(self.context.cert_store_stats() == {"x509": 112, "x509_ca": 112, "crl":'
         " 0})\n        self.wall = time.monotonic() + 900.0\n        self.count = 0\n        self.f"
         "ailed = False\n        self.finished = False\n\n    def _factory(self, host):\n        retu"
         "rn self.scope.factory(host, self.context)\n\n    def repeat(self):\n        need(type(self"
@@ -1317,7 +1413,7 @@ OWN_MODULES = (
         ".active\n                and scope.known_close and type(choice) is Choice and choice == "
         "self.plan[self.count]\n                and callable(sink)\n            )\n            self"
         ".repeat()\n            scope.begin(choice)\n            try:\n                result = _tr"
-        "ansfer_one(\"WHEEL\", choice.url, choice, self._factory, time.monotonic, sink, self.wall)"
+        'ansfer_one("WHEEL", choice.url, choice, self._factory, time.monotonic, sink, self.wall)'
         "\n            except Exception:\n                try:\n                    scope.finish(Fa"
         "lse)\n                except GateHold:\n                    pass\n                raise\n  "
         "          scope.finish(True)\n            need(\n                type(result) is Transfer"
@@ -1337,20 +1433,20 @@ OWN_MODULES = (
         "flitz_semgrep_private_wheel_custody",
         13627,
         "16948127f8b86d7b5a492ef500550d97f37be3a94426bc8860bc4f6d57e08e39",
-        "\"\"\"Exact private public wheel body custody for the sealed 68-role replay.\n\nCaller owns "
+        '"""Exact private public wheel body custody for the sealed 68-role replay.\n\nCaller owns '
         "the held, protected private stage and external watchdog. This lane\nowns only its exclus"
         "ive child directory and file descriptors. No network,\ninstaller, supplier import, produ"
-        "ct distribution, cleanup retry, or ref.\n\"\"\"\n\nimport errno\nimport fcntl\nimport hashlib\ni"
+        'ct distribution, cleanup retry, or ref.\n"""\n\nimport errno\nimport fcntl\nimport hashlib\ni'
         "mport json\nimport os\nimport stat\nimport time\n\nfrom flitz_semgrep_private_metadata_repla"
         "y import PUBLIC_COUNT, replay\nfrom flitz_semgrep_private_pypi_transport import Transfer"
         "\nfrom flitz_semgrep_private_wheel_mirror import WHEEL\nfrom flitz_semgrep_private_wheel_"
-        "selection import Choice\n\nLEAF = \"public-wheels\"\nPUBLIC_BYTES = 15654236\nCHUNK = 65536\nD"
+        'selection import Choice\n\nLEAF = "public-wheels"\nPUBLIC_BYTES = 15654236\nCHUNK = 65536\nD'
         "IR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC\nREAD = os.O_RDONLY | o"
         "s.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK\nWRITE = os.O_WRONLY | os.O_CREAT | os.O_EXC"
-        "L | os.O_NOFOLLOW | os.O_CLOEXEC\n\n\nclass CustodyHold(ValueError):\n    \"\"\"Finite private"
-        " custody refusal, never a body or path.\"\"\"\n\n\nclass CloseHold(CustodyHold):\n    \"\"\"Stick"
-        "y unknown ownership retirement; no second close.\"\"\"\n\n\ndef need(ok):\n    if not ok:\n    "
-        "    raise CustodyHold(\"WHEEL_CUSTODY\")\n\n\ndef identity(row):\n    return row.st_dev, row."
+        'L | os.O_NOFOLLOW | os.O_CLOEXEC\n\n\nclass CustodyHold(ValueError):\n    """Finite private'
+        ' custody refusal, never a body or path."""\n\n\nclass CloseHold(CustodyHold):\n    """Stick'
+        'y unknown ownership retirement; no second close."""\n\n\ndef need(ok):\n    if not ok:\n    '
+        '    raise CustodyHold("WHEEL_CUSTODY")\n\n\ndef identity(row):\n    return row.st_dev, row.'
         "st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink\n\n\ndef mark(row):\n    return ("
         "*identity(row), row.st_size, row.st_mtime_ns, row.st_ctime_ns)\n\n\ndef cloexec(fd):\n    n"
         "eed(type(fd) is int and fd >= 3)\n    need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CL"
@@ -1370,8 +1466,8 @@ OWN_MODULES = (
         "\n            result.add(entry.name)\n    return result\n\n\ndef filename(role):\n    # The o"
         "nly actual Choice authority is internally replayed immutable metadata.\n    need(type(ro"
         "le) is Choice and type(role.filename) is str and role.filename.isascii()\n         and 0"
-        " < len(role.filename) <= 256 and \"/\" not in role.filename and \"\\\\\" not in role.filename"
-        "\n         and role.filename.endswith(\".whl\") and WHEEL.fullmatch(role.filename) is not "
+        ' < len(role.filename) <= 256 and "/" not in role.filename and "\\\\" not in role.filename'
+        '\n         and role.filename.endswith(".whl") and WHEEL.fullmatch(role.filename) is not '
         "None)\n    return role.filename\n\n\nclass Custody:\n    def __init__(self, parent, rows, ba"
         "se, candidate, tags):\n        self.parent = parent  # borrowed; caller retains sole clo"
         "se authority\n        self.plan = replay(rows, base, candidate, tags).public\n        sel"
@@ -1398,8 +1494,8 @@ OWN_MODULES = (
         "   self.directory_identity = identity(row)\n            self.check_directory(set())\n    "
         "    except BaseException:\n            self.failed = True\n            if self.fd is not "
         "None:\n                fd, self.fd = self.fd, None\n                self.known = known_cl"
-        "ose(fd) and self.known\n            if not self.known:\n                raise CloseHold(\""
-        "WHEEL_CUSTODY_CLOSE\") from None\n            raise\n\n    def wall(self):\n        need(tim"
+        'ose(fd) and self.known\n            if not self.known:\n                raise CloseHold("'
+        'WHEEL_CUSTODY_CLOSE") from None\n            raise\n\n    def wall(self):\n        need(tim'
         "e.monotonic() < self.deadline)\n\n    def check_directory(self, expected):\n        self.w"
         "all()\n        cloexec(self.parent)\n        cloexec(self.fd)\n        parent = os.fstat(s"
         "elf.parent)\n        row = os.fstat(self.fd)\n        named = os.stat(LEAF, dir_fd=self.p"
@@ -1414,7 +1510,7 @@ OWN_MODULES = (
         "w.st_size == self.offset and os.lseek(self.writer, 0, os.SEEK_CUR) == self.offset\n     "
         "   )\n        return mark(row)\n\n    def retire_writer(self):\n        fd, self.writer = s"
         "elf.writer, None\n        self.known = known_close(fd) and self.known\n        if not sel"
-        "f.known:\n            raise CloseHold(\"WHEEL_CUSTODY_CLOSE\")\n\n    def fail(self):\n      "
+        'f.known:\n            raise CloseHold("WHEEL_CUSTODY_CLOSE")\n\n    def fail(self):\n      '
         "  self.failed = True\n        if self.writer is not None:\n            self.retire_writer"
         "()\n\n    def begin(self, choice):\n        try:\n            need(\n                not sel"
         "f.failed and not self.finished and self.known and self.fd is not None\n                a"
@@ -1447,11 +1543,11 @@ OWN_MODULES = (
         "     want = min(CHUNK, role.extent - offset)\n                block = os.pread(fd, want,"
         " offset)\n                need(type(block) is bytes and 0 < len(block) <= want)\n        "
         "        digest.update(block)\n                offset += len(block)\n            need(os.p"
-        "read(fd, 1, offset) == b\"\" and offset == role.extent and digest.hexdigest() == role.sha"
+        'read(fd, 1, offset) == b"" and offset == role.extent and digest.hexdigest() == role.sha'
         "256)\n            need(mark(os.fstat(fd)) == mark(os.stat(name, dir_fd=self.fd, follow_s"
         "ymlinks=False)) == expected)\n            result = expected\n        finally:\n           "
         " known = known_close(fd)\n            self.known = known and self.known\n            if n"
-        "ot known:\n                raise CloseHold(\"WHEEL_CUSTODY_CLOSE\") from None\n        need"
+        'ot known:\n                raise CloseHold("WHEEL_CUSTODY_CLOSE") from None\n        need'
         "(result == expected and mark(os.stat(name, dir_fd=self.fd, follow_symlinks=False)) == e"
         "xpected)\n        return result\n\n    def finish_role(self, choice, transfer):\n        tr"
         "y:\n            need(\n                not self.failed and not self.finished and self.kno"
@@ -1482,17 +1578,17 @@ OWN_MODULES = (
         "cold again. Close the directory once, then repeat\n            # the named directory ide"
         "ntity through the borrowed stage owner.\n            fd, self.fd = self.fd, None\n       "
         "     self.known = known_close(fd) and self.known\n            if not self.known:\n       "
-        "         raise CloseHold(\"WHEEL_CUSTODY_CLOSE\")\n            parent = os.fstat(self.pare"
+        '         raise CloseHold("WHEEL_CUSTODY_CLOSE")\n            parent = os.fstat(self.pare'
         "nt)\n            named = os.stat(LEAF, dir_fd=self.parent, follow_symlinks=False)\n      "
         "      need(identity(parent) == self.parent_identity and mark(named) == before)\n        "
         "    rows = [[role.filename, role.extent, role.sha256] for role in self.plan]\n          "
-        "  canonical = json.dumps(rows, separators=(\",\", \":\"), ensure_ascii=True).encode(\"ascii\""
-        ") + b\"\\n\"\n            need(sum(role.extent for role in self.plan) == PUBLIC_BYTES)\n    "
-        "        self.finished = True\n            return {\"state\": \"PUBLIC_WHEEL_CUSTODY_ONLY\", "
-        "\"count\": PUBLIC_COUNT, \"bytes\": PUBLIC_BYTES,\n                    \"roster_sha256\": hash"
-        "lib.sha256(canonical).hexdigest(),\n                    \"knownLocalClose\": True, \"coldRe"
-        "peat\": True, \"supplierExecution\": False,\n                    \"installer\": False, \"distr"
-        "ibution\": False, \"successor\": False}\n        except BaseException:\n            self.fai"
+        '  canonical = json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode("ascii"'
+        ') + b"\\n"\n            need(sum(role.extent for role in self.plan) == PUBLIC_BYTES)\n    '
+        '        self.finished = True\n            return {"state": "PUBLIC_WHEEL_CUSTODY_ONLY", '
+        '"count": PUBLIC_COUNT, "bytes": PUBLIC_BYTES,\n                    "roster_sha256": hash'
+        'lib.sha256(canonical).hexdigest(),\n                    "knownLocalClose": True, "coldRe'
+        'peat": True, "supplierExecution": False,\n                    "installer": False, "distr'
+        'ibution": False, "successor": False}\n        except BaseException:\n            self.fai'
         "led = True\n            self.retire()\n            raise\n",
     ),
 )
@@ -2506,8 +2602,7 @@ LOCK_EDITS = (
         "bracex==3.2.2 \\\n    --hash=sha256:284d59c4656e5a0421ff691402074bd5847049d50410535764a2c"
         "522a47095bc \\\n    --hash=sha256:d18976160b3ba01a57d5c53a5c8c3aa2506efa9e0a3a62467251f82"
         "b8f563fde\n",
-        "bracex==3.4 \\\n    --hash=sha256:75f1957b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe"
-        "25623f86f\n",
+        "bracex==3.4 \\\n    --hash=sha256:75f1957b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe25623f86f\n",
     ),
     (
         66453,
@@ -2522,8 +2617,7 @@ LOCK_EDITS = (
         "wcmatch==8.5.2 \\\n    --hash=sha256:17d3ad3758f9d0b5b4dedc770b65420d4dac62e680229c287bf2"
         "4c9db856a478 \\\n    --hash=sha256:a70222b86dea82fb382dd87b73278c10756c138bd6f8f714e21831"
         "28887b9eb2\n",
-        "wcmatch==13.0.2 \\\n    --hash=sha256:e1ec0c2dd63ac766fdc8cedcc20786cb76593bdb7f6051665e7"
-        "56a07ef6d5cf9\n",
+        "wcmatch==13.0.2 \\\n    --hash=sha256:e1ec0c2dd63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9\n",
     ),
 )
 BASE_LOCK_PIN = (80779, "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49")
@@ -2532,62 +2626,135 @@ BASE_STOCK = (92, 25101676, "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f258
 PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
 TAGS_PIN = (1350, "19e44acea427165acc733d9000e86d3e6ad7ab377cfb165dd3fdc2b7caad53af")
 CA_PIN = (167431, "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698")
-META_REASONS = frozenset({
-    "AUDIT", "META_BASE_PIN", "META_MODULE_ROLE", "META_LOCK", "META_PREWARM", "META_STOCK_EXTENSION",
-    "META_PRE_HOST",
-    "META_PRE_CONTEXT",
-    "META_PRE_ENCODE",
-    "META_PRE_SSL",
-    "META_PRE_DECODE",
-    "META_PRE_MODULE_REMOVED",
-    "META_PRE_MODULE_IDENTITY",
-    "META_PRE_MODULE_ADDED_OTHER",
-    "META_PRE_HTTP_SEND",
-    "META_PRE_HTTP_REQUEST",
-    "META_PRE_HTTP_MAKEFILE",
-    "META_PRE_HTTP_STATUS",
-    "META_PRE_HTTP_FRAMING",
-    "META_PRE_HTTP_BODY",
-    "META_PRE_HTTP_EOF",
-    "META_PRE_HTTP_RESPONSE_CLOSE",
-    "META_PRE_ZERO_STATE",
-    "META_PRE_DIAGNOSTIC_COMPLETE",
-    "META_PRE_IDNA_MISSING_0",
-    "META_PRE_IDNA_TYPE_0",
-    "META_PRE_IDNA_ORIGIN_BUILTIN_0",
-    "META_PRE_IDNA_ORIGIN_FROZEN_0",
-    "META_PRE_IDNA_ORIGIN_OTHER_0",
-    "META_PRE_IDNA_CANONICAL_0",
-    "META_PRE_IDNA_PARENT_0",
-    "META_PRE_IDNA_MISSING_1",
-    "META_PRE_IDNA_TYPE_1",
-    "META_PRE_IDNA_ORIGIN_BUILTIN_1",
-    "META_PRE_IDNA_ORIGIN_FROZEN_1",
-    "META_PRE_IDNA_ORIGIN_OTHER_1",
-    "META_PRE_IDNA_CANONICAL_1",
-    "META_PRE_IDNA_PARENT_1",
-    "META_PRE_IDNA_MISSING_2",
-    "META_PRE_IDNA_TYPE_2",
-    "META_PRE_IDNA_ORIGIN_BUILTIN_2",
-    "META_PRE_IDNA_ORIGIN_FROZEN_2",
-    "META_PRE_IDNA_ORIGIN_OTHER_2",
-    "META_PRE_IDNA_CANONICAL_2",
-    "META_PRE_IDNA_PARENT_2",
-    "META_EXT_001_ADDED_IDNA", "META_EXT_001_ADDED_NSS", "META_EXT_001_ADDED_OTHER", "META_EXT_001_REMOVED",
-    "META_EXT_001_REPLACED", "META_EXT_002_CONTENT", "META_EXT_004_MARK", "META_EXT_008_TOTAL",
-    "META_EXT_010_PROBE", "META_EXT_020_MODULES_IDNA", "META_EXT_020_MODULES_OTHER", "META_EXT_040_IDENTITY",
-    "META_EXT_080_HOOKS", "META_EXT_100_CACHE",
-    "META_SOCKET_CLOSE", "META_OUTPUT", "META_DIRECT_SCOPE", "META_SEQUENCE", "META_ROSTER",
-    "META_TOTAL", "META_NAME", "META_JSON", "META_NODES", "META_SHAPE", "META_PROJECT", "META_FILES",
-    "META_FILE", "META_DIGEST", "META_YANK", "META_WHEEL", "META_TAGS", "META_TAG_HOST", "META_TAG_TIE",
-    "META_NO_LOCKED_WHEEL", "META_EXTENT", "META_URL", "TAG_HOST", "TAG_ORDER",
-    "JSON_DEPTH", "JSON_SHAPE", "JSON_DUPLICATE", "JSON_CONSTANT", "JSON_NODES", "LOCK_PIN", "LOCK_ENCODING",
-    "LOCK_HEADER", "LOCK_PACKAGE", "LOCK_HASH", "LOCK_HASH_ROSTER", "LOCK_ROSTER", "LOCK_RELATION", "TAG_ROSTER",
-    "WALL", "RESPONSE_OWNERSHIP", "HTTP_STATUS", "HTTP_REDIRECT", "HTTP_CLIENT", "HTTP_SERVER",
-    "HEADERS", "HEADER_CAP", "HEADER_DUPLICATE", "CONTENT_TYPE", "CONTENT_ENCODING", "FRAMING",
-    "BODY_CAP", "BODY_EXTENT", "BODY_READ", "BODY_PIN", "TLS", "TIMEOUT", "HTTP", "IO", "CLOSE",
-    "SEQUENCE", "CA", "TLS_CONTEXT", "BODY_REPEAT", "CA_REPEAT", "WHEEL_ROSTER", "UNEXPECTED",
-})
+META_REASONS = frozenset(
+    {
+        "AUDIT",
+        "META_BASE_PIN",
+        "META_MODULE_ROLE",
+        "META_LOCK",
+        "META_PREWARM",
+        "META_STOCK_EXTENSION",
+        "META_PRE_HOST",
+        "META_PRE_CONTEXT",
+        "META_PRE_ENCODE",
+        "META_PRE_SSL",
+        "META_PRE_DECODE",
+        "META_PRE_MODULE_REMOVED",
+        "META_PRE_MODULE_IDENTITY",
+        "META_PRE_MODULE_ADDED_OTHER",
+        "META_PRE_HTTP_SEND",
+        "META_PRE_HTTP_REQUEST",
+        "META_PRE_HTTP_MAKEFILE",
+        "META_PRE_HTTP_STATUS",
+        "META_PRE_HTTP_FRAMING",
+        "META_PRE_HTTP_BODY",
+        "META_PRE_HTTP_EOF",
+        "META_PRE_HTTP_RESPONSE_CLOSE",
+        "META_PRE_ZERO_STATE",
+        "META_PRE_DIAGNOSTIC_COMPLETE",
+        "META_PRE_IDNA_MISSING_0",
+        "META_PRE_IDNA_TYPE_0",
+        "META_PRE_IDNA_ORIGIN_BUILTIN_0",
+        "META_PRE_IDNA_ORIGIN_FROZEN_0",
+        "META_PRE_IDNA_ORIGIN_OTHER_0",
+        "META_PRE_IDNA_CANONICAL_0",
+        "META_PRE_IDNA_PARENT_0",
+        "META_PRE_IDNA_MISSING_1",
+        "META_PRE_IDNA_TYPE_1",
+        "META_PRE_IDNA_ORIGIN_BUILTIN_1",
+        "META_PRE_IDNA_ORIGIN_FROZEN_1",
+        "META_PRE_IDNA_ORIGIN_OTHER_1",
+        "META_PRE_IDNA_CANONICAL_1",
+        "META_PRE_IDNA_PARENT_1",
+        "META_PRE_IDNA_MISSING_2",
+        "META_PRE_IDNA_TYPE_2",
+        "META_PRE_IDNA_ORIGIN_BUILTIN_2",
+        "META_PRE_IDNA_ORIGIN_FROZEN_2",
+        "META_PRE_IDNA_ORIGIN_OTHER_2",
+        "META_PRE_IDNA_CANONICAL_2",
+        "META_PRE_IDNA_PARENT_2",
+        "META_EXT_001_ADDED_IDNA",
+        "META_EXT_001_ADDED_NSS",
+        "META_EXT_001_ADDED_OTHER",
+        "META_EXT_001_REMOVED",
+        "META_EXT_001_REPLACED",
+        "META_EXT_002_CONTENT",
+        "META_EXT_004_MARK",
+        "META_EXT_008_TOTAL",
+        "META_EXT_010_PROBE",
+        "META_EXT_020_MODULES_IDNA",
+        "META_EXT_020_MODULES_OTHER",
+        "META_EXT_040_IDENTITY",
+        "META_EXT_080_HOOKS",
+        "META_EXT_100_CACHE",
+        "META_SOCKET_CLOSE",
+        "META_OUTPUT",
+        "META_DIRECT_SCOPE",
+        "META_SEQUENCE",
+        "META_ROSTER",
+        "META_TOTAL",
+        "META_NAME",
+        "META_JSON",
+        "META_NODES",
+        "META_SHAPE",
+        "META_PROJECT",
+        "META_FILES",
+        "META_FILE",
+        "META_DIGEST",
+        "META_YANK",
+        "META_WHEEL",
+        "META_TAGS",
+        "META_TAG_HOST",
+        "META_TAG_TIE",
+        "META_NO_LOCKED_WHEEL",
+        "META_EXTENT",
+        "META_URL",
+        "TAG_HOST",
+        "TAG_ORDER",
+        "JSON_DEPTH",
+        "JSON_SHAPE",
+        "JSON_DUPLICATE",
+        "JSON_CONSTANT",
+        "JSON_NODES",
+        "LOCK_PIN",
+        "LOCK_ENCODING",
+        "LOCK_HEADER",
+        "LOCK_PACKAGE",
+        "LOCK_HASH",
+        "LOCK_HASH_ROSTER",
+        "LOCK_ROSTER",
+        "LOCK_RELATION",
+        "TAG_ROSTER",
+        "WALL",
+        "RESPONSE_OWNERSHIP",
+        "HTTP_STATUS",
+        "HTTP_REDIRECT",
+        "HTTP_CLIENT",
+        "HTTP_SERVER",
+        "HEADERS",
+        "HEADER_CAP",
+        "HEADER_DUPLICATE",
+        "CONTENT_TYPE",
+        "CONTENT_ENCODING",
+        "FRAMING",
+        "BODY_CAP",
+        "BODY_EXTENT",
+        "BODY_READ",
+        "BODY_PIN",
+        "TLS",
+        "TIMEOUT",
+        "HTTP",
+        "IO",
+        "CLOSE",
+        "SEQUENCE",
+        "CA",
+        "TLS_CONTEXT",
+        "BODY_REPEAT",
+        "CA_REPEAT",
+        "WHEEL_ROSTER",
+        "UNEXPECTED",
+    }
+)
 
 
 def pair(raw):
@@ -2603,33 +2770,35 @@ def exact_lock():
     for offset, old, new in LOCK_EDITS:
         old, new = old.encode("ascii"), new.encode("ascii")
         at = offset + displacement
-        need(candidate[at:at + len(old)] == old, "META_LOCK")
-        candidate = candidate[:at] + new + candidate[at + len(old):]
+        need(candidate[at : at + len(old)] == old, "META_LOCK")
+        candidate = candidate[:at] + new + candidate[at + len(old) :]
         inverse.append((at, old, new))
         displacement += len(new) - len(old)
     need(pair(candidate) == CANDIDATE_LOCK_PIN, "META_LOCK")
     restored = candidate
     for at, old, new in reversed(inverse):
-        need(restored[at:at + len(new)] == new, "META_LOCK")
-        restored = restored[:at] + old + restored[at + len(new):]
+        need(restored[at : at + len(new)] == new, "META_LOCK")
+        restored = restored[:at] + old + restored[at + len(new) :]
     need(restored == base, "META_LOCK")
     return base, candidate
 
 
 # Exact fixed-source loader definition from the independently qualified shared
 # first-party fragment. The subprocess keeps its protected sys.path unchanged.
-FIXED_HELD_NAMES = frozenset({
-    "semgrep_private_registry_replay",
-    "flitz_semgrep_private_wheel_mirror",
-    "flitz_semgrep_private_wheel_selection",
-    "flitz_semgrep_private_pypi_transport",
-    "flitz_semgrep_private_metadata_replay",
-    "flitz_semgrep_private_wheel_body_direct",
-    "flitz_semgrep_private_wheel_custody",
-    "flitz_private_inert_wheel_stock",
-    "flitz_private_inert_wheel_inventory",
-    "flitz_private_wheel_body_parent",
-})
+FIXED_HELD_NAMES = frozenset(
+    {
+        "semgrep_private_registry_replay",
+        "flitz_semgrep_private_wheel_mirror",
+        "flitz_semgrep_private_wheel_selection",
+        "flitz_semgrep_private_pypi_transport",
+        "flitz_semgrep_private_metadata_replay",
+        "flitz_semgrep_private_wheel_body_direct",
+        "flitz_semgrep_private_wheel_custody",
+        "flitz_private_inert_wheel_stock",
+        "flitz_private_inert_wheel_inventory",
+        "flitz_private_wheel_body_parent",
+    }
+)
 
 
 class HeldSourceError(ValueError):
@@ -2646,12 +2815,17 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
 
     def __init__(self, name, raw, expected):
         held_need(type(name) is str and name in FIXED_HELD_NAMES)
-        held_need(type(raw) is bytes and 0 < len(raw) <= 262144
-                  and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw)
-        held_need(type(expected) is tuple and len(expected) == 2
-                  and type(expected[0]) is int and expected[0] == len(raw)
-                  and type(expected[1]) is str
-                  and hashlib.sha256(raw).hexdigest() == expected[1])
+        held_need(
+            type(raw) is bytes and 0 < len(raw) <= 262144 and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw
+        )
+        held_need(
+            type(expected) is tuple
+            and len(expected) == 2
+            and type(expected[0]) is int
+            and expected[0] == len(raw)
+            and type(expected[1]) is str
+            and hashlib.sha256(raw).hexdigest() == expected[1]
+        )
         super().__init__(name, "<flitz-held-" + name + ">")
         self.raw = raw
         self.expected = expected
@@ -2683,8 +2857,14 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
         self.demand(False)
 
     def source_to_code(self, data, path, *, _optimize=-1):
-        self.demand(type(path) is str and path == self.path and data is self.raw
-                    and self.requests == 1 and type(_optimize) is int and _optimize == -1)
+        self.demand(
+            type(path) is str
+            and path == self.path
+            and data is self.raw
+            and self.requests == 1
+            and type(_optimize) is int
+            and _optimize == -1
+        )
         return super().source_to_code(data, path, _optimize=_optimize)
 
     def get_resource_reader(self, fullname):
@@ -2697,13 +2877,20 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
     def verified(self, module):
         spec = getattr(module, "__spec__", None)
         return (
-            type(module) is types.ModuleType and module.__name__ == self.name
+            type(module) is types.ModuleType
+            and module.__name__ == self.name
             and sys.modules.get(self.name) is module
-            and type(spec) is importlib.machinery.ModuleSpec and spec.name == self.name
-            and spec.loader is self and module.__loader__ is self
-            and spec.origin is None and spec.has_location is False
-            and spec.submodule_search_locations is None and module.__package__ == ""
-            and not hasattr(module, "__file__") and self.requests == 1 and self.failed is False
+            and type(spec) is importlib.machinery.ModuleSpec
+            and spec.name == self.name
+            and spec.loader is self
+            and module.__loader__ is self
+            and spec.origin is None
+            and spec.has_location is False
+            and spec.submodule_search_locations is None
+            and module.__package__ == ""
+            and not hasattr(module, "__file__")
+            and self.requests == 1
+            and self.failed is False
             and (len(self.raw), hashlib.sha256(self.raw).hexdigest()) == self.expected
         )
 
@@ -2720,23 +2907,34 @@ def load_fixed_held_source(name, raw, expected):
     sys.modules[name] = module
     try:
         loader.exec_module(module)
-        held_need(loader.verified(module) and loader.name == name and loader.raw is raw
-                  and loader.expected == expected and loader.path == "<flitz-held-" + name + ">")
+        held_need(
+            loader.verified(module)
+            and loader.name == name
+            and loader.raw is raw
+            and loader.expected == expected
+            and loader.path == "<flitz-held-" + name + ">"
+        )
     except BaseException:
         if sys.modules.get(name) is module:
             del sys.modules[name]
         raise HeldSourceError("HELD_SOURCE") from None
     return module
 
+
 def own_modules_match(owned):
     if type(owned) is not tuple or len(owned) != 7 or len(OWN_MODULES) != 7:
         return False
     for (name, module), (expected_name, extent, digest, source) in zip(owned, OWN_MODULES, strict=True):
         loader = getattr(module, "__loader__", None)
-        if not (name == expected_name and type(loader) is ExactHeldSourceLoader
-                and loader.name == name and loader.expected == (extent, digest)
-                and type(source) is str and loader.raw == source.encode("ascii")
-                and loader.verified(module)):
+        if not (
+            name == expected_name
+            and type(loader) is ExactHeldSourceLoader
+            and loader.name == name
+            and loader.expected == (extent, digest)
+            and type(source) is str
+            and loader.raw == source.encode("ascii")
+            and loader.verified(module)
+        ):
             return False
     return True
 
@@ -2766,25 +2964,37 @@ IDNA_MODULE_ROLES = {
     "unicodedata": "built-in",
 }
 IDNA_FILE_ROLES = (IDNA_MODULE_ROLES["encodings.idna"], IDNA_MODULE_ROLES["stringprep"])
-NSS_DIAGNOSTIC_NAMES = frozenset({
-    "libnss_dns.so.2", "libnss_files.so.2", "libnss_systemd.so.2",
-    "libnss_resolve.so.2", "libresolv.so.2",
-})
+NSS_DIAGNOSTIC_NAMES = frozenset(
+    {
+        "libnss_dns.so.2",
+        "libnss_files.so.2",
+        "libnss_systemd.so.2",
+        "libnss_resolve.so.2",
+        "libresolv.so.2",
+    }
+)
 
 
 def import_origin_class(name, module):
     """Classify exact loader metadata without loading any module."""
     spec = getattr(module, "__spec__", None)
     if (
-        type(module) is not types.ModuleType or getattr(module, "__name__", None) != name
+        type(module) is not types.ModuleType
+        or getattr(module, "__name__", None) != name
         or sys.modules.get(name) is not module
-        or type(spec) is not machinery.ModuleSpec or spec.name != name
-        or spec.has_location is not False or spec.submodule_search_locations is not None
+        or type(spec) is not machinery.ModuleSpec
+        or spec.name != name
+        or spec.has_location is not False
+        or spec.submodule_search_locations is not None
         or getattr(module, "__loader__", None) is not spec.loader
     ):
         return "OTHER"
-    if (spec.origin == "built-in" and spec.loader is machinery.BuiltinImporter
-            and name in sys.builtin_module_names and not hasattr(module, "__file__")):
+    if (
+        spec.origin == "built-in"
+        and spec.loader is machinery.BuiltinImporter
+        and name in sys.builtin_module_names
+        and not hasattr(module, "__file__")
+    ):
         loader, label = machinery.BuiltinImporter, "BUILTIN"
     elif spec.origin == "frozen" and spec.loader is machinery.FrozenImporter:
         loader, label = machinery.FrozenImporter, "FROZEN"
@@ -2792,9 +3002,12 @@ def import_origin_class(name, module):
         return "OTHER"
     candidate = loader.find_spec(name)
     if (
-        type(candidate) is machinery.ModuleSpec and candidate.name == name
-        and candidate.origin == spec.origin and candidate.loader is loader
-        and candidate.has_location is False and candidate.submodule_search_locations is None
+        type(candidate) is machinery.ModuleSpec
+        and candidate.name == name
+        and candidate.origin == spec.origin
+        and candidate.loader is loader
+        and candidate.has_location is False
+        and candidate.submodule_search_locations is None
     ):
         return label
     return "OTHER"
@@ -2813,7 +3026,9 @@ def builtin_idna_binding(roster):
 def same_builtin_idna_binding(expected):
     current = builtin_idna_binding(sys.modules)
     return (
-        type(expected) is tuple and len(expected) == 3 and current is not None
+        type(expected) is tuple
+        and len(expected) == 3
+        and current is not None
         and all(left is right for left, right in zip(expected, current, strict=True))
     )
 
@@ -2884,8 +3099,7 @@ def extension_file_reason(first, early, total, early_total):
             if all(path.rsplit("/", 1)[-1] in NSS_DIAGNOSTIC_NAMES for path in added):
                 return "META_EXT_001_ADDED_NSS"
             return "META_EXT_001_ADDED_OTHER"
-        if any(first[path][0][6] != early[path][0][6] or first[path][1] != early[path][1]
-               for path in first):
+        if any(first[path][0][6] != early[path][0][6] or first[path][1] != early[path][1] for path in first):
             return "META_EXT_002_CONTENT"
         return "META_EXT_004_MARK"
     if early_total != total:
@@ -2897,8 +3111,11 @@ def extension_module_reason(before, after):
     if set(before) != set(after):
         removed = set(before) - set(after)
         added = set(after) - set(before)
-        return ("META_EXT_020_MODULES_IDNA" if not removed and added <= set(IDNA_MODULE_ROLES)
-                else "META_EXT_020_MODULES_OTHER")
+        return (
+            "META_EXT_020_MODULES_IDNA"
+            if not removed and added <= set(IDNA_MODULE_ROLES)
+            else "META_EXT_020_MODULES_OTHER"
+        )
     if any(after[name] is not module for name, module in before.items()):
         return "META_EXT_040_IDENTITY"
     return None
@@ -2919,10 +3136,16 @@ def prewarm_wheel(transport, direct_module, choice, context):
     host, path, _, accept, _ = transport.role("WHEEL", choice.url, choice)
     conn = InertConnection(host, 443, timeout=8, context=context)
     try:
-        conn.request("GET", path, headers={
-            "Accept": accept, "Accept-Encoding": "identity", "Connection": "close",
-            "User-Agent": "Flitz-private-wheel-qualification/1",
-        })
+        conn.request(
+            "GET",
+            path,
+            headers={
+                "Accept": accept,
+                "Accept-Encoding": "identity",
+                "Connection": "close",
+                "User-Agent": "Flitz-private-wheel-qualification/1",
+            },
+        )
         need(observed == [direct_module.request_bytes(choice)] and conn.sock is None, "META_PRE_HTTP_REQUEST")
     finally:
         conn.close()
@@ -2939,8 +3162,7 @@ def prewarm_wheel(transport, direct_module, choice, context):
     try:
         response.begin()
         need(response.status == 200 and response.will_close is True, "META_PRE_HTTP_STATUS")
-        need(transport.framing(response.getheaders(), "WHEEL", 8) == ("CONTENT_LENGTH", 2),
-             "META_PRE_HTTP_FRAMING")
+        need(transport.framing(response.getheaders(), "WHEEL", 8) == ("CONTENT_LENGTH", 2), "META_PRE_HTTP_FRAMING")
         need(response.read1(3) == b"{}", "META_PRE_HTTP_BODY")
         need(response.read1(1) == b"" and response.isclosed() is True, "META_PRE_HTTP_EOF")
     finally:
@@ -2955,9 +3177,9 @@ def content_pin(rows):
 
 
 EXACT_ROWS = (
-    "[[0,\"annotated_types-0.8.0-py3-none-any.whl\",13427,\"f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0\",\"99918acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90\",\"a6e8e5b10c8fd2f596bba53e015cd37f6279fb5cec26ce0c5e9968625be4fefa\"],[1,\"anyio-4.16.0-py3-none-any.whl\",134521,\"c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026\",\"a9167757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a\",\"0ea1314e4706d64fe828b76006f7c790b193979f9fb18c6ce416939a89fca1ff\"],[2,\"attrs-26.1.0-py3-none-any.whl\",67548,\"c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309\",\"64b417d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395\",\"a882bf941fb4a0bb748d0194df544121cc130f5fb15a710ab6b804c17d2899b7\"],[3,\"boltons-21.0.0-py2.py3-none-any.whl\",193723,\"b9bb7b58b2b420bbe11a6025fdef6d3e5edc9f76a42fb467afe7ca212ef9948b\",\"f7a71a31561d10a089fcb46fe286766dd4e053a12f6e23b4fd1c26478aff2475\",\"3c7f8163ff3a894ba9d6c02d39fe97fc4c92c848e647a566660b344161936ebc\"],[4,\"bracex-3.2.2-py3-none-any.whl\",14151,\"284d59c4656e5a0421ff691402074bd5847049d50410535764a2c522a47095bc\",\"21b552a750a062db07ba056cde1c52c802b898a96b70953389a0b2247e18f210\",\"29eac5f24fe1168cfc92a3f4e810dbc580a73249529bc63fbfdf57ddc9ad190d\"],[5,\"certifi-2026.10.23-py3-none-any.whl\",135082,\"e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1\",\"32d1a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac\",\"be1e083008f8ce0b59d02e21921dc84cbf1d879ab879aade6ed79b337134c43e\"],[6,\"cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\",221525,\"b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96\",\"e9024e7d553a7ac4b4238b38b3c1b80d486e9d4436f8d2acbf87a0997fe3f402\",\"2255e530e3f80593a354e3d84a29966924d0e10309d1e3a6d50f845ab7d8df66\"],[7,\"charset_normalizer-3.5.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\",255056,\"34276fd796040bf0993ab33a369aa572e6979c7aab225a88893667ad8eac8f7a\",\"1824bad3ac4271589df29cf5ce2f5ae490518a5739358052bd0d61209e6fea54\",\"2a3a2a543f2a5c5ff29d141f824be931dc89daa2262dd41015c4ed80a51ad9c5\"],[8,\"click-8.4.2-py3-none-any.whl\",119243,\"e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76\",\"fbe279c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5\",\"0a49c22ac9896d3df6123d8e03bc054a98fc2e3405e5f89689e6df5486318343\"],[9,\"click_option_group-0.5.9-py3-none-any.whl\",11553,\"ad2599248bd373e2e19bec5407967c3eec1d0d4fc4a5e77b08a0481e75991080\",\"754554bb2d8d4138964a94bef6e9afe48b0be4705ba66ac442ae7d8a8dc4ffef\",\"2a179fb2b15e1dc826ec38fff6947c01ae9a692530d8c32a3c87749a2b5ae9c7\"],[10,\"colorama-0.4.6-py2.py3-none-any.whl\",25335,\"4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6\",\"d1d63965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221\",\"43fb351344384a44c2b7d7fff1c63496b89ac830aea714301525c1f3718addd1\"],[11,\"cryptography-50.0.2-cp311-abi3-manylinux_2_34_x86_64.whl\",4752576,\"9dab55f57c74c3cad24c323bacbbd04be4705ba6eb0d92e920b1fc4837ed5079\",\"d3692c833a049475e0a3444e94c7d0aca0aa51d166374a449b09e92ac98138de\",\"d183522fd231488173d8e4fde6ee7b36524422bc5c3c1faa4620586c572a3850\"],[12,\"exceptiongroup-1.2.2-py3-none-any.whl\",16453,\"3111b9d131c238bec2f8f516e123e14ba243563fb135d3fe885990585aa7795b\",\"02ccb7e31358aac6ed1ef2bb790a9746ac2c69bcb3c8588b41616914eb106eaf\",\"4ef89ed0178b6d68f3cb86d94db99dddf34d5e30ee6c474685f0cf569196d40a\"],[13,\"face-26.0.1-py3-none-any.whl\",57572,\"ab0a83c37c9789dce658a67a9a80eafaa113c9ec37c5a9d950ff5480542a062d\",\"0a240159c48d19c8b05e6969ee809bbbecc5a5c863f7e38c9327e2c63cb06f0f\",\"9b21da1846664d28cb5a50a83ea5803749f8bfd2dd3efdafe50a7778ca2a5698\"],[14,\"glom-25.12.0-py3-none-any.whl\",103295,\"b9f21e77f71a6576a43864e85066b8cc3f0f778d0d50961563f8981377a6dcb1\",\"a7e64129d9a3baa72d747533bb33376543ccadd9a7f9944e5a6e3ae2e245f5d6\",\"8688db75eff5d60d9b2d4540b1a6570a199759e69f9e475f8bc2ee9ea3d0b34e\"],[15,\"googleapis_common_protos-1.76.0-py3-none-any.whl\",307707,\"59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac\",\"056d78dc67a9e779e594b49bf62604034d3a6aa428a55afc729cafda4b7333e1\",\"8cfc482da332e6261e7da1152084bd46eda6f2d1df8ff8c08f3de84c6ca2f71d\"],[16,\"h11-0.16.0-py3-none-any.whl\",37515,\"63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86\",\"044b29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1\",\"97f4efb9cc00826f0408076983adc1a1e48e8f2cabf403aaf250f724e081440d\"],[17,\"httpcore-1.0.9-py3-none-any.whl\",78784,\"2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55\",\"7ef5f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d\",\"e26eca5c3d288fe9e6446af9bcbca1038ba688629d5c8a2886c47d74718d87a2\"],[18,\"httpx-0.28.1-py3-none-any.whl\",73517,\"d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad\",\"2a39e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2\",\"d0094038aa98955687867227cf32fc640f2ea0644a505d7741a1e1b77b751038\"],[19,\"httpx_sse-0.4.3-py3-none-any.whl\",8960,\"0ac1c9fe3c0afad2e0ebb25a934a59f4c7823b60792691f779fad2c5568830fc\",\"d2fd6668e5aec43ab844de6fc74927e155a3b37bf40d7c3790e49fc0406b6578\",\"10290174877d76e44ac10aaa9ee06a591b140b99943bfde6c9ccf031527f1f59\"],[20,\"idna-3.20-py3-none-any.whl\",69583,\"ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c\",\"58a2bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8\",\"1a61c436a1034a0825b8f1a16665944abb5b8f26bbddf7eda39a0b47d0f8cc72\"],[21,\"jsonschema-4.25.1-py3-none-any.whl\",90040,\"3fba0169e345c7175110351d456342c364814cfcf3b964ba4587f22915230a63\",\"bf9c8c95d856233c1f82500c2450b8c68576b4cf1c871db3afac5c34ff84e6fd\",\"89147a276d194f27bdf626f63c3cb3cb6b8ad6313ce5e87a59ba789835ef23fb\"],[22,\"jsonschema_specifications-2025.9.1-py3-none-any.whl\",18437,\"98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe\",\"41451a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f\",\"91810d8f79384375ad0c0cf631e06903e2790b030d3fad2f1ad657b20ddd839e\"],[23,\"markdown_it_py-4.3.0-py3-none-any.whl\",96951,\"7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa\",\"c9315f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70\",\"6498fbe9ecc5dcce39efcdf046a07af085934f2db9241a036999b378e1919b6f\"],[24,\"mcp-1.30.0-py3-none-any.whl\",234581,\"666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0\",\"f5f4e58bc33317c92a0203664daaf00bf6f41166cc0149e5d6870a03f7cd004a\",\"2e1d69ab39de89caa6ca94436d0316232de20691f9e538b237f8b5fc5558621b\"],[25,\"mdurl-0.1.2-py3-none-any.whl\",9979,\"84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8\",\"b33889ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4\",\"c7baac0b363d92cf55f1f3a313f4bb0564bff27343e6a0a4e9d7ff03afc8a6c7\"],[26,\"opentelemetry_api-1.45.2-py3-none-any.whl\",60335,\"2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34\",\"a92d610db864d7513158cebb8f36cc88e67e73bd6c7aa1905ef18d89e1281c81\",\"f23ad10b7417038ac87979a4ed2e8e1d32a2fdb672aff4456c239ce599e32090\"],[27,\"opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl\",12154,\"fd5f5b490c099acda1cd7b909d5e8981436bf18cc8c6098d302d114c271720e9\",\"a1b2c622a101f31c0e6670b82f4264c4e77c161bce415bc6fc158fda0b82e218\",\"fd529adf16c3b63bc0f805f6821decc464ffee2c68cae850cab5fbd7208ab4b3\"],[28,\"opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl\",12385,\"ace86efb75489f925f1ef809856ae5f0c7db534e4afdc624530222228b1236a5\",\"a847b3049e30b339c82e3c7ec1fc692185a5d5a3ba65a94c570bb39b2c0b8424\",\"84e1914020a533d8970cf9eba3cfe9f81cfcb21f811b803261cedd930ca84f8f\"],[29,\"opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl\",15392,\"af483b24217028892f017096731b794b196b785025d2e6808874720fd0b05a80\",\"e6d60f30d38120a949aef70528f845bf539f80df62abb4b8e62fdf69c2b6df5a\",\"6e9dc9c1034f5241eedf3327e04737f9194a55937b33ba70a84853f889aa4e0a\"],[30,\"opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl\",22180,\"6e4d025138829d0ee57946930c2ccad6491ad4d92a958e9c7eea69278fe60cfc\",\"3265f64d7d2450217e2989714e1dee15e19bf79a77a313387abac0cac77bc10e\",\"60032b29ef4ae83d3867c11513a09900181586cfa1239b7d95e3403f97901909\"],[31,\"opentelemetry_instrumentation-0.66b2-py3-none-any.w"
-    "hl\",36902,\"fa9ccfdab147a14af8107d19ef0a7b5015675273c5adced7a1fc38f28b42ec4c\",\"3b41014d40e2b08a5d9d9058ed4967ad992657c203ce0c292ded97364ee7b82a\",\"8e321369b11d9f098671a87fc4693c401638a83bea569db811367e46bb254d11\"],[32,\"opentelemetry_instrumentation_requests-0.66b2-py3-none-any.whl\",13322,\"b0ba903a0bd7ebb234c8b32d3d957efc4061ba8571916558dc3f3dcdabb5e5e1\",\"b2fcd73ebbb46158722f63eb9e95a22a2aa03ec8cadd5ef9b91fda350ddd33ca\",\"a4af29b1be08e4c6d01464721aa97facd1a7e6e310b57962080d80f8710c5031\"],[33,\"opentelemetry_instrumentation_threading-0.66b2-py3-none-any.whl\",8491,\"647480ef889595d577fea66d0cfcec395cf5d89888bbe05ca9919355797c85a3\",\"36e3667156215ae69ec6290573da351365e4787f09f89a9b9304d1e5248f491a\",\"6ee7409af1c80e270042cc00e12cfc5a6293f5d92fa588ef1a6e3a8930edc2b6\"],[34,\"opentelemetry_proto-1.45.2-py3-none-any.whl\",72484,\"03a7ca1b43f89fd5b965d5975902bb2515c0c86e2428b456836e9a6149c6235a\",\"7e0da0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122\",\"440586d579fe3c770b37c7ccb079f51226f0d4ddadb48201b830f1540976e702\"],[35,\"opentelemetry_sdk-1.45.2-py3-none-any.whl\",141756,\"ff974ea70ee4f1d51e2ec152db37c2b626c7bf82bb3f7d86114fd8704e7199c6\",\"9fa59a3b793ef48245f2336a16beb2324c2397dbb3f987cd68942f77cca06156\",\"4907051deb3a71facbc7eff2bc5be60aba9b3c51fbad0972fbda7eab3b6b9749\"],[36,\"opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl\",206280,\"4cbe61e5f9275d57ab31708446e7938ef4291ebbe6a7fca6f7a629c5acae87d8\",\"67bd6bf33ed31521c565931c037e9e81bac47c1acb000e850c6e24220e2a0c00\",\"eb2e8b4d9f61323a69e5f1094227d427693c00d91b47233ef92a3b789fa89087\"],[37,\"opentelemetry_util_http-0.66b2-py3-none-any.whl\",8383,\"c4bb5d6744e60353bcaa3e325bc529a1515346b51cb4d9c8e5b730579337e06d\",\"188d39885564eefa43f6181acfa3d698af2f6b5fe3e64c86dce3f1b955f6397f\",\"37cb6386a70173041c87db4aff7d7ff777a7c4d0eab72dee32435508442548c7\"],[38,\"packaging-26.3-py3-none-any.whl\",129956,\"d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c\",\"6334ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527\",\"0216463770b436ebc1c240cfc7ad17b5cfb0247fe7c83c68d44eefd251b13f43\"],[39,\"peewee-3.19.0-py3-none-any.whl\",411885,\"de220b94766e6008c466e00ce4ba5299b9a832117d9eb36d45d0062f3cfd7417\",\"1a4119c65578ef9a54b3083253c68a607f099642747168fe00f3a2bceb7c3a34\",\"27ba4aa880476b521846dc650aeec489ecee831c5325def92c708c5c2ba8440b\"],[40,\"protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl\",343223,\"89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2\",\"dbf33996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5\",\"d1247ce5dd803090ef8fcf341a5ba3ee37b941bc2d3d9927d1f4d642fa002c41\"],[41,\"pycparser-3.12-py3-none-any.whl\",62600,\"a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e\",\"b6ae315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf\",\"e919b291615d54a2328a0da6128cd9d95601ad04d27cec48eeb75e0d57c3b6ad\"],[42,\"pydantic-2.14.3-py3-none-any.whl\",494071,\"3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8\",\"72b8b864503789ef5c58597d2a7b4adbee62c26440ab1e682581fc6838df8947\",\"43523630ba56491fecb232b932784118d0da45e59d4095b8dd76a3381ab78eae\"],[43,\"pydantic_core-2.50.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl\",2265388,\"f1d62fb172db35c6478c9323da34ff37d1f3d37d7d44337a9d94ba8c583e5730\",\"569c621ad8f88590a92a086b1168dce09369d9c5e079e2e635e6646d248af55b\",\"84eac90461bdacb69f02a754f8b80cd73f50140d5e9bd54a6f43cef83073176b\"],[44,\"pydantic_settings-2.16.2-py3-none-any.whl\",81994,\"8d523e5c129b097686bde019bd6109bff53f4c8c3f63f1ddf9933ffa42e5ab4f\",\"39884131c51ff87b7cd7f82a1194d0c0a2b7ca68c72d9da04c3b7e69ab91a79f\",\"3c0713aff6f3ff56ac874c722df4175439f175ad1c4fa389d7dae0a3a6117bae\"],[45,\"pygments-2.21.0-py3-none-any.whl\",1250147,\"2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9\",\"714617f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684\",\"ce751c7e11ca468fc91a15cd6db258314da78a662b4731f98439a14bb0b2a864\"],[46,\"pyjwt-2.15.1-py3-none-any.whl\",33860,\"42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193\",\"50ca44de4e75f8aadc457f0634be3b542815078ded46dca30efb960edeecad6e\",\"f13089db8caff0efbdec85ab5c3fa281a3cc76d5b708c74fab427c98e1f29a0d\"],[47,\"python_dotenv-1.2.4-py3-none-any.whl\",23266,\"42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc\",\"60d138f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72\",\"9867a85ff5acd5981a3edfd70612e26f7511159d38a07e542c13e7d7b68087ab\"],[48,\"python_multipart-0.0.33-py3-none-any.whl\",32253,\"8f16c07b36add9da6b2ee87d3efcaf0a45a6de9c3d0a5dd94e9ccf7675a7bc45\",\"dd1b6b1b4164ec734cac911460ab599bfbe46afedd42c5c9627fe4235942c314\",\"18060474f7f87220dc1042622da480b2b0734d19c9912e21ec2e8c55a43c6fe8\"],[49,\"referencing-0.37.0-py3-none-any.whl\",26766,\"381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231\",\"2c58ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb\",\"a67968d8e03aa45e650fc2ff0d07796676db1a7841ce8e810bf2dba5af689464\"],[50,\"requests-2.34.2-py3-none-any.whl\",73075,\"2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0\",\"a0f4c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a\",\"8622e50ffd295ed759ec793f2a009172a4ed0204bbc5e948de23111bc3d2aeae\"],[51,\"rich-15.0.0-py3-none-any.whl\",310654,\"33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb\",\"823b64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5\",\"455015cb0b237a24819d91236152ad0e71b2be39a83cbe6afa0e29ea8aafa550\"],[52,\"rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl\",371623,\"eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd\",\"229dd08a1128ab199b2f0cf25bfeb0639bd05119fff4b7c47bec24ef9a8ec23f\",\"80f9aa6fd2fd6eed8edf2536809f29ec2c970684dfeab41a259f112698cc3bb2\"],[53,\"ruamel_yaml-0.19.1-py3-none-any.whl\",118102,\"27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93\",\"b80c51f6841f1d84f404f92463fc2b1ba0da357ca1e3db6b7fbda26956c3b82a\",\"0360222b1c2f139b7f098a4037384375c6c4cd56360188a0da271c2d3687eacf\"],[54,\"ruamel_yaml_clib-0.2.15-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\",778249,\"2812ff359ec1f30129b62372e5f22a52936fac13d5d21e70373dbca5d64bb97c\",\"a15c8b56b08db91e569d0a4fbfa3e492ed2026081bdd7e892f63ba1c88a2f548\",\"46994452a566c1511855f2b48c690977f40d67f85de27d2c631e159a746b0b12\"],[55,\"semantic_version-2.10.0-py2.py3-none-any.whl\",15552,\"de78a3b8e0feda74cabc54aab2da702113e33ac9d9eb9d2389bcf1f58b7d9177\",\"6a238146aad7d88f4fcb3a6218f41a60f6c2d4e3a72de72da1825dc7c8f7877c\",\"d4ae8edb2b9690f8b07c61f4cf6f92428f140ec484c18664a450d73b973ed74f\"],[56,\"sse_starlette-3.7.0-py3-none-any.whl\",18432,\"f1d3136caa12d129284fca3d2ded79bc9af943320b6472712955fea52a6d3eea\",\"6a1125cabac0a24fa76f58637d8671b549c90d818d69d26beecf0c59a3b186e0\",\"0006db645cff51a686f684b804d4109e75b427355969a0bb65718a3a9304db97\"],[57,\"starlette-1.10.0-py3-none-any.whl\",80571,\"478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4\",\"882e947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec\",\"9223c026992fff7f06e1c5d1a244e9b9ed6d1a29d7620db6fa1d09a9d4748ec8\"],[58,\"structlog-26.1.0-py3-none-any.whl\",73764,\"e081a26d6c373e6d201eca24eede26d8ffab07f88f477822e679183428d3d91e\",\"a918489c97b834dfff9cf2fc2507cede4bcd4b11e67f84bc462acd1992496f86\",\"2b85dd0ff3498da7f9d8ba48e1a8069e822ce1f29dcc54068786d4375da1d3e0\"],[59,\"tomli-2.4.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl\",252084,\"01f520d4f53ef97964a240a035ec2a869fe1a37dde002b57ebc4417a27ccd853\",\"df6dc5fad00d82b3c7a3ab6189bd4b10e60466f22cfe8a08a9394185c8a8111c\",\"bd88ef161fbda665bed19e902975ebde201a20c723964d9c8b17f5515f1854c0\"],[60,\"typing_extensions-4.16.0-py3-none-any.whl\",45571,\"481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8\",\"49d3b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80\",\"2140da00d62dde967f52d0be0ae28444f1d6a3fe603f52c83c23988c32122d5a\"],[61,\"typing_inspection-0.4.5-py3-none-any.whl\",14874,\"bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39\",\"de0cea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019\",\"5143a2b62f3dcf4202"
-    "e44c2b48d661a1251059f65fc4a996040278adc4a8c5eb\"],[62,\"urllib3-2.8.0-py3-none-any.whl\",135717,\"0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3\",\"929dc4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c\",\"df90a6027d35b748da8d0f80f0550f0d6e6e221616f5c36530ac46ba7313ea18\"],[63,\"uvicorn-0.54.0-py3-none-any.whl\",87427,\"505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf\",\"380cb54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943\",\"36bbe8e0be0fbc4b41f5a7a559e725ea1608e55bdbf9cb4c9a622a2caa9dedc5\"],[64,\"wcmatch-8.5.2-py3-none-any.whl\",39397,\"17d3ad3758f9d0b5b4dedc770b65420d4dac62e680229c287bf24c9db856a478\",\"0978533ef890536e5ba0fd4f7df37482b5800ecaaceae9afc30978a1a7f88ff1\",\"f49dd39427832696a6807de6555439ff8a0a0e2ab7eaf04ea5ee2d588c1b9f0e\"],[65,\"wrapt-2.5.2-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl\",251681,\"59b7e6d1dea7c3f38bab21954f587499c27c16ea537058eee4add6e4da1780ea\",\"e246f66042c9ed3626cdcdf641105f091964f6d38cd406cec96479c4a3f70640\",\"76a9283b97f0d8308fd3960a6bbfbe9eeaf2a7c8fbc5724e28e97d777f5edcfa\"]]\n"
+    '[[0,"annotated_types-0.8.0-py3-none-any.whl",13427,"f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0","99918acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90","a6e8e5b10c8fd2f596bba53e015cd37f6279fb5cec26ce0c5e9968625be4fefa"],[1,"anyio-4.16.0-py3-none-any.whl",134521,"c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026","a9167757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a","0ea1314e4706d64fe828b76006f7c790b193979f9fb18c6ce416939a89fca1ff"],[2,"attrs-26.1.0-py3-none-any.whl",67548,"c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309","64b417d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395","a882bf941fb4a0bb748d0194df544121cc130f5fb15a710ab6b804c17d2899b7"],[3,"boltons-21.0.0-py2.py3-none-any.whl",193723,"b9bb7b58b2b420bbe11a6025fdef6d3e5edc9f76a42fb467afe7ca212ef9948b","f7a71a31561d10a089fcb46fe286766dd4e053a12f6e23b4fd1c26478aff2475","3c7f8163ff3a894ba9d6c02d39fe97fc4c92c848e647a566660b344161936ebc"],[4,"bracex-3.2.2-py3-none-any.whl",14151,"284d59c4656e5a0421ff691402074bd5847049d50410535764a2c522a47095bc","21b552a750a062db07ba056cde1c52c802b898a96b70953389a0b2247e18f210","29eac5f24fe1168cfc92a3f4e810dbc580a73249529bc63fbfdf57ddc9ad190d"],[5,"certifi-2026.10.23-py3-none-any.whl",135082,"e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1","32d1a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac","be1e083008f8ce0b59d02e21921dc84cbf1d879ab879aade6ed79b337134c43e"],[6,"cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",221525,"b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96","e9024e7d553a7ac4b4238b38b3c1b80d486e9d4436f8d2acbf87a0997fe3f402","2255e530e3f80593a354e3d84a29966924d0e10309d1e3a6d50f845ab7d8df66"],[7,"charset_normalizer-3.5.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",255056,"34276fd796040bf0993ab33a369aa572e6979c7aab225a88893667ad8eac8f7a","1824bad3ac4271589df29cf5ce2f5ae490518a5739358052bd0d61209e6fea54","2a3a2a543f2a5c5ff29d141f824be931dc89daa2262dd41015c4ed80a51ad9c5"],[8,"click-8.4.2-py3-none-any.whl",119243,"e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76","fbe279c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5","0a49c22ac9896d3df6123d8e03bc054a98fc2e3405e5f89689e6df5486318343"],[9,"click_option_group-0.5.9-py3-none-any.whl",11553,"ad2599248bd373e2e19bec5407967c3eec1d0d4fc4a5e77b08a0481e75991080","754554bb2d8d4138964a94bef6e9afe48b0be4705ba66ac442ae7d8a8dc4ffef","2a179fb2b15e1dc826ec38fff6947c01ae9a692530d8c32a3c87749a2b5ae9c7"],[10,"colorama-0.4.6-py2.py3-none-any.whl",25335,"4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6","d1d63965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221","43fb351344384a44c2b7d7fff1c63496b89ac830aea714301525c1f3718addd1"],[11,"cryptography-50.0.2-cp311-abi3-manylinux_2_34_x86_64.whl",4752576,"9dab55f57c74c3cad24c323bacbbd04be4705ba6eb0d92e920b1fc4837ed5079","d3692c833a049475e0a3444e94c7d0aca0aa51d166374a449b09e92ac98138de","d183522fd231488173d8e4fde6ee7b36524422bc5c3c1faa4620586c572a3850"],[12,"exceptiongroup-1.2.2-py3-none-any.whl",16453,"3111b9d131c238bec2f8f516e123e14ba243563fb135d3fe885990585aa7795b","02ccb7e31358aac6ed1ef2bb790a9746ac2c69bcb3c8588b41616914eb106eaf","4ef89ed0178b6d68f3cb86d94db99dddf34d5e30ee6c474685f0cf569196d40a"],[13,"face-26.0.1-py3-none-any.whl",57572,"ab0a83c37c9789dce658a67a9a80eafaa113c9ec37c5a9d950ff5480542a062d","0a240159c48d19c8b05e6969ee809bbbecc5a5c863f7e38c9327e2c63cb06f0f","9b21da1846664d28cb5a50a83ea5803749f8bfd2dd3efdafe50a7778ca2a5698"],[14,"glom-25.12.0-py3-none-any.whl",103295,"b9f21e77f71a6576a43864e85066b8cc3f0f778d0d50961563f8981377a6dcb1","a7e64129d9a3baa72d747533bb33376543ccadd9a7f9944e5a6e3ae2e245f5d6","8688db75eff5d60d9b2d4540b1a6570a199759e69f9e475f8bc2ee9ea3d0b34e"],[15,"googleapis_common_protos-1.76.0-py3-none-any.whl",307707,"59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac","056d78dc67a9e779e594b49bf62604034d3a6aa428a55afc729cafda4b7333e1","8cfc482da332e6261e7da1152084bd46eda6f2d1df8ff8c08f3de84c6ca2f71d"],[16,"h11-0.16.0-py3-none-any.whl",37515,"63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86","044b29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1","97f4efb9cc00826f0408076983adc1a1e48e8f2cabf403aaf250f724e081440d"],[17,"httpcore-1.0.9-py3-none-any.whl",78784,"2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55","7ef5f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d","e26eca5c3d288fe9e6446af9bcbca1038ba688629d5c8a2886c47d74718d87a2"],[18,"httpx-0.28.1-py3-none-any.whl",73517,"d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad","2a39e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2","d0094038aa98955687867227cf32fc640f2ea0644a505d7741a1e1b77b751038"],[19,"httpx_sse-0.4.3-py3-none-any.whl",8960,"0ac1c9fe3c0afad2e0ebb25a934a59f4c7823b60792691f779fad2c5568830fc","d2fd6668e5aec43ab844de6fc74927e155a3b37bf40d7c3790e49fc0406b6578","10290174877d76e44ac10aaa9ee06a591b140b99943bfde6c9ccf031527f1f59"],[20,"idna-3.20-py3-none-any.whl",69583,"ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c","58a2bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8","1a61c436a1034a0825b8f1a16665944abb5b8f26bbddf7eda39a0b47d0f8cc72"],[21,"jsonschema-4.25.1-py3-none-any.whl",90040,"3fba0169e345c7175110351d456342c364814cfcf3b964ba4587f22915230a63","bf9c8c95d856233c1f82500c2450b8c68576b4cf1c871db3afac5c34ff84e6fd","89147a276d194f27bdf626f63c3cb3cb6b8ad6313ce5e87a59ba789835ef23fb"],[22,"jsonschema_specifications-2025.9.1-py3-none-any.whl",18437,"98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe","41451a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f","91810d8f79384375ad0c0cf631e06903e2790b030d3fad2f1ad657b20ddd839e"],[23,"markdown_it_py-4.3.0-py3-none-any.whl",96951,"7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa","c9315f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70","6498fbe9ecc5dcce39efcdf046a07af085934f2db9241a036999b378e1919b6f"],[24,"mcp-1.30.0-py3-none-any.whl",234581,"666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0","f5f4e58bc33317c92a0203664daaf00bf6f41166cc0149e5d6870a03f7cd004a","2e1d69ab39de89caa6ca94436d0316232de20691f9e538b237f8b5fc5558621b"],[25,"mdurl-0.1.2-py3-none-any.whl",9979,"84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8","b33889ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4","c7baac0b363d92cf55f1f3a313f4bb0564bff27343e6a0a4e9d7ff03afc8a6c7"],[26,"opentelemetry_api-1.45.2-py3-none-any.whl",60335,"2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34","a92d610db864d7513158cebb8f36cc88e67e73bd6c7aa1905ef18d89e1281c81","f23ad10b7417038ac87979a4ed2e8e1d32a2fdb672aff4456c239ce599e32090"],[27,"opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl",12154,"fd5f5b490c099acda1cd7b909d5e8981436bf18cc8c6098d302d114c271720e9","a1b2c622a101f31c0e6670b82f4264c4e77c161bce415bc6fc158fda0b82e218","fd529adf16c3b63bc0f805f6821decc464ffee2c68cae850cab5fbd7208ab4b3"],[28,"opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl",12385,"ace86efb75489f925f1ef809856ae5f0c7db534e4afdc624530222228b1236a5","a847b3049e30b339c82e3c7ec1fc692185a5d5a3ba65a94c570bb39b2c0b8424","84e1914020a533d8970cf9eba3cfe9f81cfcb21f811b803261cedd930ca84f8f"],[29,"opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl",15392,"af483b24217028892f017096731b794b196b785025d2e6808874720fd0b05a80","e6d60f30d38120a949aef70528f845bf539f80df62abb4b8e62fdf69c2b6df5a","6e9dc9c1034f5241eedf3327e04737f9194a55937b33ba70a84853f889aa4e0a"],[30,"opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl",22180,"6e4d025138829d0ee57946930c2ccad6491ad4d92a958e9c7eea69278fe60cfc","3265f64d7d2450217e2989714e1dee15e19bf79a77a313387abac0cac77bc10e","60032b29ef4ae83d3867c11513a09900181586cfa1239b7d95e3403f97901909"],[31,"opentelemetry_instrumentation-0.66b2-py3-none-any.w'
+    'hl",36902,"fa9ccfdab147a14af8107d19ef0a7b5015675273c5adced7a1fc38f28b42ec4c","3b41014d40e2b08a5d9d9058ed4967ad992657c203ce0c292ded97364ee7b82a","8e321369b11d9f098671a87fc4693c401638a83bea569db811367e46bb254d11"],[32,"opentelemetry_instrumentation_requests-0.66b2-py3-none-any.whl",13322,"b0ba903a0bd7ebb234c8b32d3d957efc4061ba8571916558dc3f3dcdabb5e5e1","b2fcd73ebbb46158722f63eb9e95a22a2aa03ec8cadd5ef9b91fda350ddd33ca","a4af29b1be08e4c6d01464721aa97facd1a7e6e310b57962080d80f8710c5031"],[33,"opentelemetry_instrumentation_threading-0.66b2-py3-none-any.whl",8491,"647480ef889595d577fea66d0cfcec395cf5d89888bbe05ca9919355797c85a3","36e3667156215ae69ec6290573da351365e4787f09f89a9b9304d1e5248f491a","6ee7409af1c80e270042cc00e12cfc5a6293f5d92fa588ef1a6e3a8930edc2b6"],[34,"opentelemetry_proto-1.45.2-py3-none-any.whl",72484,"03a7ca1b43f89fd5b965d5975902bb2515c0c86e2428b456836e9a6149c6235a","7e0da0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122","440586d579fe3c770b37c7ccb079f51226f0d4ddadb48201b830f1540976e702"],[35,"opentelemetry_sdk-1.45.2-py3-none-any.whl",141756,"ff974ea70ee4f1d51e2ec152db37c2b626c7bf82bb3f7d86114fd8704e7199c6","9fa59a3b793ef48245f2336a16beb2324c2397dbb3f987cd68942f77cca06156","4907051deb3a71facbc7eff2bc5be60aba9b3c51fbad0972fbda7eab3b6b9749"],[36,"opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl",206280,"4cbe61e5f9275d57ab31708446e7938ef4291ebbe6a7fca6f7a629c5acae87d8","67bd6bf33ed31521c565931c037e9e81bac47c1acb000e850c6e24220e2a0c00","eb2e8b4d9f61323a69e5f1094227d427693c00d91b47233ef92a3b789fa89087"],[37,"opentelemetry_util_http-0.66b2-py3-none-any.whl",8383,"c4bb5d6744e60353bcaa3e325bc529a1515346b51cb4d9c8e5b730579337e06d","188d39885564eefa43f6181acfa3d698af2f6b5fe3e64c86dce3f1b955f6397f","37cb6386a70173041c87db4aff7d7ff777a7c4d0eab72dee32435508442548c7"],[38,"packaging-26.3-py3-none-any.whl",129956,"d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c","6334ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527","0216463770b436ebc1c240cfc7ad17b5cfb0247fe7c83c68d44eefd251b13f43"],[39,"peewee-3.19.0-py3-none-any.whl",411885,"de220b94766e6008c466e00ce4ba5299b9a832117d9eb36d45d0062f3cfd7417","1a4119c65578ef9a54b3083253c68a607f099642747168fe00f3a2bceb7c3a34","27ba4aa880476b521846dc650aeec489ecee831c5325def92c708c5c2ba8440b"],[40,"protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",343223,"89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2","dbf33996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5","d1247ce5dd803090ef8fcf341a5ba3ee37b941bc2d3d9927d1f4d642fa002c41"],[41,"pycparser-3.12-py3-none-any.whl",62600,"a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e","b6ae315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf","e919b291615d54a2328a0da6128cd9d95601ad04d27cec48eeb75e0d57c3b6ad"],[42,"pydantic-2.14.3-py3-none-any.whl",494071,"3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8","72b8b864503789ef5c58597d2a7b4adbee62c26440ab1e682581fc6838df8947","43523630ba56491fecb232b932784118d0da45e59d4095b8dd76a3381ab78eae"],[43,"pydantic_core-2.50.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",2265388,"f1d62fb172db35c6478c9323da34ff37d1f3d37d7d44337a9d94ba8c583e5730","569c621ad8f88590a92a086b1168dce09369d9c5e079e2e635e6646d248af55b","84eac90461bdacb69f02a754f8b80cd73f50140d5e9bd54a6f43cef83073176b"],[44,"pydantic_settings-2.16.2-py3-none-any.whl",81994,"8d523e5c129b097686bde019bd6109bff53f4c8c3f63f1ddf9933ffa42e5ab4f","39884131c51ff87b7cd7f82a1194d0c0a2b7ca68c72d9da04c3b7e69ab91a79f","3c0713aff6f3ff56ac874c722df4175439f175ad1c4fa389d7dae0a3a6117bae"],[45,"pygments-2.21.0-py3-none-any.whl",1250147,"2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9","714617f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684","ce751c7e11ca468fc91a15cd6db258314da78a662b4731f98439a14bb0b2a864"],[46,"pyjwt-2.15.1-py3-none-any.whl",33860,"42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193","50ca44de4e75f8aadc457f0634be3b542815078ded46dca30efb960edeecad6e","f13089db8caff0efbdec85ab5c3fa281a3cc76d5b708c74fab427c98e1f29a0d"],[47,"python_dotenv-1.2.4-py3-none-any.whl",23266,"42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc","60d138f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72","9867a85ff5acd5981a3edfd70612e26f7511159d38a07e542c13e7d7b68087ab"],[48,"python_multipart-0.0.33-py3-none-any.whl",32253,"8f16c07b36add9da6b2ee87d3efcaf0a45a6de9c3d0a5dd94e9ccf7675a7bc45","dd1b6b1b4164ec734cac911460ab599bfbe46afedd42c5c9627fe4235942c314","18060474f7f87220dc1042622da480b2b0734d19c9912e21ec2e8c55a43c6fe8"],[49,"referencing-0.37.0-py3-none-any.whl",26766,"381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231","2c58ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb","a67968d8e03aa45e650fc2ff0d07796676db1a7841ce8e810bf2dba5af689464"],[50,"requests-2.34.2-py3-none-any.whl",73075,"2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0","a0f4c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a","8622e50ffd295ed759ec793f2a009172a4ed0204bbc5e948de23111bc3d2aeae"],[51,"rich-15.0.0-py3-none-any.whl",310654,"33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb","823b64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5","455015cb0b237a24819d91236152ad0e71b2be39a83cbe6afa0e29ea8aafa550"],[52,"rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",371623,"eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd","229dd08a1128ab199b2f0cf25bfeb0639bd05119fff4b7c47bec24ef9a8ec23f","80f9aa6fd2fd6eed8edf2536809f29ec2c970684dfeab41a259f112698cc3bb2"],[53,"ruamel_yaml-0.19.1-py3-none-any.whl",118102,"27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93","b80c51f6841f1d84f404f92463fc2b1ba0da357ca1e3db6b7fbda26956c3b82a","0360222b1c2f139b7f098a4037384375c6c4cd56360188a0da271c2d3687eacf"],[54,"ruamel_yaml_clib-0.2.15-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",778249,"2812ff359ec1f30129b62372e5f22a52936fac13d5d21e70373dbca5d64bb97c","a15c8b56b08db91e569d0a4fbfa3e492ed2026081bdd7e892f63ba1c88a2f548","46994452a566c1511855f2b48c690977f40d67f85de27d2c631e159a746b0b12"],[55,"semantic_version-2.10.0-py2.py3-none-any.whl",15552,"de78a3b8e0feda74cabc54aab2da702113e33ac9d9eb9d2389bcf1f58b7d9177","6a238146aad7d88f4fcb3a6218f41a60f6c2d4e3a72de72da1825dc7c8f7877c","d4ae8edb2b9690f8b07c61f4cf6f92428f140ec484c18664a450d73b973ed74f"],[56,"sse_starlette-3.7.0-py3-none-any.whl",18432,"f1d3136caa12d129284fca3d2ded79bc9af943320b6472712955fea52a6d3eea","6a1125cabac0a24fa76f58637d8671b549c90d818d69d26beecf0c59a3b186e0","0006db645cff51a686f684b804d4109e75b427355969a0bb65718a3a9304db97"],[57,"starlette-1.10.0-py3-none-any.whl",80571,"478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4","882e947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec","9223c026992fff7f06e1c5d1a244e9b9ed6d1a29d7620db6fa1d09a9d4748ec8"],[58,"structlog-26.1.0-py3-none-any.whl",73764,"e081a26d6c373e6d201eca24eede26d8ffab07f88f477822e679183428d3d91e","a918489c97b834dfff9cf2fc2507cede4bcd4b11e67f84bc462acd1992496f86","2b85dd0ff3498da7f9d8ba48e1a8069e822ce1f29dcc54068786d4375da1d3e0"],[59,"tomli-2.4.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",252084,"01f520d4f53ef97964a240a035ec2a869fe1a37dde002b57ebc4417a27ccd853","df6dc5fad00d82b3c7a3ab6189bd4b10e60466f22cfe8a08a9394185c8a8111c","bd88ef161fbda665bed19e902975ebde201a20c723964d9c8b17f5515f1854c0"],[60,"typing_extensions-4.16.0-py3-none-any.whl",45571,"481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8","49d3b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80","2140da00d62dde967f52d0be0ae28444f1d6a3fe603f52c83c23988c32122d5a"],[61,"typing_inspection-0.4.5-py3-none-any.whl",14874,"bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39","de0cea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019","5143a2b62f3dcf4202'
+    'e44c2b48d661a1251059f65fc4a996040278adc4a8c5eb"],[62,"urllib3-2.8.0-py3-none-any.whl",135717,"0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3","929dc4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c","df90a6027d35b748da8d0f80f0550f0d6e6e221616f5c36530ac46ba7313ea18"],[63,"uvicorn-0.54.0-py3-none-any.whl",87427,"505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf","380cb54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943","36bbe8e0be0fbc4b41f5a7a559e725ea1608e55bdbf9cb4c9a622a2caa9dedc5"],[64,"wcmatch-8.5.2-py3-none-any.whl",39397,"17d3ad3758f9d0b5b4dedc770b65420d4dac62e680229c287bf24c9db856a478","0978533ef890536e5ba0fd4f7df37482b5800ecaaceae9afc30978a1a7f88ff1","f49dd39427832696a6807de6555439ff8a0a0e2ab7eaf04ea5ee2d588c1b9f0e"],[65,"wrapt-2.5.2-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",251681,"59b7e6d1dea7c3f38bab21954f587499c27c16ea537058eee4add6e4da1780ea","e246f66042c9ed3626cdcdf641105f091964f6d38cd406cec96479c4a3f70640","76a9283b97f0d8308fd3960a6bbfbe9eeaf2a7c8fbc5724e28e97d777f5edcfa"]]\n'
 )
 BODY_ROSTER_SHA = "63a3d1934c49f5dda6239ef7f2e5c3f36e5d35a4f3eaa9636ee8b36ab6604d3e"
 
@@ -2980,21 +3202,29 @@ def body_mark(raw):
     need(type(raw) is str and raw.isascii() and len(raw) <= 256, "BODY_STAGE_MARK")
     value = json.loads(raw)
     need(
-        type(value) is list and len(value) == BODY_STAGE_MARK_FIELDS
+        type(value) is list
+        and len(value) == BODY_STAGE_MARK_FIELDS
         and all(type(item) is int and 0 <= item < 2**64 for item in value)
         and json.dumps(value, separators=(",", ":"), ensure_ascii=True) == raw,
         "BODY_STAGE_MARK",
     )
-    need(stat.S_ISDIR(value[2]) and stat.S_IMODE(value[2]) == 0o700
-         and value[0] > 0 and value[1] > 0 and value[5] == 2, "BODY_STAGE_MARK")
+    need(
+        stat.S_ISDIR(value[2]) and stat.S_IMODE(value[2]) == 0o700 and value[0] > 0 and value[1] > 0 and value[5] == 2,
+        "BODY_STAGE_MARK",
+    )
     return tuple(value)
 
 
 def body_stage_path(raw):
     need(type(raw) is str and raw.isascii() and len(raw) <= 128, "BODY_STAGE_PATH")
     path = pathlib.Path(raw)
-    need(path.is_absolute() and str(path) == raw and path.parent == BODY_STAGE_ROOT
-         and BODY_STAGE_NAME.fullmatch(path.name), "BODY_STAGE_PATH")
+    need(
+        path.is_absolute()
+        and str(path) == raw
+        and path.parent == BODY_STAGE_ROOT
+        and BODY_STAGE_NAME.fullmatch(path.name),
+        "BODY_STAGE_PATH",
+    )
     return path
 
 
@@ -3007,14 +3237,25 @@ def file_event(scope, event, args):
     need(type(name) is str and type(owner_fd) is int and owner_fd >= 3, "BODY_FILE_SCOPE")
     if kind == "mkdir":
         return (
-            event == "os.mkdir" and len(args) == 3 and type(args[0]) is str and args[0] == name
-            and type(args[1]) is int and args[1] == 0o700
-            and type(args[2]) is int and args[2] == owner_fd and flags is None
+            event == "os.mkdir"
+            and len(args) == 3
+            and type(args[0]) is str
+            and args[0] == name
+            and type(args[1]) is int
+            and args[1] == 0o700
+            and type(args[2]) is int
+            and args[2] == owner_fd
+            and flags is None
         )
     need(kind == "write" and type(flags) is int, "BODY_FILE_SCOPE")
     return (
-        event == "open" and len(args) == 3 and type(args[0]) is str and args[0] == name
-        and args[1] is None and type(args[2]) is int and args[2] == flags
+        event == "open"
+        and len(args) == 3
+        and type(args[0]) is str
+        and args[0] == name
+        and args[1] is None
+        and type(args[2]) is int
+        and args[2] == flags
     )
 
 
@@ -3059,20 +3300,25 @@ class BodyStage:
                 except BaseException:
                     self.known = False
                     raise Hold("BODY_CLOSE") from None
-                need(not os.get_inheritable(fd)
-                     and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC, "BODY_STAGE_FD")
+                need(not os.get_inheritable(fd) and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC, "BODY_STAGE_FD")
                 row = os.fstat(fd)
                 mark = body_identity(row)
                 need(
-                    stat.S_ISDIR(row.st_mode) and not row.st_mode & 0o7022
+                    stat.S_ISDIR(row.st_mode)
+                    and not row.st_mode & 0o7022
                     and (row.st_uid, row.st_gid) in ((0, 0), self.owner)
-                    and row.st_dev > 0 and row.st_ino > 0 and row.st_nlink >= 2
-                    and mark[:2] not in identities and body_identity(current.lstat()) == mark,
+                    and row.st_dev > 0
+                    and row.st_ino > 0
+                    and row.st_nlink >= 2
+                    and mark[:2] not in identities
+                    and body_identity(current.lstat()) == mark,
                     "BODY_STAGE_DIRECTORY",
                 )
                 if parent is not None:
-                    need(body_identity(os.stat(part, dir_fd=parent, follow_symlinks=False)) == mark,
-                         "BODY_STAGE_DIRECTORY")
+                    need(
+                        body_identity(os.stat(part, dir_fd=parent, follow_symlinks=False)) == mark,
+                        "BODY_STAGE_DIRECTORY",
+                    )
                 identities.add(mark[:2])
                 slot[2] = mark
                 parent = fd
@@ -3098,12 +3344,14 @@ class BodyStage:
         for path, fd, mark in self.chain:
             need(
                 body_identity(os.fstat(fd)) == body_identity(path.lstat()) == mark
-                and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC and not os.get_inheritable(fd),
+                and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC
+                and not os.get_inheritable(fd),
                 "BODY_STAGE_REPEAT",
             )
             if parent is not None:
-                need(body_identity(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) == mark,
-                     "BODY_STAGE_REPEAT")
+                need(
+                    body_identity(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) == mark, "BODY_STAGE_REPEAT"
+                )
             parent = fd
         need(bounded_names(self.fd, 2) == ({"public-wheels"} if self.child else set()), "BODY_STAGE_ROSTER")
 
@@ -3112,8 +3360,10 @@ class BodyStage:
         path, fd, prior = self.chain[-1]
         current = body_identity(os.fstat(fd))
         need(
-            current[:-1] == prior[:-1] and current[-1] == prior[-1] + 1
-            and lane.parent_identity == current and body_identity(path.lstat()) == current,
+            current[:-1] == prior[:-1]
+            and current[-1] == prior[-1] + 1
+            and lane.parent_identity == current
+            and body_identity(path.lstat()) == current,
             "BODY_STAGE_ROSTER",
         )
         self.chain[-1] = (path, fd, current)
@@ -3176,8 +3426,14 @@ def begin_custody(module, lane, role):
         sink = lane.begin(role)
     finally:
         FILE_SCOPE = None
-    need(lane.count + 2 == FILE_EVENTS and FILE_SCOPE_HIT is True and type(sink) is types.MethodType
-         and sink.__self__ is lane and sink.__func__ is type(lane).write, "BODY_FILE_SCOPE")
+    need(
+        lane.count + 2 == FILE_EVENTS
+        and FILE_SCOPE_HIT is True
+        and type(sink) is types.MethodType
+        and sink.__self__ is lane
+        and sink.__func__ is type(lane).write,
+        "BODY_FILE_SCOPE",
+    )
     return sink
 
 
@@ -3185,15 +3441,45 @@ def begin_custody(module, lane, role):
 # before the first body request, rather than silently broadening authority.
 BODY_EXPECTED_STOCK = (95, 25133059, "31a4f9f60ae20728512eec85b0c17d473ac0b39124c29d5cca803f0ce041ebe1")
 
-BODY_REASONS = frozenset({
-    "AUDIT", "BODY_STAGE_MARK", "BODY_STAGE_PATH", "BODY_STAGE_FD", "BODY_STAGE_DIRECTORY", "BODY_STAGE_REPEAT",
-    "BODY_STAGE_ROSTER", "BODY_FILE_SCOPE", "BODY_CLOSE", "BODY_STOCK", "BODY_SEQUENCE", "BODY_RECEIPT",
-    "BODY_LOCAL_REPLAY", "WHEEL_DIRECT_SCOPE", "WHEEL_CUSTODY", "WHEEL_CUSTODY_CLOSE",
-    "REPLAY_RECEIPT_PIN", "REPLAY_RECEIPT_SHAPE", "REPLAY_ROW", "REPLAY_ROLE", "REPLAY_LOCK",
-    "REPLAY_TAG_PIN", "REPLAY_UNIQUE", "REPLAY_ROSTER", "REPLAY_TOTALS", "WHEEL_ROSTER", "WHEEL_ROLE",
-    "WHEEL_NAME", "WHEEL_PIN", "WHEEL_EXTENT", "CANDIDATE_WHEEL", "BASE_WHEEL", "UNCHANGED_WHEEL",
-    "ROLE", "UNEXPECTED",
-})
+BODY_REASONS = frozenset(
+    {
+        "AUDIT",
+        "BODY_STAGE_MARK",
+        "BODY_STAGE_PATH",
+        "BODY_STAGE_FD",
+        "BODY_STAGE_DIRECTORY",
+        "BODY_STAGE_REPEAT",
+        "BODY_STAGE_ROSTER",
+        "BODY_FILE_SCOPE",
+        "BODY_CLOSE",
+        "BODY_STOCK",
+        "BODY_SEQUENCE",
+        "BODY_RECEIPT",
+        "BODY_LOCAL_REPLAY",
+        "WHEEL_DIRECT_SCOPE",
+        "WHEEL_CUSTODY",
+        "WHEEL_CUSTODY_CLOSE",
+        "REPLAY_RECEIPT_PIN",
+        "REPLAY_RECEIPT_SHAPE",
+        "REPLAY_ROW",
+        "REPLAY_ROLE",
+        "REPLAY_LOCK",
+        "REPLAY_TAG_PIN",
+        "REPLAY_UNIQUE",
+        "REPLAY_ROSTER",
+        "REPLAY_TOTALS",
+        "WHEEL_ROSTER",
+        "WHEEL_ROLE",
+        "WHEEL_NAME",
+        "WHEEL_PIN",
+        "WHEEL_EXTENT",
+        "CANDIDATE_WHEEL",
+        "BASE_WHEEL",
+        "UNCHANGED_WHEEL",
+        "ROLE",
+        "UNEXPECTED",
+    }
+)
 
 
 def body_main():
@@ -3212,8 +3498,10 @@ def body_main():
             and (stock["tags"], stock["tag_sha256"]) == TAGS_PIN
             and (stock["ca_bytes"], stock["ca_sha256"]) == CA_PIN
             and stock["ca_count"] == {"x509": 112, "x509_ca": 112, "crl": 0}
-            and stock["openssl"] == "OpenSSL 3.5.5 27 Jan 2026" and pair(ca) == CA_PIN
-            and stock["source_and_stock_repeat"] is True and stock["known_local_close"] is True,
+            and stock["openssl"] == "OpenSSL 3.5.5 27 Jan 2026"
+            and pair(ca) == CA_PIN
+            and stock["source_and_stock_repeat"] is True
+            and stock["known_local_close"] is True,
             "BODY_STOCK",
         )
         owned = load_own_modules()
@@ -3225,12 +3513,19 @@ def body_main():
         rows = EXACT_ROWS.encode("ascii")
         plan = replay_module.replay(rows, base, candidate, tags)
         transport = direct_module.WheelBodyTransport(ca, rows, base, candidate, tags)
-        need(plan == transport.replay and transport.plan == plan.public and len(plan.held_semgrep) == 2,
-             "BODY_LOCAL_REPLAY")
+        need(
+            plan == transport.replay and transport.plan == plan.public and len(plan.held_semgrep) == 2,
+            "BODY_LOCAL_REPLAY",
+        )
         prewarm_wheel(transfer_module, direct_module, transport.plan[0], transport.context)
         idna_binding = prewarm_fixed_idna("files.pythonhosted.org", transport.context)
-        need(transport.count == transport.scope.count == 0 and not transport.scope.active
-             and not transport.scope.failed and transport.scope.known_close, "BODY_SEQUENCE")
+        need(
+            transport.count == transport.scope.count == 0
+            and not transport.scope.active
+            and not transport.scope.failed
+            and transport.scope.known_close,
+            "BODY_SEQUENCE",
+        )
 
         DEADLINE = time.monotonic() + 120.0
         first, total = stock_closure()
@@ -3238,15 +3533,19 @@ def body_main():
         hooks, cache = identity_roster(), stock_cache()
         again, again_total = stock_closure()
         need(
-            first == again and total == again_total
+            first == again
+            and total == again_total
             and (len(first), total, content_pin(first)) == BODY_EXPECTED_STOCK
             and all(first.get(path) == role for path, role in base_roles.items())
-            and EXECUTABLE in first and (first[EXECUTABLE][0][6], first[EXECUTABLE][1]) == PYTHON_PIN
+            and EXECUTABLE in first
+            and (first[EXECUTABLE][0][6], first[EXECUTABLE][1]) == PYTHON_PIN
             and same_builtin_idna_binding(idna_binding)
             and own_modules_match(owned)
             and set(sys.modules) == set(module_roster)
             and all(sys.modules[name] is module for name, module in module_roster.items())
-            and identity_roster() == hooks and cache_matches(cache) and not AUDIT_STICKY,
+            and identity_roster() == hooks
+            and cache_matches(cache)
+            and not AUDIT_STICKY,
             "BODY_STOCK",
         )
         fd_roster({0, 1, 2})
@@ -3264,12 +3563,18 @@ def body_main():
             BODY_ORDINAL = index
             need(
                 transport.count == transport.scope.count == custody.count == BODY_COMPLETED == index
-                and not transport.scope.active and not transport.scope.failed and transport.scope.known_close
-                and not custody.failed and custody.known and not AUDIT_STICKY
+                and not transport.scope.active
+                and not transport.scope.failed
+                and transport.scope.known_close
+                and not custody.failed
+                and custody.known
+                and not AUDIT_STICKY
                 and set(sys.modules) == set(module_roster)
                 and all(sys.modules[name] is module for name, module in module_roster.items())
-                and same_builtin_idna_binding(idna_binding) and own_modules_match(owned)
-                and identity_roster() == hooks and cache_matches(cache),
+                and same_builtin_idna_binding(idna_binding)
+                and own_modules_match(owned)
+                and identity_roster() == hooks
+                and cache_matches(cache),
                 "BODY_SEQUENCE",
             )
             stage.repeat()
@@ -3284,8 +3589,12 @@ def body_main():
             finally:
                 BODY_SCOPE = None
                 SOCKET_CLOSE_KNOWN = transport.scope.known_close is True and not transport.scope.active
-            need(SOCKET_CLOSE_KNOWN and transport.count == transport.scope.count == index + 1
-                 and not transport.scope.failed, "BODY_SEQUENCE")
+            need(
+                SOCKET_CLOSE_KNOWN
+                and transport.count == transport.scope.count == index + 1
+                and not transport.scope.failed,
+                "BODY_SEQUENCE",
+            )
             custody_roster(custody, stage)
             custody.finish_role(choice, transfer)
             need(custody.count == index + 1 and custody.known, "BODY_RECEIPT")
@@ -3303,9 +3612,15 @@ def body_main():
                 reason = extension_module_reason(module_roster, dict(sys.modules))
                 if reason is not None:
                     raise Hold(reason)
-                need(same_builtin_idna_binding(idna_binding) and own_modules_match(owned)
-                     and identity_roster() == hooks and cache_matches(cache)
-                     and not AUDIT_STICKY and AUDIT_PROBE == 1, "BODY_STOCK")
+                need(
+                    same_builtin_idna_binding(idna_binding)
+                    and own_modules_match(owned)
+                    and identity_roster() == hooks
+                    and cache_matches(cache)
+                    and not AUDIT_STICKY
+                    and AUDIT_PROBE == 1,
+                    "BODY_STOCK",
+                )
                 stage.repeat()
                 custody_roster(custody, stage)
 
@@ -3313,13 +3628,26 @@ def body_main():
         transport.finish()
         receipt = custody.finish()
         need(
-            type(receipt) is dict and receipt == {
-                "state": "PUBLIC_WHEEL_CUSTODY_ONLY", "count": 68, "bytes": 15654236,
-                "roster_sha256": BODY_ROSTER_SHA, "knownLocalClose": True, "coldRepeat": True,
-                "supplierExecution": False, "installer": False, "distribution": False, "successor": False,
+            type(receipt) is dict
+            and receipt
+            == {
+                "state": "PUBLIC_WHEEL_CUSTODY_ONLY",
+                "count": 68,
+                "bytes": 15654236,
+                "roster_sha256": BODY_ROSTER_SHA,
+                "knownLocalClose": True,
+                "coldRepeat": True,
+                "supplierExecution": False,
+                "installer": False,
+                "distribution": False,
+                "successor": False,
             }
-            and transport.finished is True and BODY_COMPLETED == 68 and BODY_BYTES == 15654236
-            and FILE_EVENTS == 69 and FILE_SCOPE is None and SOCKET_CLOSE_KNOWN,
+            and transport.finished is True
+            and BODY_COMPLETED == 68
+            and BODY_BYTES == 15654236
+            and FILE_EVENTS == 69
+            and FILE_SCOPE is None
+            and SOCKET_CLOSE_KNOWN,
             "BODY_RECEIPT",
         )
         stage.repeat()
@@ -3327,11 +3655,16 @@ def body_main():
         DEADLINE = time.monotonic() + 120.0
         final, final_total = stock_closure()
         need(
-            first == final and final_total == total and not AUDIT_STICKY and AUDIT_PROBE == 1
+            first == final
+            and final_total == total
+            and not AUDIT_STICKY
+            and AUDIT_PROBE == 1
             and set(sys.modules) == set(module_roster)
             and all(sys.modules[name] is module for name, module in module_roster.items())
             and own_modules_match(owned)
-            and same_builtin_idna_binding(idna_binding) and identity_roster() == hooks and cache_matches(cache),
+            and same_builtin_idna_binding(idna_binding)
+            and identity_roster() == hooks
+            and cache_matches(cache),
             "BODY_STOCK",
         )
         ca_again, ca_digest, ca_body = stable_path(CA, 4 * 1024**2, collect=True)
@@ -3395,9 +3728,13 @@ except BaseException as error:
         if type(error) is Hold and str(error) in REFUSALS | META_REASONS | BODY_REASONS:
             reason = str(error)
         else:
-            labels = ("flitz_semgrep_private_wheel_mirror", "flitz_semgrep_private_pypi_transport",
-                      "flitz_semgrep_private_wheel_body_direct", "flitz_semgrep_private_wheel_custody",
-                      "semgrep_private_registry_replay")
+            labels = (
+                "flitz_semgrep_private_wheel_mirror",
+                "flitz_semgrep_private_pypi_transport",
+                "flitz_semgrep_private_wheel_body_direct",
+                "flitz_semgrep_private_wheel_custody",
+                "semgrep_private_registry_replay",
+            )
             for name in labels:
                 module = sys.modules.get(name)
                 for kind in ("Hold", "TransportHold", "GateHold", "Refusal", "CustodyHold", "CloseHold"):
@@ -3408,20 +3745,36 @@ except BaseException as error:
                             value = str(error)
                         if value in META_REASONS | BODY_REASONS:
                             reason = value
-    phases = ("boundary", "stock-tag", "stock-ca", "stock-closure",
-              "body-before", "body-stage", "body-transfer", "body-final")
+    phases = (
+        "boundary",
+        "stock-tag",
+        "stock-ca",
+        "stock-closure",
+        "body-before",
+        "body-stage",
+        "body-transfer",
+        "body-final",
+    )
     ordinal = BODY_ORDINAL if PHASE.startswith("body") else STOCK_ORDINAL
-    print("FLITZ_PRIVATE_WHEEL_BODY " + json.dumps({
-        "state": "HOLD",
-        "phase": PHASE if PHASE in phases else "unknown",
-        "reason": reason,
-        "ordinal": ordinal if type(ordinal) is int and -1 <= ordinal < 256 else -1,
-        "network_attempted": NETWORK_ATTEMPTED,
-        "completed": BODY_COMPLETED,
-        "socket_close_known": SOCKET_CLOSE_KNOWN,
-        "wheel_bytes": BODY_BYTES,
-        "custody_close_known": CUSTODY_CLOSE_KNOWN,
-        "supplier_execution": False,
-        "successor": False,
-    }, sort_keys=True, separators=(",", ":")), flush=True)
+    print(
+        "FLITZ_PRIVATE_WHEEL_BODY "
+        + json.dumps(
+            {
+                "state": "HOLD",
+                "phase": PHASE if PHASE in phases else "unknown",
+                "reason": reason,
+                "ordinal": ordinal if type(ordinal) is int and -1 <= ordinal < 256 else -1,
+                "network_attempted": NETWORK_ATTEMPTED,
+                "completed": BODY_COMPLETED,
+                "socket_close_known": SOCKET_CLOSE_KNOWN,
+                "wheel_bytes": BODY_BYTES,
+                "custody_close_known": CUSTODY_CLOSE_KNOWN,
+                "supplier_execution": False,
+                "successor": False,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ),
+        flush=True,
+    )
     raise SystemExit(78) from None

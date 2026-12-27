@@ -8,6 +8,7 @@ Only a read-at callback over that held role is accepted; no path is opened.
 The ordinary single-disk ZIP32 STORED/DEFLATED profile is deliberately closed.
 A valid but unqualified ZIP feature (including ZIP64) is HOLD, not a bypass.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -84,8 +85,12 @@ def valid_int(value, lo, hi):
 
 def exact_read(read_at, extent, offset, count, deadline):
     tick(deadline)
-    need(valid_int(extent, 0, MAX_WHEEL) and valid_int(offset, 0, extent)
-         and valid_int(count, 0, min(BLOCK, extent - offset)), "READ_GEOMETRY")
+    need(
+        valid_int(extent, 0, MAX_WHEEL)
+        and valid_int(offset, 0, extent)
+        and valid_int(count, 0, min(BLOCK, extent - offset)),
+        "READ_GEOMETRY",
+    )
     if count == 0:
         return b""
     raw = read_at(offset, count)
@@ -95,8 +100,7 @@ def exact_read(read_at, extent, offset, count, deadline):
 
 
 def hash_archive(read_at, extent, digest, deadline):
-    need(valid_int(extent, 22, MAX_WHEEL) and type(digest) is str and SHA.fullmatch(digest),
-         "ARCHIVE_PIN")
+    need(valid_int(extent, 22, MAX_WHEEL) and type(digest) is str and SHA.fullmatch(digest), "ARCHIVE_PIN")
     h = hashlib.sha256()
     for at in range(0, extent, BLOCK):
         h.update(exact_read(read_at, extent, at, min(BLOCK, extent - at), deadline))
@@ -107,17 +111,20 @@ def hash_archive(read_at, extent, digest, deadline):
 
 
 def filename_role(name):
-    need(type(name) is str and name.isascii() and 0 < len(name) <= 1024 and name.endswith(".whl"),
-         "FILENAME")
+    need(type(name) is str and name.isascii() and 0 < len(name) <= 1024 and name.endswith(".whl"), "FILENAME")
     parts = name[:-4].split("-")
     need(len(parts) in (5, 6), "FILENAME")
     dist, version = parts[:2]
     build = parts[2] if len(parts) == 6 else None
-    need(DIST.fullmatch(dist) and VERSION.fullmatch(version) and
-         (build is None or BUILD.fullmatch(build)), "FILENAME")
+    need(DIST.fullmatch(dist) and VERSION.fullmatch(version) and (build is None or BUILD.fullmatch(build)), "FILENAME")
     groups = tuple(part.split(".") for part in parts[-3:])
-    need(all(1 <= len(group) <= 128 and len(set(group)) == len(group)
-             and all(TAG.fullmatch(tag) for tag in group) for group in groups), "FILENAME_TAGS")
+    need(
+        all(
+            1 <= len(group) <= 128 and len(set(group)) == len(group) and all(TAG.fullmatch(tag) for tag in group)
+            for group in groups
+        ),
+        "FILENAME_TAGS",
+    )
     need(len(groups[0]) * len(groups[1]) * len(groups[2]) <= 512, "FILENAME_TAGS")
     tags = {"-".join((a, b, c)) for a in groups[0] for b in groups[1] for c in groups[2]}
     need(len(tags) <= 512, "FILENAME_TAGS")
@@ -125,23 +132,38 @@ def filename_role(name):
 
 
 def normalized_name(value):
-    need(type(value) is str and value.isascii() and 1 <= len(value) <= 128
-         and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value), "METADATA_NAME")
+    need(
+        type(value) is str
+        and value.isascii()
+        and 1 <= len(value) <= 128
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", value),
+        "METADATA_NAME",
+    )
     return re.sub(r"[-_.]+", "-", value).lower()
 
 
 def checked_path(raw, *, directory=False):
-    need(type(raw) is bytes and 0 < len(raw) <= MAX_PATH
-         and type(directory) is bool and raw.endswith(b"/") == directory, "MEMBER_NAME")
+    need(
+        type(raw) is bytes and 0 < len(raw) <= MAX_PATH and type(directory) is bool and raw.endswith(b"/") == directory,
+        "MEMBER_NAME",
+    )
     try:
         name = raw.decode("ascii")
     except UnicodeError:
         raise Hold("MEMBER_NAME") from None
     stem = name[:-1] if directory else name
     parts = stem.split("/")
-    need(1 <= len(parts) <= 32 and all(PART.fullmatch(part)
-         and part not in (".", "..") and not part.startswith(" ") and not part.endswith((".", " "))
-         for part in parts), "MEMBER_NAME")
+    need(
+        1 <= len(parts) <= 32
+        and all(
+            PART.fullmatch(part)
+            and part not in (".", "..")
+            and not part.startswith(" ")
+            and not part.endswith((".", " "))
+            for part in parts
+        ),
+        "MEMBER_NAME",
+    )
     return name
 
 
@@ -157,7 +179,7 @@ def extras(raw, central):
         at += 4
         need(kind not in seen and count <= len(raw) - at, "EXTRA")
         seen.add(kind)
-        body = raw[at:at + count]
+        body = raw[at : at + count]
         at += count
         if kind == 0x5455:
             need(len(body) >= 1 and not body[0] & ~7, "EXTRA_TIMESTAMP")
@@ -166,8 +188,9 @@ def extras(raw, central):
         elif kind == 0x7875:
             need(len(body) >= 5 and body[0] == 1 and 1 <= body[1] <= 8, "EXTRA_OWNER")
             second = 2 + body[1]
-            need(second < len(body) and 1 <= body[second] <= 8
-                 and second + 1 + body[second] == len(body), "EXTRA_OWNER")
+            need(
+                second < len(body) and 1 <= body[second] <= 8 and second + 1 + body[second] == len(body), "EXTRA_OWNER"
+            )
         else:
             raise Hold("EXTRA_UNQUALIFIED")
     need(at == len(raw), "EXTRA")
@@ -186,16 +209,24 @@ def ordinary_mode(made, external, directory):
         need(kind in (0, 0o100000) and not dos & 0x10, "MEMBER_MODE")
     return mode
 
+
 def directory_rows(read_at, extent, info_root, deadline):
     def read(at, count):
         return exact_read(read_at, extent, at, count, deadline)
+
     sig, disk, disk_start, disk_count, count, central_len, central_at, comment = struct.unpack(
         "<4s4H2IH", read(extent - 22, 22)
     )
-    need(sig == b"PK\x05\x06" and disk == disk_start == comment == 0
-         and disk_count == count and 0 < count <= MAX_MEMBERS
-         and 0 < central_at < extent - 22 and 0 < central_len <= MAX_CENTRAL
-         and central_len == extent - 22 - central_at, "CENTRAL_GEOMETRY")
+    need(
+        sig == b"PK\x05\x06"
+        and disk == disk_start == comment == 0
+        and disk_count == count
+        and 0 < count <= MAX_MEMBERS
+        and 0 < central_at < extent - 22
+        and 0 < central_len <= MAX_CENTRAL
+        and central_len == extent - 22 - central_at,
+        "CENTRAL_GEOMETRY",
+    )
     central_end = central_at + central_len
     at = central_at
     rows = {}
@@ -204,22 +235,54 @@ def directory_rows(read_at, extent, info_root, deadline):
     decoded = 0
     path_bytes = 0
     prefix_bytes = 0
-    info_data = info_root[:-len(".dist-info")] + ".data"
+    info_data = info_root[: -len(".dist-info")] + ".data"
     for _ordinal in range(count):
         need(central_end - at >= 46, "CENTRAL_EXTENT")
-        (sig, made, needed, flags, method, mtime, mdate, crc, compressed, length,
-         nlen, xlen, clen, disk, internal, external, local) = struct.unpack(
-            "<4s6H3I5H2I", read(at, 46)
-        )
+        (
+            sig,
+            made,
+            needed,
+            flags,
+            method,
+            mtime,
+            mdate,
+            crc,
+            compressed,
+            length,
+            nlen,
+            xlen,
+            clen,
+            disk,
+            internal,
+            external,
+            local,
+        ) = struct.unpack("<4s6H3I5H2I", read(at, 46))
         at += 46
-        need(sig == b"PK\x01\x02" and 10 <= needed <= 20 and disk == clen == 0
-             and not internal & ~1 and 0 < nlen <= MAX_PATH
-             and xlen <= MAX_EXTRA and nlen + xlen <= central_end - at
-             and 0 <= local < central_at and local not in offsets, "CENTRAL_ROW")
-        need(method in (0, 8) and not flags & ~(0x0808 | (6 if method == 8 else 0))
-             and (method != 0 or compressed == length), "COMPRESSION")
-        need(0 <= compressed <= central_at and 0 <= length <= MAX_DECODED - decoded
-             and compressed != 0xFFFFFFFF and length != 0xFFFFFFFF, "DECODED_BOUND")
+        need(
+            sig == b"PK\x01\x02"
+            and 10 <= needed <= 20
+            and disk == clen == 0
+            and not internal & ~1
+            and 0 < nlen <= MAX_PATH
+            and xlen <= MAX_EXTRA
+            and nlen + xlen <= central_end - at
+            and 0 <= local < central_at
+            and local not in offsets,
+            "CENTRAL_ROW",
+        )
+        need(
+            method in (0, 8)
+            and not flags & ~(0x0808 | (6 if method == 8 else 0))
+            and (method != 0 or compressed == length),
+            "COMPRESSION",
+        )
+        need(
+            0 <= compressed <= central_at
+            and 0 <= length <= MAX_DECODED - decoded
+            and compressed != 0xFFFFFFFF
+            and length != 0xFFFFFFFF,
+            "DECODED_BOUND",
+        )
         raw = read(at, nlen)
         directory = raw.endswith(b"/")
         name = checked_path(raw, directory=directory)
@@ -227,11 +290,16 @@ def directory_rows(read_at, extent, info_root, deadline):
         need(not directory or length == 0 and crc == 0, "DIRECTORY_GEOMETRY")
         stem = name[:-1] if directory else name
         parts = stem.split("/")
-        need(name not in rows
-             and (not parts[0].lower().endswith(".dist-info") or parts[0] == info_root)
-             and (not parts[0].lower().endswith(".data") or
-                  parts[0] == info_data and (len(parts) == 1 and directory
-                  or len(parts) >= 2 and parts[1] in SCHEMES)), "MEMBER_ROSTER")
+        need(
+            name not in rows
+            and (not parts[0].lower().endswith(".dist-info") or parts[0] == info_root)
+            and (
+                not parts[0].lower().endswith(".data")
+                or parts[0] == info_data
+                and (len(parts) == 1 and directory or len(parts) >= 2 and parts[1] in SCHEMES)
+            ),
+            "MEMBER_ROSTER",
+        )
         path_bytes += nlen
         need(path_bytes <= MAX_PATH_INDEX, "PATH_INDEX")
         for i in range(1, len(parts) + 1):
@@ -246,9 +314,18 @@ def directory_rows(read_at, extent, info_root, deadline):
         at += nlen + xlen
         offsets.add(local)
         rows[name] = {
-            "raw": raw, "directory": directory, "mode": mode, "needed": needed, "flags": flags,
-            "method": method, "mtime": mtime, "mdate": mdate, "crc": crc,
-            "compressed": compressed, "length": length, "local": local,
+            "raw": raw,
+            "directory": directory,
+            "mode": mode,
+            "needed": needed,
+            "flags": flags,
+            "method": method,
+            "mtime": mtime,
+            "mdate": mdate,
+            "crc": crc,
+            "compressed": compressed,
+            "length": length,
+            "local": local,
         }
         decoded += length
     need(at == central_end and len(rows) == count and len(offsets) == count, "CENTRAL_ROSTER")
@@ -267,12 +344,16 @@ def directory_rows(read_at, extent, info_root, deadline):
         sig, needed, flags, method, mtime, mdate, crc, compressed, length, nlen, xlen = struct.unpack(
             "<4s5H3I2H", read(local, 30)
         )
-        need(sig == b"PK\x03\x04" and
-             (needed, flags, method, mtime, mdate) == tuple(row[k] for k in (
-                 "needed", "flags", "method", "mtime", "mdate"))
-             and nlen == len(row["raw"]) and xlen <= MAX_EXTRA
-             and nlen + xlen <= following - local - 30
-             and read(local + 30, nlen) == row["raw"], "LOCAL_ROW")
+        need(
+            sig == b"PK\x03\x04"
+            and (needed, flags, method, mtime, mdate)
+            == tuple(row[k] for k in ("needed", "flags", "method", "mtime", "mdate"))
+            and nlen == len(row["raw"])
+            and xlen <= MAX_EXTRA
+            and nlen + xlen <= following - local - 30
+            and read(local + 30, nlen) == row["raw"],
+            "LOCAL_ROW",
+        )
         local_values = crc, compressed, length
         central_values = row["crc"], row["compressed"], row["length"]
         need(local_values == central_values or bool(flags & 8) and local_values == (0, 0, 0), "LOCAL_VALUES")
@@ -313,8 +394,13 @@ def b64url(raw):
 
 
 def member_body(read_at, extent, row, deadline, algorithm="sha256", collect=0):
-    need(type(algorithm) is str and algorithm in HASHES and valid_int(collect, 0, MAX_RECORD)
-         and (collect == 0 or row["length"] <= collect), "MEMBER_BOUND")
+    need(
+        type(algorithm) is str
+        and algorithm in HASHES
+        and valid_int(collect, 0, MAX_RECORD)
+        and (collect == 0 or row["length"] <= collect),
+        "MEMBER_BOUND",
+    )
     produced = 0
     h = hashlib.sha256()
     additional = None if algorithm == "sha256" else hashlib.new(algorithm)
@@ -336,8 +422,7 @@ def member_body(read_at, extent, row, deadline, algorithm="sha256", collect=0):
     if row["method"] == 0:
         need(row["compressed"] == row["length"], "COMPRESSION")
         for offset in range(0, row["compressed"], BLOCK):
-            append(exact_read(read_at, extent, row["data"] + offset,
-                              min(BLOCK, row["compressed"] - offset), deadline))
+            append(exact_read(read_at, extent, row["data"] + offset, min(BLOCK, row["compressed"] - offset), deadline))
     else:
         need(row["method"] == 8 and row["compressed"] > 0, "COMPRESSION")
         inflater = zlib.decompressobj(-15)
@@ -376,6 +461,7 @@ def member_body(read_at, extent, row, deadline, algorithm="sha256", collect=0):
     token = algorithm + "=" + b64url(h.digest() if additional is None else additional.digest())
     tick(deadline)
     return digest, token, bytes(selected) if selected is not None else None
+
 
 def rows_of_lines(raw, code, cap, deadline):
     need(type(raw) is bytes and 0 < len(raw) <= cap, code)
@@ -426,8 +512,12 @@ def record_rows(raw, files, record_name, deadline):
                 digest = role[1].decode("ascii")
             except UnicodeError:
                 raise Hold("RECORD_HASH") from None
-            need(algorithm in HASHES and len(digest) == (HASHES[algorithm] * 8 + 5) // 6
-                 and re.fullmatch(r"[A-Za-z0-9_-]+", digest), "RECORD_HASH")
+            need(
+                algorithm in HASHES
+                and len(digest) == (HASHES[algorithm] * 8 + 5) // 6
+                and re.fullmatch(r"[A-Za-z0-9_-]+", digest),
+                "RECORD_HASH",
+            )
             need(re.fullmatch(rb"0|[1-9][0-9]{0,9}", length), "RECORD_SIZE")
             size = int(length)
             need(size <= MAX_DECODED, "RECORD_SIZE")
@@ -459,8 +549,12 @@ def metadata_fields(raw, cap, deadline):
             at = end + 1
         if line.endswith(b"\r"):
             line = line[:-1]
-        need(b"\r" not in line and len(line) <= MAX_FIELD and
-             all(byte == 9 or byte >= 32 and byte != 127 for byte in line), "METADATA_HEADER")
+        need(
+            b"\r" not in line
+            and len(line) <= MAX_FIELD
+            and all(byte == 9 or byte >= 32 and byte != 127 for byte in line),
+            "METADATA_HEADER",
+        )
         if not line:
             break
         count += 1
@@ -503,9 +597,17 @@ def field_digest(values):
 def notice_like(name, info_root):
     leaf = name.rsplit("/", 1)[-1].lower()
     return name.startswith(info_root + "/licenses/") or any(
-        leaf.startswith(token) for token in (
-            "license", "licence", "copying", "notice", "third-party", "third_party",
-            "thirdpartynotice", "authors", "credits",
+        leaf.startswith(token)
+        for token in (
+            "license",
+            "licence",
+            "copying",
+            "notice",
+            "third-party",
+            "third_party",
+            "thirdpartynotice",
+            "authors",
+            "credits",
         )
     )
 
@@ -515,11 +617,16 @@ def metadata_projection(meta, wheel, role, files, pins, deadline):
     m = metadata_fields(meta, MAX_METADATA, deadline)
     w = metadata_fields(wheel, MAX_WHEEL_META, deadline)
     version = one_field(m, "metadata-version")
-    need(version in ("1.0", "1.1", "1.2", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
-         and normalized_name(one_field(m, "name")) == normalized_name(dist)
-         and one_field(m, "version") == expected_version, "METADATA_IDENTITY")
-    need(one_field(w, "wheel-version") == "1.0"
-         and one_field(w, "root-is-purelib") in ("true", "false"), "WHEEL_METADATA")
+    need(
+        version in ("1.0", "1.1", "1.2", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6")
+        and normalized_name(one_field(m, "name")) == normalized_name(dist)
+        and one_field(m, "version") == expected_version,
+        "METADATA_IDENTITY",
+    )
+    need(
+        one_field(w, "wheel-version") == "1.0" and one_field(w, "root-is-purelib") in ("true", "false"),
+        "WHEEL_METADATA",
+    )
     declared_build = one_field(w, "build", optional=True)
     need(declared_build is None or build is not None and declared_build == build, "WHEEL_BUILD")
     try:
@@ -578,8 +685,10 @@ def _inspect(read_at, role, remaining_decoded, deadline):
     record_name = info_root + "/RECORD"
     meta_name = info_root + "/METADATA"
     wheel_name = info_root + "/WHEEL"
-    need({record_name, meta_name, wheel_name} <= files
-         and not ({record_name + ".jws", record_name + ".p7s"} & files), "DIST_INFO_ROSTER")
+    need(
+        {record_name, meta_name, wheel_name} <= files and not ({record_name + ".jws", record_name + ".p7s"} & files),
+        "DIST_INFO_ROSTER",
+    )
     record_sha, _token, raw = member_body(read_at, extent, rows[record_name], deadline, collect=MAX_RECORD)
     records = record_rows(raw, files, record_name, deadline)
     pins = {}
@@ -603,16 +712,23 @@ def _inspect(read_at, role, remaining_decoded, deadline):
         pins[ordinal_name] = (sha, row["length"])
     need(set(pins) == set(rows) and type(meta) is bytes and type(wheel) is bytes, "MEMBER_ROSTER")
     meta_row = metadata_projection(meta, wheel, relation, files, pins, deadline)
-    roster = [[name, rows[name]["directory"], rows[name]["mode"], pins[name][1], pins[name][0]]
-              for name in sorted(pins)]
+    roster = [
+        [name, rows[name]["directory"], rows[name]["mode"], pins[name][1], pins[name][0]] for name in sorted(pins)
+    ]
     # The complete archive body is read again on the same borrowed reader;
     # caller independently repeats ordinary held/named identity.
     hash_archive(read_at, extent, digest, deadline)
     return {
-        "archive_bytes": extent, "archive_sha256": digest, "decoded_bytes": decoded,
-        "members": len(rows), "regular_files": len(files), "directories": len(rows) - len(files),
-        "record_sha256": record_sha, "metadata_sha256": pins[meta_name][0],
-        "wheel_sha256": pins[wheel_name][0], "member_roster_sha256": hashlib.sha256(canonical(roster)).hexdigest(),
+        "archive_bytes": extent,
+        "archive_sha256": digest,
+        "decoded_bytes": decoded,
+        "members": len(rows),
+        "regular_files": len(files),
+        "directories": len(rows) - len(files),
+        "record_sha256": record_sha,
+        "metadata_sha256": pins[meta_name][0],
+        "wheel_sha256": pins[wheel_name][0],
+        "member_roster_sha256": hashlib.sha256(canonical(roster)).hexdigest(),
         **meta_row,
     }
 
@@ -621,16 +737,28 @@ class FixedWheelInventory:
     """One exact ordered 68 public + 2 local role roster; sticky HOLD."""
 
     def __init__(self, public):
-        need(type(public) is tuple and len(public) == 68 and all(
-            type(row) is tuple and len(row) == 3 and type(row[0]) is str
-            and valid_int(row[1], 22, 256 * MIB) and type(row[2]) is str and SHA.fullmatch(row[2])
-            for row in public
-        ), "PLAN")
+        need(
+            type(public) is tuple
+            and len(public) == 68
+            and all(
+                type(row) is tuple
+                and len(row) == 3
+                and type(row[0]) is str
+                and valid_int(row[1], 22, 256 * MIB)
+                and type(row[2]) is str
+                and SHA.fullmatch(row[2])
+                for row in public
+            ),
+            "PLAN",
+        )
         complete = public + LOCAL
-        need(sum(row[1] for row in public) == PUBLIC_BYTES
-             and hashlib.sha256(canonical(public)).hexdigest() == PUBLIC_SHA
-             and len({row[0] for row in complete}) == len({row[2] for row in complete}) == 70
-             and sum(row[1] for row in complete) == 589050179, "PLAN")
+        need(
+            sum(row[1] for row in public) == PUBLIC_BYTES
+            and hashlib.sha256(canonical(public)).hexdigest() == PUBLIC_SHA
+            and len({row[0] for row in complete}) == len({row[2] for row in complete}) == 70
+            and sum(row[1] for row in complete) == 589050179,
+            "PLAN",
+        )
         for role in complete:
             filename_role(role[0])
         self.roles = complete
@@ -644,12 +772,23 @@ class FixedWheelInventory:
         need(not self.failed and not self.finished and self.entered is None, "STATE")
         ordinal = len(self.rows)
         try:
-            need(ordinal < len(self.roles) and type(role) is tuple and role == self.roles[ordinal]
-                 and type(role[0]) is str and type(role[1]) is int and type(role[2]) is str, "PLAN_ROLE")
+            need(
+                ordinal < len(self.roles)
+                and type(role) is tuple
+                and role == self.roles[ordinal]
+                and type(role[0]) is str
+                and type(role[1]) is int
+                and type(role[2]) is str,
+                "PLAN_ROLE",
+            )
             self.entered = ordinal
             row = _inspect(read_at, role, MAX_COHORT_DECODED - self.decoded, deadline)
-            need(row["archive_bytes"] == role[1] and row["archive_sha256"] == role[2]
-                 and valid_int(row["decoded_bytes"], 0, MAX_COHORT_DECODED - self.decoded), "PLAN_ROLE")
+            need(
+                row["archive_bytes"] == role[1]
+                and row["archive_sha256"] == role[2]
+                and valid_int(row["decoded_bytes"], 0, MAX_COHORT_DECODED - self.decoded),
+                "PLAN_ROLE",
+            )
             selected = {"ordinal": ordinal, **row}
             self.rows.append(selected)
             self.decoded += row["decoded_bytes"]
@@ -660,17 +799,28 @@ class FixedWheelInventory:
 
     def finish(self):
         try:
-            need(not self.failed and not self.finished and self.entered is None and len(self.rows) == 70
-                 and [row["ordinal"] for row in self.rows] == list(range(70))
-                 and sum(row["archive_bytes"] for row in self.rows) == 589050179
-                 and sum(row["decoded_bytes"] for row in self.rows) == self.decoded <= MAX_COHORT_DECODED,
-                 "STATE")
+            need(
+                not self.failed
+                and not self.finished
+                and self.entered is None
+                and len(self.rows) == 70
+                and [row["ordinal"] for row in self.rows] == list(range(70))
+                and sum(row["archive_bytes"] for row in self.rows) == 589050179
+                and sum(row["decoded_bytes"] for row in self.rows) == self.decoded <= MAX_COHORT_DECODED,
+                "STATE",
+            )
             self.finished = True
             return {
-                "state": "INERT_WHEEL_INVENTORY_ONLY", "count": 70, "archive_bytes": 589050179,
-                "decoded_bytes": self.decoded, "inventory_sha256": hashlib.sha256(canonical(self.rows)).hexdigest(),
-                "rows": [dict(row) for row in self.rows], "rights": "UNASSESSED",
-                "loader_authority": "UNASSESSED", "supplier_execute": False, "installer": False,
+                "state": "INERT_WHEEL_INVENTORY_ONLY",
+                "count": 70,
+                "archive_bytes": 589050179,
+                "decoded_bytes": self.decoded,
+                "inventory_sha256": hashlib.sha256(canonical(self.rows)).hexdigest(),
+                "rows": [dict(row) for row in self.rows],
+                "rights": "UNASSESSED",
+                "loader_authority": "UNASSESSED",
+                "supplier_execute": False,
+                "installer": False,
                 "successor": False,
             }
         except BaseException:

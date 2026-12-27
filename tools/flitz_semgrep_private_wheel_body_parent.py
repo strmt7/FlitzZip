@@ -21,15 +21,15 @@ MIB = 1024**2
 PYTHON = Path("/usr/bin/python3.14")
 PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
 BASE = Path("/home/runner/work/_temp")
-SOURCE_PIN = (245135, "38d7ce1e662c12462eedb721812b0ede48cd80615766493ae991405c464b91f4")
-SOURCE_NATIVE = "5f8a35f75e881546caffea5a21acc1b7605dada9"
+SOURCE_PIN = (247352, "3bf4c88ad464a07b29baef983f9c835591fe94e61226ddd5eb50a0d495a2de1f")
+SOURCE_NATIVE = "05bc4e01b18b9f927e36abd0daa2cdbb5ad16db9"
 SOURCE_NAME = "source.py"
 TRACKED_CHILD_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_child.py")
 TRACKED_PARENT_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_parent.py")
 INVENTORY_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_inventory.py")
-INVENTORY_PIN = (29682, "2e05b96e1221f6cdfe2c126d55963a57aaaee46b8b5d96c1e50715f9bf669c13")
+INVENTORY_PIN = (31331, "2a58c563fd299b3bf2a828716e1e3710d4494c776a8e93d93cd74a9db69c45d0")
 INVENTORY_STOCK_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_stock.py")
-INVENTORY_STOCK_PIN = (10846, "2be93f3b16ffb1f7a5f6247f49baef6f68cf495f5705da71a3caf3a272b510d5")
+INVENTORY_STOCK_PIN = (11932, "c58e06c1f4af71914a7b3c27bde94b6c5ed5d27ec1626aec8d958de280ab0211")
 STRUCT_FILE = Path("/usr/lib/python3.14/struct.py")
 STRUCT_PIN = (285, "50c14e55f94957804c1e45e975fedbe8e86f7e1dbb745b150370ff681155370a")
 LIBZ_PIN = (121272, "da78d3cbf7c96c9a8d2f6428c9e3e499488cb921673353a699478d12dea75e44")
@@ -49,6 +49,8 @@ ERR_CAP = 4096
 WALL_SECONDS = 1110
 RETIRE_SECONDS = 5
 WAIT_FLAGS = os.WEXITED | os.WNOHANG | os.WNOWAIT
+
+
 class Hold(ValueError):
     """Fixed refusal; never carry caller text."""
 
@@ -68,8 +70,15 @@ def need(ok):
 
 def mark(row):
     return (
-        row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink, row.st_size,
-        row.st_mtime_ns, row.st_ctime_ns,
+        row.st_dev,
+        row.st_ino,
+        row.st_mode,
+        row.st_uid,
+        row.st_gid,
+        row.st_nlink,
+        row.st_size,
+        row.st_mtime_ns,
+        row.st_ctime_ns,
     )
 
 
@@ -140,16 +149,28 @@ def retire_inherited():
 
 def startup():
     need(
-        len(sys.argv) == 5 and sys.argv[0] == "-" and Path.cwd() == Path("/")
-        and sys.platform == "linux" and os.uname().machine == "x86_64"
-        and sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4)
-        and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
-        and sys.flags.dont_write_bytecode and sys.flags.optimize == 0
-        and sys.executable == str(PYTHON) and os.readlink("/proc/self/exe") == str(PYTHON)
+        len(sys.argv) == 5
+        and sys.argv[0] == "-"
+        and Path.cwd() == Path("/")
+        and sys.platform == "linux"
+        and os.uname().machine == "x86_64"
+        and sys.implementation.name == "cpython"
+        and sys.version_info[:3] == (3, 14, 4)
+        and sys.flags.isolated
+        and sys.flags.no_site
+        and sys.flags.ignore_environment
+        and sys.flags.dont_write_bytecode
+        and sys.flags.optimize == 0
+        and sys.executable == str(PYTHON)
+        and os.readlink("/proc/self/exe") == str(PYTHON)
         and dict(os.environ) == ENV
-        and os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid()
+        and os.getuid() == os.geteuid()
+        and os.getuid() != 0
+        and os.getgid() == os.getegid()
         and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL
-        and hasattr(os, "P_PIDFD") and hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal")
+        and hasattr(os, "P_PIDFD")
+        and hasattr(os, "pidfd_open")
+        and hasattr(signal, "pidfd_send_signal")
     )
     need(sys.path == ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"])
     with Path("/proc/self/status").open("rb") as stream:
@@ -177,9 +198,12 @@ def chain(path, owner_allowed):
     for item in reversed((path, *path.parents)):
         st = item.lstat()
         need(
-            stat.S_ISDIR(st.st_mode) and not st.st_mode & 0o7022 and st.st_nlink >= 1
+            stat.S_ISDIR(st.st_mode)
+            and not st.st_mode & 0o7022
+            and st.st_nlink >= 1
             and (st.st_uid, st.st_gid) in (((0, 0), uidgid) if owner_allowed else ((0, 0),))
-            and item.resolve(strict=True) == item and os.access(item, os.X_OK, effective_ids=True)
+            and item.resolve(strict=True) == item
+            and os.access(item, os.X_OK, effective_ids=True)
             and (owner_allowed or not os.access(item, os.W_OK, effective_ids=True))
         )
         result.append((item, mark(st)[:5]))
@@ -203,9 +227,14 @@ def stock_python(deadline):
     parents = chain(PYTHON.parent, False)
     stamp = mark(PYTHON.lstat())
     need(
-        stat.S_ISREG(stamp[2]) and stamp[3:5] == (0, 0) and stamp[5] == 1
-        and not stamp[2] & 0o7022 and stamp[2] & 0o111 and not os.access(PYTHON, os.W_OK, effective_ids=True)
-        and PYTHON.resolve(strict=True) == PYTHON and stamp[6] == PYTHON_PIN[0]
+        stat.S_ISREG(stamp[2])
+        and stamp[3:5] == (0, 0)
+        and stamp[5] == 1
+        and not stamp[2] & 0o7022
+        and stamp[2] & 0o111
+        and not os.access(PYTHON, os.W_OK, effective_ids=True)
+        and PYTHON.resolve(strict=True) == PYTHON
+        and stamp[6] == PYTHON_PIN[0]
     )
     fd = os.open(PYTHON, READ)
     try:
@@ -220,6 +249,7 @@ def stock_python(deadline):
 
 class InventoryHold(Hold):
     """Finite inert inventory refusal; no raw supplier path."""
+
 
 def owner_take(owned, slot, path, flags, **options):
     need(type(slot) is int and 0 <= slot < len(owned) and owned[slot] is None)
@@ -239,10 +269,15 @@ def owner_take(owned, slot, path, flags, **options):
 def inventory_file(owned, slot, path, pin, stock, deadline):
     parents = chain(path.parent, not stock)
     stamp = mark(path.lstat())
-    need(path.resolve(strict=True) == path and stat.S_ISREG(stamp[2]) and stamp[5] == 1
-         and stamp[3:5] == ((0, 0) if stock else (os.getuid(), os.getgid()))
-         and not stamp[2] & 0o7022 and stamp[6] == pin[0]
-         and (not stock or not os.access(path, os.W_OK, effective_ids=True)))
+    need(
+        path.resolve(strict=True) == path
+        and stat.S_ISREG(stamp[2])
+        and stamp[5] == 1
+        and stamp[3:5] == ((0, 0) if stock else (os.getuid(), os.getgid()))
+        and not stamp[2] & 0o7022
+        and stamp[6] == pin[0]
+        and (not stock or not os.access(path, os.W_OK, effective_ids=True))
+    )
     fd = owner_take(owned, slot, path, READ | os.O_NONBLOCK)
     raw = read_exact_fd(fd, stamp, pin, deadline)
     row = (slot, path, pin, stock, parents, stamp, raw)
@@ -252,24 +287,29 @@ def inventory_file(owned, slot, path, pin, stock, deadline):
 
 def inventory_repeat_file(owned, row, deadline):
     slot, path, pin, stock, parents, stamp, raw = row
-    need(chain(path.parent, not stock) == parents and path.resolve(strict=True) == path
-         and mark(path.lstat()) == mark(os.fstat(owned[slot])) == stamp
-         and read_exact_fd(owned[slot], stamp, pin, deadline) == raw)
+    need(
+        chain(path.parent, not stock) == parents
+        and path.resolve(strict=True) == path
+        and mark(path.lstat()) == mark(os.fstat(owned[slot])) == stamp
+        and read_exact_fd(owned[slot], stamp, pin, deadline) == raw
+    )
 
 
 # Exact shared first-party loader definition; no filesystem/cache fallback.
-FIXED_HELD_NAMES = frozenset({
-    "semgrep_private_registry_replay",
-    "flitz_semgrep_private_wheel_mirror",
-    "flitz_semgrep_private_wheel_selection",
-    "flitz_semgrep_private_pypi_transport",
-    "flitz_semgrep_private_metadata_replay",
-    "flitz_semgrep_private_wheel_body_direct",
-    "flitz_semgrep_private_wheel_custody",
-    "flitz_private_inert_wheel_stock",
-    "flitz_private_inert_wheel_inventory",
-    "flitz_private_wheel_body_parent",
-})
+FIXED_HELD_NAMES = frozenset(
+    {
+        "semgrep_private_registry_replay",
+        "flitz_semgrep_private_wheel_mirror",
+        "flitz_semgrep_private_wheel_selection",
+        "flitz_semgrep_private_pypi_transport",
+        "flitz_semgrep_private_metadata_replay",
+        "flitz_semgrep_private_wheel_body_direct",
+        "flitz_semgrep_private_wheel_custody",
+        "flitz_private_inert_wheel_stock",
+        "flitz_private_inert_wheel_inventory",
+        "flitz_private_wheel_body_parent",
+    }
+)
 
 
 class HeldSourceError(ValueError):
@@ -286,12 +326,17 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
 
     def __init__(self, name, raw, expected):
         held_need(type(name) is str and name in FIXED_HELD_NAMES)
-        held_need(type(raw) is bytes and 0 < len(raw) <= 262144
-                  and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw)
-        held_need(type(expected) is tuple and len(expected) == 2
-                  and type(expected[0]) is int and expected[0] == len(raw)
-                  and type(expected[1]) is str
-                  and hashlib.sha256(raw).hexdigest() == expected[1])
+        held_need(
+            type(raw) is bytes and 0 < len(raw) <= 262144 and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw
+        )
+        held_need(
+            type(expected) is tuple
+            and len(expected) == 2
+            and type(expected[0]) is int
+            and expected[0] == len(raw)
+            and type(expected[1]) is str
+            and hashlib.sha256(raw).hexdigest() == expected[1]
+        )
         super().__init__(name, "<flitz-held-" + name + ">")
         self.raw = raw
         self.expected = expected
@@ -323,8 +368,14 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
         self.demand(False)
 
     def source_to_code(self, data, path, *, _optimize=-1):
-        self.demand(type(path) is str and path == self.path and data is self.raw
-                    and self.requests == 1 and type(_optimize) is int and _optimize == -1)
+        self.demand(
+            type(path) is str
+            and path == self.path
+            and data is self.raw
+            and self.requests == 1
+            and type(_optimize) is int
+            and _optimize == -1
+        )
         return super().source_to_code(data, path, _optimize=_optimize)
 
     def get_resource_reader(self, fullname):
@@ -337,13 +388,20 @@ class ExactHeldSourceLoader(importlib.machinery.SourceFileLoader):
     def verified(self, module):
         spec = getattr(module, "__spec__", None)
         return (
-            type(module) is types.ModuleType and module.__name__ == self.name
+            type(module) is types.ModuleType
+            and module.__name__ == self.name
             and sys.modules.get(self.name) is module
-            and type(spec) is importlib.machinery.ModuleSpec and spec.name == self.name
-            and spec.loader is self and module.__loader__ is self
-            and spec.origin is None and spec.has_location is False
-            and spec.submodule_search_locations is None and module.__package__ == ""
-            and not hasattr(module, "__file__") and self.requests == 1 and self.failed is False
+            and type(spec) is importlib.machinery.ModuleSpec
+            and spec.name == self.name
+            and spec.loader is self
+            and module.__loader__ is self
+            and spec.origin is None
+            and spec.has_location is False
+            and spec.submodule_search_locations is None
+            and module.__package__ == ""
+            and not hasattr(module, "__file__")
+            and self.requests == 1
+            and self.failed is False
             and (len(self.raw), hashlib.sha256(self.raw).hexdigest()) == self.expected
         )
 
@@ -360,17 +418,22 @@ def load_fixed_held_source(name, raw, expected):
     sys.modules[name] = module
     try:
         loader.exec_module(module)
-        held_need(loader.verified(module) and loader.name == name and loader.raw is raw
-                  and loader.expected == expected and loader.path == "<flitz-held-" + name + ">")
+        held_need(
+            loader.verified(module)
+            and loader.name == name
+            and loader.raw is raw
+            and loader.expected == expected
+            and loader.path == "<flitz-held-" + name + ">"
+        )
     except BaseException:
         if sys.modules.get(name) is module:
             del sys.modules[name]
         raise HeldSourceError("HELD_SOURCE") from None
     return module
 
+
 def native_blob(raw):
-    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw,
-                        usedforsecurity=False).hexdigest()
+    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw, usedforsecurity=False).hexdigest()
 
 
 def parent_loader_matches(row):
@@ -378,11 +441,14 @@ def parent_loader_matches(row):
     carrier = sys.modules.get("__main__")
     loader = getattr(module, "__loader__", None)
     return (
-        __name__ == "flitz_private_wheel_body_parent" and type(module) is types.ModuleType
+        __name__ == "flitz_private_wheel_body_parent"
+        and type(module) is types.ModuleType
         and type(carrier) is types.ModuleType
         and type(loader) is getattr(carrier, "ExactHeldSourceLoader", None)
-        and loader.verified(module) and loader.name == __name__
-        and loader.expected == row[2] and loader.raw == row[-1]
+        and loader.verified(module)
+        and loader.name == __name__
+        and loader.expected == row[2]
+        and loader.raw == row[-1]
     )
 
 
@@ -394,10 +460,19 @@ def tracked_transport_sources(owned, witness, child_body, deadline):
     for slot, path, prior in zip((7, 8), (TRACKED_CHILD_FILE, TRACKED_PARENT_FILE), witness, strict=True):
         need(type(prior) is tuple and len(prior) == 5 and prior[0] == str(path))
         pin, native, parents, stamp = prior[1:]
-        need(type(pin) is tuple and len(pin) == 2 and type(pin[0]) is int and 0 < pin[0] <= 262144
-             and type(pin[1]) is str and re.fullmatch(r"[a-f0-9]{64}", pin[1])
-             and type(native) is str and re.fullmatch(r"[a-f0-9]{40}", native)
-             and type(parents) is tuple and type(stamp) is tuple and len(stamp) == 9)
+        need(
+            type(pin) is tuple
+            and len(pin) == 2
+            and type(pin[0]) is int
+            and 0 < pin[0] <= 262144
+            and type(pin[1]) is str
+            and re.fullmatch(r"[a-f0-9]{64}", pin[1])
+            and type(native) is str
+            and re.fullmatch(r"[a-f0-9]{40}", native)
+            and type(parents) is tuple
+            and type(stamp) is tuple
+            and len(stamp) == 9
+        )
         if slot == 7:
             need(pin == SOURCE_PIN and native == SOURCE_NATIVE)
         row = inventory_file(owned, slot, path, pin, False, deadline)
@@ -414,9 +489,13 @@ def tracked_transport_sources(owned, witness, child_body, deadline):
 
 def repeat_tracked_transport(owned, rows, deadline):
     need(type(rows) is tuple and len(rows) == 2 and (rows[0][0], rows[1][0]) == (7, 8))
-    need(rows[0][1] == TRACKED_CHILD_FILE and rows[1][1] == TRACKED_PARENT_FILE
-         and rows[0][2] == SOURCE_PIN and native_blob(rows[0][-1]) == SOURCE_NATIVE
-         and parent_loader_matches(rows[1]))
+    need(
+        rows[0][1] == TRACKED_CHILD_FILE
+        and rows[1][1] == TRACKED_PARENT_FILE
+        and rows[0][2] == SOURCE_PIN
+        and native_blob(rows[0][-1]) == SOURCE_NATIVE
+        and parent_loader_matches(rows[1])
+    )
     for row in rows:
         inventory_repeat_file(owned, row, deadline)
 
@@ -424,9 +503,16 @@ def repeat_tracked_transport(owned, rows, deadline):
 def exact_loaded_namespace(namespace, name, raw, pin):
     module = sys.modules.get(name)
     loader = getattr(module, "__loader__", None)
-    return (type(namespace) is dict and type(module) is types.ModuleType and module.__dict__ is namespace
-            and type(loader) is ExactHeldSourceLoader and loader.name == name
-            and loader.expected == pin and loader.raw == raw and loader.verified(module))
+    return (
+        type(namespace) is dict
+        and type(module) is types.ModuleType
+        and module.__dict__ is namespace
+        and type(loader) is ExactHeldSourceLoader
+        and loader.name == name
+        and loader.expected == pin
+        and loader.raw == raw
+        and loader.verified(module)
+    )
 
 
 def inventory_audit(gate):
@@ -437,15 +523,33 @@ def inventory_audit(gate):
         if not gate["active"]:
             return
         bad = event.startswith(("socket.", "http.client.", "subprocess.", "ctypes."))
-        bad |= event in {"os.system", "os.exec", "os.posix_spawn", "os.fork", "os.forkpty", "os.kill",
-                         "os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.link", "os.symlink",
-                         "os.chmod", "os.chown", "os.truncate"}
+        bad |= event in {
+            "os.system",
+            "os.exec",
+            "os.posix_spawn",
+            "os.fork",
+            "os.forkpty",
+            "os.kill",
+            "os.mkdir",
+            "os.rename",
+            "os.remove",
+            "os.rmdir",
+            "os.link",
+            "os.symlink",
+            "os.chmod",
+            "os.chown",
+            "os.truncate",
+        }
         if event == "open":
-            bad |= (len(args) != 3 or type(args[2]) is not int
-                    or bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC)))
+            bad |= (
+                len(args) != 3
+                or type(args[2]) is not int
+                or bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC))
+            )
         if bad:
             gate["bad"] = True
             raise InventoryHold("INVENTORY_AUDIT")
+
     sys.addaudithook(hook)
     sys.audit("flitz.private.inventory.probe", "fixed", 1)
     need(gate["probe"] == 1 and not gate["bad"])
@@ -480,33 +584,56 @@ def prepare_inventory(owned, public, deadline):
     except (CloseHold, InventoryHold):
         raise
     except BaseException as error:
-        if (type(error) is stock.get("StockHold") and len(error.args) == 1
-                and error.args[0] in stock.get("STOCK_REASONS", ())):
+        if (
+            type(error) is stock.get("StockHold")
+            and len(error.args) == 1
+            and error.args[0] in stock.get("STOCK_REASONS", ())
+        ):
             reason = error.args[0]
         raise InventoryHold(reason) from None
 
 
 def repeat_inventory(owned, proof, deadline):
     gate, rows, prior, namespace, _lane, stock = proof
-    need(gate["probe"] == 1 and not gate["bad"] and stock["current_libz_path"]() == rows[2][1]
-         and exact_loaded_namespace(stock, "flitz_private_inert_wheel_stock", rows[3][-1], INVENTORY_STOCK_PIN)
-         and exact_loaded_namespace(namespace, "flitz_private_inert_wheel_inventory", rows[0][-1], INVENTORY_PIN))
+    need(
+        gate["probe"] == 1
+        and not gate["bad"]
+        and stock["current_libz_path"]() == rows[2][1]
+        and exact_loaded_namespace(stock, "flitz_private_inert_wheel_stock", rows[3][-1], INVENTORY_STOCK_PIN)
+        and exact_loaded_namespace(namespace, "flitz_private_inert_wheel_inventory", rows[0][-1], INVENTORY_PIN)
+    )
     for row in rows:
         inventory_repeat_file(owned, row, deadline)
     current = stock["stock_bindings"]()
-    need(len(current) == len(prior) and all(a is b for a, b in zip(current, prior, strict=True))
-         and namespace["zlib"] is prior[0] and namespace["struct"] is prior[6])
+    need(
+        len(current) == len(prior)
+        and all(a is b for a, b in zip(current, prior, strict=True))
+        and namespace["zlib"] is prior[0]
+        and namespace["struct"] is prior[6]
+    )
 
 
 def inspect_inventory_fd(proof, role, fd, stamp, deadline):
     gate, _rows, _bindings, namespace, lane, _stock = proof
-    need(gate["active"] is True and not gate["bad"] and mark(os.fstat(fd)) == stamp
-         and stamp[6] == role[1] and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC
-         and not os.get_inheritable(fd))
+    need(
+        gate["active"] is True
+        and not gate["bad"]
+        and mark(os.fstat(fd)) == stamp
+        and stamp[6] == role[1]
+        and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC
+        and not os.get_inheritable(fd)
+    )
+
     def read_at(at, count):
-        need(type(at) is int and type(count) is int and 0 <= at <= role[1] and 0 < count <= 65536
-             and (count <= role[1] - at or at == role[1] and count == 1))
+        need(
+            type(at) is int
+            and type(count) is int
+            and 0 <= at <= role[1]
+            and 0 < count <= 65536
+            and (count <= role[1] - at or at == role[1] and count == 1)
+        )
         return os.pread(fd, count, at)
+
     try:
         lane.observe_next(read_at, role, deadline)
     except BaseException as error:
@@ -525,8 +652,10 @@ def source_stage(path, owned, deadline):
     owner_take(owned, 1, path.name, DIRECTORY, dir_fd=owned[0])
     stage_stamp = mark(os.fstat(owned[1]))
     need(
-        stage_stamp == mark(path.lstat()) and stat.S_IMODE(stage_stamp[2]) == 0o700
-        and stage_stamp[3:5] == (os.getuid(), os.getgid()) and stage_stamp[5] >= 1
+        stage_stamp == mark(path.lstat())
+        and stat.S_IMODE(stage_stamp[2]) == 0o700
+        and stage_stamp[3:5] == (os.getuid(), os.getgid())
+        and stage_stamp[5] >= 1
     )
     with os.scandir(owned[1]) as rows:
         names = []
@@ -537,8 +666,10 @@ def source_stage(path, owned, deadline):
     owner_take(owned, 2, SOURCE_NAME, READ, dir_fd=owned[1])
     stamp = mark(os.fstat(owned[2]))
     need(
-        stat.S_ISREG(stamp[2]) and stat.S_IMODE(stamp[2]) == 0o400
-        and stamp[3:5] == (os.getuid(), os.getgid()) and stamp[5] == 1
+        stat.S_ISREG(stamp[2])
+        and stat.S_IMODE(stamp[2]) == 0o400
+        and stamp[3:5] == (os.getuid(), os.getgid())
+        and stamp[5] == 1
         and stamp == mark((path / SOURCE_NAME).lstat())
         and all(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC for fd in owned[:3])
     )
@@ -549,7 +680,8 @@ def source_stage(path, owned, deadline):
 
 def repeat_source(path, owned, parents, stage_stamp, stamp, body, deadline):
     need(
-        chain(BASE, True) == parents and mark(os.fstat(owned[0]))[:5] == mark(BASE.lstat())[:5]
+        chain(BASE, True) == parents
+        and mark(os.fstat(owned[0]))[:5] == mark(BASE.lstat())[:5]
         and mark(os.fstat(owned[1])) == stage_stamp == mark(path.lstat())
         and mark(os.stat(path.name, dir_fd=owned[0], follow_symlinks=False)) == stage_stamp
         and mark(os.fstat(owned[2])) == stamp == mark((path / SOURCE_NAME).lstat())
@@ -615,8 +747,15 @@ def retire_direct(child, pidfd, force):
 def direct(body, mirror, mirror_stamp):
     """One bounded child; capture is private and no candidate output is evaluated."""
     receipt = {
-        "created": False, "retired": False, "dualEOF": False, "inputComplete": False,
-        "knownClose": True, "cause": "NOT_ENTERED", "rc": None, "stdoutBytes": 0, "stderrBytes": 0,
+        "created": False,
+        "retired": False,
+        "dualEOF": False,
+        "inputComplete": False,
+        "knownClose": True,
+        "cause": "NOT_ENTERED",
+        "rc": None,
+        "stdoutBytes": 0,
+        "stderrBytes": 0,
     }
     child = None
     pidfd = None
@@ -632,10 +771,24 @@ def direct(body, mirror, mirror_stamp):
     try:
         receipt["cause"] = "CREATE"
         child = subprocess.Popen(
-            (str(PYTHON), "-I", "-S", "-B", "-u", "-", str(mirror),
-             json.dumps(mirror_stamp[:6], separators=(",", ":"), ensure_ascii=True)),
-            cwd="/", env=ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            shell=False, close_fds=True, bufsize=0,
+            (
+                str(PYTHON),
+                "-I",
+                "-S",
+                "-B",
+                "-u",
+                "-",
+                str(mirror),
+                json.dumps(mirror_stamp[:6], separators=(",", ":"), ensure_ascii=True),
+            ),
+            cwd="/",
+            env=ENV,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            close_fds=True,
+            bufsize=0,
         )
         receipt["created"] = True
         pipes[0] = child.stdin
@@ -761,160 +914,342 @@ def exact(row, fields):
     need(type(row) is dict and set(row) == set(fields))
 
 
-STOCK_FIELDS = frozenset({
-    "state", "stock_roles", "stock_bytes", "stock_sha256", "stock_content_sha256", "python",
-    "python_bytes", "python_sha256", "tags", "tag_sha256", "ca_bytes", "ca_sha256", "ca_count",
-    "openssl", "source_and_stock_repeat", "known_local_close", "network", "supplier_execution", "successor",
-})
-HOLD_FIELDS = frozenset({"state", "phase", "reason", "ordinal", "network_attempted", "completed",
-                         "socket_close_known", "wheel_bytes", "custody_close_known", "supplier_execution", "successor"})
-HOLD_PHASES = frozenset({"bootstrap", "boundary", "stock-tag", "stock-ca", "stock-closure", "unknown",
-                         "body-before", "body-stage", "body-transfer", "body-final"})
-HOLD_REASONS = frozenset({
-    "AUDIT",
-    "AUDIT_PROBE",
-    "CA_PIN",
-    "CA_REPEAT",
-    "CA_STORE",
-    "ELF_EXTENT",
-    "ELF_FD",
-    "ELF_HEADER",
-    "ELF_INTERP",
-    "ELF_PIN",
-    "ELF_RANGE",
-    "ELF_READ",
-    "ELF_REPEAT",
-    "ELF_TABLE",
-    "FD_ROSTER",
-    "HOST_ABI",
-    "HOST_FACTS",
-    "HOST_GLIBC",
-    "HOST_PLATFORM",
-    "ROSTER",
-    "STOCK_BOOTSTRAP",
-    "STOCK_CLOSE",
-    "STOCK_EOF",
-    "STOCK_FILE",
-    "STOCK_HOOKS",
-    "STOCK_INTERPRETER",
-    "STOCK_LOCATION",
-    "STOCK_MAP",
-    "STOCK_MODULE",
-    "STOCK_OPEN",
-    "STOCK_ORIGIN",
-    "STOCK_PARENT",
-    "STOCK_PATH",
-    "STOCK_PRELOAD",
-    "STOCK_PROCESS",
-    "STOCK_READ",
-    "STOCK_REPEAT",
-    "STOCK_ROLE",
-    "STOCK_ROSTER",
-    "STOCK_TLS_MAP",
-    "STOCK_TOTAL",
-    "STOCK_UID",
-    "STOCK_WALL",
-    "TAG_MATH",
-    "TAG_REPEAT",
-    "TLS_VERSION",
-    "UNEXPECTED",
-})
+STOCK_FIELDS = frozenset(
+    {
+        "state",
+        "stock_roles",
+        "stock_bytes",
+        "stock_sha256",
+        "stock_content_sha256",
+        "python",
+        "python_bytes",
+        "python_sha256",
+        "tags",
+        "tag_sha256",
+        "ca_bytes",
+        "ca_sha256",
+        "ca_count",
+        "openssl",
+        "source_and_stock_repeat",
+        "known_local_close",
+        "network",
+        "supplier_execution",
+        "successor",
+    }
+)
+HOLD_FIELDS = frozenset(
+    {
+        "state",
+        "phase",
+        "reason",
+        "ordinal",
+        "network_attempted",
+        "completed",
+        "socket_close_known",
+        "wheel_bytes",
+        "custody_close_known",
+        "supplier_execution",
+        "successor",
+    }
+)
+HOLD_PHASES = frozenset(
+    {
+        "bootstrap",
+        "boundary",
+        "stock-tag",
+        "stock-ca",
+        "stock-closure",
+        "unknown",
+        "body-before",
+        "body-stage",
+        "body-transfer",
+        "body-final",
+    }
+)
+HOLD_REASONS = frozenset(
+    {
+        "AUDIT",
+        "AUDIT_PROBE",
+        "CA_PIN",
+        "CA_REPEAT",
+        "CA_STORE",
+        "ELF_EXTENT",
+        "ELF_FD",
+        "ELF_HEADER",
+        "ELF_INTERP",
+        "ELF_PIN",
+        "ELF_RANGE",
+        "ELF_READ",
+        "ELF_REPEAT",
+        "ELF_TABLE",
+        "FD_ROSTER",
+        "HOST_ABI",
+        "HOST_FACTS",
+        "HOST_GLIBC",
+        "HOST_PLATFORM",
+        "ROSTER",
+        "STOCK_BOOTSTRAP",
+        "STOCK_CLOSE",
+        "STOCK_EOF",
+        "STOCK_FILE",
+        "STOCK_HOOKS",
+        "STOCK_INTERPRETER",
+        "STOCK_LOCATION",
+        "STOCK_MAP",
+        "STOCK_MODULE",
+        "STOCK_OPEN",
+        "STOCK_ORIGIN",
+        "STOCK_PARENT",
+        "STOCK_PATH",
+        "STOCK_PRELOAD",
+        "STOCK_PROCESS",
+        "STOCK_READ",
+        "STOCK_REPEAT",
+        "STOCK_ROLE",
+        "STOCK_ROSTER",
+        "STOCK_TLS_MAP",
+        "STOCK_TOTAL",
+        "STOCK_UID",
+        "STOCK_WALL",
+        "TAG_MATH",
+        "TAG_REPEAT",
+        "TLS_VERSION",
+        "UNEXPECTED",
+    }
+)
 HEX = re.compile(r"[0-9a-f]{64}")
-META_PREWARM_REASONS = frozenset({
-    "META_PRE_HOST",
-    "META_PRE_CONTEXT",
-    "META_PRE_ENCODE",
-    "META_PRE_SSL",
-    "META_PRE_DECODE",
-    "META_PRE_MODULE_REMOVED",
-    "META_PRE_MODULE_IDENTITY",
-    "META_PRE_MODULE_ADDED_OTHER",
-    "META_PRE_HTTP_SEND",
-    "META_PRE_HTTP_REQUEST",
-    "META_PRE_HTTP_MAKEFILE",
-    "META_PRE_HTTP_STATUS",
-    "META_PRE_HTTP_FRAMING",
-    "META_PRE_HTTP_BODY",
-    "META_PRE_HTTP_EOF",
-    "META_PRE_HTTP_RESPONSE_CLOSE",
-    "META_PRE_ZERO_STATE",
-    "META_PRE_DIAGNOSTIC_COMPLETE",
-    "META_PRE_IDNA_MISSING_0",
-    "META_PRE_IDNA_TYPE_0",
-    "META_PRE_IDNA_ORIGIN_BUILTIN_0",
-    "META_PRE_IDNA_ORIGIN_FROZEN_0",
-    "META_PRE_IDNA_ORIGIN_OTHER_0",
-    "META_PRE_IDNA_CANONICAL_0",
-    "META_PRE_IDNA_PARENT_0",
-    "META_PRE_IDNA_MISSING_1",
-    "META_PRE_IDNA_TYPE_1",
-    "META_PRE_IDNA_ORIGIN_BUILTIN_1",
-    "META_PRE_IDNA_ORIGIN_FROZEN_1",
-    "META_PRE_IDNA_ORIGIN_OTHER_1",
-    "META_PRE_IDNA_CANONICAL_1",
-    "META_PRE_IDNA_PARENT_1",
-    "META_PRE_IDNA_MISSING_2",
-    "META_PRE_IDNA_TYPE_2",
-    "META_PRE_IDNA_ORIGIN_BUILTIN_2",
-    "META_PRE_IDNA_ORIGIN_FROZEN_2",
-    "META_PRE_IDNA_ORIGIN_OTHER_2",
-    "META_PRE_IDNA_CANONICAL_2",
-    "META_PRE_IDNA_PARENT_2",
-})
-META_EXTENSION_REASONS = frozenset({
-    "META_EXT_001_ADDED_IDNA", "META_EXT_001_ADDED_NSS", "META_EXT_001_ADDED_OTHER", "META_EXT_001_REMOVED",
-    "META_EXT_001_REPLACED", "META_EXT_002_CONTENT", "META_EXT_004_MARK", "META_EXT_008_TOTAL",
-    "META_EXT_010_PROBE", "META_EXT_020_MODULES_IDNA", "META_EXT_020_MODULES_OTHER", "META_EXT_040_IDENTITY",
-    "META_EXT_080_HOOKS", "META_EXT_100_CACHE",
-})
-META_HOLD_REASONS = frozenset({
-    "AUDIT", "META_BASE_PIN", "META_MODULE_ROLE", "META_LOCK", "META_PREWARM", "META_STOCK_EXTENSION",
-    "META_SOCKET_CLOSE", "META_OUTPUT", "META_DIRECT_SCOPE", "META_SEQUENCE", "META_ROSTER",
-    "META_TOTAL", "META_NAME", "META_JSON", "META_NODES", "META_SHAPE", "META_PROJECT", "META_FILES",
-    "META_FILE", "META_DIGEST", "META_YANK", "META_WHEEL", "META_TAGS", "META_TAG_HOST", "META_TAG_TIE",
-    "META_NO_LOCKED_WHEEL", "META_EXTENT", "META_URL", "TAG_HOST", "TAG_ORDER",
-    "JSON_DEPTH", "JSON_SHAPE", "JSON_DUPLICATE", "JSON_CONSTANT", "JSON_NODES", "LOCK_PIN", "LOCK_ENCODING",
-    "LOCK_HEADER", "LOCK_PACKAGE", "LOCK_HASH", "LOCK_HASH_ROSTER", "LOCK_ROSTER", "LOCK_RELATION", "TAG_ROSTER",
-    "WALL", "RESPONSE_OWNERSHIP", "HTTP_STATUS", "HTTP_REDIRECT", "HTTP_CLIENT", "HTTP_SERVER",
-    "HEADERS", "HEADER_CAP", "HEADER_DUPLICATE", "CONTENT_TYPE", "CONTENT_ENCODING", "FRAMING",
-    "BODY_CAP", "BODY_EXTENT", "BODY_READ", "BODY_PIN", "TLS", "TIMEOUT", "HTTP", "IO", "CLOSE",
-    "SEQUENCE", "CA", "TLS_CONTEXT", "BODY_REPEAT", "CA_REPEAT", "WHEEL_ROSTER", "UNEXPECTED",
-})
+META_PREWARM_REASONS = frozenset(
+    {
+        "META_PRE_HOST",
+        "META_PRE_CONTEXT",
+        "META_PRE_ENCODE",
+        "META_PRE_SSL",
+        "META_PRE_DECODE",
+        "META_PRE_MODULE_REMOVED",
+        "META_PRE_MODULE_IDENTITY",
+        "META_PRE_MODULE_ADDED_OTHER",
+        "META_PRE_HTTP_SEND",
+        "META_PRE_HTTP_REQUEST",
+        "META_PRE_HTTP_MAKEFILE",
+        "META_PRE_HTTP_STATUS",
+        "META_PRE_HTTP_FRAMING",
+        "META_PRE_HTTP_BODY",
+        "META_PRE_HTTP_EOF",
+        "META_PRE_HTTP_RESPONSE_CLOSE",
+        "META_PRE_ZERO_STATE",
+        "META_PRE_DIAGNOSTIC_COMPLETE",
+        "META_PRE_IDNA_MISSING_0",
+        "META_PRE_IDNA_TYPE_0",
+        "META_PRE_IDNA_ORIGIN_BUILTIN_0",
+        "META_PRE_IDNA_ORIGIN_FROZEN_0",
+        "META_PRE_IDNA_ORIGIN_OTHER_0",
+        "META_PRE_IDNA_CANONICAL_0",
+        "META_PRE_IDNA_PARENT_0",
+        "META_PRE_IDNA_MISSING_1",
+        "META_PRE_IDNA_TYPE_1",
+        "META_PRE_IDNA_ORIGIN_BUILTIN_1",
+        "META_PRE_IDNA_ORIGIN_FROZEN_1",
+        "META_PRE_IDNA_ORIGIN_OTHER_1",
+        "META_PRE_IDNA_CANONICAL_1",
+        "META_PRE_IDNA_PARENT_1",
+        "META_PRE_IDNA_MISSING_2",
+        "META_PRE_IDNA_TYPE_2",
+        "META_PRE_IDNA_ORIGIN_BUILTIN_2",
+        "META_PRE_IDNA_ORIGIN_FROZEN_2",
+        "META_PRE_IDNA_ORIGIN_OTHER_2",
+        "META_PRE_IDNA_CANONICAL_2",
+        "META_PRE_IDNA_PARENT_2",
+    }
+)
+META_EXTENSION_REASONS = frozenset(
+    {
+        "META_EXT_001_ADDED_IDNA",
+        "META_EXT_001_ADDED_NSS",
+        "META_EXT_001_ADDED_OTHER",
+        "META_EXT_001_REMOVED",
+        "META_EXT_001_REPLACED",
+        "META_EXT_002_CONTENT",
+        "META_EXT_004_MARK",
+        "META_EXT_008_TOTAL",
+        "META_EXT_010_PROBE",
+        "META_EXT_020_MODULES_IDNA",
+        "META_EXT_020_MODULES_OTHER",
+        "META_EXT_040_IDENTITY",
+        "META_EXT_080_HOOKS",
+        "META_EXT_100_CACHE",
+    }
+)
+META_HOLD_REASONS = frozenset(
+    {
+        "AUDIT",
+        "META_BASE_PIN",
+        "META_MODULE_ROLE",
+        "META_LOCK",
+        "META_PREWARM",
+        "META_STOCK_EXTENSION",
+        "META_SOCKET_CLOSE",
+        "META_OUTPUT",
+        "META_DIRECT_SCOPE",
+        "META_SEQUENCE",
+        "META_ROSTER",
+        "META_TOTAL",
+        "META_NAME",
+        "META_JSON",
+        "META_NODES",
+        "META_SHAPE",
+        "META_PROJECT",
+        "META_FILES",
+        "META_FILE",
+        "META_DIGEST",
+        "META_YANK",
+        "META_WHEEL",
+        "META_TAGS",
+        "META_TAG_HOST",
+        "META_TAG_TIE",
+        "META_NO_LOCKED_WHEEL",
+        "META_EXTENT",
+        "META_URL",
+        "TAG_HOST",
+        "TAG_ORDER",
+        "JSON_DEPTH",
+        "JSON_SHAPE",
+        "JSON_DUPLICATE",
+        "JSON_CONSTANT",
+        "JSON_NODES",
+        "LOCK_PIN",
+        "LOCK_ENCODING",
+        "LOCK_HEADER",
+        "LOCK_PACKAGE",
+        "LOCK_HASH",
+        "LOCK_HASH_ROSTER",
+        "LOCK_ROSTER",
+        "LOCK_RELATION",
+        "TAG_ROSTER",
+        "WALL",
+        "RESPONSE_OWNERSHIP",
+        "HTTP_STATUS",
+        "HTTP_REDIRECT",
+        "HTTP_CLIENT",
+        "HTTP_SERVER",
+        "HEADERS",
+        "HEADER_CAP",
+        "HEADER_DUPLICATE",
+        "CONTENT_TYPE",
+        "CONTENT_ENCODING",
+        "FRAMING",
+        "BODY_CAP",
+        "BODY_EXTENT",
+        "BODY_READ",
+        "BODY_PIN",
+        "TLS",
+        "TIMEOUT",
+        "HTTP",
+        "IO",
+        "CLOSE",
+        "SEQUENCE",
+        "CA",
+        "TLS_CONTEXT",
+        "BODY_REPEAT",
+        "CA_REPEAT",
+        "WHEEL_ROSTER",
+        "UNEXPECTED",
+    }
+)
 HOLD_REASONS |= META_HOLD_REASONS | META_EXTENSION_REASONS | META_PREWARM_REASONS
 
 
-BODY_REASONS = frozenset({
-    "AUDIT", "BODY_STAGE_MARK", "BODY_STAGE_PATH", "BODY_STAGE_FD", "BODY_STAGE_DIRECTORY", "BODY_STAGE_REPEAT",
-    "BODY_STAGE_ROSTER", "BODY_FILE_SCOPE", "BODY_CLOSE", "BODY_STOCK", "BODY_SEQUENCE", "BODY_RECEIPT",
-    "BODY_LOCAL_REPLAY", "WHEEL_DIRECT_SCOPE", "WHEEL_CUSTODY", "WHEEL_CUSTODY_CLOSE",
-    "REPLAY_RECEIPT_PIN", "REPLAY_RECEIPT_SHAPE", "REPLAY_ROW", "REPLAY_ROLE", "REPLAY_LOCK",
-    "REPLAY_TAG_PIN", "REPLAY_UNIQUE", "REPLAY_ROSTER", "REPLAY_TOTALS", "WHEEL_ROSTER", "WHEEL_ROLE",
-    "WHEEL_NAME", "WHEEL_PIN", "WHEEL_EXTENT", "CANDIDATE_WHEEL", "BASE_WHEEL", "UNCHANGED_WHEEL",
-    "ROLE", "UNEXPECTED",
-})
+BODY_REASONS = frozenset(
+    {
+        "AUDIT",
+        "BODY_STAGE_MARK",
+        "BODY_STAGE_PATH",
+        "BODY_STAGE_FD",
+        "BODY_STAGE_DIRECTORY",
+        "BODY_STAGE_REPEAT",
+        "BODY_STAGE_ROSTER",
+        "BODY_FILE_SCOPE",
+        "BODY_CLOSE",
+        "BODY_STOCK",
+        "BODY_SEQUENCE",
+        "BODY_RECEIPT",
+        "BODY_LOCAL_REPLAY",
+        "WHEEL_DIRECT_SCOPE",
+        "WHEEL_CUSTODY",
+        "WHEEL_CUSTODY_CLOSE",
+        "REPLAY_RECEIPT_PIN",
+        "REPLAY_RECEIPT_SHAPE",
+        "REPLAY_ROW",
+        "REPLAY_ROLE",
+        "REPLAY_LOCK",
+        "REPLAY_TAG_PIN",
+        "REPLAY_UNIQUE",
+        "REPLAY_ROSTER",
+        "REPLAY_TOTALS",
+        "WHEEL_ROSTER",
+        "WHEEL_ROLE",
+        "WHEEL_NAME",
+        "WHEEL_PIN",
+        "WHEEL_EXTENT",
+        "CANDIDATE_WHEEL",
+        "BASE_WHEEL",
+        "UNCHANGED_WHEEL",
+        "ROLE",
+        "UNEXPECTED",
+    }
+)
 HOLD_REASONS |= BODY_REASONS
 
-BODY_FIELDS = frozenset({
-    "state", "stock", "extended_stock_roles", "extended_stock_bytes", "extended_stock_content_sha256",
-    "stock_repeat", "custody", "file_audit_events", "network_attempted", "socket_close_known",
-    "metadata_gets", "local_semgrep_gets", "supplier_execution", "installer", "successor", "custody_close_known",
-})
+BODY_FIELDS = frozenset(
+    {
+        "state",
+        "stock",
+        "extended_stock_roles",
+        "extended_stock_bytes",
+        "extended_stock_content_sha256",
+        "stock_repeat",
+        "custody",
+        "file_audit_events",
+        "network_attempted",
+        "socket_close_known",
+        "metadata_gets",
+        "local_semgrep_gets",
+        "supplier_execution",
+        "installer",
+        "successor",
+        "custody_close_known",
+    }
+)
 
 LOCK_BASE = (80779, "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49")
 LOCK_CANDIDATE = (80523, "583d920b16158b5932ce705317085d72d63137dd504e827f47bc4b6ee18f1435")
 CHANGED = {
-    "bracex": ("3.2.2", "3.4", "bracex-3.4-py3-none-any.whl", 15320,
-               "75f1957b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe25623f86f"),
-    "semgrep": ("1.185.0+flitzzip.security1", "1.185.0+flitzzip.security5",
-                "semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl", 286716565,
-                "326b63955c896c86ff5f1eba80349c16f2cc2b71445c9bf2367c18711bb9cd4f"),
-    "wcmatch": ("8.5.2", "13.0.2", "wcmatch-13.0.2-py3-none-any.whl", 59556,
-                "e1ec0c2dd63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9"),
+    "bracex": (
+        "3.2.2",
+        "3.4",
+        "bracex-3.4-py3-none-any.whl",
+        15320,
+        "75f1957b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe25623f86f",
+    ),
+    "semgrep": (
+        "1.185.0+flitzzip.security1",
+        "1.185.0+flitzzip.security5",
+        "semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl",
+        286716565,
+        "326b63955c896c86ff5f1eba80349c16f2cc2b71445c9bf2367c18711bb9cd4f",
+    ),
+    "wcmatch": (
+        "8.5.2",
+        "13.0.2",
+        "wcmatch-13.0.2-py3-none-any.whl",
+        59556,
+        "e1ec0c2dd63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9",
+    ),
 }
 ACTIVE_SEMGREP = (
     "semgrep-1.185.0+flitzzip.security1-cp310.cp311.cp312.cp313.cp314."
     "py310.py311.py312.py313.py314-none-manylinux_2_34_x86_64.whl",
-    286679378, "1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab",
+    286679378,
+    "1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab",
 )
 LOCK_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 LOCK_VERSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9.+_]{0,127}")
@@ -925,20 +1260,32 @@ WHEEL_BUILD = re.compile(r"[0-9][A-Za-z0-9_]*")
 def stock_projection(row):
     exact(row, STOCK_FIELDS)
     need(
-        row["network"] is False and row["supplier_execution"] is False and row["successor"] is False
-        and row["state"] == "STOCK_TAG_TLS_PREVIEW_ONLY" and row["python"] == "3.14.4"
-        and type(row["python_bytes"]) is int and (row["python_bytes"], row["python_sha256"]) == PYTHON_PIN
-        and row["source_and_stock_repeat"] is True and row["known_local_close"] is True
-        and type(row["stock_roles"]) is int and row["stock_roles"] == 92
-        and type(row["stock_bytes"]) is int and row["stock_bytes"] == 25101676
+        row["network"] is False
+        and row["supplier_execution"] is False
+        and row["successor"] is False
+        and row["state"] == "STOCK_TAG_TLS_PREVIEW_ONLY"
+        and row["python"] == "3.14.4"
+        and type(row["python_bytes"]) is int
+        and (row["python_bytes"], row["python_sha256"]) == PYTHON_PIN
+        and row["source_and_stock_repeat"] is True
+        and row["known_local_close"] is True
+        and type(row["stock_roles"]) is int
+        and row["stock_roles"] == 92
+        and type(row["stock_bytes"]) is int
+        and row["stock_bytes"] == 25101676
         and row["stock_content_sha256"] == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"
-        and type(row["tags"]) is int and row["tags"] == 1350
+        and type(row["tags"]) is int
+        and row["tags"] == 1350
         and row["tag_sha256"] == "19e44acea427165acc733d9000e86d3e6ad7ab377cfb165dd3fdc2b7caad53af"
-        and type(row["ca_bytes"]) is int and row["ca_bytes"] == 167431
+        and type(row["ca_bytes"]) is int
+        and row["ca_bytes"] == 167431
         and row["ca_sha256"] == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"
-        and all(type(row[key]) is str and HEX.fullmatch(row[key]) for key in
-                ("stock_sha256", "stock_content_sha256", "python_sha256", "tag_sha256", "ca_sha256"))
-        and type(row["openssl"]) is str and row["openssl"] == "OpenSSL 3.5.5 27 Jan 2026"
+        and all(
+            type(row[key]) is str and HEX.fullmatch(row[key])
+            for key in ("stock_sha256", "stock_content_sha256", "python_sha256", "tag_sha256", "ca_sha256")
+        )
+        and type(row["openssl"]) is str
+        and row["openssl"] == "OpenSSL 3.5.5 27 Jan 2026"
     )
     counts = row["ca_count"]
     exact(counts, {"x509", "x509_ca", "crl"})
@@ -1024,7 +1371,9 @@ def wheel_role(name, version, filename, tags):
     prefix, python, abi, platform = parts
     fields = prefix.split("-")
     need(
-        len(fields) in (2, 3) and fields[0].replace("_", "-") == name and fields[1] == version
+        len(fields) in (2, 3)
+        and fields[0].replace("_", "-") == name
+        and fields[1] == version
         and (len(fields) == 2 or WHEEL_BUILD.fullmatch(fields[2]))
     )
     group = [value.split(".") for value in (python, abi, platform)]
@@ -1054,9 +1403,15 @@ def bounded_names(fd, cap):
 
 
 def same_file(fd, stamp, expected, deadline):
-    need(type(expected) is tuple and len(expected) == 2 and mark(os.fstat(fd)) == stamp
-         and stamp[6] == expected[0] and 0 < stamp[6] <= 512 * MIB
-         and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC and not os.get_inheritable(fd))
+    need(
+        type(expected) is tuple
+        and len(expected) == 2
+        and mark(os.fstat(fd)) == stamp
+        and stamp[6] == expected[0]
+        and 0 < stamp[6] <= 512 * MIB
+        and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC
+        and not os.get_inheritable(fd)
+    )
     digest = hashlib.sha256()
     offset = 0
     while offset < stamp[6]:
@@ -1066,16 +1421,21 @@ def same_file(fd, stamp, expected, deadline):
         need(type(block) is bytes and 0 < len(block) <= want)
         digest.update(block)
         offset += len(block)
-    need(os.pread(fd, 1, offset) == b"" and offset == stamp[6] and digest.hexdigest() == expected[1]
-         and mark(os.fstat(fd)) == stamp)
+    need(
+        os.pread(fd, 1, offset) == b""
+        and offset == stamp[6]
+        and digest.hexdigest() == expected[1]
+        and mark(os.fstat(fd)) == stamp
+    )
     return expected
 
 
 def fixed_stage(raw, pattern):
     need(type(raw) is str and raw.isascii() and len(raw) <= 128)
     path = Path(raw)
-    need(str(path) == raw and path.parent == BASE and pattern.fullmatch(path.name)
-         and path.resolve(strict=True) == path)
+    need(
+        str(path) == raw and path.parent == BASE and pattern.fullmatch(path.name) and path.resolve(strict=True) == path
+    )
     return path
 
 
@@ -1087,10 +1447,8 @@ def q_stage_marks(raw):
     need(type(rows) is list and len(rows) == 3 and json.dumps(rows, separators=(",", ":"), ensure_ascii=True) == raw)
     converted = []
     for row in rows:
-        need(type(row) is list and len(row) == 9
-             and all(type(value) is int and 0 <= value < 2**64 for value in row))
-        need(stat.S_ISDIR(row[2]) and stat.S_IMODE(row[2]) == 0o700
-             and row[0] > 0 and row[1] > 0 and row[5] >= 2)
+        need(type(row) is list and len(row) == 9 and all(type(value) is int and 0 <= value < 2**64 for value in row))
+        need(stat.S_ISDIR(row[2]) and stat.S_IMODE(row[2]) == 0o700 and row[0] > 0 and row[1] > 0 and row[5] >= 2)
         converted.append(tuple(row[:7] + [row[8], row[7]]))
     need(len({row[:2] for row in converted}) == 3 and len({row[3:5] for row in converted}) == 1)
     return tuple(converted)
@@ -1166,8 +1524,12 @@ class BodyParentHeld:
         stamp = mark(os.fstat(fd))
         self.bind_identity(stamp)
         need(
-            stat.S_ISDIR(stamp[2]) and stamp[3:5] == self.owner and stamp[5] >= 2
-            and stamp[0] > 0 and stamp[1] > 0 and not stamp[2] & 0o7022
+            stat.S_ISDIR(stamp[2])
+            and stamp[3:5] == self.owner
+            and stamp[5] >= 2
+            and stamp[0] > 0
+            and stamp[1] > 0
+            and not stamp[2] & 0o7022
             and (not strict700 or stat.S_IMODE(stamp[2]) == 0o700)
             and mark(path.lstat()) == mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) == stamp
             and bounded_names(fd, len(roster) + 1) == roster
@@ -1181,9 +1543,14 @@ class BodyParentHeld:
         stamp = mark(os.fstat(fd))
         self.bind_identity(stamp)
         need(
-            stat.S_ISREG(stamp[2]) and stamp[3:5] == self.owner and stamp[5] == 1
-            and stamp[0] > 0 and stamp[1] > 0 and not stamp[2] & 0o7022
-            and stamp[6] == wanted[0] and mark(path.lstat()) == stamp
+            stat.S_ISREG(stamp[2])
+            and stamp[3:5] == self.owner
+            and stamp[5] == 1
+            and stamp[0] > 0
+            and stamp[1] > 0
+            and not stamp[2] & 0o7022
+            and stamp[6] == wanted[0]
+            and mark(path.lstat()) == stamp
             and mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) == stamp
         )
         need(same_file(fd, stamp, wanted, deadline) == wanted)
@@ -1191,10 +1558,15 @@ class BodyParentHeld:
 
     def fd_roster(self):
         current = enumerate_fds(32)
-        need(all(type(fd) is int for fd in self.owned)
-             and set(current) == {0, 1, 2} | self.source_owned | set(self.owned))
-        need(all(fd < 3 or (value[0] == fcntl.FD_CLOEXEC and not os.get_inheritable(fd))
-                 for fd, value in current.items()))
+        need(
+            all(type(fd) is int for fd in self.owned)
+            and set(current) == {0, 1, 2} | self.source_owned | set(self.owned)
+        )
+        need(
+            all(
+                fd < 3 or (value[0] == fcntl.FD_CLOEXEC and not os.get_inheritable(fd)) for fd, value in current.items()
+            )
+        )
 
     def repeat(self, deadline, allow_mirror_leaf, hash_local):
         need(self.known and not self.closed and type(hash_local) is bool)
@@ -1224,12 +1596,18 @@ class BodyParentHeld:
         for path, (fd, stamp, parent, roster) in self.dirs.items():
             if path == self.mirror:
                 continue
-            need(mark(os.fstat(fd)) == mark(path.lstat()) ==
-                 mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) == stamp
-                 and bounded_names(fd, len(roster) + 1) == roster)
+            need(
+                mark(os.fstat(fd))
+                == mark(path.lstat())
+                == mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False))
+                == stamp
+                and bounded_names(fd, len(roster) + 1) == roster
+            )
         for path, (fd, stamp, parent, wanted) in self.files.items():
-            need(same_file(fd, stamp, wanted, deadline) == wanted
-                 and mark(path.lstat()) == mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) == stamp)
+            need(
+                same_file(fd, stamp, wanted, deadline) == wanted
+                and mark(path.lstat()) == mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False)) == stamp
+            )
         self.fd_roster()
 
     def mirror_projection(self, public, deadline, inventory):
@@ -1242,8 +1620,12 @@ class BodyParentHeld:
         stamp = mark(os.fstat(leaf_fd))
         self.bind_identity(stamp)
         need(
-            stat.S_ISDIR(stamp[2]) and stat.S_IMODE(stamp[2]) == 0o700 and stamp[3:5] == self.owner
-            and stamp[5] == 2 and stamp[0] > 0 and stamp[1] > 0
+            stat.S_ISDIR(stamp[2])
+            and stat.S_IMODE(stamp[2]) == 0o700
+            and stamp[3:5] == self.owner
+            and stamp[5] == 2
+            and stamp[0] > 0
+            and stamp[1] > 0
             and stamp == mark(leaf.lstat()) == mark(os.stat(PUBLIC_LEAF, dir_fd=self.mirror_fd, follow_symlinks=False))
             and bounded_names(leaf_fd, len(expected) + 1) == expected
         )
@@ -1253,9 +1635,14 @@ class BodyParentHeld:
                 path = leaf / name
                 named = mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False))
                 need(
-                    stat.S_ISREG(named[2]) and stat.S_IMODE(named[2]) == 0o400
-                    and named[3:5] == self.owner and named[5] == 1 and named[6] == extent
-                    and named[0] > 0 and named[1] > 0 and tuple(named[:2]) not in self.ids
+                    stat.S_ISREG(named[2])
+                    and stat.S_IMODE(named[2]) == 0o400
+                    and named[3:5] == self.owner
+                    and named[5] == 1
+                    and named[6] == extent
+                    and named[0] > 0
+                    and named[1] > 0
+                    and tuple(named[:2]) not in self.ids
                     and named == mark(path.lstat())
                 )
                 # The local nullable FD slot is already reserved above.
@@ -1267,15 +1654,21 @@ class BodyParentHeld:
                     self.known = False
                     raise CloseHold() from None
                 try:
-                    if not (type(opened) is int and opened >= 3 and opened not in self.source_owned
-                            and opened not in self.owned):
+                    if not (
+                        type(opened) is int
+                        and opened >= 3
+                        and opened not in self.source_owned
+                        and opened not in self.owned
+                    ):
                         raise CloseHold()
                     fd = opened
                 except BaseException:
                     self.known = False
                     raise CloseHold() from None
-                need(same_file(fd, named, (extent, digest), deadline) == (extent, digest)
-                     and named == mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == mark(path.lstat()))
+                need(
+                    same_file(fd, named, (extent, digest), deadline) == (extent, digest)
+                    and named == mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == mark(path.lstat())
+                )
                 inspect_inventory_fd(inventory, (name, extent, digest), fd, named, deadline)
                 need(named == mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == mark(path.lstat()))
                 self.ids.add(tuple(named[:2]))
@@ -1290,17 +1683,22 @@ class BodyParentHeld:
                         raise CloseHold() from None
             need(named == mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == mark(path.lstat()))
             self.public_marks[name] = named
-        need(set(self.public_marks) == expected and all(
-            mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == value == mark((leaf / name).lstat())
-            for name, value in self.public_marks.items()
-        ))
+        need(
+            set(self.public_marks) == expected
+            and all(
+                mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == value == mark((leaf / name).lstat())
+                for name, value in self.public_marks.items()
+            )
+        )
         for role in (ACTIVE_SEMGREP, CHANGED["semgrep"][2:]):
             paths = [path for path in self.files if path.name == role[0]]
             need(len(paths) == 1)
             path = paths[0]
             fd, local_stamp, parent, wanted = self.files[path]
-            need(wanted == role[1:] and local_stamp == mark(path.lstat()) ==
-                 mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False)))
+            need(
+                wanted == role[1:]
+                and local_stamp == mark(path.lstat()) == mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False))
+            )
             inspect_inventory_fd(inventory, role, fd, local_stamp, deadline)
             need(local_stamp == mark(path.lstat()) == mark(os.stat(path.name, dir_fd=parent, follow_symlinks=False)))
         need(
@@ -1313,12 +1711,19 @@ class BodyParentHeld:
         self.dirs[self.mirror] = (self.mirror_fd, before, self.base_fd, {PUBLIC_LEAF})
         self.mirror_after = True
         self.repeat(deadline, False, True)
-        need(all(mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == value == mark((leaf / name).lstat())
-                 for name, value in self.public_marks.items()))
+        need(
+            all(
+                mark(os.stat(name, dir_fd=leaf_fd, follow_symlinks=False)) == value == mark((leaf / name).lstat())
+                for name, value in self.public_marks.items()
+            )
+        )
         try:
             receipt = inventory[4].finish()
-            need(inventory[5]["exact_inventory_receipt"](
-                receipt, tuple(public)+(ACTIVE_SEMGREP,CHANGED["semgrep"][2:])))
+            need(
+                inventory[5]["exact_inventory_receipt"](
+                    receipt, tuple(public) + (ACTIVE_SEMGREP, CHANGED["semgrep"][2:])
+                )
+            )
         except BaseException:
             raise InventoryHold("INVENTORY_RECEIPT") from None
         return receipt
@@ -1372,8 +1777,12 @@ def parent_exact_rows(source):
             chunk = json.loads(value.decode("ascii"), object_pairs_hook=strict_pairs, parse_constant=reject_constant)
         except (ValueError, UnicodeError, RecursionError):
             raise Hold() from None
-        need(type(chunk) is str and chunk.isascii() and len(chunk) == extent
-             and json.dumps(chunk, separators=(",", ":"), ensure_ascii=True).encode("ascii") == value)
+        need(
+            type(chunk) is str
+            and chunk.isascii()
+            and len(chunk) == extent
+            and json.dumps(chunk, separators=(",", ":"), ensure_ascii=True).encode("ascii") == value
+        )
         chunks.append(chunk)
     raw = "".join(chunks).encode("ascii")
     need((len(raw), hashlib.sha256(raw).hexdigest()) == PUBLIC_ROWS_PIN)
@@ -1383,8 +1792,11 @@ def parent_exact_rows(source):
 def parent_public_plan(source):
     raw = parent_exact_rows(source)
     rows = json.loads(raw.decode("ascii"), object_pairs_hook=strict_pairs, parse_constant=reject_constant)
-    need(type(rows) is list and len(rows) == 66
-         and json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n" == raw)
+    need(
+        type(rows) is list
+        and len(rows) == 66
+        and json.dumps(rows, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n" == raw
+    )
     base, candidate = parent_lock(source)
     tags = parent_tags()
     names = [name for name in base if name != "semgrep"]
@@ -1396,11 +1808,16 @@ def parent_public_plan(source):
         need(type(role) is list and len(role) == 6)
         position, name_on_disk, extent, digest, path_code, meta = role
         need(
-            type(position) is int and position == ordinal and type(name_on_disk) is str
-            and type(extent) is int and 0 < extent <= 256 * MIB
+            type(position) is int
+            and position == ordinal
+            and type(name_on_disk) is str
+            and type(extent) is int
+            and 0 < extent <= 256 * MIB
             and all(type(value) is str and HEX.fullmatch(value) for value in (digest, path_code, meta))
-            and digest in base[name][1] and name_on_disk not in files
-            and path_code not in codes and meta not in metadata
+            and digest in base[name][1]
+            and name_on_disk not in files
+            and path_code not in codes
+            and meta not in metadata
         )
         wheel_role(name, base[name][0], name_on_disk, tags)
         files.add(name_on_disk)
@@ -1416,62 +1833,104 @@ def parent_public_plan(source):
     for name in ("bracex", "wcmatch"):
         public.append(CHANGED[name][2:])
     complete = tuple(public) + (ACTIVE_SEMGREP, CHANGED["semgrep"][2:])
-    need(len(public) == 68 and len(complete) == 70
-         and len({role[0] for role in complete}) == len({role[2] for role in complete}) == 70)
+    need(
+        len(public) == 68
+        and len(complete) == 70
+        and len({role[0] for role in complete}) == len({role[2] for role in complete}) == 70
+    )
     old_total = sum(sizes.values()) + ACTIVE_SEMGREP[1]
-    new_total = (sum(size for name, size in sizes.items() if name not in CHANGED)
-                 + sum(role[3] for role in CHANGED.values()))
-    need((old_total, new_total, sum(role[1] for role in public), sum(role[1] for role in complete))
-         == (302258738, 302317253, PUBLIC_BYTES, 589050179))
+    new_total = sum(size for name, size in sizes.items() if name not in CHANGED) + sum(
+        role[3] for role in CHANGED.values()
+    )
+    need(
+        (old_total, new_total, sum(role[1] for role in public), sum(role[1] for role in complete))
+        == (302258738, 302317253, PUBLIC_BYTES, 589050179)
+    )
     canonical = json.dumps(public, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
     need(hashlib.sha256(canonical).hexdigest() == PUBLIC_ROSTER_SHA)
     return tuple(public)
 
 
 def child_projection(stdout, stderr, direct_result, public):
-    need(type(public) is tuple and len(public) == 68 and all(type(role) is tuple and len(role) == 3
-                              and type(role[1]) is int and role[1] > 0 for role in public)
-         and sum(role[1] for role in public) == PUBLIC_BYTES)
-    exact(direct_result, {
-        "created", "retired", "dualEOF", "inputComplete", "knownClose", "cause", "rc", "stdoutBytes", "stderrBytes",
-    })
     need(
-        direct_result["created"] is True and direct_result["retired"] is True and direct_result["dualEOF"] is True
-        and direct_result["inputComplete"] is True and direct_result["knownClose"] is True
-        and direct_result["cause"] == "NATURAL" and type(direct_result["rc"]) is int and direct_result["rc"] in (0, 78)
-        and type(direct_result["stdoutBytes"]) is int and type(direct_result["stderrBytes"]) is int
-        and direct_result["stdoutBytes"] == len(stdout) and direct_result["stderrBytes"] == len(stderr) == 0
-        and 0 < len(stdout) <= OUT_CAP and stdout.count(b"\n") == 1 and stdout.endswith(b"\n")
+        type(public) is tuple
+        and len(public) == 68
+        and all(type(role) is tuple and len(role) == 3 and type(role[1]) is int and role[1] > 0 for role in public)
+        and sum(role[1] for role in public) == PUBLIC_BYTES
+    )
+    exact(
+        direct_result,
+        {
+            "created",
+            "retired",
+            "dualEOF",
+            "inputComplete",
+            "knownClose",
+            "cause",
+            "rc",
+            "stdoutBytes",
+            "stderrBytes",
+        },
+    )
+    need(
+        direct_result["created"] is True
+        and direct_result["retired"] is True
+        and direct_result["dualEOF"] is True
+        and direct_result["inputComplete"] is True
+        and direct_result["knownClose"] is True
+        and direct_result["cause"] == "NATURAL"
+        and type(direct_result["rc"]) is int
+        and direct_result["rc"] in (0, 78)
+        and type(direct_result["stdoutBytes"]) is int
+        and type(direct_result["stderrBytes"]) is int
+        and direct_result["stdoutBytes"] == len(stdout)
+        and direct_result["stderrBytes"] == len(stderr) == 0
+        and 0 < len(stdout) <= OUT_CAP
+        and stdout.count(b"\n") == 1
+        and stdout.endswith(b"\n")
         and stdout.startswith(PREFIX)
     )
-    row = json.loads(stdout[len(PREFIX):-1].decode("ascii"),
-                     object_pairs_hook=strict_pairs, parse_constant=reject_constant)
+    row = json.loads(
+        stdout[len(PREFIX) : -1].decode("ascii"), object_pairs_hook=strict_pairs, parse_constant=reject_constant
+    )
     need(type(row) is dict)
     need(
-        row.get("supplier_execution") is False and row.get("successor") is False
-        and type(row.get("network_attempted")) is bool and type(row.get("socket_close_known")) is bool
+        row.get("supplier_execution") is False
+        and row.get("successor") is False
+        and type(row.get("network_attempted")) is bool
+        and type(row.get("socket_close_known")) is bool
         and type(row.get("custody_close_known")) is bool
     )
     if direct_result["rc"] == 78:
         exact(row, HOLD_FIELDS)
         need(
-            row["state"] == "HOLD" and row["phase"] in HOLD_PHASES and row["reason"] in HOLD_REASONS
-            and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 256
-            and type(row["completed"]) is int and 0 <= row["completed"] <= 68
+            row["state"] == "HOLD"
+            and row["phase"] in HOLD_PHASES
+            and row["reason"] in HOLD_REASONS
+            and type(row["ordinal"]) is int
+            and -1 <= row["ordinal"] < 256
+            and type(row["completed"]) is int
+            and 0 <= row["completed"] <= 68
             and type(row["wheel_bytes"]) is int
-            and row["wheel_bytes"] == sum(role[1] for role in public[:row["completed"]])
+            and row["wheel_bytes"] == sum(role[1] for role in public[: row["completed"]])
             and (row["network_attempted"] or row["completed"] == 0)
         )
         if row["reason"] in META_PREWARM_REASONS:
             need(
-                row["phase"] == "body-before" and row["ordinal"] == -1 and row["completed"] == 0
-                and row["network_attempted"] is False and row["socket_close_known"] is True
+                row["phase"] == "body-before"
+                and row["ordinal"] == -1
+                and row["completed"] == 0
+                and row["network_attempted"] is False
+                and row["socket_close_known"] is True
                 and row["custody_close_known"] is True
             )
         if row["reason"] in META_EXTENSION_REASONS:
             need(
-                row["phase"] == "body-transfer" and row["ordinal"] == 0 and row["completed"] == 1
-                and row["network_attempted"] is True and row["socket_close_known"] is True
+                row["phase"] == "body-transfer"
+                and row["ordinal"] == 0
+                and row["completed"] == 1
+                and row["network_attempted"] is True
+                and row["socket_close_known"] is True
                 and row["custody_close_known"] is True
             )
         return row
@@ -1479,25 +1938,47 @@ def child_projection(stdout, stderr, direct_result, public):
     stock_projection(row["stock"])
     need(
         row["state"] == "OBSERVED_PRIVATE_PUBLIC_WHEEL_CUSTODY_ONLY"
-        and row["stock_repeat"] is True and row["network_attempted"] is True and row["socket_close_known"] is True
+        and row["stock_repeat"] is True
+        and row["network_attempted"] is True
+        and row["socket_close_known"] is True
         and row["custody_close_known"] is True
-        and type(row["extended_stock_roles"]) is int and type(row["extended_stock_bytes"]) is int
+        and type(row["extended_stock_roles"]) is int
+        and type(row["extended_stock_bytes"]) is int
         and (row["extended_stock_roles"], row["extended_stock_bytes"], row["extended_stock_content_sha256"])
-            == (95, 25133059, "31a4f9f60ae20728512eec85b0c17d473ac0b39124c29d5cca803f0ce041ebe1")
-        and type(row["file_audit_events"]) is int and row["file_audit_events"] == 69
-        and type(row["metadata_gets"]) is int and row["metadata_gets"] == 0
-        and type(row["local_semgrep_gets"]) is int and row["local_semgrep_gets"] == 0
+        == (95, 25133059, "31a4f9f60ae20728512eec85b0c17d473ac0b39124c29d5cca803f0ce041ebe1")
+        and type(row["file_audit_events"]) is int
+        and row["file_audit_events"] == 69
+        and type(row["metadata_gets"]) is int
+        and row["metadata_gets"] == 0
+        and type(row["local_semgrep_gets"]) is int
+        and row["local_semgrep_gets"] == 0
         and row["installer"] is False
     )
     custody = row["custody"]
-    exact(custody, {"state", "count", "bytes", "roster_sha256", "knownLocalClose", "coldRepeat",
-                    "supplierExecution", "installer", "distribution", "successor"})
+    exact(
+        custody,
+        {
+            "state",
+            "count",
+            "bytes",
+            "roster_sha256",
+            "knownLocalClose",
+            "coldRepeat",
+            "supplierExecution",
+            "installer",
+            "distribution",
+            "successor",
+        },
+    )
     need(
         custody["state"] == "PUBLIC_WHEEL_CUSTODY_ONLY"
-        and type(custody["count"]) is int and custody["count"] == 68
-        and type(custody["bytes"]) is int and custody["bytes"] == PUBLIC_BYTES
+        and type(custody["count"]) is int
+        and custody["count"] == 68
+        and type(custody["bytes"]) is int
+        and custody["bytes"] == PUBLIC_BYTES
         and custody["roster_sha256"] == PUBLIC_ROSTER_SHA
-        and custody["knownLocalClose"] is True and custody["coldRepeat"] is True
+        and custody["knownLocalClose"] is True
+        and custody["coldRepeat"] is True
         and all(custody[key] is False for key in ("supplierExecution", "installer", "distribution", "successor"))
     )
     return row
@@ -1605,11 +2086,18 @@ def main(witness=None):
             known_close = False
             inventory_repeat = False
     ok = (
-        phase == "complete" and projection is not None
+        phase == "complete"
+        and projection is not None
         and projection["state"] == "OBSERVED_PRIVATE_PUBLIC_WHEEL_CUSTODY_ONLY"
-        and source_repeat and stock_repeat and local_repeat and mirror_repeat and known_close
-        and inventory_repeat and inventory_receipt is not None
-        and transport is not None and transport["knownClose"] is True
+        and source_repeat
+        and stock_repeat
+        and local_repeat
+        and mirror_repeat
+        and known_close
+        and inventory_repeat
+        and inventory_receipt is not None
+        and transport is not None
+        and transport["knownClose"] is True
     )
     if not ok and projection is not None and projection["state"] != "HOLD":
         projection = {"state": "HOLD", "reason": "PARENT_HOLD", "successor": False}
@@ -1618,24 +2106,39 @@ def main(witness=None):
         # One exact bounded typed row per line; reconstruct aggregate digest
         # only from all 70 ordered rows and the final outer receipt.
         for row in inventory_receipt["rows"]:
-            print("FLITZ_PRIVATE_WHEEL_INVENTORY_ROW_R1 " +
-                  json.dumps(row, separators=(",", ":"), ensure_ascii=True), flush=True)
+            print(
+                "FLITZ_PRIVATE_WHEEL_INVENTORY_ROW_R1 " + json.dumps(row, separators=(",", ":"), ensure_ascii=True),
+                flush=True,
+            )
         inventory_summary = {key: value for key, value in inventory_receipt.items() if key != "rows"}
     receipt = {
         "state": "OBSERVED_PRIVATE_WHEEL_BODY_AND_INERT_INVENTORY_ONLY" if ok else "HOLD",
-        "phase": phase, "direct": transport,
-        "sourceRepeat": source_repeat, "stockRepeat": stock_repeat, "knownLocalClose": known_close,
-        "heldLocalPairRepeat": local_repeat, "independentMirrorRepeat": mirror_repeat,
-        "inventoryRepeat": inventory_repeat, "inventory": inventory_summary,
+        "phase": phase,
+        "direct": transport,
+        "sourceRepeat": source_repeat,
+        "stockRepeat": stock_repeat,
+        "knownLocalClose": known_close,
+        "heldLocalPairRepeat": local_repeat,
+        "independentMirrorRepeat": mirror_repeat,
+        "inventoryRepeat": inventory_repeat,
+        "inventory": inventory_summary,
         "inventoryReason": inventory_reason,
         "stockScope": "PROTECTED_PARENT_CP_STRUCT_ZLIB_CHILD_EXACT_BASE_AND_EXTENDED_STOCK",
-        "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER", "inheritedClasses": inherited, "child": projection,
-        "networkAuthority": "FIXED_PUBLIC_WHEEL_BODY_ONLY", "metadataGets": 0, "localSemgrepGets": 0,
-        "supplierExecute": "NO", "installer": "NO", "rights": "UNASSESSED",
-        "loaderAuthority": "UNASSESSED", "successor": "NO",
+        "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER",
+        "inheritedClasses": inherited,
+        "child": projection,
+        "networkAuthority": "FIXED_PUBLIC_WHEEL_BODY_ONLY",
+        "metadataGets": 0,
+        "localSemgrepGets": 0,
+        "supplierExecute": "NO",
+        "installer": "NO",
+        "rights": "UNASSESSED",
+        "loaderAuthority": "UNASSESSED",
+        "successor": "NO",
     }
-    print("FLITZ_PRIVATE_WHEEL_BODY_INVENTORY_WATCHDOG_R1 "
-          + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+    print(
+        "FLITZ_PRIVATE_WHEEL_BODY_INVENTORY_WATCHDOG_R1 " + json.dumps(receipt, sort_keys=True, separators=(",", ":"))
+    )
     return 0 if ok else 78
 
 
