@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '293affe90a3acc11db481c2f949153a8f952f235' &&
+      github.event.before == 'ee4b787cc9d469720a9bdab018c6fb5dd820b31c' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1563,6 +1563,7 @@ jobs:
                 _b18 = None
                 close = False
                 _b20 = None
+                old_binding_diagnostic = None
                 try:
                     _b21()
                     PH = "startup-fds"
@@ -1642,6 +1643,22 @@ jobs:
                     _a9(_b19)
                     body = stable(_b18, [(p, m, _a0) for p, _, m, _, _a0, _ in _a3])
                     PH = "old-stock-binding"
+                    old_binding_diagnostic = {
+                        "stockFiles": len(_b18),
+                        "stockBytes": sum(m[6] for m, _ in _b18.values()),
+                        "stableStockSHA256": body,
+                        "caStats": stats[0],
+                        "tlsMinimum": stats[1],
+                        "filesMatch": len(_b18) == 70,
+                        "bytesMatch": sum(m[6] for m, _ in _b18.values()) == 24278112,
+                        "stableMatch": body == "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662",
+                        "caMatch": stats[0] == {"x509": 112, "crl": 0, "x509_ca": 112},
+                        "tlsMatch": stats[1] == "SENTINEL_TLS12",
+                        "special": [
+                            {"role": role, "bytes": m[6], "sha256": digest}
+                            for role, (_, _, m, _, digest, _) in zip(("CA", "LOADER_CACHE", "OPENSSL_CONFIG"), _a3, strict=True)
+                        ],
+                    }
                     need(
                         len(_b18) == 70
                         and sum(m[6] for m, _ in _b18.values()) == 24278112
@@ -1722,6 +1739,8 @@ jobs:
                     "loaderAuthority": "UNASSESSED",
                     "successor": "NO",
                 }
+                if PH == "old-stock-binding" and _b20 is None and close and not _a5 and old_binding_diagnostic is not None:
+                    r["oldBindingDiagnostic"] = old_binding_diagnostic
                 print(
                     "FLITZ_DEVSKIM_HOSTED_SDK_T1_T2_STOCK_R1 "
                     + json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
@@ -1749,7 +1768,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 293affe90a3acc11db481c2f949153a8f952f235 ]] || hold provider
+          "$EXPECTED_PARENT" == ee4b787cc9d469720a9bdab018c6fb5dd820b31c ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1785,9 +1804,9 @@ jobs:
           shell_maps
           actor_digest(){
           local digest
-          [[ ${#FLITZ_DEVSKIM_SDK_STOCK_SOURCE} == 60552 ]] || hold source-extent
+          [[ ${#FLITZ_DEVSKIM_SDK_STOCK_SOURCE} == 61582 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == d4c3a42a49823670ca96850ac1c8064a42ee31aa2208c2ae3f01d3f2e05f1508 ]] || hold source-digest
+          [[ "$digest" == 759836708682918958bc905e266e95706281fa4533af570946e82ae933f29232 ]] || hold source-digest
           }
           readonly FLITZ_DEVSKIM_SDK_STOCK_SOURCE
           actor_digest
