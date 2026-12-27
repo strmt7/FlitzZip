@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import errno
+import hashlib
 import json
 import os
 import re
@@ -80,6 +81,17 @@ ARCHIVE_ROLE_PATHS = (
     "third_party/upstream/zstd/v1.5.7/zstd-v1.5.7.zip",
 )
 DIRECT_ROLE_PATHS = tuple(sorted(MANIFESTS | VENDOR_ROOTS))
+# Syft v1.57.2 directory resolver emits a chroot-rooted access path.
+# Only this measured exact alias is conditionally eligible. The authoritative
+# tracked LF blob is b0241b0430784073a97fb5f03e07d21a05f09c2f; the second extent/hash
+# is the deterministic CRLF checkout of exactly that same public source.
+OBSERVED_ALIAS_ROLE = ".github/requirements/requirements-semgrep-linux.txt"
+OBSERVED_ALIAS_URI = "/" + OBSERVED_ALIAS_ROLE
+OBSERVED_ALIAS_NATIVE = "b0241b0430784073a97fb5f03e07d21a05f09c2f"
+OBSERVED_ALIAS_BODIES = {
+    80779: "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49",
+    81781: "aea8b681e66298fb64081587cccb7d866eb5d320c5dc96b5616602444895d3ab",
+}
 ROLE_PATH_REASONS = frozenset(
     (
         "ROLE_PATH_MALFORMED",
@@ -117,6 +129,7 @@ REASONS = frozenset(
         "LOCATION",
         "ROLE_PATH",
         "ROLE_METADATA",
+        "ROLE_BODY",
         "PLACEHOLDER_REGION",
         "RULE_RESULT_JOIN",
         "LOCATOR_CAP",
@@ -280,9 +293,11 @@ def role_path_refusal(value: str) -> str:
     return "ROLE_PATH_OTHER"
 
 
-def role_path(uri: object, root: Path) -> str:
+def role_path(uri: object, root: Path, *, observed_alias: bool = False) -> str:
     need(type(uri) is str and 0 < len(uri) <= 1024, "ROLE_PATH")
     need(root.is_absolute(), "ROOT")
+    if observed_alias and uri == OBSERVED_ALIAS_URI:
+        return OBSERVED_ALIAS_ROLE
     value = uri
     prefix = str(root) + "/"
     if value.startswith(prefix):
@@ -294,7 +309,7 @@ def role_path(uri: object, root: Path) -> str:
     return value
 
 
-def project_rows(rules: list, results: list, root: Path) -> list[dict]:
+def project_rows(rules: list, results: list, root: Path, *, observed_alias: bool = False) -> list[dict]:
     need(len(results) <= MAX_LOCATORS, "LOCATOR_CAP")
     rule_ids = set()
     for rule in rules:
@@ -317,7 +332,7 @@ def project_rows(rules: list, results: list, root: Path) -> list[dict]:
         location = exact_fields(row["locations"][0], ("physicalLocation",))
         physical = exact_fields(location["physicalLocation"], ("artifactLocation", "region"))
         artifact = exact_fields(physical["artifactLocation"], ("uri",))
-        relative = role_path(artifact["uri"], root)
+        relative = role_path(artifact["uri"], root, observed_alias=observed_alias)
         region = exact_fields(physical["region"], ("startLine", "startColumn", "endLine", "endColumn"))
         # Grype v0.122.1 intentionally supplies 1/1/1/1 when no source line is known.
         need(all(type(x) is int and x == 1 for x in region.values()), "PLACEHOLDER_REGION")
@@ -360,16 +375,26 @@ def role_metadata(root: Path, relative: str) -> tuple:
     return tuple(stamps)
 
 
-def read_exact(fd: int, extent: int) -> bytes:
+def read_exact(fd: int, extent: int, *, reason: str = "REPORT_REPEAT") -> bytes:
     parts = []
     remaining = extent
     while remaining:
         part = os.read(fd, min(65536, remaining))
-        need(0 < len(part) <= remaining, "REPORT_REPEAT")
+        need(0 < len(part) <= remaining, reason)
         parts.append(part)
         remaining -= len(part)
-    need(os.read(fd, 1) == b"", "REPORT_REPEAT")
+    need(os.read(fd, 1) == b"", reason)
     return b"".join(parts)
+
+
+def observed_alias_body(fd: int, stamp: tuple[int, ...]) -> bytes:
+    need(mark(os.fstat(fd)) == stamp, "ROLE_METADATA")
+    extent = stamp[6]
+    need(extent in OBSERVED_ALIAS_BODIES, "ROLE_BODY")
+    raw = read_exact(fd, extent, reason="ROLE_BODY")
+    need(hashlib.sha256(raw).hexdigest() == OBSERVED_ALIAS_BODIES[extent], "ROLE_BODY")
+    need(mark(os.fstat(fd)) == stamp, "ROLE_METADATA")
+    return raw
 
 
 def close_known(fd: int) -> bool:
@@ -399,7 +424,7 @@ def receipt(outcome: object, state: str, reason: str, count: int | None, rows: l
 
 
 def observe(root: Path, outcome: str) -> dict:
-    owners = [None, None]
+    owners = [None, None, None]
     rows = []
     count = None
     state, reason = "HOLD", "UNCLASSIFIED"
@@ -431,14 +456,31 @@ def observe(root: Path, outcome: str) -> dict:
         raw = read_exact(fd, row.st_size)
         rules, results = report_body(raw)
         count = len(results)
-        rows = project_rows(rules, results, root)
+        rows = project_rows(rules, results, root, observed_alias=True)
         hydrated = {path: role_metadata(root, path) for path in sorted({item["path"] for item in rows})}
+        alias_present = any(
+            result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == OBSERVED_ALIAS_URI
+            for result in results
+        )
+        if alias_present:
+            alias_stamp = hydrated[OBSERVED_ALIAS_ROLE][-1]
+            owners[2] = os.open(
+                OBSERVED_ALIAS_ROLE,
+                os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK,
+                dir_fd=root_fd,
+            )
+            alias_fd = owners[2]
+            alias_raw = observed_alias_body(alias_fd, alias_stamp)
+            need(role_metadata(root, OBSERVED_ALIAS_ROLE) == hydrated[OBSERVED_ALIAS_ROLE], "ROLE_METADATA")
         os.lseek(fd, 0, os.SEEK_SET)
         need(
             read_exact(fd, row.st_size) == raw
             and mark(os.fstat(fd)) == stamp == mark(os.stat(REPORT, dir_fd=root_fd, follow_symlinks=False)),
             "REPORT_REPEAT",
         )
+        if alias_present:
+            os.lseek(alias_fd, 0, os.SEEK_SET)
+            need(observed_alias_body(alias_fd, alias_stamp) == alias_raw, "ROLE_BODY")
         need(mark(os.fstat(root_fd)) == root_mark == mark(root.lstat()), "ROOT")
         need(all(role_metadata(root, path) == value for path, value in hydrated.items()), "ROLE_METADATA")
         state = "LOCATORS_OBSERVED" if rows else "NO_ROWS"
@@ -449,7 +491,7 @@ def observe(root: Path, outcome: str) -> dict:
     except (OSError, ValueError, RecursionError, OverflowError, TypeError, IndexError):
         rows = []
     finally:
-        for slot in (1, 0):
+        for slot in (2, 1, 0):
             fd = owners[slot]
             owners[slot] = None
             if fd is not None:
