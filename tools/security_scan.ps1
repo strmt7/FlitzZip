@@ -638,7 +638,8 @@ function Test-GuiSecurityResultPolicy {
     }
     $find = Get-VerificationBody $routes 'const ArchiveRoute* route_for('
     $lookup = Get-VerificationBody $routes 'ArchiveVerifier archive_verifier_for('
-    if ($find -cne ('const auto match = std::ranges::find(kArchiveRoutes, format, &ArchiveRoute::format); ' +
+    if ($find -cne ('if (store_candidate_disables_archive_format(format)) return nullptr; ' +
+            'const auto match = std::ranges::find(kArchiveRoutes, format, &ArchiveRoute::format); ' +
             'return match == kArchiveRoutes.end() ? nullptr : &*match;') -or
         $lookup -cne 'const auto* route = route_for(format); return route ? route->verify : nullptr;') {
         throw 'Security-page archive validation lost route lookup.'

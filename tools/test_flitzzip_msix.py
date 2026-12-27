@@ -819,8 +819,15 @@ class MsixDevelopmentTests(unittest.TestCase):
 
         def info(mode, ctime, birth, inode=11, extent=data_extent):
             return SimpleNamespace(
-                st_dev=7, st_ino=inode, st_mode=mode, st_nlink=1, st_size=extent,
-                st_mtime_ns=31, st_ctime_ns=ctime, st_birthtime_ns=birth, st_file_attributes=32,
+                st_dev=7,
+                st_ino=inode,
+                st_mode=mode,
+                st_nlink=1,
+                st_size=extent,
+                st_mtime_ns=31,
+                st_ctime_ns=ctime,
+                st_birthtime_ns=birth,
+                st_file_attributes=32,
             )
 
         named = info(stat.S_IFREG | 0o777, 17, 17)
@@ -870,8 +877,15 @@ class MsixDevelopmentTests(unittest.TestCase):
 
         def info(mode, ctime, birth, inode=11, extent=data_extent):
             return SimpleNamespace(
-                st_dev=7, st_ino=inode, st_mode=mode, st_nlink=1, st_size=extent,
-                st_mtime_ns=31, st_ctime_ns=ctime, st_birthtime_ns=birth, st_file_attributes=32,
+                st_dev=7,
+                st_ino=inode,
+                st_mode=mode,
+                st_nlink=1,
+                st_size=extent,
+                st_mtime_ns=31,
+                st_ctime_ns=ctime,
+                st_birthtime_ns=birth,
+                st_file_attributes=32,
             )
 
         named = info(stat.S_IFREG | 0o777, 17, 17)
