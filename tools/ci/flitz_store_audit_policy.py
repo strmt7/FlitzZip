@@ -313,6 +313,135 @@ def validate_method_plan(
     return actual_sha256
 
 
+GRAPHICS_SCHEMA = "flitz.store-audit-synthetic-hardware-receipt/1"
+GRAPHICS_ROLE = "HARDWARE_OS_SCOPE"
+GRAPHICS_LEVELS = ("9_1", "9_2", "9_3", "10_0", "10_1", "11_0", "11_1", "12_0", "12_1", "12_2")
+GRAPHICS_FACTS = (
+    "sourceFeatureCensus",
+    "runtimeFeatureCensus",
+    "launchProbe",
+    "providerExplicit",
+    "requirementsMessage",
+    "cpuFallbackParity",
+    "oldFeatureOutput",
+    "oldFeatureMessage",
+    "oldFeatureRetirement",
+)
+GRAPHICS_STATES = ("PASS", "FAIL", "HOLD", "UNASSESSED", "NOT_APPLICABLE")
+
+
+def graphics_decision(value: object) -> tuple[contract.Status, str]:
+    # This is an authored synthetic producer relation only. A fact is not
+    # a real adapter, test machine, GPU dispatch, supported API or WACK result.
+    fields = {
+        *GRAPHICS_FACTS,
+        "applicability",
+        "declaredMinFeature",
+        "hardwareFeature",
+        "warpFeature",
+        "provider",
+        "oldFeatureScenario",
+        "oldFeatureProvider",
+    }
+    contract.need(type(value) is dict and set(value) == fields, "AUDIT_GRAPHICS_FIELDS")
+
+    def one(name, allowed):
+        item = value[name]
+        contract.need(type(item) is str and item in allowed, "AUDIT_GRAPHICS_ENUM")
+        return item
+
+    scope = one("applicability", ("APPLIES", "PROVEN_ABSENT", "UNASSESSED"))
+    levels = (*GRAPHICS_LEVELS, "NONE", "UNASSESSED")
+    minimum, hardware, warp = (one(name, levels) for name in ("declaredMinFeature", "hardwareFeature", "warpFeature"))
+    provider = one("provider", ("HARDWARE_D3D", "WARP_D3D", "CPU_ONLY", "GRACEFUL_REFUSAL", "UNASSESSED"))
+    old = one(
+        "oldFeatureScenario", ("RENDERED_D3D", "CPU_FALLBACK", "GRACEFUL_REFUSAL", "NOT_APPLICABLE", "UNASSESSED")
+    )
+    old_provider = one("oldFeatureProvider", ("HARDWARE_D3D", "WARP_D3D", "CPU_ONLY", "NONE", "UNASSESSED"))
+    facts = {name: one(name, GRAPHICS_STATES) for name in GRAPHICS_FACTS}
+    bad = contract.Status.FAIL, "GRAPHICS_EXPLICIT_DEFECT"
+    held = contract.Status.HOLD, "GRAPHICS_EVIDENCE_INCOMPLETE"
+    good = contract.Status.PASS, "GRAPHICS_SYNTHETIC_PROFILE_PASS"
+    if "FAIL" in facts.values():
+        return bad
+    if scope == "UNASSESSED":
+        return held
+    required = ("sourceFeatureCensus", "runtimeFeatureCensus")
+    if scope == "PROVEN_ABSENT":
+        # A required hardware row is not itself N/A. Both independent
+        # complete feature censuses must support the narrowly absent D3D lane.
+        if (minimum, hardware, warp, provider, old, old_provider) != (
+            "NONE",
+            "NONE",
+            "NONE",
+            "CPU_ONLY",
+            "NOT_APPLICABLE",
+            "NONE",
+        ):
+            return bad
+        if any(facts[name] != "NOT_APPLICABLE" for name in GRAPHICS_FACTS if name not in required):
+            return bad
+        if any(facts[name] == "NOT_APPLICABLE" for name in required):
+            return bad
+        return good if all(facts[name] == "PASS" for name in required) else held
+    if minimum == "NONE" or old == "NOT_APPLICABLE":
+        return bad
+    if "UNASSESSED" in (minimum, hardware, warp, provider, old, old_provider):
+        return held
+    required += ("launchProbe", "providerExplicit", "oldFeatureRetirement")
+    optional = set()
+    absent = set()
+    if provider in ("HARDWARE_D3D", "WARP_D3D"):
+        # The selected provider must itself meet the declared minimum. WARP
+        # is independent of observed hardware, even if both are available.
+        observed = hardware if provider == "HARDWARE_D3D" else warp
+        if observed == "NONE" or GRAPHICS_LEVELS.index(observed) < GRAPHICS_LEVELS.index(minimum):
+            return bad
+        absent.add("cpuFallbackParity")
+        if provider == "WARP_D3D" and (
+            hardware == "NONE" or GRAPHICS_LEVELS.index(hardware) < GRAPHICS_LEVELS.index(minimum)
+        ):
+            required += ("requirementsMessage",)
+        else:
+            optional.add("requirementsMessage")
+    elif provider == "CPU_ONLY":
+        required += ("requirementsMessage", "cpuFallbackParity")
+    elif provider == "GRACEFUL_REFUSAL":
+        required += ("requirementsMessage",)
+        absent.add("cpuFallbackParity")
+    else:
+        return held
+    if old == "RENDERED_D3D":
+        if minimum != "9_1" or old_provider not in ("HARDWARE_D3D", "WARP_D3D"):
+            return bad
+        required += ("oldFeatureOutput",)
+        optional.add("oldFeatureMessage")
+    elif old == "CPU_FALLBACK":
+        if old_provider != "CPU_ONLY":
+            return bad
+        required += ("oldFeatureOutput", "oldFeatureMessage")
+    elif old == "GRACEFUL_REFUSAL":
+        if old_provider != "NONE":
+            return bad
+        required += ("oldFeatureMessage",)
+        absent.add("oldFeatureOutput")
+    else:
+        return held
+    contract.need(set(required) | optional | absent == set(GRAPHICS_FACTS), "AUDIT_GRAPHICS_FACT_PLAN")
+    contract.need(
+        not (set(required) & optional or set(required) & absent or optional & absent), "AUDIT_GRAPHICS_FACT_ALIAS"
+    )
+    if any(facts[name] != "NOT_APPLICABLE" for name in absent) or any(
+        facts[name] == "NOT_APPLICABLE" for name in required
+    ):
+        return bad
+    if any(facts[name] != "PASS" for name in required) or any(
+        facts[name] not in ("PASS", "NOT_APPLICABLE") for name in optional
+    ):
+        return held
+    return good
+
+
 def content_decision(
     ctx: contract.AuditContext,
     row: PolicyRow,
@@ -323,10 +452,13 @@ def content_decision(
     contract.check_evidence(ctx, pin, entry)
     contract.need(row.producer == "CONTENT" and row.role == pin.role, "AUDIT_CONTENT_ROLE")
     obj = decode_json(entry.raw, depth_cap=2, arrays=False)
+    ordinary_fields = {"schema", "context", "role", "method_sha256", "origin", "applicability", "checks"}
+    contract.need(type(obj) is dict, "AUDIT_CONTENT_CONTEXT")
+    hardware = row.role == GRAPHICS_ROLE
+    legacy = obj.get("schema") == CONTENT_SCHEMA and set(obj) == ordinary_fields
+    typed_graphics = hardware and obj.get("schema") == GRAPHICS_SCHEMA and set(obj) == ordinary_fields | {"graphics"}
     contract.need(
-        type(obj) is dict
-        and set(obj) == {"schema", "context", "role", "method_sha256", "origin", "applicability", "checks"}
-        and obj["schema"] == CONTENT_SCHEMA
+        (legacy or typed_graphics)
         and obj["context"] == contract.context_dict(ctx)
         and obj["role"] == row.role
         and obj["method_sha256"] == pin.method_sha256
@@ -363,6 +495,17 @@ def content_decision(
         status, reason = contract.Status.UNASSESSED, "CHECK_UNASSESSED"
     else:
         status, reason = contract.Status.PASS, "ALL_SYNTHETIC_CHECKS_PASS"
+    if hardware:
+        graphics_status, graphics_reason = (
+            graphics_decision(obj["graphics"])
+            if typed_graphics
+            else (contract.Status.HOLD, "GRAPHICS_LEGACY_FACTS_ABSENT")
+        )
+        if status is not contract.Status.FAIL and (
+            graphics_status is contract.Status.FAIL
+            or (graphics_status is contract.Status.HOLD and status is not contract.Status.HOLD)
+        ):
+            status, reason = graphics_status, graphics_reason
     return contract.EvidenceDecision(
         row.role, status, reason, contract.context_sha256(ctx), pin.method_sha256, pin.sha256
     )

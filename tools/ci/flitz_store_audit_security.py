@@ -480,21 +480,44 @@ def sac(_ctx: audit.AuditContext, facts: object) -> tuple[audit.Status, str]:
     return passed("SEC_SAC_LOCAL_ON_SCENARIOS")
 
 
-def wack(_ctx: audit.AuditContext, facts: object) -> tuple[audit.Status, str]:
-    obj, common = check_common(
-        facts,
-        (
-            "profile",
-            "uwp_component_count",
-            "actual_test_rows",
-            "required_catalog_bound",
-            "optional_warning_count",
-            "optional_warnings_reviewed",
-            "registry_service_driver_creations",
-            "known_clean_test_session",
-            "no_policy_settings_or_submission",
-        ),
+WACK_HOST_SCHEMA = "flitz.store-audit-wack-synthetic-host/1"
+WACK_HOST_FLAGS = (
+    "supported_windows11",
+    "exact_sdk_and_wack_tool_held",
+    "sdk_and_wack_rights_eligible",
+    "admin_token_observed",
+    "active_user_session",
+    "session_zero_excluded",
+    "development_enabled_in_disposable_test",
+    "clean_disposable_host",
+    "documented_prerequisites_only",
+    "no_owner_or_trust_mutation",
+)
+WACK_HOST_FIELDS = (
+    "host_schema",
+    "observed_os_profile",
+    "host_profile_sha256",
+    "sdk_profile_sha256",
+    "wack_tool_sha256",
+    "package_sha256",
+    *WACK_HOST_FLAGS,
+)
+
+
+def wack(ctx: audit.AuditContext, facts: object) -> tuple[audit.Status, str]:
+    prior_fields = (
+        "profile",
+        "uwp_component_count",
+        "actual_test_rows",
+        "required_catalog_bound",
+        "optional_warning_count",
+        "optional_warnings_reviewed",
+        "registry_service_driver_creations",
+        "known_clean_test_session",
+        "no_policy_settings_or_submission",
     )
+    legacy = type(facts) is dict and set(facts) == set(COMMON_FACTS + prior_fields)
+    obj, common = check_common(facts, prior_fields if legacy else prior_fields + WACK_HOST_FIELDS)
     profile = enum(obj["profile"], ("DESKTOP_BRIDGE", "DESKTOP_BRIDGE_WITH_UWP"))
     uwp = count(obj["uwp_component_count"], 4096)
     audit.need((profile == "DESKTOP_BRIDGE") == (uwp == 0), "SEC_WACK_PROFILE")
@@ -519,6 +542,38 @@ def wack(_ctx: audit.AuditContext, facts: object) -> tuple[audit.Status, str]:
     registry = count(obj["registry_service_driver_creations"])
     if "FAIL" in results or registry or not protected:
         return fail("SEC_WACK_POLICY_OR_TEST_DEFECT")
+    # Legacy synthetic WACK records can report a defect, but the general
+    # clean-session boolean alone cannot qualify even a synthetic host.
+    if legacy:
+        return hold("SEC_WACK_EXPLICIT_HOST_FACTS_ABSENT")
+    audit.need(
+        obj["host_schema"] == WACK_HOST_SCHEMA
+        and type(obj["observed_os_profile"]) is str
+        and obj["observed_os_profile"] == ctx.os_profile,
+        "SEC_WACK_HOST_CONTEXT",
+    )
+    if ctx.shadow.phase is audit.shadow.Phase.PREPACK:
+        # A typed PREPACK body can only bind the exact unproduced sentinel.
+        # The outer phase gate still returns SEC_ARTIFACT_UNPRODUCED HOLD
+        # on any nonfailure. Never substitute a fictitious package digest.
+        audit.need(
+            type(obj["package_sha256"]) is str and obj["package_sha256"] == ctx.artifact_sha256 == "UNPRODUCED",
+            "SEC_WACK_PREPACK_ARTIFACT",
+        )
+    else:
+        audit.need(
+            audit.digest(obj["package_sha256"], "SEC_WACK_PACKAGE_DIGEST") == ctx.artifact_sha256,
+            "SEC_WACK_HOST_CONTEXT",
+        )
+    # The producer's fixed synthetic digests are bound by the held evidence
+    # envelope. They are not authentication of a real machine or SDK.
+    for field in ("host_profile_sha256", "sdk_profile_sha256", "wack_tool_sha256"):
+        audit.digest(obj[field], "SEC_WACK_STOCK_DIGEST")
+    host = bool_fields(obj, WACK_HOST_FLAGS)
+    if not obj["no_owner_or_trust_mutation"]:
+        return fail("SEC_WACK_OWNER_OR_TRUST_MUTATION")
+    if not all(host):
+        return hold("SEC_WACK_HOST_PRECONDITIONS_INCOMPLETE")
     if (
         not common
         or not catalogue

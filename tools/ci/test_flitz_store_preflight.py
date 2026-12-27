@@ -237,7 +237,7 @@ class PreflightTests(unittest.TestCase):
                     self.assertEqual(value["sourceAuthority"], "EXTERNAL_PRECONDITION")
                     self.assertEqual(value["physicalAuthority"], "EXTERNAL_PRECONDITION")
                     self.assertEqual(value["sharedRoles"], 18)
-                    self.assertEqual(value["sharedBytes"], 361605)
+                    self.assertEqual(value["sharedBytes"], 379950)
                     self.assertEqual(value["policyRows"], 47)
                     self.assertEqual(value["policySHA256"], digest(self.policy))
                     self.assertEqual(value["sharedRosterSHA256"], digest(canonical(preflight.SHARED_ROLES)))
