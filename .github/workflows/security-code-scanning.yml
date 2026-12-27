@@ -1989,7 +1989,8 @@ jobs:
         shell: bash
         run: |
           rc=0
-          python -m unittest tools.test_redact_trufflehog tools.test_gitleaks_policy >/dev/null 2>&1 || rc=$?
+          python -m unittest tools.test_redact_trufflehog tools.test_gitleaks_policy \
+            tools.test_gitleaks_report_observation >/dev/null 2>&1 || rc=$?
           printf 'Secret report safety tests exit: %d\n' "$rc"
           exit "$rc"
       - name: Run Gitleaks against git history
@@ -1998,11 +1999,18 @@ jobs:
         run: |
           set -euo pipefail
           rc=0
+          before=HOLD
+          before="$(python -I -S -B tools/gitleaks_report_observation.py before git 2>/dev/null)" || before=HOLD
           docker run --rm \
             -v "$PWD:/repo" \
             -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb \
             git . --config .github/gitleaks.toml --redact --verbose --exit-code 1 --report-format json --report-path reports/secrets/gitleaks-git.json >/dev/null 2>&1 || rc=$?
+          diagnostic_rc=0
+          python -I -S -B tools/gitleaks_report_observation.py after git "$rc" "$before" 2>/dev/null || diagnostic_rc=$?
+          if (( diagnostic_rc != 0 )); then
+            printf '%s%d%s\n' 'GITLEAKS_REPORT_OBSERVATION {"coverage":"UNASSESSED","lane":"git","reason":"PRODUCER_FAILED","reportPresence":"UNASSESSED","reportedCount":null,"scannerExitPreserved":true,"scannerRc":' "$rc" ',"state":"HOLD"}'
+          fi
           printf 'Gitleaks git exit: %d\n' "$rc"
           exit "$rc"
       - name: Run Gitleaks against working tree
@@ -2011,11 +2019,18 @@ jobs:
         run: |
           set -euo pipefail
           rc=0
+          before=HOLD
+          before="$(python -I -S -B tools/gitleaks_report_observation.py before dir 2>/dev/null)" || before=HOLD
           docker run --rm \
             -v "$PWD:/repo" \
             -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb \
             dir . --config .github/gitleaks.toml --redact --verbose --exit-code 1 --report-format json --report-path reports/secrets/gitleaks-dir.json >/dev/null 2>&1 || rc=$?
+          diagnostic_rc=0
+          python -I -S -B tools/gitleaks_report_observation.py after dir "$rc" "$before" 2>/dev/null || diagnostic_rc=$?
+          if (( diagnostic_rc != 0 )); then
+            printf '%s%d%s\n' 'GITLEAKS_REPORT_OBSERVATION {"coverage":"UNASSESSED","lane":"dir","reason":"PRODUCER_FAILED","reportPresence":"UNASSESSED","reportedCount":null,"scannerExitPreserved":true,"scannerRc":' "$rc" ',"state":"HOLD"}'
+          fi
           printf 'Gitleaks dir exit: %d\n' "$rc"
           exit "$rc"
       - name: Run TruffleHog against git history
