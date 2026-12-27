@@ -113,11 +113,48 @@ def _git_file_stamp(info: os.stat_result) -> tuple:
     )
 
 
+def _git_windows_views() -> bool:
+    return os.name == "nt"
+
+
+def _git_file_view(info: os.stat_result, windows: bool) -> tuple[tuple, int | None]:
+    stamp = _git_file_stamp(info)
+    if not windows:
+        return stamp, None
+    birthtime = getattr(info, "st_birthtime_ns", None)
+    if type(birthtime) is not int or type(stamp[8]) is not int:
+        raise ValueError("Git source proof Windows birthtime metadata required")
+    return stamp, birthtime
+
+
+def _git_view_relation(named: tuple, held: tuple, windows: bool) -> str:
+    """Compare exact common fields without conflating Windows time views."""
+    if not windows:
+        return "match" if named == held else "stamp"
+    named_stamp, named_birth = named
+    held_stamp, held_birth = held
+    # CPython Windows path stat exposes birthtime as ctime, whereas held
+    # fstat retains ChangeTime. Both independently expose CreationTime.
+    if (
+        type(named_birth) is not int
+        or type(held_birth) is not int
+        or type(named_stamp[8]) is not int
+        or type(held_stamp[8]) is not int
+        or named_birth != held_birth
+        or named_stamp[8] != named_birth
+    ):
+        return "birthtime"
+    if named_stamp[:8] != held_stamp[:8] or named_stamp[9] != held_stamp[9]:
+        return "stamp"
+    return "match"
+
+
 def git_exact_input(root: Path, name: str, extent: int, expected_sha256: str) -> bytes:
     """Bound and repeat one exact held body; never normalize Git bytes or execute them.
 
-    The caller supplies only the independently frozen role extent/hash. On Windows,
-    path/CRT metadata is not native FileId or adversarial namespace/loader custody.
+    The caller supplies only the independently frozen role extent/hash. Windows
+    named and held ctime are distinct observed views, each repeated in full.
+    Path/CRT metadata is not native FileId or adversarial namespace/loader custody.
     """
     if (
         type(extent) is not int
@@ -127,7 +164,9 @@ def git_exact_input(root: Path, name: str, extent: int, expected_sha256: str) ->
     ):
         raise ValueError("Git source proof input pin invalid")
     path = input_path(root, name)
-    before = _git_file_stamp(path.lstat())
+    windows = _git_windows_views()
+    named_view = _git_file_view(path.lstat(), windows)
+    before = named_view[0]
     if before[6] != extent:
         raise ValueError("Git source proof input extent differs")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
@@ -136,8 +175,12 @@ def git_exact_input(root: Path, name: str, extent: int, expected_sha256: str) ->
     try:
         if os.get_inheritable(fd):
             raise ValueError("Git source proof held identity differs class=inheritable")
-        held = _git_file_stamp(os.fstat(fd))
-        if held != before:
+        held_view = _git_file_view(os.fstat(fd), windows)
+        held = held_view[0]
+        relation = _git_view_relation(named_view, held_view, windows)
+        if relation == "birthtime":
+            raise ValueError("Git source proof held identity differs class=birthtime")
+        if relation != "match":
             # Bits follow the exact stamp order: dev, ino, mode, uid, gid,
             # nlink, size, mtime_ns, ctime_ns, attributes. No values are emitted.
             mask = sum(
@@ -152,10 +195,12 @@ def git_exact_input(root: Path, name: str, extent: int, expected_sha256: str) ->
             if not part:
                 raise ValueError("Git source proof incomplete body")
             result.extend(part)
-        if os.read(fd, 1) or _git_file_stamp(os.fstat(fd)) != before:
+        if os.read(fd, 1) or _git_file_view(os.fstat(fd), windows) != held_view:
             raise ValueError("Git source proof held extent changed")
         if hashlib.sha256(result).hexdigest() != expected_sha256:
             raise ValueError("Git source proof body digest mismatch")
+        if windows and (input_path(root, name) != path or _git_file_view(path.lstat(), windows) != named_view):
+            raise ValueError("Git source proof first named identity changed")
         if os.lseek(fd, 0, os.SEEK_SET) != 0:
             raise ValueError("Git source proof repeat position")
         at = 0
@@ -164,9 +209,9 @@ def git_exact_input(root: Path, name: str, extent: int, expected_sha256: str) ->
             if not part or part != result[at : at + len(part)]:
                 raise ValueError("Git source proof repeat differs")
             at += len(part)
-        if os.read(fd, 1) or _git_file_stamp(os.fstat(fd)) != before:
+        if os.read(fd, 1) or _git_file_view(os.fstat(fd), windows) != held_view:
             raise ValueError("Git source proof repeat extent changed")
-        if input_path(root, name) != path or _git_file_stamp(path.lstat()) != before:
+        if input_path(root, name) != path or _git_file_view(path.lstat(), windows) != named_view:
             raise ValueError("Git source proof named identity changed")
         return bytes(result)
     finally:

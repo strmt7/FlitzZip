@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -350,6 +351,7 @@ class VendorGitSchemaTests(unittest.TestCase):
             held = tuple(value ^ 1 if changed & (1 << ordinal) else value for ordinal, value in enumerate(named))
             with (
                 self.subTest(mask=changed),
+                patch.object(imports, "_git_windows_views", return_value=False),
                 patch.object(imports, "_git_file_stamp", side_effect=[named, held]),
                 patch.object(imports.os, "read", side_effect=AssertionError("unexpected body read")),
                 patch.object(imports.os, "close", wraps=imports.os.close) as closed,
@@ -361,6 +363,7 @@ class VendorGitSchemaTests(unittest.TestCase):
             closed.assert_called_once()
         with (
             patch.object(imports.os, "get_inheritable", return_value=True),
+            patch.object(imports, "_git_windows_views", return_value=False),
             patch.object(imports, "_git_file_stamp", return_value=named) as stamp,
             patch.object(imports.os, "fstat", side_effect=AssertionError("unexpected held metadata")),
             patch.object(imports.os, "read", side_effect=AssertionError("unexpected body read")),
@@ -369,6 +372,116 @@ class VendorGitSchemaTests(unittest.TestCase):
         ):
             imports.git_exact_input(self.root, relative, len(data), digest)
         stamp.assert_called_once()
+        closed.assert_called_once()
+
+    def test_v2_windows_exact_cross_view_relation(self) -> None:
+        named_stamp = (1, 2, 0o100644, 0, 0, 1, 7, 10, 20, 0)
+        held_stamp = (*named_stamp[:8], 30, named_stamp[9])
+        named = (named_stamp, 20)
+        held = (held_stamp, 20)
+        self.assertEqual(imports._git_view_relation(named, held, True), "match")
+        self.assertEqual(imports._git_view_relation((named_stamp, None), (held_stamp, None), False), "stamp")
+        self.assertEqual(imports._git_view_relation((named_stamp, None), (named_stamp, None), False), "match")
+        for ordinal in range(10):
+            if ordinal == 8:
+                continue
+            mutant = tuple(value ^ 1 if index == ordinal else value for index, value in enumerate(held_stamp))
+            with self.subTest(ordinal=ordinal):
+                self.assertEqual(imports._git_view_relation(named, (mutant, 20), True), "stamp")
+        for left, right in (
+            ((named_stamp, None), held),
+            (named, (held_stamp, None)),
+            ((named_stamp, True), held),
+            (named, (held_stamp, "20")),
+            ((named_stamp, 21), (held_stamp, 21)),
+            (named, (held_stamp, 21)),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertEqual(imports._git_view_relation(left, right, True), "birthtime")
+        with patch.object(imports, "_git_file_stamp", return_value=named_stamp):
+            self.assertEqual(imports._git_file_view(SimpleNamespace(st_birthtime_ns=20), True), named)
+            self.assertEqual(imports._git_file_view(SimpleNamespace(), False), (named_stamp, None))
+            for info in (SimpleNamespace(), SimpleNamespace(st_birthtime_ns=True)):
+                with self.assertRaisesRegex(ValueError, "Windows birthtime metadata required"):
+                    imports._git_file_view(info, True)
+
+    def test_v2_windows_independent_full_same_view_repeats(self) -> None:
+        data = b"fixture LF\n"
+        path, relative = self.ordinary(data)
+        digest = hashlib.sha256(data).hexdigest()
+        named_stamp = (1, 2, 0o100644, 0, 0, 1, len(data), 10, 20, 0)
+        held_stamp = (*named_stamp[:8], 30, named_stamp[9])
+        named = (named_stamp, 20)
+        held = (held_stamp, 20)
+        held_ctime = ((*held_stamp[:8], 31, held_stamp[9]), 20)
+        named_ctime = ((*named_stamp[:8], 21, named_stamp[9]), 20)
+        held_birth = (held_stamp, 21)
+        named_birth = (named_stamp, 21)
+        with (
+            patch.object(imports, "_git_windows_views", return_value=True),
+            patch.object(imports, "_git_file_view", side_effect=[named, held, held, named, held, named]) as views,
+            patch.object(imports.os, "close", wraps=imports.os.close) as closed,
+        ):
+            self.assertEqual(imports.git_exact_input(self.root, relative, len(data), digest), data)
+        self.assertEqual(views.call_count, 6)
+        closed.assert_called_once()
+        for views, reason in (
+            ([named, held, held_ctime], "held extent changed"),
+            ([named, held, held_birth], "held extent changed"),
+            ([named, held, held, named, held_ctime], "repeat extent changed"),
+            ([named, held, held, named, held_birth], "repeat extent changed"),
+            ([named, held, held, named, held, named_ctime], "named identity changed"),
+            ([named, held, held, named, held, named_birth], "named identity changed"),
+        ):
+            with (
+                self.subTest(reason=reason, views=views),
+                patch.object(imports, "_git_windows_views", return_value=True),
+                patch.object(imports, "_git_file_view", side_effect=views),
+                patch.object(imports.os, "close", wraps=imports.os.close) as closed,
+                self.assertRaisesRegex(ValueError, reason),
+            ):
+                imports.git_exact_input(self.root, relative, len(data), digest)
+            closed.assert_called_once()
+        # A first named-view change must stop before seeking or reading again.
+        for changed in (named_ctime, named_birth):
+            with (
+                self.subTest(first_named=changed),
+                patch.object(imports, "_git_windows_views", return_value=True),
+                patch.object(imports, "_git_file_view", side_effect=[named, held, held, changed]) as views,
+                patch.object(imports.os, "read", wraps=imports.os.read) as reads,
+                patch.object(imports.os, "lseek", wraps=imports.os.lseek) as seeks,
+                patch.object(imports.os, "close", wraps=imports.os.close) as closed,
+                self.assertRaisesRegex(ValueError, "first named identity changed"),
+            ):
+                imports.git_exact_input(self.root, relative, len(data), digest)
+            self.assertEqual(views.call_count, 4)
+            self.assertEqual(reads.call_count, 2)
+            seeks.assert_not_called()
+            closed.assert_called_once()
+        other = path.with_name("not-the-original.txt")
+        other.write_bytes(data)
+        with (
+            patch.object(imports, "_git_windows_views", return_value=True),
+            patch.object(imports, "input_path", side_effect=[path, other]),
+            patch.object(imports, "_git_file_view", side_effect=[named, held, held]) as views,
+            patch.object(imports.os, "read", wraps=imports.os.read) as reads,
+            patch.object(imports.os, "lseek", wraps=imports.os.lseek) as seeks,
+            patch.object(imports.os, "close", wraps=imports.os.close) as closed,
+            self.assertRaisesRegex(ValueError, "first named identity changed"),
+        ):
+            imports.git_exact_input(self.root, relative, len(data), digest)
+        self.assertEqual(views.call_count, 3)
+        self.assertEqual(reads.call_count, 2)
+        seeks.assert_not_called()
+        closed.assert_called_once()
+        with (
+            patch.object(imports, "_git_windows_views", return_value=True),
+            patch.object(imports, "_git_file_view", side_effect=[named, held_birth]),
+            patch.object(imports.os, "read", side_effect=AssertionError("unexpected body read")),
+            patch.object(imports.os, "close", wraps=imports.os.close) as closed,
+            self.assertRaisesRegex(ValueError, "^Git source proof held identity differs class=birthtime$"),
+        ):
+            imports.git_exact_input(self.root, relative, len(data), digest)
         closed.assert_called_once()
 
     def test_v2_hardlink_refusal(self) -> None:
