@@ -1156,3 +1156,7 @@ Store certification, publication or submission. The original source is
 subject to the existing repository license and commercial permission terms;
 this engineering observation does not grant third-party rights, determine
 ownership or replace independent package and runtime qualification.
+
+### Original Store candidate bounded producers and private materialization source
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the source-specific original SVG mark rasterizer, candidate-only one-DLL runtime identity relation, bounded private materialization driver, corresponding first-party synthetic controls and candidate-only source documents is designated under the existing owner-original terms, to the extent the project owner holds the applicable rights. Existing artwork ownership, historical grants, root LICENSE and independent third-party source, runtime and tooling terms remain unaffected. The private synthetic filesystem and PNG/runtime tests do not establish Windows native custody, complete loader or import closure, WIM/ESD/SWM parity, commercial title, SDK/runtime redistribution, installation, packaging, signing, Store eligibility or submission.
