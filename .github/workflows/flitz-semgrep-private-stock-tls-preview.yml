@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == 'e7002f9b11d2e089ea1912a0effe65a0f256f674' &&
+      github.event.before == 'b15f49e560d3f6a85d45b2f7b61592d6cd86568e' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1157,6 +1157,10 @@ jobs:
                 raise Hold()
 
 
+            def exact(row, fields):
+                need(type(row) is dict and set(row) == set(fields))
+
+
             CHILD_FIELDS = frozenset({
                 "state", "stock_roles", "stock_bytes", "stock_sha256", "stock_content_sha256", "python",
                 "python_bytes", "python_sha256", "tags", "tag_sha256", "ca_bytes", "ca_sha256", "ca_count",
@@ -1337,7 +1341,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-stock-tls-preview.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == e7002f9b11d2e089ea1912a0effe65a0f256f674 &&
+          "$EXPECTED_PARENT" == b15f49e560d3f6a85d45b2f7b61592d6cd86568e &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -1386,7 +1390,7 @@ jobs:
           readonly child parent
           source_digests(){
           piece_digest "$child" 26231 c4d84993a057a6fad1b85813f4e518dba03e5bf24dafe85378b17e4ffd3065b4
-          piece_digest "$parent" 22734 891c40028a4e2e07b5f1e81edd0dcf657ac5b1085960b8f21aab39cd386ffc38
+          piece_digest "$parent" 22816 df48e518b7e59599ddea92226ad2a37b9808d3726c0031f8ecf724bbefae0b4e
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-private-wheel-stock-XXXXXXXX") || hold private-stage
