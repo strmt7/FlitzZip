@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == 'ee4b787cc9d469720a9bdab018c6fb5dd820b31c' &&
+      github.event.before == '7f5a6dc2d6a015dd66e3a63873884410429a11ba' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -77,6 +77,9 @@ jobs:
                 "3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5"
             )
             PH = "startup"
+            SPEC_ROLE = "UNASSESSED"
+            SPEC_DETAIL = "UNENTERED"
+            SPEC_CLASS = "UNASSESSED"
             _b16 = {}
             _a4 = {}
             _a5 = False
@@ -1459,8 +1462,28 @@ jobs:
             # Fixed authored helper definitions are dormant in this stock-only source.
             # The additional standard-library imports occur only after exact previous
             # protected stock evidence, and no transport/inspection caller exists.
+            def spec_origin_class(origin, expected_path):
+                if origin is None:
+                    return "NONE"
+                if type(origin) is not str:
+                    return "OTHER"
+                if origin == str(expected_path):
+                    return "EXPECTED"
+                if origin == "built-in":
+                    return "BUILTIN"
+                if origin == "frozen":
+                    return "FROZEN"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.abi3.so":
+                    return "FIXED_ZLIB_ABI3"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.abi3-x86_64-linux-gnu.so":
+                    return "FIXED_ZLIB_ABI3_X64"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.so":
+                    return "FIXED_ZLIB_SO"
+                return "OTHER"
+
+
             def expanded_sdk_stock(dl, baseline):
-                global PH, socket, ipaddress, zlib
+                global PH, SPEC_ROLE, SPEC_DETAIL, SPEC_CLASS, socket, ipaddress, zlib
                 PH = "expanded-importer"
                 frozen = sys.modules.get("_frozen_importlib")
                 external = sys.modules.get("_frozen_importlib_external")
@@ -1485,26 +1508,54 @@ jobs:
                 PH = "expanded-spec"
                 held = {}
                 for role, name, path, loader in expected:
+                    SPEC_ROLE = role
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "FIND_SPEC"
                     spec = external.PathFinder.find_spec(name, sys.path)
-                    need(
-                        spec is not None
-                        and spec.name == name
-                        and spec.origin == str(path)
-                        and type(spec.loader) is loader
-                        and spec.loader.name == name
-                        and spec.loader.path == str(path)
-                        and spec.submodule_search_locations is None
-                        and frozen.BuiltinImporter.find_spec(name) is None
-                        and frozen.FrozenImporter.find_spec(name) is None
-                    )
+                    SPEC_DETAIL = "SPEC_PRESENT"
+                    need(spec is not None)
+                    SPEC_DETAIL = "SPEC_NAME"
+                    need(spec.name == name)
+                    SPEC_DETAIL = "SPEC_ORIGIN"
+                    origin = spec.origin
+                    matches = bool(origin == str(path))
+                    if not matches:
+                        SPEC_CLASS = spec_origin_class(origin, path)
+                    need(matches)
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "LOADER_TYPE"
+                    need(type(spec.loader) is loader)
+                    SPEC_DETAIL = "LOADER_NAME"
+                    need(spec.loader.name == name)
+                    SPEC_DETAIL = "LOADER_PATH"
+                    origin = spec.loader.path
+                    matches = bool(origin == str(path))
+                    if not matches:
+                        SPEC_CLASS = spec_origin_class(origin, path)
+                    need(matches)
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "NOT_PACKAGE"
+                    need(spec.submodule_search_locations is None)
+                    SPEC_DETAIL = "BUILTIN_ABSENCE"
+                    need(frozen.BuiltinImporter.find_spec(name) is None)
+                    SPEC_DETAIL = "FROZEN_ABSENCE"
+                    need(frozen.FrozenImporter.find_spec(name) is None)
                     previous = sys.modules.get(name)
                     if previous is not None:
-                        need(
-                            type(previous) is type(sys)
-                            and previous.__spec__.name == name
-                            and previous.__spec__.origin == str(path)
-                            and type(previous.__spec__.loader) is loader
-                        )
+                        SPEC_DETAIL = "PREVIOUS_TYPE"
+                        need(type(previous) is type(sys))
+                        SPEC_DETAIL = "PREVIOUS_NAME"
+                        need(previous.__spec__.name == name)
+                        SPEC_DETAIL = "PREVIOUS_ORIGIN"
+                        origin = previous.__spec__.origin
+                        matches = bool(origin == str(path))
+                        if not matches:
+                            SPEC_CLASS = spec_origin_class(origin, path)
+                        need(matches)
+                        SPEC_CLASS = "UNASSESSED"
+                        SPEC_DETAIL = "PREVIOUS_LOADER"
+                        need(type(previous.__spec__.loader) is loader)
+                    SPEC_DETAIL = "PROTECTED_FILE"
                     held[role] = (name, path, loader, previous, sfile(path, dl, 64 * MIB))
                 PH = "expanded-import"
                 import ipaddress
@@ -1741,6 +1792,12 @@ jobs:
                 }
                 if PH == "old-stock-binding" and _b20 is None and close and not _a5 and old_binding_diagnostic is not None:
                     r["oldBindingDiagnostic"] = old_binding_diagnostic
+                if PH == "expanded-spec" and _b20 is None and close and not _a5:
+                    r["expandedSpecDiagnostic"] = {
+                        "role": SPEC_ROLE,
+                        "predicate": SPEC_DETAIL,
+                        "observedClass": SPEC_CLASS,
+                    }
                 print(
                     "FLITZ_DEVSKIM_HOSTED_SDK_T1_T2_STOCK_R1 "
                     + json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
@@ -1768,7 +1825,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == ee4b787cc9d469720a9bdab018c6fb5dd820b31c ]] || hold provider
+          "$EXPECTED_PARENT" == 7f5a6dc2d6a015dd66e3a63873884410429a11ba ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1804,9 +1861,9 @@ jobs:
           shell_maps
           actor_digest(){
           local digest
-          [[ ${#FLITZ_DEVSKIM_SDK_STOCK_SOURCE} == 61582 ]] || hold source-extent
+          [[ ${#FLITZ_DEVSKIM_SDK_STOCK_SOURCE} == 63660 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == 759836708682918958bc905e266e95706281fa4533af570946e82ae933f29232 ]] || hold source-digest
+          [[ "$digest" == 86b04d89ced74e809e7ccdff5b55224c4c21496310d856bf99b02c4441459dac ]] || hold source-digest
           }
           readonly FLITZ_DEVSKIM_SDK_STOCK_SOURCE
           actor_digest
