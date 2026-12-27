@@ -1399,1226 +1399,495 @@ jobs:
               raise SystemExit(main())
           FLITZ_HELD_LAUNCHER_R1
 
-  ruff-format-crawl4ai-fixed7-r2:
-    name: "Exact previously verified Ruff private isolated Crawl4AI fixed7 corrected format and no-fix"
+  crawl4ai-097-candidate-contracts:
+    name: "Protected current maintained Crawl4AI 0.9.7 cold candidate contracts"
+    needs: native-source-receipt
     if: >-
-      github.event.before == '84813d25c7ce88e729b4214d3943426bed7c7be8' &&
-      github.event_name == 'push' &&
-      github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
+      github.ref == 'refs/heads/main' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.repository.private) == 'false' &&
-      toJSON(github.event.created) == 'false' &&
-      toJSON(github.event.forced) == 'false' &&
-      toJSON(github.event.deleted) == 'false' &&
-      github.event.after == github.sha &&
       github.run_attempt == '1' &&
-      github.workflow_sha == github.sha
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
+      github.workflow_sha == github.sha &&
+      ((github.event_name == 'push' &&
+        toJSON(github.event.created) == 'false' &&
+        toJSON(github.event.forced) == 'false' &&
+        toJSON(github.event.deleted) == 'false' &&
+        github.event.after == github.sha) ||
+       (github.event_name == 'workflow_dispatch' && inputs.expected_head == github.sha))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     steps:
-      - name: Format and check exact seven-role corrected Crawl4AI candidate with one inert context role without source invocation
-        shell: bash
+      - name: Check out the exact current revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: "${{ github.sha }}"
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Verify the exact original cold candidate source contracts, without supplier or runtime
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
         env:
-          FLITZ_EXPECTED_BEFORE: '84813d25c7ce88e729b4214d3943426bed7c7be8'
-          FLITZ_RUFF_TOKEN: ${{ github.token }}
-          FLITZ_RUFF_EVENT_PATH_HELPER: |2
-            """Closed one-push immutable commit-path relation for Flitz hosted actors.
-
-            Pure validation only. A protected caller supplies one fixed, reviewed workflow
-            path, exact event bytes and one bounded authenticated same-repository REST
-            response. This module does not request, fetch, execute, modify or authorize
-            anything. The caller must enforce trusted transport and exact workflow identity.
+          FLITZ_EXPECTED_HEAD: "${{ github.event_name == 'workflow_dispatch' && inputs.expected_head || '' }}"
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          FLITZ_CRAWL_PURE17_ACTOR: |2
+            """Exact current maintained 0.9.7 cold candidate contracts; no supplier/runtime.
+            The production 0.9.5 launcher and active lock remain unchanged. This private
+            fixture tests only the closed original source cohort under stock CPython3.14.4.
             """
-            from __future__ import annotations
-
-            from dataclasses import dataclass
-            import json
-            import math
-            import re
-
-            MAX_BODY = 2 * 1024 * 1024
-            MAX_NODES = 40000
-            MAX_DEPTH = 32
-            OWNER = "strmt7"
-            REPOS = {"strmt7/FlitzZip": 40, "strmt7/FlitzFS": 40, "strmt7/FlitzRAM": 64}
-            PATH_RE = re.compile(r"\.github/workflows/[a-z0-9][a-z0-9_-]{0,127}\.ya?ml", re.ASCII)
-
-
-            class PathHold(ValueError):
-                """Fixed typed refusal; never include private event or response contents."""
-
-
-            def need(ok: bool, reason: str) -> None:
-                if not ok:
-                    raise PathHold(reason)
-
-
-            def _unique(pairs):
-                out = {}
-                for key, value in pairs:
-                    need(key not in out, "JSON_DUPLICATE")
-                    out[key] = value
-                return out
-
-
-            def _nonfinite(_):
-                raise PathHold("JSON_NONFINITE")
-
-
-            def _float(value: str) -> float:
-                out = float(value)
-                need(math.isfinite(out), "JSON_NONFINITE")
-                return out
-
-
-            def parse_body(raw: bytes) -> dict:
-                need(type(raw) is bytes and 0 < len(raw) <= MAX_BODY, "JSON_EXTENT")
-                try:
-                    row = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique, parse_constant=_nonfinite, parse_float=_float)
-                except PathHold:
-                    raise
-                except (ValueError, UnicodeError, RecursionError):
-                    raise PathHold("JSON_SYNTAX") from None
-                work, count = [(row, 0)], 0
-                while work:
-                    value, depth = work.pop()
-                    count += 1
-                    need(count <= MAX_NODES and depth <= MAX_DEPTH, "JSON_BUDGET")
-                    if type(value) is dict:
-                        need(all(type(k) is str and len(k) <= 512 for k in value), "JSON_KEY")
-                        work.extend((v, depth + 1) for v in value.values())
-                    elif type(value) is list:
-                        work.extend((v, depth + 1) for v in value)
-                    elif type(value) is str:
-                        need(len(value) <= MAX_BODY, "JSON_STRING")
-                need(type(row) is dict, "JSON_OBJECT")
-                return row
-
-
-            def oid(value: object, width: int) -> bool:
-                return type(value) is str and re.fullmatch(r"[a-f0-9]{%d}" % width, value, re.ASCII) is not None and value != "0" * width
-
-
-            @dataclass(frozen=True)
-            class Scope:
-                repository: str
-                workflow: str
-                before: str
-                head: str
-
-                def checked(self) -> None:
-                    need(type(self.repository) is str and self.repository in REPOS, "SCOPE_REPOSITORY")
-                    need(type(self.workflow) is str and PATH_RE.fullmatch(self.workflow) is not None, "SCOPE_WORKFLOW")
-                    width = REPOS[self.repository]
-                    need(oid(self.before, width) and oid(self.head, width) and self.before != self.head, "SCOPE_OIDS")
-
-                def commit_url(self) -> str:
-                    self.checked()
-                    return "https://api.github.com/repos/" + self.repository + "/commits/" + self.head
-
-                def request_url(self) -> str:
-                    return self.commit_url() + "?per_page=2&page=1"
-
-
-            def event_path_scope(raw: bytes, scope: Scope) -> str:
-                need(type(scope) is Scope, "SCOPE_TYPE")
-                scope.checked()
-                row = parse_body(raw)
-                repo, sender = row.get("repository"), row.get("sender")
-                need(row.get("before") == scope.before and row.get("after") == scope.head and row.get("ref") == "refs/heads/main"
-                     and row.get("created") is False and row.get("forced") is False and row.get("deleted") is False
-                     and type(repo) is dict and repo.get("full_name") == scope.repository and repo.get("private") is False
-                     and type(repo.get("owner")) is dict and repo["owner"].get("login") == OWNER
-                     and type(sender) is dict and sender.get("login") == OWNER, "EVENT_EXACT")
-                commits, head = row.get("commits"), row.get("head_commit")
-                need(type(commits) is list and len(commits) == 1 and type(commits[0]) is dict and type(head) is dict
-                     and commits[0].get("id") == scope.head and head.get("id") == scope.head
-                     and commits[0].get("distinct") is True and head.get("distinct") is True, "EVENT_SINGLE_COMMIT")
-                # GitHub Actions documents that all three path-list fields are absent
-                # from commit objects. Refuse alternate or partial shapes; do not infer
-                # absence of changed paths from absence of fields.
-                need(all(k not in commit for commit in (commits[0], head) for k in ("added", "removed", "modified")),
-                     "EVENT_PATH_ARRAY_SHAPE")
-                return "DOCUMENTED_PATH_ARRAY_ABSENCE_REQUIRES_REST_PROOF"
-
-
-            @dataclass(frozen=True)
-            class PathProof:
-                tree: str
-                workflow_blob: str
-                additions: int
-                deletions: int
-                changes: int
-
-
-            def commit_path_proof(raw: bytes, scope: Scope, *, status: int, response_url: str,
-                                  content_type: str, content_encoding: str | None,
-                                  link_present: bool) -> PathProof:
-                need(type(scope) is Scope, "SCOPE_TYPE")
-                scope.checked()
-                need(type(status) is int and status == 200 and response_url == scope.request_url()
-                     and type(content_type) is str and content_type.strip().lower() in (
-                         "application/json", "application/json;charset=utf-8", "application/json; charset=utf-8",
-                         "application/vnd.github+json", "application/vnd.github+json;charset=utf-8",
-                         "application/vnd.github+json; charset=utf-8")
-                     and content_encoding in (None, "identity") and link_present is False, "REST_METADATA")
-                row = parse_body(raw)
-                width = REPOS[scope.repository]
-                base = "https://api.github.com/repos/" + scope.repository
-                commit, parents, files, stats = row.get("commit"), row.get("parents"), row.get("files"), row.get("stats")
-                need(row.get("sha") == scope.head and row.get("url") == scope.commit_url()
-                     and type(commit) is dict and commit.get("url") == base + "/git/commits/" + scope.head,
-                     "REST_COMMIT")
-                tree = commit.get("tree")
-                need(type(tree) is dict and oid(tree.get("sha"), width)
-                     and tree.get("url") == base + "/git/trees/" + tree["sha"], "REST_TREE")
-                need(type(parents) is list and len(parents) == 1 and type(parents[0]) is dict
-                     and parents[0].get("sha") == scope.before
-                     and parents[0].get("url") == base + "/commits/" + scope.before, "REST_PARENT")
-                need(type(files) is list and len(files) == 1 and type(files[0]) is dict, "REST_FILE_COUNT")
-                item = files[0]
-                need(item.get("filename") == scope.workflow and item.get("status") == "modified"
-                     and "previous_filename" not in item and oid(item.get("sha"), width), "REST_FILE")
-                counts = tuple(item.get(k) for k in ("additions", "deletions", "changes"))
-                need(all(type(n) is int and 0 <= n <= 2_000_000 for n in counts)
-                     and counts[2] == counts[0] + counts[1] and counts[2] > 0
-                     and type(stats) is dict and all(type(stats.get(k)) is int for k in ("additions", "deletions", "total"))
-                     and (stats["additions"], stats["deletions"], stats["total"]) == counts, "REST_STATS")
-                return PathProof(tree["sha"], item["sha"], *counts)
-
-
-            def prove_event_and_commit(event_raw: bytes, rest_raw: bytes, scope: Scope, *, status: int, response_url: str,
-                                       content_type: str, content_encoding: str | None, link_present: bool) -> PathProof:
-                event_path_scope(event_raw, scope)
-                return commit_path_proof(rest_raw, scope, status=status, response_url=response_url, content_type=content_type,
-                                         content_encoding=content_encoding, link_present=link_present)
-          FLITZ_RUFF_ACTOR_1: |2
-            """Exact private seven-role isolated Crawl4AI source format/no-fix with previously verified Ruff 0.17.8.
-
-            One fixed same-repository immutable push path; exact prior signed publisher
-            and stock initial ELF closure. No candidate source execution, checkout,
-            installer, product, artifact upload, external package resolution or gate.
-            """
-            from __future__ import annotations
-
-            import ast
-            import base64
-            import difflib
-            import io
-            import tokenize
-            import gzip
+            import contextlib
+            import errno
             import hashlib
+            import io
             import json
             import os
-            from pathlib import Path
+            import pathlib
             import re
             import resource
-            import select
-            import signal
             import stat
-            import struct
-            import subprocess
             import sys
-            import tarfile
-            import threading
+            import tempfile
             import time
-            import urllib.error
-            import urllib.request
-            from urllib.parse import urlsplit
-            from flitz_immutable_push_path import (MAX_BODY as EVENT_REST_CAP, PathHold, Scope, event_path_scope,
-                                                   prove_event_and_commit)
+            import unittest
 
-            MIB = 1024 * 1024
-            FILE_CAP = 4 * MIB
-            RUFF_NAME = "ruff-x86_64-unknown-linux-gnu.tar.gz"
-            RUFF_PREFIX = "ruff-x86_64-unknown-linux-gnu"
-            RUFF_SHA = "eb8f0373b712c82e328f85665d1db98ca3442c7e3a7bf6ba64bc9cbaaf94d5d5"
-            RUFF = (
-                "https://github.com/astral-sh/ruff/releases/download/0.17.8/" + RUFF_NAME,
-                10288236,
-                RUFF_SHA,
-            )
-            COMMIT = "9c57bfb5156c57d704518ceee4fbbc39545a5ace"
-            LICENSE = (
-                "https://raw.githubusercontent.com/astral-sh/ruff/" + COMMIT + "/LICENSE",
-                20802,
-                "f8cefa12192e013795946d1156753043cf70aeaf21995c2e0679e6abb7bed54e",
-            )
-            # Exact prior genuine signed publisher/inert stock receipt; no new attestation claim.
-            PRIOR_PUBLISHER = {"head":"da32a45ca2409b72b84471846d21c5ab5d97f1dd","job":161076151791,"rawBytes":49264,"rawSha256":"7f92e28e9018d6a0b64b2238bf268fee02cecb43aad9f6fc79da93ae8d6d5588","typedSha256":"94440e53cc063874445dae5c968097f2da8086f5f66ee1f945c038ba2b4a071e","archiveSHA":"eb8f0373b712c82e328f85665d1db98ca3442c7e3a7bf6ba64bc9cbaaf94d5d5","publisher":{"matching":1,"publisherClass":"DEPOT_SOURCE_DOCUMENTED","publisherRunner":"self-hosted","sha256":"eb8f0373b712c82e328f85665d1db98ca3442c7e3a7bf6ba64bc9cbaaf94d5d5","signedDispatch":True,"signedMain":True,"sourceCommit":"9c57bfb5156c57d704518ceee4fbbc39545a5ace","subject":"ruff-x86_64-unknown-linux-gnu.tar.gz","verified":True}}
-            RUFF_PIN = (24651584, "fb2f2e382a5a9d4fa90bd76e9f7170a035f36a7ca69e2c63c6f1b137196d423b")
-            RUFF_NOMINAL = {"elfType":"PIE_OR_SHARED","interpreter":"GLIBC_X64_STANDARD","loadSegments":4,"needed":["LIBGCC_S","LIBRT","LIBPTHREAD","LIBM","LIBDL","LIBC"],"nominalOnly":True,"programHeaders":12,"role":"RUFF","soname":"NONE"}
-            STOCK_PINS = {"GLIBC_LOADER":{"bytes":236616,"nominal":{"elfType":"PIE_OR_SHARED","interpreter":"NONE","loadSegments":4,"needed":[],"nominalOnly":True,"programHeaders":11,"role":"GLIBC_LOADER","soname":"GLIBC_LOADER"},"sha256":"5fc0940888e9d2e1a00e66d6b1a559c36364ee867683652e1074fa576952cc3f"},"LIBC":{"bytes":2129424,"nominal":{"elfType":"PIE_OR_SHARED","interpreter":"GLIBC_X64_STANDARD","loadSegments":4,"needed":["GLIBC_LOADER"],"nominalOnly":True,"programHeaders":14,"role":"LIBC","soname":"LIBC"},"sha256":"755a371e86cc9f564ab54f66140747700fb0a103f698f659f2060f707897e09a"},"LIBDL":{"bytes":14408,"nominal":{"elfType":"PIE_OR_SHARED","interpreter":"NONE","loadSegments":4,"needed":["LIBC"],"nominalOnly":True,"programHeaders":11,"role":"LIBDL","soname":"LIBDL"},"sha256":"4dbcca3c01ca84d092b5b7b2610f5835b55fc70a0288dd9d766b40ac9386e2d9"},"LIBGCC_S":{"bytes":183024,"nominal":{"elfType":"PIE_OR_SHARED","interpreter":"NONE","loadSegments":4,"needed":["LIBC","GLIBC_LOADER"],"nominalOnly":True,"programHeaders":12,"role":"LIBGCC_S","soname":"LIBGCC_S"},"sha256":"d93224d2b0dab4247598be683adca02f5cf00586f99c187579cd7e92058fb7cb"},"LIBM":{"bytes":952616,"nominal":{"elfType":"PIE_OR_SHARED","interpreter":"NONE","loadSegments":4,"needed":["LIBC","GLIBC_LOADER"],"nominalOnly":True,"programHeaders":11,"role":"LIBM","soname":"LIBM"},"sha256":"5dcc4d25466e29ca390ed6fabb371c69b65dff6fa4e91c34561057a020d6994a"},"LIBPTHREAD":{"bytes":14408,"nominal":{"elfType":"PIE_OR_SHARED","interpreter":"NONE","loadSegments":4,"needed":["LIBC"],"nominalOnly":True,"programHeaders":11,"role":"LIBPTHREAD","soname":"LIBPTHREAD"},"sha256":"cd34f895c9d2aa669d5d2654bed6b71210fc9003c3a1e96bb5311a40feb86039"},"LIBRT":{"bytes":14624,"nominal":{"elfType":"PIE_OR_SHARED","interpreter":"NONE","loadSegments":4,"needed":["LIBC"],"nominalOnly":True,"programHeaders":11,"role":"LIBRT","soname":"LIBRT"},"sha256":"5a00236da5864e8d1123d74e616713110708d6e3e604188f4f256dab4c6941d4"}}
-            STYLE = "line-length = 120\ntarget-version = \"py313\"\n\n[lint]\nselect = [\"E\", \"F\", \"I\", \"B\", \"UP\", \"SIM\", \"PLW1510\"]\n\n[format]\nline-ending = \"lf\"\n".encode("ascii")
-            STYLE_PIN = (134, "925431cc9616915dd27f00f3d7cb68a2bbaab8a020233e4a0e86e2fa94101f44")
-            PRIOR_FORMAT = {"head":"23fdfe335aba53f55ddc1a5bf1665bffd83e21d8","job":161126277116,"rawBytes":67013,"rawSha256":"f3798b58e6df55ea4a01943fce8399f26d07cdaa9f8893f43cac87318149653c","state":"FORMAT_NOFIX_PASS","naturalKnownDirect":6,"findings":0,"sourceInvoked":False}
-            BLOB_ROLES = [["CRAWL_TOOL","tools/crawl4ai_tool.py",24846,"4f410e94b3902248d99c20450a17b90015ddfc92fb7a1c27e65e8e8b4a823e83","f2635d048e8237b99cce268ca724c3258e6a814f","652b634cc5a18b1624bb29d95122c46062c73034b6d8435007b24c8a8737d5d7"],["CRAWL_RESEARCH","tools/crawl4ai_research.py",12721,"ae01fe7e8d2e87a7c14ea20e5f9357e7316afac480863fb6ee25abf12d864ea2","da1a7bb903cab89146a6a21d34df576645c72998","dca1c25fe3b809c4535eda010bf18365f9f9a4db727a3d4d1ee2ad77673617cb"],["CRAWL_DOWNLOADS_TEST","tools/test_crawl4ai_downloads.py",16525,"3eba367a5fc7b8327e052764df022ed34e28441c24fab79e6792b363280994dc","ddf92a01fbc294a625c24071437bf2eb689bda1b","65d01a8c6ed345848f684cefefb7dcd0210c03f2f50dbdd9062d7bf27b5092c4"],["NLTK_DISTRIBUTION_TEST","tools/test_nltk_distribution.py",30632,"098abf8060f8b6dd7f1da01b0d3b6cf6c4c0e7f05c66d648c72a98d7657b21e7","6b72c2bb13113b2fbca05a56be357855621524d3","ce1bc8768680c92c6ff85e841fbc39870e1897ab035d4027f825e6821c3449b8"],["CRAWL_TOOL_TEST","tools/test_crawl4ai_tool.py",78613,"4ca7210c93d5f95be0d95dfff4d189bdffafd8b6c3378c2d3940faa36cb45e9f","53fc674ee4eb1c80939b4a4b433ca9e7d258bd6e","20957e6562441347b6674aac5f35025e4811b8a650c5ff2687caf4b377b754f7"],["CRAWL_SOURCE_BUILD","tools/crawl4ai_097_source_build.py",22486,"74d05cadf27905802749fc5ddc364d7cc849b77a9e4e20f9654631f0534da3bb","d01b13d2533ec066c52c32a8acf35286f3516c45","b56ccabd05656f50cab3572284b6adfe80bf987209f7dfdbf9bd5b576a700ed4"],["CRAWL_SOURCE_BUILD_TEST","tools/test_crawl4ai_097_source_build.py",33308,"c1ccfc88e3d101be8ffd546a87870f20d93cb120752074a48fe714d6a479cca5","fdaa7ad4cb42e418f30c5d140693350a9998f070","e08ce788f322ae0beb8eb19ee58c74d1c6901783dbb22a718ee1eac4ece13b75"]]
-            CONTEXT_ROLE = ["JSON_INPUT_CONTEXT","tools/json_input.py",1772,"659e3213d365a58946344926102f35c020d07df8d8cb0b3d4e44b70868d06b31","99e2ae622866f8f8714d0bb59386402feef7b4aa","161ca61b03358a838b4afe2484dc6bd3708949ff9f058525eb70e60567f9b9a7"]
-            PRIOR_CRAWL_FORMAT = {"head":"ad4c3631a8218af6607be7b9032e3c015b71aedf","job":161262226329,"rawBytes":80424,"rawSha256":"580799e1b753130808547621d230c324dd7648e4f6b1306cb5d8efb81e3ba99e","state":"FORMAT_ONLY_NOFIX_HOLD","naturalKnownDirect":6,"findings":5,"sourceInvoked":False}
-            BLOB_BASE = "https://api.github.com/repos/strmt7/FlitzZip/git/blobs/"
-            BLOB_URLS = tuple(BLOB_BASE + row[4] for row in (*BLOB_ROLES, CONTEXT_ROLE))
-            SOURCE_CAP = 128 * 1024
-            DIRECT_ROLES = ("LOADER_LIST", "VERSION", "FORMAT1", "FORMAT2", "FORMAT_CHECK", "NOFIX")
-            PYTHON = Path("/usr/bin/python3.12")
-            PYTHON_PIN = (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f")
-            STOCK_PATH = ["/usr/lib/python312.zip", "/usr/lib/python3.12", "/usr/lib/python3.12/lib-dynload"]
-            BASE = Path("/usr/lib/x86_64-linux-gnu")
-            ROLE_NAMES = {
-                "LIBC": b"libc.so.6",
-                "LIBM": b"libm.so.6",
-                "LIBGCC_S": b"libgcc_s.so.1",
-                "LIBPTHREAD": b"libpthread.so.0",
-                "LIBDL": b"libdl.so.2",
-                "LIBRT": b"librt.so.1",
-                "GLIBC_LOADER": b"ld-linux-x86-64.so.2",
-                "LIBSTDCXX": b"libstdc++.so.6",
-                "LIBRESOLV": b"libresolv.so.2",
-            }
-            ROOT_NEEDED = {"RUFF"}
-            ROOT_CAPS = {"RUFF": 64 * MIB}
-            DEADLINE = time.monotonic() + 420
-            PHASE = "START"
-            DIRECT_UNKNOWN = False
-            DIRECT_COUNT = 0
+            ROWS = [["tools/crawl4ai_097_qualification.py",14919,"37296f515367c03cfacc57fddc3ece33241abead035459d7b95f85f6e3a3ab96","b94400f662d3128bacd8e4f5060c19715e9df5b6","b64b7c76adc749d31cf1920ffae0cc7fe352f04f3da0d6207b1a03d39fddb143"],["tools/crawl4ai_097_source_build.py",22486,"74d05cadf27905802749fc5ddc364d7cc849b77a9e4e20f9654631f0534da3bb","d01b13d2533ec066c52c32a8acf35286f3516c45","b56ccabd05656f50cab3572284b6adfe80bf987209f7dfdbf9bd5b576a700ed4"],["tools/crawl4ai_download_opener.py",4113,"d5fd20b5545fd64c93a06b3ef07732f1c2da7e09ee6cda80662475007db52538","c5d50e728eabaaf98343e725272602f54fda5b62","260fccfeab84bdf5d6ae329060999b96af8a74c8db1ba348144e24c8cce99b44"],["tools/crawl4ai_source_build.py",15810,"cce239456268e83f7e12e11914cc379a1ba05e1263351710517fc985bff31fb6","fc3ac010fe2aa1a71d918ddaba4327dd7ad66b1d","f9912e943a30a2f38354a8ae86cde54eed1bd8c82a45a0ecd63e783016fa8240"],["tools/crawl4ai_tool.py",23845,"aa296d4a2499e96c7d10ddabec4020736835c278f50eb9d809e437ce00863b24","dfcda858982c3af248978a00afb466db118b0007","473900e9c10efe3dd5df23fee38dcd64f62796004c8a40b86c1729c7a768aac1"],["tools/nltk_distribution.py",9970,"d5529d8baa9e9a1c817ca2c04c6b838f550fa6382b551428e8b5f067cb8e8f78","51c4d051e9a215cbc2c5dc10c4f7f56a15c76180","b4660bfc132605e517fc741a140a27a8c39eac2f99ecb2462cdecfd8025af591"],["tools/python_wheel.py",7407,"c3c9a62454cb377203abce32154bec07cbf805bc7420cc89386c1c18370b301a","81419fa7346753b1614d033aea961bb2169cd216","7aa119bb99c44a7da5bd0c3691889077102e0fdbef49cc5e3c435e3af92d320b"],["tools/test_crawl4ai_097_source_build.py",33308,"c1ccfc88e3d101be8ffd546a87870f20d93cb120752074a48fe714d6a479cca5","fdaa7ad4cb42e418f30c5d140693350a9998f070","e08ce788f322ae0beb8eb19ee58c74d1c6901783dbb22a718ee1eac4ece13b75"]]
+            METHODS = ["tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_cache_file_in_place_of_directory_is_refused","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_cache_missing_default_refuses_before_side_effect","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_cached_exact_wheel_does_not_build_or_acquire","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_exact_source_cache_no_implicit_download","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_explicit_build_requires_source_before_lock_and_checks_output","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_explicit_source_material_one_pinned_request_and_exact_bytes","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_identity_binds_complete_original_recipe_and_repair_roles","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_linux_pidfd_waitid_status_and_poll_are_direct","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_linux_platform_requires_exclusive_direct_owner","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_linux_worker_direct_pidfd_terminal_and_timeout","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_missing_source_explicit_build_refuses_before_lock","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_non_boolean_admission_flags_refused","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_nonredirect_error_response_closes_and_proxy_disabled","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_redirect_handler_closes_response_before_refusing","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_runtime_hashes_use_exact_repaired_member_bytes","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_unknown_retirement_retains_unadmitted_part_and_blocks_successor","tools.test_crawl4ai_097_source_build.ExactCandidateCacheTests.test_windows_direct_worker_natural_timeout_and_unknown_retirement"]
+            PYTHON = pathlib.Path("/usr/bin/python3.14")
+            PY_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
+            SOURCE_BYTES = 131858
+            DEADLINE = time.monotonic() + 120.0
+            PHASE = "STOCK"
+            OWNERS = []
+            DENIED = []
+            WRITES = 0
+            FIXTURE = None
+            UNKNOWN = False
 
 
             class Hold(ValueError):
-                pass
+                """Finite private source-contract refusal."""
 
 
-            def need(ok, reason="ELF_GEOMETRY"):
+            def need(ok):
                 if not ok:
-                    raise Hold(reason)
+                    raise Hold()
 
 
             def deadline():
-                rem = DEADLINE - time.monotonic()
-                need(rem > 0, "DEADLINE")
-                return rem
+                need(time.monotonic() < DEADLINE)
 
 
-            def stamp(st):
-                return st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid, st.st_nlink, st.st_size, st.st_mtime_ns, st.st_ctime_ns
+            def stamp(row):
+                return (row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid,
+                        row.st_nlink, row.st_size, row.st_mtime_ns, row.st_ctime_ns)
 
 
-            def protected_dir(path):
-                need(path.is_absolute() and path.resolve(strict=True) == path, "STOCK_DIRECTORY")
-                for p in (path, *path.parents):
-                    st = p.lstat()
-                    need(stat.S_ISDIR(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022 and not os.access(p, os.W_OK),
-                         "STOCK_DIRECTORY_MODE")
+            def identity(row):
+                return (row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid)
 
 
-            class Held:
-                def __init__(self, path, cap, stock=False, allow_empty=False):
-                    need(path.is_absolute() and path.resolve(strict=True) == path, "HELD_NAME")
-                    if stock:
-                        protected_dir(path.parent)
-                    self.path = path
-                    self.close_attempted = False
-                    self.f = os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
+            def directory(path, owner):
+                row = path.lstat()
+                need(path.is_absolute() and path.resolve(strict=True) == path
+                     and stat.S_ISDIR(row.st_mode) and row.st_uid == owner
+                     and not row.st_mode & 0o7022)
+                return row
+
+
+            def close_fd(fd):
+                global UNKNOWN
+                try:
+                    os.close(fd)
                     try:
-                        st = os.fstat(self.f.fileno())
-                        need(stat.S_ISREG(st.st_mode) and (0 if allow_empty else 1) <= st.st_size <= cap, "HELD_EXTENT")
-                        need(not st.st_mode & 0o7000 and (stock and st.st_uid == 0 and not st.st_mode & 0o022
-                             or not stock and st.st_uid == os.getuid() and st.st_nlink == 1 and not st.st_mode & 0o077), "HELD_MODE")
-                        self.mark = stamp(st)
-                        self.size = st.st_size
-                        self.sha = self.repeat()
-                    except BaseException:
-                        self.close()
-                        raise
-
-                def repeat(self):
-                    need(stamp(os.fstat(self.f.fileno())) == self.mark == stamp(self.path.lstat()), "HELD_MARK")
-                    self.f.seek(0)
-                    total = 0
-                    digest = hashlib.sha256()
-                    while block := self.f.read(MIB):
-                        deadline()
-                        total += len(block)
-                        need(total <= self.size, "HELD_GROWTH")
-                        digest.update(block)
-                    need(total == self.size and stamp(os.fstat(self.f.fileno())) == self.mark == stamp(self.path.lstat()), "HELD_REPEAT")
-                    value = digest.hexdigest()
-                    if hasattr(self, "sha"):
-                        need(value == self.sha, "HELD_BODY")
-                    return value
-
-                def read(self, start, n):
-                    self.f.seek(start)
-                    return self.f.read(n)
-
-                def close(self):
-                    need(not self.close_attempted, "HELD_CLOSE_RETRY")
-                    self.close_attempted = True
-                    self.f.close()
-                    need(self.f.closed, "HELD_CLOSE")
-
-
-            class Redirect(urllib.request.HTTPRedirectHandler):
-                def redirect_request(self, req, fp, code, msg, headers, newurl):
-                    old = urlsplit(req.full_url)
-                    new = urlsplit(newurl)
-                    need(old.scheme == new.scheme == "https" and old.hostname in (
-                        "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
-                        and new.hostname in ("release-assets.githubusercontent.com", "objects.githubusercontent.com")
-                        and new.port in (None, 443) and new.username is None and new.password is None and not new.fragment,
-                        "DOWNLOAD_REDIRECT")
-                    return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-            def fetch(path, pin, holders):
-                url, extent, sha = pin
-                need(urlsplit(url).hostname in ("github.com", "raw.githubusercontent.com") and urlsplit(url).scheme == "https",
-                     "DOWNLOAD_URL")
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Redirect())
-                total = 0
-                digest = hashlib.sha256()
-                req = urllib.request.Request(url, headers={"User-Agent": "FlitzZip-private-publisher-proof"})
-                with path.open("xb") as out, opener.open(req, timeout=min(30, deadline())) as response:
-                    need(response.status == 200 and response.headers.get("Content-Encoding", "identity") == "identity", "DOWNLOAD_STATUS")
-                    declared = response.headers.get("Content-Length")
-                    need(declared is None or re.fullmatch(r"[0-9]{1,12}", declared) and int(declared) == extent, "DOWNLOAD_LENGTH")
-                    while block := response.read(MIB):
-                        deadline()
-                        total += len(block)
-                        need(total <= extent, "DOWNLOAD_BUDGET")
-                        digest.update(block)
-                        need(out.write(block) == len(block), "DOWNLOAD_WRITE")
-                    out.flush()
-                    os.fsync(out.fileno())
-                need(total == extent and digest.hexdigest() == sha, "DOWNLOAD_PIN")
-                path.chmod(0o400)
-                held = Held(path, extent)
-                holders.append(held)
-                need((held.size, held.sha) == (extent, sha), "DOWNLOAD_HELD_PIN")
-                return held
-
-
-            class Budget:
-                def __init__(self, stream, cap):
-                    self.stream, self.cap, self.total = stream, cap, 0
-
-                def read(self, n):
-                    need(type(n) is int and n >= 0, "TAR_READ")
-                    deadline()
-                    result = self.stream.read(min(n, self.cap - self.total + 1))
-                    self.total += len(result)
-                    need(self.total <= self.cap, "TAR_UNCOMPRESSED_BUDGET")
-                    return result
-
-
-            def safe_member(name):
-                need(type(name) is str and 0 < len(name) <= 512 and re.fullmatch(r"[A-Za-z0-9_.+/-]+", name) is not None, "TAR_NAME")
-                if name.endswith("/"):
-                    name = name[:-1]
-                need(not name.startswith("/") and all(part not in ("", ".", "..") for part in name.split("/")), "TAR_PATH")
-                return name
-
-
-            def extract(archive, work, holders):
-                prefix = RUFF_PREFIX
-                expected = {prefix + "/ruff": ("ruff.inert", 64 * MIB, 0o400)}
-                cap, max_members = 66 * MIB, 2
-                seen, selected = set(), {}
-                archive.f.seek(0)
-                with gzip.GzipFile(fileobj=archive.f, mode="rb") as gz:
-                    budget = Budget(gz, cap)
-                    with tarfile.open(fileobj=budget, mode="r|", bufsize=65536) as tar:
-                        for member in tar:
-                            name = safe_member(member.name)
-                            need(name not in seen and len(seen) < max_members and
-                                 (name == prefix or name.startswith(prefix + "/")) and
-                                 (member.isfile() or member.isdir()) and
-                                 not getattr(member, "sparse", None) and not member.linkname and
-                                 0 <= member.size <= 80 * MIB, "TAR_MEMBER")
-                            seen.add(name)
-                            if name in expected:
-                                leaf, member_cap, mode = expected[name]
-                                need(member.isfile() and 0 < member.size <= member_cap and
-                                     member.mode & 0o111 != 0, "TAR_SELECTED")
-                                stream = tar.extractfile(member)
-                                need(stream is not None, "TAR_STREAM")
-                                dest = work / leaf
-                                with stream, dest.open("xb") as out:
-                                    left = member.size
-                                    while left:
-                                        deadline()
-                                        block = stream.read(min(left, MIB))
-                                        need(0 < len(block) <= left and out.write(block) == len(block), "TAR_COPY")
-                                        left -= len(block)
-                                    need(stream.read(1) == b"", "TAR_EOF")
-                                    out.flush()
-                                    os.fsync(out.fileno())
-                                dest.chmod(mode)
-                                selected[leaf] = Held(dest, member_cap)
-                                holders.append(selected[leaf])
-          FLITZ_RUFF_ACTOR_2: |2
-                    # Drain the bounded compressed stream to CRC-checked EOF. The tar
-                    # reader itself may have buffered padding; no strict padding claim.
-                    while budget.read(MIB):
-                        pass
-                need(set(selected) == {row[0] for row in expected.values()}, "TAR_SELECTED_ROSTER")
-                need(seen == {prefix, prefix + "/ruff"}, "RUFF_EXACT_TAR_ROSTER")
-                archive.repeat()
-                return selected, len(seen)
-
-
-            def unique(pairs):
-                out = {}
-                for key, value in pairs:
-                    need(key not in out, "JSON_DUPLICATE")
-                    out[key] = value
-                return out
-
-
-            def refuse(_):
-                raise Hold("JSON_NONFINITE")
-
-
-            def strict_json(raw):
-                need(type(raw) is bytes and 0 < len(raw) <= FILE_CAP, "JSON_EXTENT")
-                body = json.loads(raw.decode("utf-8"), object_pairs_hook=unique, parse_constant=refuse)
-                work, count = [(body, 0)], 0
-                while work:
-                    value, depth = work.pop()
-                    count += 1
-                    need(depth <= 32 and count <= 40000, "JSON_BUDGET")
-                    if type(value) is dict:
-                        need(all(type(k) is str and len(k) <= 512 for k in value), "JSON_KEY")
-                        work.extend((v, depth + 1) for v in value.values())
-                    elif type(value) is list:
-                        work.extend((v, depth + 1) for v in value)
-                    elif type(value) is str:
-                        need(len(value) <= FILE_CAP, "JSON_STRING")
-                return body
-
-
-            def retire(holders):
-                failure = None
-                for held in reversed(holders):
-                    if held is not None and not held.close_attempted:
-                        try:
-                            held.close()
-                        except BaseException as error:
-                            if failure is None:
-                                failure = error
-                if failure is not None:
-                    raise failure
-
-
-            def child_limits():
-                resource.setrlimit(resource.RLIMIT_FSIZE, (FILE_CAP, FILE_CAP))
-                resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-
-
-            def command(role, args, work, cwd, env, accepted):
-                global DIRECT_UNKNOWN, DIRECT_COUNT
-                need(DIRECT_COUNT < len(DIRECT_ROLES) and role == DIRECT_ROLES[DIRECT_COUNT] and not DIRECT_UNKNOWN and deadline() > 0
-                     and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL and threading.active_count() == 1,
-                     "DIRECT_SCOPE")
-                out = work / ("direct-%02d.stdout" % DIRECT_COUNT)
-                err = work / ("direct-%02d.stderr" % DIRECT_COUNT)
-                DIRECT_UNKNOWN = True
-                with out.open("xb") as stdout, err.open("xb") as stderr:
-                    p = subprocess.Popen([str(x) for x in args], cwd=cwd, env=env, stdin=subprocess.DEVNULL,
-                                         stdout=stdout, stderr=stderr, start_new_session=True, preexec_fn=child_limits)
-                    DIRECT_COUNT += 1
-                    # The direct child is still unreaped under a default SIGCHLD policy.
-                    # Bind the original process object before any terminal wait or reap.
-                    pidfd = os.pidfd_open(p.pid, 0)
-                    observed = None
-                    try:
-                        poll = select.poll()
-                        poll.register(pidfd, select.POLLIN)
-                        local_end = time.monotonic() + min(150, deadline())
-                        while observed is None:
-                            remaining = min(local_end - time.monotonic(), deadline())
-                            need(remaining > 0, "DIRECT_DEADLINE")
-                            events = poll.poll(max(1, min(1000, int(remaining * 1000))))
-                            if not events:
-                                continue
-                            need(len(events) == 1 and events[0][0] == pidfd and events[0][1] == select.POLLIN,
-                                 "DIRECT_PIDFD_EVENT")
-                            observed = os.waitid(os.P_PIDFD, pidfd, os.WEXITED | os.WNOWAIT | os.WNOHANG)
-                        need(observed.si_pid == p.pid and observed.si_code == os.CLD_EXITED and
-                             time.monotonic() < local_end and deadline() > 0, "DIRECT_TERMINAL")
-                        # One Popen wait only after same direct child terminal observation.
-                        rc = p.wait(timeout=min(2, local_end - time.monotonic(), deadline()))
-                        need(rc == observed.si_status and time.monotonic() < local_end and deadline() > 0,
-                             "DIRECT_REAP_RELATION")
-                    finally:
-                        os.close(pidfd)
-                DIRECT_UNKNOWN = False
-                out.chmod(0o400)
-                err.chmod(0o400)
-                # stdout must be nonempty; stderr may be a valid empty verifier stream.
-                # This proves the direct child and stable held output observation only,
-                # not descendant/group absence or a guarantee about future writes.
-                stream_holders = []
-                try:
-                    ho = Held(out, FILE_CAP, allow_empty=True)
-                    stream_holders.append(ho)
-                    he = Held(err, FILE_CAP, allow_empty=True)
-                    stream_holders.append(he)
-                    raw = ho.read(0, ho.size)
-                    need(len(raw) == ho.size, "DIRECT_STDOUT_EXTENT")
-                    ho.repeat()
-                    he.repeat()
-                    size = he.size
-                    out_sha, err_sha = ho.sha, he.sha
-                finally:
-                    retire(stream_holders)
-                need(rc in accepted, "DIRECT_RC")
-                return raw, {"role": role, "rc": rc, "stdoutBytes": len(raw), "stdoutSha256": out_sha,
-                             "stderrBytes": size, "stderrSha256": err_sha, "natural": True,
-                             "pidfdObservation": True, "knownDirectClose": True, "descendants": "UNASSESSED"}
-
-
-            def nominal_elf(read,_a25,role):
-                need(type(role) is str and (role in ROLE_NAMES or role in ROOT_NEEDED),"ELF_ROLE")
-                need(type(_a25)is int and 64<=_a25<=ROOT_CAPS.get(role,64*MIB))
-                def at(offset,n):
-                    need(type(offset)is int and type(n)is int and 0<=offset<=_a25 and 0<=n<=min(MIB,_a25-offset))
-                    body=read(offset,n)
-                    need(type(body)is bytes and len(body)==n)
-                    return body
-                ident,kind,machine,version,entry,phoff,_,flags,ehsize,phsize,phnum,_,_,_=struct.unpack("<16sHHIQQQIHHHHHH",at(0,64))
-                need(ident[:7]==b"\x7fELF\x02\x01\x01" and ident[7]in(0,3)and ident[8:]==b"\0"*8
-                     and kind==3 and machine==62 and version==1 and flags==0
-                     and ehsize==64 and phsize==56 and 1<=phnum<=128 and phoff>=64)
-                ph=list(struct.iter_unpack("<IIQQQQQQ",at(phoff,phnum*phsize)))
-                loads=[];_a29=[];_a28=[]
-                for typ,fl,off,va,_,filesz,memsz,align in ph:
-                    need(off<=_a25 and filesz<=_a25-off and filesz<=memsz
-                         and memsz<=(1<<64)-va and(align in(0,1)or align&(align-1)==0))
-                    if typ==1:
-                        need(align in(0,1)or va%align==off%align)
-                        loads.append((off,va,filesz,memsz,fl))
-                    elif typ==3:_a29.append((off,va,filesz))
-                    elif typ==2:_a28.append((off,va,filesz))
-                need(loads and len(_a28)==1)
-                if role in ROOT_NEEDED:
-                    need(len(_a29)==1 and entry!=0)
-                elif role=="LIBC":
-                    need(len(_a29)<=1)
-                else:
-                    need(not _a29)
-                if entry:
-                    need(sum(bool(fl&1)and va<=entry<va+memsz for _,va,_,memsz,fl in loads)==1)
-                def _a30(va,n):
-                    matches=[off+va-base for off,base,filesz,_,_ in loads if base<=va and va-base<=filesz and n<=filesz-(va-base)]
-                    need(len(matches)==1)
-                    return matches[0]
-                interp="NONE"
-                if _a29:
-                    off,va,n=_a29[0];need(2<=n<=256 and _a30(va,n)==off)
-                    body=at(off,n)
-                    need(body in(b"/lib64/ld-linux-x86-64.so.2\0",b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\0"))
-                    interp="GLIBC_X64_STANDARD"
-                off,va,n=_a28[0];need(16<=n<=65536 and n%16==0 and _a30(va,n)==off)
-                rows=list(struct.iter_unpack("<qQ",at(off,n)))
-                end=next((i for i,(tag,_)in enumerate(rows)if tag==0),-1)
-                need(0<=end<len(rows)and all(row==(0,0)for row in rows[end:]))
-                rows=rows[:end]
-                need(not any(tag in(15,16,22,29,0x6ffffefb,0x6ffffefc,0x7ffffffd,0x7fffffff)
-                             or tag==0x6ffffffb and val&0x800 or tag==30 and val&4 for tag,val in rows))
-                _a26=[val for tag,val in rows if tag==5]
-                _a27=[val for tag,val in rows if tag==10]
-                needed=[val for tag,val in rows if tag==1]
-                sons=[val for tag,val in rows if tag==14]
-                need(len(_a26)==len(_a27)==1 and 1<=_a27[0]<=MIB
-                     and (1 if role in ROOT_NEEDED else 0)<=len(needed)<=16 and len(needed)==len(set(needed))
-                     and len(sons)==(0 if role in ROOT_NEEDED else 1))
-                strings=at(_a30(_a26[0],_a27[0]),_a27[0])
-                need(strings[:1]==b"\0" and strings[-1:]==b"\0")
-                labels={name:label for label,name in ROLE_NAMES.items()}
-                def string_role(value):
-                    need(0<value<len(strings))
-                    finish=strings.find(b"\0",value,min(value+129,len(strings)))
-                    need(value<finish and strings[value:finish]in labels)
-                    return labels[strings[value:finish]]
-                deps=[string_role(value)for value in needed]
-                need(len(deps)==len(set(deps)))
-                soname=string_role(sons[0])if sons else "NONE"
-                need(soname==("NONE" if role in ROOT_NEEDED else role),"ELF_SONAME")
-                return{"role":role,"elfType":"PIE_OR_SHARED" if kind==3 else "EXEC","programHeaders":phnum,
-                        "loadSegments":len(loads),"interpreter":interp,"soname":soname,"needed":deps,"nominalOnly":True}
-
-
-            def stock_path(role):
-                name = ROLE_NAMES[role].decode("ascii")
-                nominal = BASE / name
-                resolved = nominal.resolve(strict=True)
-                need(resolved.parent == BASE and resolved.name.startswith(name.split(".so")[0] + ".so"), "STOCK_ALIAS")
-                need(nominal.lstat().st_uid == 0 and nominal.resolve(strict=True) == resolved, "STOCK_ALIAS_OWNER")
-                if role == "GLIBC_LOADER":
-                    need(Path("/lib64/ld-linux-x86-64.so.2").resolve(strict=True) == resolved, "STOCK_LOADER_ALIAS")
-                return resolved
-
-
-            class NoEventRedirect(urllib.request.HTTPRedirectHandler):
-                def redirect_request(self, req, fp, code, msg, headers, newurl):
-                    # Returning None causes HTTPError, whose owned response is closed
-                    # below; never forward either bearer token or request to a URL.
-                    return None
-
-
-            def read_own_api(scope, url, token):
-                need(url in (scope.request_url(), *BLOB_URLS), "OWN_API_ROUTE")
-                need(urlsplit(url).scheme == "https" and urlsplit(url).netloc == "api.github.com"
-                     and not urlsplit(url).fragment and 1 <= len(token) <= 1024, "EVENT_REST_SCOPE")
-                req = urllib.request.Request(url, method="GET", headers={
-                    "User-Agent": "FlitzZip-private-push-path-proof",
-                    "Accept": "application/vnd.github+json",
-                    "Accept-Encoding": "identity",
-                    "X-GitHub-Api-Version": "2022-11-28",
-                    "Authorization": "Bearer " + token,
-                })
-                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoEventRedirect())
-                stop = time.monotonic() + min(30, deadline())
-                try:
-                    response = opener.open(req, timeout=min(5, deadline()))
-                except urllib.error.HTTPError as error:
-                    error.close()
-                    need(error.closed, "EVENT_REST_CLOSE")
-                    raise Hold("EVENT_REST_HTTP_STATUS") from None
-                with response:
-                    def header(name, required=False):
-                        values = response.headers.get_all(name, [])
-                        need(len(values) <= 1 and (not required or len(values) == 1), "EVENT_REST_HEADER")
-                        return values[0] if values else None
-                    status, response_url = response.status, response.geturl()
-                    content_type = header("Content-Type", True)
-                    content_encoding = header("Content-Encoding")
-                    links = response.headers.get_all("Link", [])
-                    declared = header("Content-Length")
-                    need(status == 200 and response_url == url and not links and content_encoding in (None, "identity"),
-                         "EVENT_REST_METADATA")
-                    need(declared is None or re.fullmatch(r"[0-9]{1,10}", declared) is not None
-                         and 0 < int(declared) <= EVENT_REST_CAP, "EVENT_REST_LENGTH")
-                    body = bytearray()
-                    while True:
-                        need(time.monotonic() < stop, "EVENT_REST_DEADLINE")
-                        deadline()
-                        block = response.read1(min(65536, EVENT_REST_CAP - len(body) + 1))
-                        need(type(block) is bytes and len(block) <= EVENT_REST_CAP - len(body), "EVENT_REST_EXTENT")
-                        if not block:
-                            break
-                        body.extend(block)
-                    need(time.monotonic() < stop and (declared is None or len(body) == int(declared)), "EVENT_REST_LENGTH")
-                need(response.closed, "EVENT_REST_CLOSE")
-                return bytes(body), {"status": status, "response_url": response_url, "content_type": content_type,
-                                     "content_encoding": content_encoding, "link_present": bool(links)}
-
-
-            def observe_own_event(scope, event_raw, token):
-                raw, meta = read_own_api(scope, scope.request_url(), token)
-                proof = prove_event_and_commit(event_raw, raw, scope, **meta)
-                return {"pathArrays": "DOCUMENTED_ABSENT", "relation": "IMMUTABLE_OWN_COMMIT_ONE_PARENT_ONE_MODIFIED_PATH",
-                        "tree": proof.tree, "workflowBlob": proof.workflow_blob, "additions": proof.additions,
-                        "deletions": proof.deletions, "changes": proof.changes, "apiResponseKnownClose": True}
-
-
-            def native_blob(raw):
-                header = ("blob " + str(len(raw)) + "\0").encode("ascii")
-                return (hashlib.sha1(header + raw, usedforsecurity=False).hexdigest(),
-                        hashlib.sha256(header + raw).hexdigest())
-
-
-            def fixed_source_text(raw, label, reason):
-                need(type(label) is str and label in {row[0] for row in (*BLOB_ROLES, CONTEXT_ROLE)}
-                     and type(raw) is bytes and 0 < len(raw) <= SOURCE_CAP and raw.endswith(b"\n"), reason)
-                if label == "CRAWL_TOOL_TEST":
-                    # Exact originally pinned fixture has one U+00FC and no other non-ASCII bytes.
-                    expected = b"\xc3\xbc"
-                    need(raw.count(expected) == 1, reason)
-                    remaining = raw.replace(expected, b"", 1)
-                    need(all(c == 9 or c == 10 or 32 <= c <= 126 for c in remaining), reason)
-                    return raw.decode("utf-8", "strict")
-                need(all(c == 9 or c == 10 or 32 <= c <= 126 for c in raw), reason)
-                return raw.decode("ascii", "strict")
-
-
-            def exact_source(raw, pin, label):
-                fixed_source_text(raw, label, "SOURCE_FIXED_TEXT_LF")
-                need((len(raw), hashlib.sha256(raw).hexdigest(), *native_blob(raw)) == tuple(pin), "SOURCE_PIN")
-
-
-            def fetch_fixed_blob(scope, token, role):
-                need(role in (*BLOB_ROLES, CONTEXT_ROLE), "BLOB_ROLE")
-                _, relative, extent, digest, git1, git256 = role
-                url = BLOB_BASE + git1
-                raw, meta = read_own_api(scope, url, token)
-                need(meta["status"] == 200 and meta["response_url"] == url and not meta["link_present"]
-                     and meta["content_encoding"] in (None, "identity") and meta["content_type"].strip().lower() in (
-                         "application/json", "application/json;charset=utf-8", "application/json; charset=utf-8",
-                         "application/vnd.github+json", "application/vnd.github+json;charset=utf-8",
-                         "application/vnd.github+json; charset=utf-8"), "BLOB_META")
-                row = strict_json(raw)
-                need(type(row) is dict and row.get("sha") == git1 and type(row.get("size")) is int
-                     and row["size"] == extent and row.get("url") == url and row.get("encoding") == "base64"
-                     and type(row.get("content")) is str and 0 < len(row["content"]) <= 2 * SOURCE_CAP,
-                     "BLOB_JSON")
-                encoded = row["content"].replace("\n", "")
-                need(re.fullmatch(r"[A-Za-z0-9+/=]+", encoded) is not None, "BLOB_ENCODING")
-                body = base64.b64decode(encoded, validate=True)
-                need(base64.b64encode(body).decode("ascii") == encoded, "BLOB_CANONICAL")
-                exact_source(body, (extent, digest, git1, git256), role[0])
-                return body
-
-
-            def create_body(path, raw, mode):
-                need(path.is_absolute() and path.parent.resolve(strict=True) == path.parent and mode in (0o400, 0o500, 0o600)
-                     and type(raw) is bytes and 0 < len(raw) <= 64*MIB, "CREATE_SCOPE")
-                with path.open("xb") as out:
-                    need(out.write(raw) == len(raw), "CREATE_EXTENT")
-                    out.flush()
-                    os.fsync(out.fileno())
-                path.chmod(mode)
-
-
-            def snapshot(path, label):
-                holder = Held(path, SOURCE_CAP)
-          FLITZ_RUFF_ACTOR_3: |2
-                try:
-                    raw = holder.read(0, holder.size)
-                    need(len(raw) == holder.size, "FORMATTED_SOURCE")
-                    fixed_source_text(raw, label, "FORMATTED_SOURCE")
-                    holder.repeat()
-                    return raw, holder.mark
-                finally:
-                    holder.close()
-
-
-            def syntax_and_comments(raw, label):
-                text = fixed_source_text(raw, label, "FORMATTED_SOURCE")
-                tree = ast.parse(text, mode="exec", type_comments=True, feature_version=(3, 12))
-                comments = tuple(token.string for token in tokenize.tokenize(io.BytesIO(raw).readline)
-                                 if token.type == tokenize.COMMENT)
-                return ast.dump(tree, annotate_fields=True, include_attributes=False), comments
-
-
-            def source_recipe(old, new):
-                # No raw code fragment in receipt: replacement bytes are indices into
-                # the deterministic first-occurrence alphabet of the exact old source,
-                # extended only with fixed ASCII formatting punctuation.
-                alphabet = bytes(dict.fromkeys(old + b" \t\n\"'(),[]{}:;\\"))
-                indexes = {value: i for i, value in enumerate(alphabet)}
-                need(0 < len(alphabet) <= 256, "RECIPE_ALPHABET")
-                old_lines, new_lines = old.splitlines(keepends=True), new.splitlines(keepends=True)
-                need(0 < len(old_lines) <= 4000 and 0 < len(new_lines) <= 4000, "RECIPE_LINES")
-                offsets = [0]
-                for line in old_lines:
-                    offsets.append(offsets[-1] + len(line))
-                groups, deleted, inserted = [], 0, 0
-                matcher = difflib.SequenceMatcher(None, old_lines, new_lines, autojunk=True)
-                for tag, a, b, c, d in matcher.get_opcodes():
-                    deadline()
-                    if tag == "equal":
-                        continue
-                    before, after = b"".join(old_lines[a:b]), b"".join(new_lines[c:d])
-                    deleted += len(before)
-                    inserted += len(after)
-                    need(len(groups) < 128 and deleted <= 65536 and inserted <= 24576
-                         and all(byte in indexes for byte in after), "RECIPE_BUDGET")
-                    coded = bytes(indexes[byte] for byte in after)
-                    groups.append({"offset": offsets[a], "oldBytes": len(before),
-                                   "oldSha256": hashlib.sha256(before).hexdigest(),
-                                   "newBytes": len(after), "newSha256": hashlib.sha256(after).hexdigest(),
-                                   "indexBase64": base64.b64encode(coded).decode("ascii")})
-                built, cursor, inverse = bytearray(), 0, []
-                for group in groups:
-                    a, b = group["offset"], group["offset"] + group["oldBytes"]
-                    need(cursor <= a <= b <= len(old), "RECIPE_ORDER")
-                    before = old[a:b]
-                    coded = base64.b64decode(group["indexBase64"], validate=True)
-                    need(all(value < len(alphabet) for value in coded), "RECIPE_CODE")
-                    after = bytes(alphabet[value] for value in coded)
-                    need((len(after), hashlib.sha256(after).hexdigest()) == (group["newBytes"], group["newSha256"])
-                         and hashlib.sha256(before).hexdigest() == group["oldSha256"], "RECIPE_BODY")
-                    built.extend(old[cursor:a])
-                    inverse.append((len(built), after, before))
-                    built.extend(after)
-                    cursor = b
-                built.extend(old[cursor:])
-                need(bytes(built) == new, "RECIPE_FORWARD")
-                for pos, after, before in reversed(inverse):
-                    need(built[pos:pos + len(after)] == after, "RECIPE_INVERSE_SLICE")
-                    built[pos:pos + len(after)] = before
-                need(bytes(built) == old, "RECIPE_INVERSE")
-                return {"algorithm": "FIRST_OLD_BYTE_ORDER_THEN_FIXED_ASCII_FORMAT_PUNCTUATION_V1",
-                        "groups": groups, "oldChangedBytes": deleted, "newChangedBytes": inserted,
-                        "forwardAndInverse": True}
-
-
-            def role_receipt(role, old, selected):
-                label, relative, extent, digest, git1, git256 = role
-                exact_source(old, (extent, digest, git1, git256), label)
-                prior_ast, prior_comments = syntax_and_comments(old, label)
-                selected_ast, selected_comments = syntax_and_comments(selected, label)
-                need(prior_ast == selected_ast and prior_comments == selected_comments, "FORMAT_SEMANTICS")
-                git_a, git_b = native_blob(selected)
-                receipt = {"role": label, "path": relative, "oldBytes": extent, "oldSha256": digest,
-                           "selectedBytes": len(selected), "selectedSha256": hashlib.sha256(selected).hexdigest(),
-                           "selectedGit1": git_a, "selectedGit256": git_b, "astEqual": True, "commentsEqual": True,
-                           "recipe": source_recipe(old, selected)}
-                need(len(json.dumps(receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=True)) <= 49152, "RECIPE_RECEIPT_CAP")
-                return receipt
-
-
-            def lint_receipt(raw, rc, paths, bodies):
-                rows = strict_json(raw)
-                need(type(rows) is list and len(rows) <= 64 and ((rc == 0 and not rows) or (rc == 1 and rows)), "NOFIX_SHAPE")
-                output = []
-                for row in rows:
-                    need(type(row) is dict and type(row.get("code")) is str
-                         and re.fullmatch(r"[A-Z]{1,6}[0-9]{2,5}", row["code"]) is not None, "NOFIX_CODE")
-                    names = [name for name, path in paths.items() if row.get("filename") in (str(path), str(path.relative_to(path.parents[2])))]
-                    need(len(names) == 1, "NOFIX_ROLE")
-                    name = names[0]
-                    lines = bodies[name].splitlines()
-                    locs = []
-                    for loc in ("location", "end_location"):
-                        item = row.get(loc)
-                        need(type(item) is dict and type(item.get("row")) is int and type(item.get("column")) is int
-                             and 1 <= item["row"] <= len(lines) + 1 and 1 <= item["column"] <= 16384, "NOFIX_LOCATION")
-                        locs.append([item["row"], item["column"]])
-                    need(locs[0] <= locs[1], "NOFIX_ORDER")
-                    output.append({"role": name, "code": row["code"], "start": locs[0], "end": locs[1]})
-                return output
-
-
-            def no_preload():
-                protected_dir(Path("/etc"))
-                try:
-                    Path("/etc/ld.so.preload").lstat()
-                except FileNotFoundError:
-                    return
-                raise Hold("LOADER_PRELOAD_PRESENT")
-
-
-            def loader_roster(raw, stock_holders):
-                need(type(raw) is bytes and 0 < len(raw) <= 8192, "LOADER_OUTPUT")
-                rows = raw.decode("ascii").splitlines()
-                need(1 <= len(rows) <= 16, "LOADER_ROWS")
-                seen, virtual = set(), 0
-                observed_loader_pair = False
-                for line in rows:
-                    value = line.strip()
-                    if re.fullmatch(r"linux-vdso\.so\.1 \(0x[0-9a-f]+\)", value):
-                        virtual += 1
-                        continue
-                    # The exact stock glibc --list direct-invocation form measured on the
-                    # approved image: PT_INTERP alias on the left, held nominal loader on
-                    # the right. No other absolute-pair spelling is admitted.
-                    loader_pair = re.fullmatch(
-                        r"/lib64/ld-linux-x86-64\.so\.2 => /usr/lib/x86_64-linux-gnu/ld-linux-x86-64\.so\.2 \(0x[0-9a-f]+\)",
-                        value,
-                    )
-                    pair = re.fullmatch(r"([A-Za-z0-9_.-]+) => (/[^ ]+) \(0x[0-9a-f]+\)", value)
-                    if loader_pair:
-                        role = "GLIBC_LOADER"
-                        held_loader = stock_holders[role]
-                        left = Path("/lib64/ld-linux-x86-64.so.2")
-                        right = BASE / "ld-linux-x86-64.so.2"
-                        need(right == held_loader.path and stock_path(role) == held_loader.path
-                             and left.resolve(strict=True) == right.resolve(strict=True) == held_loader.path,
-                             "LOADER_PAIR_PATH")
-                        need(stamp(left.stat()) == held_loader.mark == stamp(right.stat()), "LOADER_PAIR_MARK")
-                        observed_loader_pair = True
-                    elif pair:
-                        name, path = pair.groups()
-                        roles = [role for role, soname in ROLE_NAMES.items() if soname.decode("ascii") == name]
-                        need(len(roles) == 1 and roles[0] in stock_holders and roles[0] != "GLIBC_LOADER", "LOADER_ROLE")
-                        role = roles[0]
-                        nominal = BASE / name
-                        need(path in (str(nominal), str(stock_holders[role].path))
-                             and nominal.resolve(strict=True) == stock_holders[role].path, "LOADER_PATH")
+                        os.fstat(fd)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF)
                     else:
-                        match = re.fullmatch(r"(/[^ ]+) \(0x[0-9a-f]+\)", value)
-                        need(match is not None, "LOADER_LINE")
-                        role = "GLIBC_LOADER"
-                        path = match[1]
-                        need(path in (str(BASE / "ld-linux-x86-64.so.2"), "/lib64/ld-linux-x86-64.so.2",
-                                      str(stock_holders[role].path)) and Path(path).resolve(strict=True) == stock_holders[role].path,
-                             "LOADER_PATH")
-                    need(role not in seen, "LOADER_DUPLICATE")
-                    seen.add(role)
-                need(seen == set(stock_holders) and virtual == 1, "LOADER_CLOSURE")
-                return {"initialStockRoles": sorted(seen), "virtualVdso": virtual,
-                        "absoluteLoaderAliasPair": observed_loader_pair, "runtimeDlopen": "UNASSESSED"}
+                        raise Hold()
+                except BaseException:
+                    UNKNOWN = True
+                    raise
 
 
-            def env_gate():
-                need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 12, 3)
-                     and sys.executable == str(PYTHON) and Path("/proc/self/exe").resolve(strict=True) == PYTHON
-                     and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode and sys.path == STOCK_PATH,
-                     "PYTHON_RUNTIME")
-                need(os.getuid() == os.geteuid() > 0 and os.getgid() == os.getegid() > 0, "RUNNER_IDENTITY")
-                fixed = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "RUNNER_OS": "Linux",
-                         "RUNNER_ARCH": "X64", "ImageVersion": "20261129.29.1", "GITHUB_REPOSITORY": "strmt7/FlitzZip",
-                         "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "push", "GITHUB_RUN_ATTEMPT": "1",
-                         "GITHUB_ACTOR": "strmt7", "GITHUB_TRIGGERING_ACTOR": "strmt7", "GITHUB_REPOSITORY_OWNER": "strmt7",
-                         "GITHUB_SERVER_URL": "https://github.com", "GITHUB_REF_TYPE": "branch",
-                         "GITHUB_WORKFLOW_REF": "strmt7/FlitzZip/.github/workflows/flitz-security-coverage-receipt.yml@refs/heads/main"}
-                need(all(os.environ.get(k) == v for k, v in fixed.items()), "RUNNER_EVENT")
-                sha = os.environ.get("GITHUB_SHA", "")
-                need(re.fullmatch(r"[0-9a-f]{40}", sha) is not None and sha != "0"*40 and os.environ.get("GITHUB_WORKFLOW_SHA") == sha
-                     and re.fullmatch(r"[1-9][0-9]{0,31}", os.environ.get("GITHUB_RUN_ID", "")) is not None,
-                     "RUNNER_WORKFLOW")
-                expected = os.environ.get("FLITZ_EXPECTED_BEFORE", "")
-                need(re.fullmatch(r"[0-9a-f]{40}", expected) is not None and expected != "0"*40, "RUNNER_PARENT")
-                event = Path(os.environ["GITHUB_EVENT_PATH"])
-                need(event.is_absolute() and event.resolve(strict=True) == event, "EVENT_PATH")
-                with event.open("rb") as f:
-                    raw = f.read(MIB + 1)
-                need(len(raw) <= MIB, "EVENT_EXTENT")
-                scope = Scope("strmt7/FlitzZip", ".github/workflows/flitz-security-coverage-receipt.yml", expected, sha)
-                event_path_scope(raw, scope)
-                root = Path(os.environ["RUNNER_TEMP"])
-                need(root.is_absolute() and root.resolve(strict=True) == root and root.is_dir()
-                     and root.lstat().st_uid == os.getuid() and not root.lstat().st_mode & 0o022, "RUNNER_TEMP")
-                return root, scope, raw
+            def read_exact(fd, extent):
+                os.lseek(fd, 0, os.SEEK_SET)
+                body = bytearray()
+                while len(body) <= extent:
+                    deadline()
+                    chunk = os.read(fd, min(65536, extent + 1 - len(body)))
+                    if not chunk:
+                        break
+                    body.extend(chunk)
+                need(len(body) == extent and os.read(fd, 1) == b"")
+                return bytes(body)
 
 
-            def copy_exec(inert, path):
-                with path.open("xb") as out:
-                    inert.f.seek(0)
-                    left = inert.size
-                    while left:
+            def pin(body, wanted):
+                need(len(body) == wanted[0] and hashlib.sha256(body).hexdigest() == wanted[1])
+                if len(wanted) == 4:
+                    native = ("blob " + str(len(body)) + "\0").encode("ascii") + body
+                    need(hashlib.sha1(native, usedforsecurity=False).hexdigest() == wanted[2]
+                         and hashlib.sha256(native).hexdigest() == wanted[3])
+
+
+            def open_held(path, wanted, owner, private=False):
+                global UNKNOWN
+                row = path.lstat()
+                need(path.resolve(strict=True) == path and stat.S_ISREG(row.st_mode)
+                     and row.st_uid == owner and row.st_nlink == 1 and row.st_size == wanted[0]
+                     and not row.st_mode & 0o7022)
+                if private:
+                    need(stat.S_IMODE(row.st_mode) == 0o400)
+                if owner == 0:
+                    need(not os.access(path, os.W_OK))
+                # Reserve the owner record before acquisition. Assign into the existing
+                # list immediately; a failed acquisition remains a null, unowned record.
+                item = [path, None, stamp(row), wanted]
+                OWNERS.append(item)
+                try:
+                    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                    item[1] = fd
+                except BaseException:
+                    UNKNOWN = True
+                    raise
+                need(stamp(os.fstat(fd)) == item[2] == stamp(path.lstat()))
+                body = read_exact(fd, wanted[0])
+                pin(body, wanted)
+                need(stamp(os.fstat(fd)) == item[2] == stamp(path.lstat()))
+                return body
+
+
+            def repeat_held():
+                for path, fd, mark, wanted in OWNERS:
+                    need(fd is not None and stamp(os.fstat(fd)) == mark == stamp(path.lstat()))
+                    pin(read_exact(fd, wanted[0]), wanted)
+                    need(stamp(os.fstat(fd)) == mark == stamp(path.lstat()))
+
+
+            def retire():
+                global UNKNOWN
+                failure = None
+                marks = []
+                # Remove ownership before the single close. If a close is not known,
+                # no successful result can follow even if other owners retire normally.
+                while OWNERS:
+                    path, fd, mark, _ = OWNERS.pop()
+                    if fd is None:
+                        continue
+                    try:
+                        close_fd(fd)
+                        marks.append((path, mark))
+                    except BaseException as error:
+                        UNKNOWN = True
+                        if failure is None:
+                            failure = error
+                if failure is not None:
+                    raise Hold() from None
+                for path, mark in marks:
+                    need(stamp(path.lstat()) == mark)
+
+
+            def put_exact(path, body):
+                global UNKNOWN
+                fd = None
+                try:
+                    try:
+                        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+                    except BaseException:
+                        UNKNOWN = True
+                        raise
+                    written = 0
+                    while written < len(body):
                         deadline()
-                        block = inert.f.read(min(MIB, left))
-                        need(0 < len(block) <= left and out.write(block) == len(block), "EXEC_COPY")
-                        left -= len(block)
-                    need(inert.f.read(1) == b"", "EXEC_EOF")
-                    out.flush()
-                    os.fsync(out.fileno())
-                path.chmod(0o500)
-                inert.repeat()
+                        count = os.write(fd, body[written:])
+                        need(type(count) is int and 0 < count <= len(body) - written)
+                        written += count
+                    os.fchmod(fd, 0o400)
+                    os.fsync(fd)
+                finally:
+                    if fd is not None:
+                        owned, fd = fd, None
+                        close_fd(owned)
+
+
+            def inside(value, dir_fd=None):
+                if type(value) is int:
+                    path = pathlib.Path(os.readlink("/proc/self/fd/" + str(value)))
+                else:
+                    path = pathlib.Path(os.fsdecode(value))
+                    if not path.is_absolute():
+                        parent = (pathlib.Path(os.readlink("/proc/self/fd/" + str(dir_fd)))
+                                  if type(dir_fd) is int and dir_fd >= 0 else pathlib.Path.cwd())
+                        path = parent / path
+                return path.resolve(strict=False).is_relative_to(FIXTURE)
+
+
+            def refuse(event):
+                DENIED.append("SIDE_EFFECT")
+                raise Hold()
+
+
+            def audit(event, args):
+                global WRITES
+                if event.startswith(("socket.", "http.client.", "subprocess.", "ctypes.")) or event in {
+                    "os.exec", "os.execve", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty", "os.system",
+                    "os.kill", "os.killpg", "signal.pidfd_send_signal", "signal.pthread_kill",
+                    "os.symlink", "os.chown", "os.chroot", "os.chdir", "os.fchdir", "os.setuid", "os.setgid",
+                }:
+                    refuse(event)
+                paths = []
+                if event == "open":
+                    value, mode, flags = args
+                    if ((type(flags) is int and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND))
+                            or (type(mode) is str and any(letter in mode for letter in "wax+"))):
+                        paths = [(value, None)]
+                elif event in ("os.remove", "os.rmdir"):
+                    paths = [(args[0], args[1])]
+                elif event in ("os.mkdir", "os.chmod"):
+                    paths = [(args[0], args[2])]
+                elif event in ("os.rename", "os.link"):
+                    paths = [(args[0], args[2]), (args[1], args[3])]
+                elif event == "os.utime":
+                    paths = [(args[0], args[3])]
+                elif event in ("tempfile.mkstemp", "tempfile.mkdtemp", "os.truncate"):
+                    paths = [(args[0], None)]
+                elif event == "shutil.rmtree":
+                    paths = [(args[0], args[1])]
+                if paths:
+                    if not all(inside(path, parent) for path, parent in paths):
+                        refuse(event)
+                    WRITES += 1
+                    if WRITES > 512:
+                        refuse(event)
+
+
+            def methods(suite):
+                rows = []
+                for item in suite:
+                    if isinstance(item, unittest.TestSuite):
+                        rows.extend(methods(item))
+                    else:
+                        rows.append(item.id())
+                return rows
+
+
+            class Capture(io.StringIO):
+                def write(self, text):
+                    need(type(text) is str and self.tell() + len(text) <= 16384)
+                    return super().write(text)
+
+
+            def run():
+                global PHASE, FIXTURE
+                os.umask(0o077)
+                resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+                resource.setrlimit(resource.RLIMIT_AS, (1024**3, 1024**3))
+                resource.setrlimit(resource.RLIMIT_FSIZE, (32 * 1024**2, 32 * 1024**2))
+                need(sys.flags.isolated == 1 and sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1
+                     and sys.flags.optimize == 0 and sys.version_info[:3] == (3, 14, 4)
+                     and sys.implementation.name == "cpython" and sys.platform == "linux"
+                     and os.uname().machine == "x86_64" and os.geteuid() != 0
+                     and pathlib.Path("/proc/self/exe").resolve(strict=True) == PYTHON)
+                uid = os.geteuid()
+                stock_parents = [(path, stamp(directory(path, 0))) for path in PYTHON.parents]
+                need(all(not os.access(path, os.W_OK) for path, _ in stock_parents))
+                open_held(PYTHON, PY_PIN, 0)
+                workspace = pathlib.Path(os.environ["FLITZ_WORKSPACE"])
+                temporary = pathlib.Path(os.environ["FLITZ_TEMP"])
+                runid = os.environ["FLITZ_RUN_ID"]
+                expected_head = os.environ["FLITZ_HEAD"]
+                need(workspace == pathlib.Path("/home/runner/work/FlitzZip/FlitzZip")
+                     and temporary == pathlib.Path("/home/runner/work/_temp")
+                     and re.fullmatch(r"[1-9][0-9]{0,31}", runid) is not None
+                     and re.fullmatch(r"[0-9a-f]{40}", expected_head) is not None
+                     and re.search(r"[1-9a-f]", expected_head) is not None)
+                root_marks = [(workspace, stamp(directory(workspace, uid))),
+                              (workspace / "tools", stamp(directory(workspace / "tools", uid)))]
+                temp_identity = identity(directory(temporary, uid))
+                PHASE = "SOURCE"
+                need(type(ROWS) is list and len(ROWS) == 8 and len({row[0] for row in ROWS}) == 8
+                     and len({pathlib.PurePosixPath(row[0]).name for row in ROWS}) == 8
+                     and sum(row[1] for row in ROWS) == SOURCE_BYTES)
+                bodies = {}
+                for path, extent, digest, git1, git256 in ROWS:
+                    need(pathlib.PurePosixPath(path).parent == pathlib.PurePosixPath("tools")
+                         and re.fullmatch(r"tools/[a-z0-9_]+\.py", path) is not None
+                         and 0 < extent <= 128 * 1024)
+                    bodies[path] = open_held(workspace / path, (extent, digest, git1, git256), uid)
+                PHASE = "PRIVATE_STAGE"
+                stage = temporary / ("flitz-crawl-097-candidate-" + runid)
+                stage.mkdir(mode=0o700)
+                source = stage / "source"
+                source.mkdir(mode=0o700)
+                (source / "tools").mkdir(mode=0o700)
+                FIXTURE = stage / "fixtures"
+                FIXTURE.mkdir(mode=0o700)
+                for path, extent, digest, git1, git256 in ROWS:
+                    put_exact(source / path, bodies[path])
+                    need(open_held(source / path, (extent, digest, git1, git256), uid, private=True) == bodies[path])
+                del bodies
+                stage_marks = [(path, stamp(directory(path, uid))) for path in (stage, source, source / "tools")]
+                fixture_id = identity(directory(FIXTURE, uid))
+                need(all(stat.S_IMODE(path.lstat().st_mode) == 0o700 for path, _ in stage_marks)
+                     and stat.S_IMODE(FIXTURE.lstat().st_mode) == 0o700
+                     and {path.name for path in stage.iterdir()} == {"source", "fixtures"}
+                     and {path.name for path in source.iterdir()} == {"tools"}
+                     and {path.name for path in (source / "tools").iterdir()} == {
+                         pathlib.PurePosixPath(row[0]).name for row in ROWS}
+                     and not any(FIXTURE.iterdir())
+                     and len(OWNERS) == 17 and len({record[2][:2] for record in OWNERS}) == 17)
+                repeat_held()
+                PHASE = "PURE17"
+                need("tools" not in sys.modules and not any(name.startswith("tools.") for name in sys.modules))
+                tempfile.tempdir = str(FIXTURE)
+                sys.path.insert(0, str(source))
+                sys.addaudithook(audit)
+                out, err = Capture(), Capture()
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                    from tools import test_crawl4ai_097_source_build as test
+                    suite = unittest.defaultTestLoader.loadTestsFromModule(test)
+                    roster = methods(suite)
+                    need(roster == METHODS and len(set(roster)) == 17)
+                    result = unittest.TestResult()
+                    suite.run(result)
+                need(result.testsRun == 17 and not result.skipped and not result.expectedFailures
+                     and not result.unexpectedSuccesses and not DENIED)
+                need(out.tell() == 0 and err.tell() == 0)
+                PHASE = "REPEAT"
+                deadline()
+                repeat_held()
+                need(all(stamp(path.lstat()) == mark for path, mark in stock_parents + root_marks + stage_marks)
+                     and identity(directory(temporary, uid)) == temp_identity
+                     and identity(directory(FIXTURE, uid)) == fixture_id and not any(FIXTURE.iterdir()))
+                failures = []
+                for item, trace in result.failures + result.errors:
+                    last = trace.rstrip().splitlines()[-1].split(":", 1)[0].split(".")[-1]
+                    name = item.id()
+                    need(name in METHODS)
+                    cls = last if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,79}", last) is not None else "UNCLASSIFIED"
+                    failures.append({"test": name.rsplit(".", 1)[-1], "class": cls})
+                return {"state": "PURE17_PASS" if result.wasSuccessful() else "PURE17_HOLD",
+                        "sourceRoles": 8, "sourceBytes": SOURCE_BYTES, "heldRoles": 17,
+                        "tests": result.testsRun, "failures": len(result.failures), "errors": len(result.errors),
+                        "testFailures": failures, "sourceRepeat": True, "fixtureEmpty": True,
+                        "auditDenied": len(DENIED), "ownSyntheticWrites": WRITES,
+                        "supplier": False, "network": False, "process": False, "runtime": False,
+                        "activeLock": False, "scanner": False, "upload": False}
 
 
             def main():
                 global PHASE
-                os.umask(0o077)
-                resource.setrlimit(resource.RLIMIT_AS, (4096*MIB, 4096*MIB))
-                resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-                root, scope, event_raw = env_gate()
-                token = os.environ.pop("FLITZ_RUFF_TOKEN", "")
-                need(1 <= len(token) <= 1024 and all(32 < ord(c) < 127 for c in token), "TOKEN_SCOPE")
-                work = root / "flitz-ruff-crawl4ai-fixed7-r2"
-                work.mkdir(mode=0o700)
-                for name in ("home", "tmp", "config", "cache", "original", "project"):
-                    (work / name).mkdir(mode=0o700)
-                project = work / "project"
-                (project / "tools").mkdir(mode=0o700)
-                holders, originals, paths, input_holders = [], {}, {}, {}
+                receipt = None
                 try:
-                    PHASE = "PYTHON"
-                    py = Held(PYTHON, PYTHON_PIN[0], stock=True)
-                    holders.append(py)
-                    need((py.size, py.sha) == PYTHON_PIN, "PYTHON_PIN")
-                    PHASE = "EVENT_REST"
-                    event_receipt = observe_own_event(scope, event_raw, token)
-                    del event_raw
-                    PHASE = "SOURCE_BLOBS"
-                    need(len(BLOB_ROLES) == 7 and len({row[0] for row in BLOB_ROLES}) == 7
-                         and len({row[1] for row in BLOB_ROLES}) == 7
-                         and len({Path(row[1]).name for row in BLOB_ROLES}) == 7
-                         and sum(row[2] for row in BLOB_ROLES) == 219131
-                         and CONTEXT_ROLE[0] not in {row[0] for row in BLOB_ROLES}
-                         and CONTEXT_ROLE[1] == "tools/json_input.py" and CONTEXT_ROLE[2] == 1772
-                         and CONTEXT_ROLE[1] not in {row[1] for row in BLOB_ROLES}
-                         and all(0 < row[2] <= SOURCE_CAP for row in BLOB_ROLES), "SOURCE_ROSTER")
-                    for role in BLOB_ROLES:
-                        label, relative = role[:2]
-                        body = fetch_fixed_blob(scope, token, role)
-                        source_path = work / "original" / Path(relative).name
-                        create_body(source_path, body, 0o400)
-                        held = Held(source_path, SOURCE_CAP)
-                        holders.append(held)
-                        exact_source(held.read(0, held.size), role[2:], label)
-                        input_holders[label], originals[label] = held, body
-                        path = project / relative
-                        create_body(path, body, 0o600)
-                        paths[label] = path
-                        need(snapshot(path, label)[0] == body, "COPY_ORIGINAL")
-                    # Exact own current source context; it affects isort module detection only.
-                    # Never pass this path to Ruff, import its source, or permit it to mutate.
-                    context_label, context_relative = CONTEXT_ROLE[:2]
-                    context_body = fetch_fixed_blob(scope, token, CONTEXT_ROLE)
-                    context_path = project / context_relative
-                    create_body(context_path, context_body, 0o400)
-                    # Reserve custody before acquisition so list growth cannot lose the new owner.
-                    holders.append(None)
-                    context_held = Held(context_path, SOURCE_CAP)
-                    holders[-1] = context_held
-                    exact_source(context_held.read(0, context_held.size), CONTEXT_ROLE[2:], context_label)
-                    need((context_held.size, context_held.sha) == tuple(CONTEXT_ROLE[2:4])
-                         and stat.S_IMODE(context_path.lstat().st_mode) == 0o400, "CONTEXT_HELD")
-                    del context_body, token, scope
-                    need(set(paths) == set(originals) == set(input_holders) == {row[0] for row in BLOB_ROLES}
-                         and context_label not in paths and context_path not in paths.values(), "SOURCE_ROSTER")
-                    PHASE = "STYLE"
-                    need((len(STYLE), hashlib.sha256(STYLE).hexdigest()) == STYLE_PIN, "STYLE_PIN")
-                    config = project / ".ruff.toml"
-                    create_body(config, STYLE, 0o400)
-                    style = Held(config, 4096)
-                    holders.append(style)
-                    need((style.size, style.sha) == STYLE_PIN, "STYLE_HELD")
-                    for label, raw in originals.items():
-                        syntax_and_comments(raw, label)
-                    PHASE = "DOWNLOAD_EXACT"
-                    ra = fetch(work / RUFF_NAME, RUFF, holders)
-                    license_ = fetch(work / "ruff-LICENSE", LICENSE, holders)
-                    PHASE = "EXTRACT_EXACT"
-                    selected, tar_rows = extract(ra, work, holders)
-                    inert = selected["ruff.inert"]
-                    need((inert.size, inert.sha) == RUFF_PIN and not os.access(inert.path, os.X_OK)
-                         and nominal_elf(inert.read, inert.size, "RUFF") == RUFF_NOMINAL, "RUFF_EXACT_INERT")
-                    PHASE = "STOCK_RUNTIME"
-                    stock_holders = {}
-          FLITZ_RUFF_ACTOR_4: |2
-                    for role in sorted(STOCK_PINS):
-                        pinned = STOCK_PINS[role]
-                        held = Held(stock_path(role), 64*MIB, stock=True)
-                        holders.append(held)
-                        need((held.size, held.sha) == (pinned["bytes"], pinned["sha256"])
-                             and nominal_elf(held.read, held.size, role) == pinned["nominal"], "STOCK_EXACT_RUNTIME")
-                        stock_holders[role] = held
-                    need(len(stock_holders) == 7 and set(RUFF_NOMINAL["needed"]) == set(stock_holders) - {"GLIBC_LOADER"},
-                         "STOCK_EXACT_CLOSURE")
-                    PHASE = "EXEC_COPY"
-                    executable = work / "ruff.exec"
-                    copy_exec(inert, executable)
-                    exec_held = Held(executable, 64*MIB)
-                    holders.append(exec_held)
-                    need((exec_held.size, exec_held.sha) == RUFF_PIN and os.access(executable, os.X_OK)
-                         and nominal_elf(exec_held.read, exec_held.size, "RUFF") == RUFF_NOMINAL, "RUFF_EXEC_PIN")
-                    env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
-                           "HOME": str(work/"home"), "TMPDIR": str(work/"tmp"),
-                           "XDG_CONFIG_HOME": str(work/"config"), "XDG_CACHE_HOME": str(work/"cache"),
-                           "RAYON_NUM_THREADS": "1", "NO_COLOR": "1"}
-                    loader = stock_holders["GLIBC_LOADER"].path
-                    loader_prefix = [loader, "--inhibit-cache", "--glibc-hwcaps-mask", "", "--library-path", BASE]
-                    receipts = []
-                    def check_held():
-                        no_preload()
-                        for held in holders:
-                            held.repeat()
-                        need(context_held.path == context_path and stat.S_IMODE(context_path.lstat().st_mode) == 0o400,
-                             "CONTEXT_REPEAT")
-                        for role, held in stock_holders.items():
-                            need(stock_path(role) == held.path, "RUNTIME_ALIAS_REPEAT")
-                    def direct(role, argv, accepted=(0,)):
-                        check_held()
-                        output, receipt = command(role, argv, work, project, env, accepted)
-                        need(receipt["stderrBytes"] == 0, "DIRECT_STDERR")
-                        receipts.append(receipt)
-                        check_held()
-                        return output, receipt["rc"]
-                    PHASE = "LOADER_LIST"
-                    raw, _ = direct("LOADER_LIST", loader_prefix + ["--list", executable])
-                    initial = loader_roster(raw, stock_holders)
-                    PHASE = "RUFF_VERSION"
-                    raw, _ = direct("VERSION", loader_prefix + [executable, "--version"])
-                    need(raw == b"ruff 0.17.8\n", "RUFF_VERSION")
-                    explicit = ["--config", config, "--no-cache", *(paths[row[0]] for row in BLOB_ROLES)]
-                    PHASE = "FORMAT1"
-                    direct("FORMAT1", loader_prefix + [executable, "format", *explicit])
-                    first = {name: snapshot(path, name) for name, path in paths.items()}
-                    for name, (raw, _) in first.items():
-                        need(syntax_and_comments(originals[name], name) == syntax_and_comments(raw, name), "FORMAT_SEMANTICS")
-                    PHASE = "FORMAT2"
-                    direct("FORMAT2", loader_prefix + [executable, "format", *explicit])
-                    second = {name: snapshot(path, name) for name, path in paths.items()}
-                    need(all(second[name][0] == first[name][0] for name in paths), "FORMAT_IDEMPOTENT")
-                    PHASE = "FORMAT_CHECK"
-                    direct("FORMAT_CHECK", loader_prefix + [executable, "format", "--check", *explicit])
-                    need(all(snapshot(path, name) == second[name] for name, path in paths.items()), "FORMAT_CHECK_MUTATION")
-                    PHASE = "NOFIX"
-                    raw, rc = direct("NOFIX", loader_prefix + [executable, "check", "--no-fix", "--output-format=json", *explicit], (0, 1))
-                    need(all(snapshot(path, name) == second[name] for name, path in paths.items()), "NOFIX_MUTATION")
-                    findings = lint_receipt(raw, rc, paths, {name: row[0] for name, row in second.items()})
-                    PHASE = "FINAL_REPEAT"
-                    need(DIRECT_COUNT == len(DIRECT_ROLES) == len(receipts) and not DIRECT_UNKNOWN, "DIRECT_ROSTER")
-                    check_held()
-                    role_rows = [role_receipt(role, originals[role[0]], second[role[0]][0]) for role in BLOB_ROLES]
-                    result = {"state": "FORMAT_NOFIX_PASS" if rc == 0 else "FORMAT_ONLY_NOFIX_HOLD",
-                              "priorPublisher": PRIOR_PUBLISHER, "priorFormat": PRIOR_FORMAT, "eventPath": event_receipt,
-                              "priorCrawlFormat": PRIOR_CRAWL_FORMAT,
-                              "contextSource": {"role": context_label, "bytes": context_held.size,
-                                                "sha256": context_held.sha, "git1": CONTEXT_ROLE[4],
-                                                "git256": CONTEXT_ROLE[5], "lintTarget": False,
-                                                "sourceInvoked": False, "heldRepeated": True},
-                              "ruff": {"bytes": exec_held.size, "sha256": exec_held.sha, "tarMembers": tar_rows},
-                              "style": {"bytes": style.size, "sha256": style.sha, "explicitPrivate": True},
-                              "license": {"bytes": license_.size, "sha256": license_.sha},
-                              "loaderInitial": initial, "direct": receipts, "findings": findings,
-                              "roles": [dict(row, recipe=None) for row in role_rows], "sourceInvoked": False,
-                              "sourceCheckout": False, "artifactUpload": False, "ruffInvoked": True,
-                              "loaderInvoked": True, "install": False, "rights": "UNASSESSED",
-                              "networkIsolation": "UNASSESSED", "activeGate": False, "idempotent": True}
-                    retire(holders)
-                    holders.clear()
-                    result["knownClose"] = True
-                    for row in role_rows:
-                        print("FLITZ_RUFF_CRAWL4AI_FIXED7_ROLE_R2 " + json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
-                    print("FLITZ_RUFF_CRAWL4AI_FIXED7_R2 " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
-                    return 0 if rc == 0 else 78
-                finally:
-                    if not DIRECT_UNKNOWN:
-                        retire(holders)
+                    receipt = run()
+                except BaseException:
+                    receipt = None
+                try:
+                    retire()
+                except BaseException:
+                    receipt = None
+                if receipt is None or UNKNOWN:
+                    print("FLITZ_ZIP_CRAWL_097_MAINTAINED_PURE17 HOLD phase=" + PHASE
+                          + " knownClose=" + ("false" if UNKNOWN else "true"), flush=True)
+                    return 78
+                receipt["knownClose"] = True
+                print("FLITZ_ZIP_CRAWL_097_MAINTAINED_PURE17 "
+                      + json.dumps(receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=True), flush=True)
+                return 0 if receipt["state"] == "PURE17_PASS" else 78
 
 
             if __name__ == "__main__":
-                try:
-                    sys.exit(main())
-                except BaseException as error:
-                    if isinstance(error, SystemExit):
-                        raise
-                    reason = str(error) if isinstance(error, (Hold, PathHold)) and re.fullmatch(r"[A-Z_]{1,64}", str(error)) else type(error).__name__
-                    print("FLITZ_RUFF_CRAWL4AI_FIXED7_R2 HOLD phase=" + PHASE + " reason=" + reason + " direct=" + str(DIRECT_COUNT)
-                          + " unknown=" + str(int(DIRECT_UNKNOWN)) + " sourceInvoked=0")
-                    sys.exit(78)
-        run: |2
+                raise SystemExit(main())
+        run: |
           set -euo pipefail
+          set +x
           umask 077
-          test "${ImageVersion:-}" = 20261129.29.1
-          /usr/bin/python3.12 -I -S -B -u - <<'FLITZ_RUFF_CRAWL4AI_FIXED7_R2'
-          import hashlib
-          import os
-          import sys
-          import types
-          helper_name = "flitz_immutable_push_path"
-          helper_body = os.environ.pop("FLITZ_RUFF_EVENT_PATH_HELPER", "").encode("ascii")
-          if (len(helper_body) != 7584 or hashlib.sha256(helper_body).hexdigest() != "b484265608899995a2da15c2fb53bc78c585b8a32718fc846827c5e0bb0559c0"
-                  or helper_name in sys.modules):
-              raise SystemExit(78)
-          helper = types.ModuleType(helper_name)
-          sys.modules[helper_name] = helper
-          exec(compile(helper_body, "<flitz-immutable-push-path-r1>", "exec", dont_inherit=True, optimize=0), helper.__dict__)
-          del helper_body, helper, helper_name
-          pins = (
-              ("FLITZ_RUFF_ACTOR_1", 15488, "cf1663ce00493b1c561d4b722bc873d4d1526be7bf3d49a42481afbef9225cb9"),
-              ("FLITZ_RUFF_ACTOR_2", 15495, "d8bdc9e2edf098cb4db856b580eaa2227475650193fcad7240b79b985cb5150f"),
-              ("FLITZ_RUFF_ACTOR_3", 15498, "017dbb85ee86ac53b2b666ebe0d4bc8135a19ab2c5358e8abf2bc6b4626cf749"),
-              ("FLITZ_RUFF_ACTOR_4", 6307, "25c94a93fb05f74f38ca88c21d9620ba9c894c81ccabaf8539033ba324c0a548"),
-          )
-          parts = []
-          for name, extent, digest in pins:
-              raw = os.environ.pop(name, "").encode("ascii")
-              if len(raw) != extent or hashlib.sha256(raw).hexdigest() != digest:
-                  raise SystemExit(78)
-              parts.append(raw)
-          body = b"".join(parts)
-          if len(body) != 52788 or hashlib.sha256(body).hexdigest() != "0ad5b326eede4a4f10ca858a7bc7dda1f5dcef5794047faaa51bb5f6023000a5":
-              raise SystemExit(78)
-          exec(compile(body, "<flitz-ruff-crawl4ai-fixed7-r2>", "exec", dont_inherit=True, optimize=0),
-               {"__name__": "__main__"})
-          FLITZ_RUFF_CRAWL4AI_FIXED7_R2
+          hold(){ printf 'FLITZ_ZIP_CRAWL_097_MAINTAINED_PURE17_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          [[ -z "${GLIBC_TUNABLES-}" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE GLIBC_TUNABLES
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REPOSITORY_OWNER" == strmt7 &&
+          "$GITHUB_REF" == refs/heads/main && "$GITHUB_REF_TYPE" == branch &&
+          "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-security-coverage-receipt.yml@refs/heads/main &&
+          "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_SHA" =~ [1-9a-f] &&
+          "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,31}$ &&
+          "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
+          "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
+          case "$GITHUB_EVENT_NAME" in
+            push) [[ -z "$FLITZ_EXPECTED_HEAD" ]] || hold event ;;
+            workflow_dispatch) [[ "$FLITZ_EXPECTED_HEAD" == "$GITHUB_SHA" ]] || hold event ;;
+            *) hold event ;;
+          esac
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath gnusha256sum bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          stock_python(){
+          local size digest
+          protected /usr/bin/python3.14
+          read -r size < <(/usr/bin/gnustat -c '%s' -- /usr/bin/python3.14) || hold stock
+          read -r digest _ < <(/usr/bin/gnusha256sum -- /usr/bin/python3.14) || hold stock
+          [[ "$size" == 7468968 && "$digest" == be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd ]] || hold stock
+          }
+          source_digest(){
+          local digest
+          [[ "${#FLITZ_CRAWL_PURE17_ACTOR}" == 17335 ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$FLITZ_CRAWL_PURE17_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == 79d317ead1ff55b5d2c01b0d387517e3316e9ecc07ad90ce3fd922547dcd189b ]] || hold source-digest
+          }
+          readonly FLITZ_CRAWL_PURE17_ACTOR
+          stock_python
+          source_digest
+          rc=0
+          builtin printf '%s' "$FLITZ_CRAWL_PURE17_ACTOR" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
+            FLITZ_WORKSPACE="$GITHUB_WORKSPACE" FLITZ_TEMP="$RUNNER_TEMP" FLITZ_RUN_ID="$GITHUB_RUN_ID" FLITZ_HEAD="$GITHUB_SHA" \
+            /usr/bin/python3.14 -I -S -B -u - || rc=$?
+          source_digest
+          stock_python
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_ZIP_CRAWL_097_MAINTAINED_PURE17_OUTER OBSERVATION_COMPLETE candidate=PURE17 supplier=NO runtime=NO successor=NO'

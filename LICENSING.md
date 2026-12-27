@@ -1393,3 +1393,22 @@ The new original copyrightable first-party expression in `.github/workflows/flit
 Only newly authored, copyrightable original expression in the bounded compressed-input cursor check `src/core/pinned_archive_input.hpp` and its directed controls `tests/cpp/test_compression_stream_io.cpp` is designated under the existing owner-original terms, to the extent that the Flitz copyright holder owns and may license that expression. Existing source and tests, prior grants, third-party codecs and their notices, and factual interface behavior remain unchanged. This defensive extent check neither establishes an exploitable vulnerability or an alert disposition nor grants product redistribution, title, signing, Store approval, or fee entitlement.
 
 Only newly authored, copyrightable original expression in `.github/workflows/flitz-devskim-hosted-sdk-inert-qualification.yml` is designated under the existing owner-original terms, to the extent that the Flitz copyright holder owns and may license that expression. Installed stock components, Microsoft .NET and DevSkim sources, packages, archive identities, runtime dependencies, third-party notices, factual protocol behavior, and all prior grants remain separate and unchanged. This private engineering source qualifies bounded stock observation only; it grants no SDK acquisition, installation, execution, commercial title, product redistribution, retail distribution, signing, Store approval, or fee entitlement.
+
+## Original maintained Crawl4AI 0.9.7 cold candidate contracts
+
+Under the existing Flitz original-owner licensing terms, Efstratios Mitridis
+makes available only the newly authored, copyrightable original expression
+that he owns in `tools/crawl4ai_097_source_build.py` and
+`tools/test_crawl4ai_097_source_build.py`, and the corresponding newly
+authored original fixed candidate contract job in
+`.github/workflows/flitz-security-coverage-receipt.yml`.
+
+The existing 0.9.5 launcher and active lock remain unchanged. The ordinary
+candidate contract runs only the fixed first-party source tests and does not
+download, build, install or execute publisher material or a crawler runtime.
+The existing Apache-2.0 publisher notice in
+`docs/licenses/Crawl4AI-0.9.7.txt`, previously licensed code, publisher
+source, dependency metadata, historical grants and independently applicable
+terms remain unchanged. This source preparation does not establish title or
+third-party commercial distribution rights, qualify a runtime or browser,
+authorize wheel redistribution, or activate the 0.9.7 dependency lock.
