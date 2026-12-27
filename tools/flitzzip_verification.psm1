@@ -2,6 +2,7 @@ $Script:FlitzZipVerificationRepoRoot = Split-Path -Parent $PSScriptRoot
 $Script:FlitzZipReviewEvidencePattern = '^docs/(?:(?:history/security/)?security-(?:nltk-ssrf-fixture|crawl4ai-public-(?:proxy|test))-review-[0-9-]+|security-reviews/[^/]+)\.md$'
 $Script:FlitzZipAgentToolPattern = '^tools/(?:(?:agent_context|test_agent_context|atomic_file|test_atomic_file|cocoindex_agent_search|test_cocoindex_agent_search)\.py|requirements/(?:requirements-)?cocoindex-code\.(?:in|txt))$'
 $Script:FlitzZipCommerceControlPattern = '^(include/flitz/commerce/store_entitlement_gate\.hpp|tests/store_entitlement_gate_tests\.cpp|tests/commerce/CMakeLists\.txt)$'
+$Script:FlitzZipPrivateWheelPattern = '^tools/(?:flitz_semgrep_private_wheel_body_(?:child|parent)|(?:test_)?flitz_semgrep_private_wheel_(?:inventory|stock)|(?:test_)?flitz_private_held_source_loader)\.py$'
 . (Join-Path $PSScriptRoot 'local_resources.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
 . (Join-Path $PSScriptRoot 'native_ci.ps1')
@@ -313,6 +314,7 @@ function Get-FlitzZipVerificationScope {
         '^tools/(deepsource_inventory|test_deepsource_inventory)\.py$',
         '^tools/test_gitleaks_policy\.py$',
         '^tools/(scanner_preflight|test_scanner_preflight|scanner_metadata_review|test_scanner_metadata_review|scanner_hosted_review|test_scanner_hosted_review|semgrep_findings|test_semgrep_findings)\.py$',
+        $Script:FlitzZipPrivateWheelPattern,
         '^tools/(pillow_security_wheel_(build|qualification)|test_pillow_runtime_observation)\.py$',
         '^tools/scan_trufflehog\.sh$',
         '^tools/(build_parallelism|test_build_parallelism|local_resources|test_workflow_checkpoint)\.ps1$',
@@ -370,6 +372,7 @@ function Get-FlitzZipVerificationScope {
         $Script:FlitzZipCommerceControlPattern,
         '^tools/(release_metadata|test_release_metadata)\.py$',
         '^tools/(test_semgrep_installation|test_semgrep_runtime|semgrep_distribution|test_semgrep_distribution|semgrep_lock|test_semgrep_lock|atomic_file|test_atomic_file|scanner_requirements|scanner_dependency_snapshot|test_scanner_dependency_snapshot|semgrep_coverage|test_semgrep_coverage|semgrep_findings|test_semgrep_findings|devskim_provenance|test_devskim_provenance|devskim_report|test_devskim_report|devskim_scope|test_devskim_scope)\.py$',
+        $Script:FlitzZipPrivateWheelPattern,
         '^tools/test_gitleaks_policy\.py$',
         '^tools/(scanner_preflight|test_scanner_preflight)\.py$',
         '^tools/(pillow_security_wheel_(build|qualification)|test_pillow_runtime_observation)\.py$',
@@ -466,6 +469,8 @@ function Get-FlitzZipScannerContractDefinition {
            Command = (Get-FlitzZipVerificationCommand -Id 'scanner-hosted-review-tests' -Stage 'local' -Executable 'py' -Arguments @('-3', '-m', 'unittest', 'tools.test_scanner_hosted_review') -Reason 'individual hosted decisions must expire on source/caller/query changes while preserving raw reports and rejecting unrelated or broadened findings') }
         @{ Pattern = @('^tools/(executable_path|test_executable_path)\.py$', '^\.github/(workflows/security-code-scanning\.yml|requirements/|codeql/)', '^\.github/scanner-secret-reviews(?:-crawl4ai(?:-tests)?)?\.json$', '^third_party/upstream/(nltk|crawl4ai)/', '^tools/(redact_trufflehog|test_redact_trufflehog)\.py$', '^tools/scan_trufflehog\.sh$', $Script:FlitzZipReviewEvidencePattern)
            Command = (Get-FlitzZipVerificationCommand -Id "secret-report-tests" -Stage "local" -Executable "py" -Arguments @("-3", "-m", "unittest", "tools.test_redact_trufflehog") -Reason "scanner artifacts must retain findings without publishing secrets or identities") }
+        @{ Pattern = @($Script:FlitzZipPrivateWheelPattern, '^\.github/workflows/security-code-scanning\.yml$')
+           Command = (Get-FlitzZipVerificationCommand -Id 'private-wheel-inert-source-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_flitz_semgrep_private_wheel_inventory', 'tools.test_flitz_semgrep_private_wheel_stock', 'tools.test_flitz_private_held_source_loader') -Reason 'fixed private wheel source, count-only inert inventory, exact stock relations and held-source loader require their offline synthetic tests; no wheel, supplier or product execution') }
         @{ Pattern = @('^tools/(pillow_security_wheel_(build|qualification)|test_pillow_runtime_observation)\.py$', '^\.github/workflows/pillow-security-(wheel|stock)-qualification\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'pillow-runtime-observation-tests' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_pillow_runtime_observation') -Reason 'private runtime refusal reports must retain closed predicate/index and exact child receipt without exporting raw streams or executing a supplier') }
         @{ Pattern = @('^\.github/openvas/', '^\.github/workflows/greenbone-openvas-vulnetix\.yml$')

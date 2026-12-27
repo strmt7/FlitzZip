@@ -46,6 +46,13 @@ Assert-CiContractPlan -Path 'tools/verify_changes.ps1' -Required @('verification
 Assert-CiContractPlan -Path 'tools/security_scan.ps1' -Required @('security-scan-tests')
 Assert-CiContractPlan -Path 'tools/test_security_scan.ps1' -Required @('security-scan-tests')
 Assert-CiContractPlan -Path '.semgrepignore' -Required @('scanner-coverage-tests')
+foreach ($path in @('tools/flitz_semgrep_private_wheel_body_child.py', 'tools/flitz_semgrep_private_wheel_body_parent.py',
+        'tools/flitz_semgrep_private_wheel_inventory.py', 'tools/test_flitz_semgrep_private_wheel_inventory.py',
+        'tools/flitz_semgrep_private_wheel_stock.py', 'tools/test_flitz_semgrep_private_wheel_stock.py',
+        'tools/flitz_private_held_source_loader.py', 'tools/test_flitz_private_held_source_loader.py',
+        '.github/workflows/security-code-scanning.yml')) {
+    Assert-CiContractPlan -Path $path -Required @('private-wheel-inert-source-contracts')
+}
 foreach ($path in @('.clusterfuzzlite/build.sh', '.clusterfuzzlite/local_smoke.sh',
         '.clusterfuzzlite/Dockerfile', '.clusterfuzzlite/project.yaml')) {
     Assert-CiContractPlan -Path $path -Required @('fuzz-resource-tests', 'fuzz-memory-tests')

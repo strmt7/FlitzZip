@@ -595,6 +595,35 @@ foreach ($path in @("tools/devskim_report.py", "tools/test_devskim_report.py")) 
     Assert-Selector (-not (Test-RequiredCommand -Plan $reportPlan -Id "release-build")) "scanner report changes alone must not rebuild the product: $path"
 }
 
+$privateWheelPaths = @('tools/flitz_semgrep_private_wheel_body_child.py', 'tools/flitz_semgrep_private_wheel_body_parent.py',
+        'tools/flitz_semgrep_private_wheel_inventory.py', 'tools/test_flitz_semgrep_private_wheel_inventory.py',
+        'tools/flitz_semgrep_private_wheel_stock.py', 'tools/test_flitz_semgrep_private_wheel_stock.py',
+        'tools/flitz_private_held_source_loader.py', 'tools/test_flitz_private_held_source_loader.py',
+        '.github/workflows/security-code-scanning.yml')
+$privateWheelArguments = @('-3', '-B', '-m', 'unittest', 'tools.test_flitz_semgrep_private_wheel_inventory',
+    'tools.test_flitz_semgrep_private_wheel_stock', 'tools.test_flitz_private_held_source_loader')
+foreach ($path in $privateWheelPaths) {
+    $privateWheelPlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
+    Assert-Selector (-not $privateWheelPlan.scope.requiresClassificationReview) "known private wheel source path: $path"
+    $privateWheelCommands = @($privateWheelPlan.requiredLocalCommands | Where-Object { $_.id -ceq 'private-wheel-inert-source-contracts' })
+    Assert-Selector ($privateWheelCommands.Count -eq 1) "private wheel source requires one exact offline contract: $path"
+    $privateWheelCommand = $privateWheelCommands[0]
+    Assert-Selector ($privateWheelCommand.executable -ceq 'py' -and $privateWheelCommand.stage -ceq 'local' -and
+        $privateWheelCommand.requirement -ceq 'required' -and
+        (@($privateWheelCommand.arguments) -join '|') -ceq ($privateWheelArguments -join '|')) "private wheel test command identity changed: $path"
+    foreach ($workflow in @('component-contracts', 'lint', 'security')) {
+        Assert-Selector (Test-Workflow -Plan $privateWheelPlan -Name $workflow) "private wheel source requires hosted $workflow coverage: $path"
+    }
+    foreach ($id in @('release-build', 'unit-tests', 'gui-smoke', 'package-smoke')) {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $privateWheelPlan -Id $id)) "private wheel tests must not invoke unrelated product command $id"
+    }
+}
+foreach ($path in @('tools/flitz_semgrep_private_wheel_body_child.py.bak',
+        'tools/flitz_private_held_source_loader_extra.py', 'docs/fixed70-private-wheel.md')) {
+    $privateWheelOtherPlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
+    Assert-Selector (-not (Test-RequiredCommand -Plan $privateWheelOtherPlan -Id 'private-wheel-inert-source-contracts')) "unrelated path must not admit private wheel tests: $path"
+}
+
 foreach ($path in @('tools/pillow_security_wheel_build.py', 'tools/pillow_security_wheel_qualification.py',
         'tools/test_pillow_runtime_observation.py', '.github/workflows/pillow-security-wheel-qualification.yml',
         '.github/workflows/pillow-security-stock-qualification.yml')) {
