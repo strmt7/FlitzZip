@@ -121,6 +121,65 @@ ARCHIVE_PIN = (41257, "aa6ad302f1690708b949a21e5c3c1b1f8c2702e2b84b181fcc6be7d31
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1
+CANDIDATE_LABELS = (
+    "bounded stream extent",
+    "exact pinned extent",
+    "bounded source read",
+    "exact source EOF",
+    "exact structural read",
+    "ordinary no-comment wheel",
+    "contiguous ordinary central directory",
+    "ordinary archive comment",
+    "bounded central entries",
+    "exact normalized member",
+    "no case-alias member prefix",
+    "bounded local header extent",
+    "same exact local member",
+    "bounded local member extent",
+    "exact sorted local and central roster",
+    "no file ancestor",
+    "required scanner engine and metadata roles",
+    "retained notice role",
+    "bounded member read",
+    "exact member EOF",
+    "bounded metadata role",
+    "exact metadata EOF",
+    "exact RECORD self role",
+    "bounded canonical RECORD",
+    "complete exact active RECORD",
+    "ordinary metadata bytes",
+    "ordinary metadata header",
+    "exact singleton metadata header",
+    "ordinary metadata line ending",
+    "unique exact metadata line",
+    "exact old wcmatch requirement",
+    "only exact dependency replacement",
+    "exact wheel install-root field",
+    "exact existing tag roster",
+    "exact tag physical rows",
+    "exact private target tag",
+    "bounded unchanged copy",
+    "exact unchanged write",
+    "exact unchanged EOF",
+    "unchanged member extent and mode",
+    "unchanged member bytes",
+    "unchanged member EOF",
+    "fresh distinct output stream",
+    "bounded selected metadata",
+    "unique mapped member",
+    "unique new RECORD",
+    "bounded output geometry",
+    "exact edited metadata write",
+    "exact output extent",
+    "exact selected member roster",
+    "exact selected RECORD and members",
+    "selected extent and unchanged mode",
+    "exact edited byte receipt",
+    "exact active derived wheel identity",
+    "active input repeat",
+    "candidate full repeat",
+)
+CANDIDATE_DETAIL = "unentered"
 STICKY = False
 AUDIT_PROBE_COUNT = 0
 FORBIDDEN = frozenset(
@@ -874,7 +933,7 @@ def import_repeat(actor, importer, path, cached, module_names, hooks):
 
 
 def main():
-    global PHASE, STOCK_DETAIL, STOCK_ORDINAL
+    global PHASE, STOCK_DETAIL, STOCK_ORDINAL, CANDIDATE_DETAIL
     need(len(sys.argv) == 4 and sys.argv[0] == "-")
     stage = Path(sys.argv[1])
     extent = int(sys.argv[2])
@@ -1031,6 +1090,7 @@ def main():
             actual, _ = active.digest(active.initial, deadline)
             need(actual == ACTIVE_SHA and not STICKY)
             PHASE = "candidate-derivation"
+            CANDIDATE_DETAIL = "outer-guard"
             need(
                 type(active) is HeldFile
                 and type(candidate) is HeldFile
@@ -1040,7 +1100,23 @@ def main():
                 and candidate.name == CANDIDATE
                 and not STICKY
             )
-            row, out_mark = actor.observe_candidate(active, candidate, deadline)
+            CANDIDATE_DETAIL = "actor-observation"
+            try:
+                row, out_mark = actor.observe_candidate(active, candidate, deadline)
+            except actor.q.Hold as error:
+                if (
+                    type(error) is actor.q.Hold
+                    and len(error.args) == 1
+                    and type(error.args[0]) is str
+                    and error.args[0] in CANDIDATE_LABELS
+                ):
+                    CANDIDATE_DETAIL = "q-" + str(CANDIDATE_LABELS.index(error.args[0]))
+                raise
+            except actor.Hold as error:
+                if type(error) is actor.Hold:
+                    CANDIDATE_DETAIL = "actor-hold"
+                raise
+            CANDIDATE_DETAIL = "returned-sticky"
             need(not STICKY)
             PHASE = "held-repeat"
             need(
@@ -1204,5 +1280,10 @@ except BaseException:
         detail = STOCK_DETAIL if STOCK_DETAIL in fixed_details else "unclassified"
         ordinal = STOCK_ORDINAL if type(STOCK_ORDINAL) is int and -1 <= STOCK_ORDINAL < 256 else -1
         phase += "-" + detail + "-" + str(ordinal)
+    if phase == "candidate-derivation":
+        detail = CANDIDATE_DETAIL
+        fixed = {"unentered", "outer-guard", "actor-observation", "actor-hold", "returned-sticky"}
+        if type(detail) is str and (detail in fixed or re.fullmatch(r"q-(?:[0-9]|[1-4][0-9]|5[0-5])", detail)):
+            phase += "-" + detail
     print("FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R3 HOLD phase=" + phase + " successor=NO", flush=True)
     raise SystemExit(78) from None
