@@ -24,6 +24,13 @@ under `third_party/upstream/miniz/3.1.2/` for provenance. Do not edit the
 upstream archive; production fixes belong in `third_party/miniz/` and must be
 covered by tests and security scanning.
 
+The native notice manifest additionally includes
+[`third_party/miniz/COMPONENT-NOTICES.txt`](../third_party/miniz/COMPONENT-NOTICES.txt).
+It retains the complete MIT notices, including Martin Raiber's 2016 notice
+in the production ZIP implementation, the complete Unlicense text and the
+public-domain PNG attribution to Alex Evans. The original umbrella MIT
+license and the individual source notices are unchanged.
+
 ## bzip2 1.0.8
 
 FlitzZip vendors bzip2/libbzip2 release `1.0.8` for standards-oriented Bzip2
@@ -154,6 +161,12 @@ The production copy under `third_party/lhasa/` carries narrow local hardening
 patches documented in `third_party/lhasa/README.FLITZZIP.md`. The unmodified
 upstream source archive and checksum are stored under
 `third_party/upstream/lhasa/0.6.0/` for provenance.
+
+The native notice manifest additionally includes
+[`third_party/lhasa/COMPONENT-NOTICES.txt`](../third_party/lhasa/COMPONENT-NOTICES.txt).
+It retains the distinct exact Simon Howard ISC source notice blocks and the
+existing ISC notice for the local compatibility header. It adds no new
+license grant and does not replace the umbrella or source notices.
 
 ## wimlib 1.14.5
 

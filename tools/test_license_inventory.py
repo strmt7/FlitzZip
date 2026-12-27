@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,84 @@ from tools import license_inventory as inventory
 
 class LicenseInventoryTests(unittest.TestCase):
     """Exercise actual repository manifests and failing copies without fetching dependencies."""
+
+    def test_native_component_notices_preserve_exact_source_blocks(self):
+        manifest = json.loads(inventory.notice_source(inventory.ROOT, inventory.NATIVE).read_text(encoding="utf-8"))
+        specs = (
+            (
+                "miniz",
+                "miniz component notices",
+                "miniz 3.1.2 component copyright and license notices",
+                "https://github.com/richgel999/miniz/tree/77d0dce8627735138c51770d1799a1ef48f2117d",
+                "third_party/miniz/LICENSE",
+                10,
+                "The descriptive miniz.h introduction refers to the Unlicense; its complete legal text is retained "
+                "below. The separate PNG attribution is retained in full.",
+            ),
+            (
+                "lhasa",
+                "Lhasa component notices",
+                "Lhasa 0.6.0 component copyright and license notices",
+                "https://github.com/fragglet/lhasa/tree/75ed83559f23e9538e0045c62f53f77ab03d03d6",
+                "third_party/lhasa/COPYING.md",
+                38,
+                "The local lhasa_compat.h ISC notice is retained exactly; this inventory does not make a new ownership "
+                "or license grant.",
+            ),
+        )
+        for component, manifest_title, title, source, umbrella, count, extra in specs:
+            with self.subTest(component=component):
+                base = inventory.ROOT / "third_party" / component
+                paths = sorted(
+                    (path for path in base.rglob("*") if path.suffix in {".c", ".h", ".cpp", ".hpp", ".inc"}),
+                    key=lambda path: path.relative_to(inventory.ROOT).as_posix(),
+                )
+                self.assertEqual(len(paths), count)
+                blocks = {}
+                for path in paths:
+                    relative = path.relative_to(inventory.ROOT).as_posix()
+                    raw = inventory.notice_source(inventory.ROOT, relative).read_bytes()
+                    self.assertLessEqual(len(raw), 16 * 1024 * 1024)
+                    self.assertNotIn(b"\r", raw)
+                    body = raw.decode("utf-8")
+                    for match in re.finditer(r"/\*[\s\S]*?\*/", body):
+                        block = match.group()
+                        if component == "miniz":
+                            is_notice = (
+                                "Permission is hereby granted" in block
+                                or "This is free and unencumbered software released into the public domain." in block
+                                or "Simple PNG writer function by Alex Evans, 2011. Released into the public domain:"
+                                in block
+                            )
+                        else:
+                            is_notice = (
+                                "Copyright (c)" in block
+                                and "Permission to use, copy, modify, and/or distribute this software" in block
+                            )
+                        if is_notice:
+                            start = body.count("\n", 0, match.start()) + 1
+                            end = start + block.count("\n")
+                            blocks.setdefault(block, []).append((relative, start, end))
+                self.assertEqual(len(blocks), 4)
+                lines = (
+                    f"{title}\n\nSource: {source}\n"
+                    f"See also: {umbrella} (unchanged upstream umbrella license).\n\n"
+                    "Exact notice blocks retained in the current vendored library C/header sources.\n"
+                    "A block is printed once for all listed locations with byte-identical LF text.\n"
+                    "This inventory includes headers and optional library portions; it is not proof\n"
+                    "that every listed source contributes code to the linked executable.\n"
+                    f"{extra}\n"
+                )
+                for block, locations in sorted(blocks.items(), key=lambda item: min(item[1])):
+                    lines += "\nSource locations:\n"
+                    lines += "\n".join(f"  {path}:{start}-{end}" for path, start, end in sorted(locations))
+                    lines += f"\n\n{block}\n"
+                notice = f"third_party/{component}/COMPONENT-NOTICES.txt"
+                self.assertEqual(inventory.notice_source(inventory.ROOT, notice).read_bytes(), lines.encode("utf-8"))
+                self.assertEqual(
+                    [row for row in manifest["notices"] if row["title"] == manifest_title],
+                    [{"title": manifest_title, "group": "Other", "source": notice}],
+                )
 
     def test_imported_notice_versions_and_license_sources_stay_in_sync(self):
         """Exercise the actual title/generation functions with future and invalid metadata."""
