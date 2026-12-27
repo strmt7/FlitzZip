@@ -1,4 +1,4 @@
-name: "FlitzZip Stage C protected hosted Clang22 stock metadata only"
+name: "FlitzZip Stage C protected hosted Clang22 ELF metadata only"
 
 "on":
   push:
@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   clang-stock:
-    name: "Protected hosted Clang22 stock only"
+    name: "Protected hosted Clang22 stock and ELF metadata"
     if: >-
       github.event_name == 'push' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -27,13 +27,13 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '83d1466753f9804d3e19e749f4e7b7f0bb27d161' &&
+      github.event.before == '92598c91ed0574697b54afd37602f62d52a315f4' &&
       github.event.after == github.sha
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Observe fixed versioned Clang22 stock and runtime metadata without invocation
+      - name: Observe same-held Clang22 dynamic metadata without invocation
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         working-directory: /
         env:
@@ -44,8 +44,8 @@ jobs:
           LD_AUDIT: ''
           BASH_ENV: ''
           ENV: ''
-          FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE: |
-            """Fixed hosted LLVM22 C/C++ stock metadata, never invokes a compiler."""
+          FLITZ_LZ4_E1_SOURCE_A: |2
+            """Fixed hosted Clang22 stock and inert ELF dynamic-metadata observation."""
 
             import errno
             import fcntl
@@ -57,7 +57,468 @@ jobs:
             import stat
             import sys
             import time
+            from dataclasses import asdict, dataclass, field
+            from enum import StrEnum
+            from hashlib import sha256
             from pathlib import Path
+            from struct import Struct
+            from types import MappingProxyType
+
+            MAX_BODY = 64 * 1024 * 1024
+            MAX_VA = (1 << 64) - 1
+            MAX_PHDRS = 128
+            MAX_DYNAMIC = 64 * 1024
+            MAX_STRINGS = 1024 * 1024
+            MAX_NEEDED = 64
+            HEADER = Struct("<16sHHIQQQIHHHHHH")
+            PHDR = Struct("<IIQQQQQQ")
+            DYNAMIC = Struct("<qQ")
+            PT_LOAD, PT_DYNAMIC, PT_INTERP = 1, 2, 3
+            DT_NULL, DT_NEEDED, DT_STRTAB, DT_STRSZ = 0, 1, 5, 10
+            DT_SONAME, DT_RPATH, DT_RUNPATH = 14, 15, 29
+            SINGLETONS = frozenset((DT_STRTAB, DT_STRSZ, DT_SONAME, DT_RPATH, DT_RUNPATH))
+            # These tags can affect loader behavior. They are counted, never followed.
+            LOADER_EXTRAS = frozenset((0x6FFFFEFA, 0x6FFFFEFB, 0x6FFFFEFC, 0x7FFFFFFD, 0x7FFFFFFF))
+            NOMINAL_NAMES = MappingProxyType(
+                {
+                    b"libclang-cpp.so.22.1": "CLANG_CPP_221",
+                    b"libclang-cpp.so.22": "CLANG_CPP_22",
+                    b"libLLVM.so.22.1": "LLVM_221",
+                    b"libLLVM.so.22": "LLVM_22",
+                    b"libLLVM-22.so.1": "LLVM_22_DASH_1",
+                    b"libLLVM-22.so": "LLVM_22_DASH",
+                    b"libc.so.6": "GLIBC",
+                    b"libm.so.6": "LIBM",
+                    b"libgcc_s.so.1": "GCC_S",
+                    b"libstdc++.so.6": "STDCXX",
+                    b"libtinfo.so.6": "TINFO",
+                    b"libz.so.1": "ZLIB",
+                    b"libzstd.so.1": "ZSTD",
+                    b"libffi.so.8": "FFI",
+                    b"libedit.so.2": "EDIT",
+                    b"libxml2.so.16": "XML2_16",
+                    b"libxml2.so.2": "XML2_2",
+                    b"libdl.so.2": "LIBDL",
+                    b"libpthread.so.0": "PTHREAD",
+                    b"librt.so.1": "LIBRT",
+                    b"libatomic.so.1": "ATOMIC",
+                    b"libbsd.so.0": "BSD",
+                    b"libmd.so.0": "MD",
+                    b"liblzma.so.5": "LZMA",
+                    b"libicuuc.so.78": "ICUUC_78",
+                    b"libicudata.so.78": "ICUDATA_78",
+                }
+            )
+            # Literal candidate spellings only; neither alias resolution nor package title.
+            INTERPRETERS = MappingProxyType(
+                {
+                    b"/lib64/ld-linux-x86-64.so.2": "X64_LIB64",
+                    b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "X64_MULTIARCH_LIB",
+                    b"/usr/lib64/ld-linux-x86-64.so.2": "X64_USR_LIB64",
+                    b"/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2": "X64_MULTIARCH_USR_LIB",
+                }
+            )
+            SEARCH_NAMES = MappingProxyType(
+                {
+                    b"$ORIGIN/../lib": "ORIGIN_PARENT_LIB",
+                    b"${ORIGIN}/../lib": "BRACED_ORIGIN_PARENT_LIB",
+                    b"/usr/lib/llvm-22/lib": "LLVM22_LIB_LITERAL",
+                }
+            )
+            NAME_RE = re.compile(rb"[A-Za-z0-9][A-Za-z0-9._+-]{0,127}\Z")
+
+
+            class Role(StrEnum):
+                DRIVER = "DRIVER"
+                SHARED_LIBRARY = "SHARED_LIBRARY"
+
+
+            class Refusal(StrEnum):
+                BODY = "BODY"
+                HEADER = "HEADER"
+                PHDR_TABLE = "PHDR_TABLE"
+                PHDR_RANGE = "PHDR_RANGE"
+                LOAD_GEOMETRY = "LOAD_GEOMETRY"
+                LOAD_OVERLAP = "LOAD_OVERLAP"
+                LOAD_REQUIRED = "LOAD_REQUIRED"
+                DYNAMIC_ROSTER = "DYNAMIC_ROSTER"
+                DYNAMIC_GEOMETRY = "DYNAMIC_GEOMETRY"
+                DYNAMIC_MAPPING = "DYNAMIC_MAPPING"
+                DYNAMIC_TERMINATOR = "DYNAMIC_TERMINATOR"
+                DYNAMIC_DUPLICATE = "DYNAMIC_DUPLICATE"
+                NEEDED_CAP = "NEEDED_CAP"
+                STRING_ROSTER = "STRING_ROSTER"
+                STRING_MAPPING = "STRING_MAPPING"
+                STRING_GEOMETRY = "STRING_GEOMETRY"
+                STRING_OFFSET = "STRING_OFFSET"
+                STRING_TERMINATOR = "STRING_TERMINATOR"
+                STRING_TEXT = "STRING_TEXT"
+                NAME_GRAMMAR = "NAME_GRAMMAR"
+                NEEDED_DUPLICATE = "NEEDED_DUPLICATE"
+                INTERP_ROSTER = "INTERP_ROSTER"
+                INTERP_GEOMETRY = "INTERP_GEOMETRY"
+                INTERP_TEXT = "INTERP_TEXT"
+                SEARCH_CAP = "SEARCH_CAP"
+
+
+            class ElfRefused(ValueError):
+                """Finite reason only; never echoes received bytes or names."""
+
+                def __init__(self, reason: Refusal):
+                    self.reason = reason
+                    super().__init__(reason.value)
+
+
+            class Selection(StrEnum):
+                METADATA_ONLY = "METADATA_ONLY"
+                HOLD_INTERPRETER = "HOLD_INTERPRETER"
+                HOLD_LOADER_EXTRAS = "HOLD_LOADER_EXTRAS"
+                HOLD_SEARCH_PATH = "HOLD_SEARCH_PATH"
+                HOLD_NAMES = "HOLD_NAMES"
+                HOLD_NO_DRIVER_NAMES = "HOLD_NO_DRIVER_NAMES"
+
+
+            @dataclass(frozen=True)
+            class Segment:
+                kind: int
+                flags: int
+                offset: int
+                vaddr: int
+                filesz: int
+                memsz: int
+                align: int
+
+
+            @dataclass(frozen=True)
+            class NameRow:
+                role: str
+                sha256: str
+
+
+            @dataclass(frozen=True)
+            class InterpreterRow:
+                state: str
+                sha256: str | None
+
+
+            @dataclass(frozen=True)
+            class SearchRow:
+                state: str
+                sha256: str | None
+                components: int
+                empty_components: int
+
+
+            @dataclass(frozen=True)
+            class Metadata:
+                role: Role
+                body_bytes: int
+                body_sha256: str
+                elf_type: int
+                phdr_count: int
+                load_count: int
+                file_backed_load_count: int
+                dynamic_entries: int
+                dynamic_padding_entries: int
+                uninterpreted_tags: int
+                loader_extra_tags: int
+                string_table_bytes: int
+                interpreter: InterpreterRow
+                needed: tuple[NameRow, ...]
+                soname: NameRow | None
+                rpath: SearchRow
+                runpath: SearchRow
+                selection: Selection
+                loader_authority: bool = field(default=False, init=False)
+                runtime_eligible: bool = field(default=False, init=False)
+                tool_invocation_authorized: bool = field(default=False, init=False)
+                rights_assessed: bool = field(default=False, init=False)
+                successor_authorized: bool = field(default=False, init=False)
+
+
+            def need(ok: bool, reason: Refusal) -> None:
+                if not ok:
+                    raise ElfRefused(reason)
+
+
+            def fits(start: int, size: int, bound: int) -> bool:
+                return 0 <= start <= bound and 0 <= size <= bound - start
+
+
+            def overlaps(a: int, size_a: int, b: int, size_b: int) -> bool:
+                return size_a > 0 and size_b > 0 and a < b + size_b and b < a + size_a
+
+
+            def digest(raw: bytes) -> str:
+                return sha256(raw).hexdigest()
+
+
+            def read_header(body: bytes, role: Role) -> tuple[int, int, int]:
+                (
+                    ident,
+                    elf_type,
+                    machine,
+                    version,
+                    _entry,
+                    phoff,
+                    _shoff,
+                    flags,
+                    ehsize,
+                    phentsize,
+                    phnum,
+                    _shentsize,
+                    _shnum,
+                    _shstrndx,
+                ) = HEADER.unpack_from(body)
+                need(
+                    ident[:7] == b"\x7fELF\x02\x01\x01"
+                    and ident[7] in (0, 3)
+                    and ident[8:] == bytes(8)
+                    and version == 1
+                    and machine == 62
+                    and flags == 0
+                    and ehsize == HEADER.size
+                    and elf_type in (2, 3)
+                    and (role is Role.DRIVER or elf_type == 3),
+                    Refusal.HEADER,
+                )
+                need(
+                    phentsize == PHDR.size
+                    and 1 <= phnum <= MAX_PHDRS
+                    and phoff >= HEADER.size
+                    and phoff % 8 == 0
+                    and fits(phoff, phnum * phentsize, len(body)),
+                    Refusal.PHDR_TABLE,
+                )
+                return elf_type, phoff, phnum
+
+
+            def read_segments(body: bytes, phoff: int, phnum: int) -> tuple[Segment, ...]:
+                rows = []
+                for i in range(phnum):
+                    kind, flags, offset, vaddr, _paddr, filesz, memsz, align = PHDR.unpack_from(body, phoff + i * PHDR.size)
+                    need(fits(offset, filesz, len(body)) and fits(vaddr, memsz, MAX_VA), Refusal.PHDR_RANGE)
+                    if kind == PT_LOAD:
+                        aligned = align in (0, 1) or (align & (align - 1) == 0 and offset % align == vaddr % align)
+                        need(filesz <= memsz and aligned and flags & ~7 == 0, Refusal.LOAD_GEOMETRY)
+                    rows.append(Segment(kind, flags, offset, vaddr, filesz, memsz, align))
+                return tuple(rows)
+
+
+            def find_loads(rows: tuple[Segment, ...]) -> tuple[Segment, ...]:
+                loads = tuple(row for row in rows if row.kind == PT_LOAD and row.filesz > 0)
+                need(bool(loads), Refusal.LOAD_REQUIRED)
+                for i, a in enumerate(loads):
+                    for b in loads[i + 1 :]:
+                        if overlaps(a.vaddr, a.filesz, b.vaddr, b.filesz):
+                            need(a.offset - a.vaddr == b.offset - b.vaddr, Refusal.LOAD_OVERLAP)
+                return loads
+
+
+            def map_region(loads: tuple[Segment, ...], start: int, size: int, reason: Refusal) -> int:
+                need(size > 0 and fits(start, size, MAX_VA), reason)
+                hit = [row for row in loads if overlaps(start, size, row.vaddr, row.filesz)]
+                need(len(hit) == 1, reason)
+                row = hit[0]
+                need(start >= row.vaddr and fits(start - row.vaddr, size, row.filesz), reason)
+                return row.offset + (start - row.vaddr)
+
+
+            def read_dynamic(
+                body: bytes,
+                rows: tuple[Segment, ...],
+                loads: tuple[Segment, ...],
+                reserved: tuple[tuple[int, int], ...],
+            ) -> tuple[Segment, dict[int, int], tuple[int, ...], int, int, int, int]:
+                found = tuple(row for row in rows if row.kind == PT_DYNAMIC)
+                need(len(found) == 1, Refusal.DYNAMIC_ROSTER)
+                row = found[0]
+                need(
+                    DYNAMIC.size <= row.filesz <= MAX_DYNAMIC
+                    and row.filesz % DYNAMIC.size == 0
+                    and row.filesz <= row.memsz
+                    and row.flags & ~7 == 0
+                    and not any(overlaps(row.offset, row.filesz, at, size) for at, size in reserved),
+                    Refusal.DYNAMIC_GEOMETRY,
+                )
+                need(
+                    map_region(loads, row.vaddr, row.filesz, Refusal.DYNAMIC_MAPPING) == row.offset,
+                    Refusal.DYNAMIC_MAPPING,
+                )
+                single: dict[int, int] = {}
+                needed: list[int] = []
+                others, extras = 0, 0
+                count, zero = row.filesz // DYNAMIC.size, None
+                for i in range(count):
+                    tag, value = DYNAMIC.unpack_from(body, row.offset + i * DYNAMIC.size)
+                    if tag == DT_NULL:
+                        need(value == 0, Refusal.DYNAMIC_TERMINATOR)
+                        zero = i
+                        break
+                    if tag in SINGLETONS:
+                        need(tag not in single, Refusal.DYNAMIC_DUPLICATE)
+                        single[tag] = value
+                    elif tag == DT_NEEDED:
+                        need(len(needed) < MAX_NEEDED, Refusal.NEEDED_CAP)
+                        needed.append(value)
+                    else:
+                        others += 1
+                        if tag in LOADER_EXTRAS:
+                            extras += 1
+                if zero is None:
+                    raise ElfRefused(Refusal.DYNAMIC_TERMINATOR)
+                tail = row.offset + (zero + 1) * DYNAMIC.size
+                need(not any(body[tail : row.offset + row.filesz]), Refusal.DYNAMIC_TERMINATOR)
+                return row, single, tuple(needed), zero + 1, count - zero - 1, others, extras
+
+
+            def read_table(body: bytes, dynamic: Segment, single: dict[int, int], loads: tuple[Segment, ...]) -> tuple[int, int]:
+                need(DT_STRTAB in single and DT_STRSZ in single, Refusal.STRING_ROSTER)
+                pointer, size = single[DT_STRTAB], single[DT_STRSZ]
+                need(1 <= size <= MAX_STRINGS, Refusal.STRING_GEOMETRY)
+                offset = map_region(loads, pointer, size, Refusal.STRING_MAPPING)
+                need(
+                    fits(offset, size, len(body))
+                    and not overlaps(offset, size, dynamic.offset, dynamic.filesz)
+                    and body[offset] == 0
+                    and body[offset + size - 1] == 0,
+                    Refusal.STRING_GEOMETRY,
+                )
+                return offset, size
+
+
+            def read_string(body: bytes, table: tuple[int, int], offset: int, maximum: int, allow_empty: bool) -> bytes:
+                start, size = table
+                need(0 <= offset < size, Refusal.STRING_OFFSET)
+                at = start + offset
+                end = body.find(b"\x00", at, min(start + size, at + maximum + 1))
+                need(end >= at, Refusal.STRING_TERMINATOR)
+                raw = body[at:end]
+                need(
+                    (allow_empty or bool(raw)) and all(0x20 <= byte <= 0x7E for byte in raw),
+                    Refusal.STRING_TEXT,
+                )
+                return raw
+
+
+            def name_row(raw: bytes) -> NameRow:
+                need(NAME_RE.fullmatch(raw) is not None, Refusal.NAME_GRAMMAR)
+                return NameRow(NOMINAL_NAMES.get(raw, "OTHER"), digest(raw))
+
+
+            def read_names(body: bytes, table: tuple[int, int], offsets: tuple[int, ...]) -> tuple[NameRow, ...]:
+                seen: set[bytes] = set()
+                rows = []
+                for offset in offsets:
+                    raw = read_string(body, table, offset, 128, False)
+                    row = name_row(raw)
+                    need(raw not in seen, Refusal.NEEDED_DUPLICATE)
+                    seen.add(raw)
+                    rows.append(row)
+                return tuple(rows)
+
+
+            def read_search(body: bytes, table: tuple[int, int], offset: int | None) -> SearchRow:
+                if offset is None:
+                    return SearchRow("ABSENT", None, 0, 0)
+                raw = read_string(body, table, offset, 1024, True)
+                parts = raw.split(b":")
+                need(len(parts) <= 16, Refusal.SEARCH_CAP)
+                state = SEARCH_NAMES.get(raw, "EMPTY" if not raw else "OTHER")
+                return SearchRow(state, digest(raw), len(parts), sum(not part for part in parts))
+
+
+            def read_interpreter(
+                body: bytes,
+                rows: tuple[Segment, ...],
+                role: Role,
+                dynamic: Segment,
+                table: tuple[int, int],
+            ) -> InterpreterRow:
+                found = tuple(row for row in rows if row.kind == PT_INTERP)
+                need(len(found) == 1 if role is Role.DRIVER else len(found) <= 1, Refusal.INTERP_ROSTER)
+                if not found:
+                    return InterpreterRow("ABSENT", None)
+                row = found[0]
+                first_load = next(i for i, item in enumerate(rows) if item.kind == PT_LOAD)
+                need(rows.index(row) < first_load, Refusal.INTERP_ROSTER)
+                need(
+                    2 <= row.filesz <= 256
+                    and row.filesz <= row.memsz
+                    and row.flags & ~7 == 0
+                    and not overlaps(row.offset, row.filesz, dynamic.offset, dynamic.filesz)
+                    and not overlaps(row.offset, row.filesz, table[0], table[1]),
+                    Refusal.INTERP_GEOMETRY,
+                )
+                data = body[row.offset : row.offset + row.filesz]
+                raw = data[:-1]
+                need(
+                    data[-1] == 0 and raw.startswith(b"/") and all(0x21 <= byte <= 0x7E for byte in raw),
+                    Refusal.INTERP_TEXT,
+                )
+                return InterpreterRow(INTERPRETERS.get(raw, "OTHER"), digest(raw))
+
+
+            def parse_elf(body: bytes, role: Role) -> Metadata:
+                """Parse only bounded file-backed ELF metadata, never resolve any path."""
+                need(
+                    type(body) is bytes and type(role) is Role and HEADER.size <= len(body) <= MAX_BODY,
+                    Refusal.BODY,
+                )
+                elf_type, phoff, phnum = read_header(body, role)
+                rows = read_segments(body, phoff, phnum)
+                loads = find_loads(rows)
+                spans = ((0, HEADER.size), (phoff, phnum * PHDR.size))
+                dynamic, single, offsets, entries, padding, others, extras = read_dynamic(body, rows, loads, spans)
+                table = read_table(body, dynamic, single, loads)
+                need(
+                    not any(overlaps(table[0], table[1], at, size) for at, size in spans),
+                    Refusal.STRING_GEOMETRY,
+                )
+                for row in rows:
+                    if row.kind == PT_INTERP:
+                        need(
+                            not any(overlaps(row.offset, row.filesz, at, size) for at, size in spans),
+                            Refusal.INTERP_GEOMETRY,
+                        )
+                interpreter = read_interpreter(body, rows, role, dynamic, table)
+                needed = read_names(body, table, offsets)
+                soname = name_row(read_string(body, table, single[DT_SONAME], 128, False)) if DT_SONAME in single else None
+                rpath = read_search(body, table, single.get(DT_RPATH))
+                runpath = read_search(body, table, single.get(DT_RUNPATH))
+                if interpreter.state == "OTHER":
+                    selection = Selection.HOLD_INTERPRETER
+                elif extras:
+                    selection = Selection.HOLD_LOADER_EXTRAS
+                elif rpath.state != "ABSENT" or runpath.state != "ABSENT":
+                    selection = Selection.HOLD_SEARCH_PATH
+                elif any(row.role == "OTHER" for row in needed) or (soname is not None and soname.role == "OTHER"):
+                    selection = Selection.HOLD_NAMES
+                elif role is Role.DRIVER and not needed:
+                    selection = Selection.HOLD_NO_DRIVER_NAMES
+                else:
+                    selection = Selection.METADATA_ONLY
+                return Metadata(
+                    role,
+                    len(body),
+                    digest(body),
+                    elf_type,
+                    len(rows),
+                    sum(row.kind == PT_LOAD for row in rows),
+                    len(loads),
+                    entries,
+                    padding,
+                    others,
+                    extras,
+                    table[1],
+                    interpreter,
+                    needed,
+                    soname,
+                    rpath,
+                    runpath,
+                    selection,
+                )
+
 
             MIB = 1024 * 1024
             _b11 = Path("/usr/bin/python3.14")
@@ -67,13 +528,16 @@ jobs:
             _a4 = {}
             _a5 = False
             PROBE = 0
+            PRIOR_CLANG_ROWS_SHA256 = "fd92d9317371d19c3a0f8018f59c50c9fa69896f9529034bb88c96f06141fedc"
+            PRIOR_CLANG_BODY_SHA256 = "12cdaaad24ccbc8e42a2262e7513acaf6a15046061f4b3212391d4d9b9fd7688"
+            PRIOR_CLANG_BYTES = 140088
 
 
             class Hold(ValueError):
                 """Fixed refusal."""
 
 
-            def need(ok):
+            def _stock_need(ok):
                 if not ok:
                     raise Hold()
 
@@ -114,16 +578,16 @@ jobs:
             def _b21():
                 global PH
                 PH = "startup-context"
-                need(
+                _stock_need(
                     sys.argv == ["-"]
                     and Path.cwd().resolve(strict=True) == Path("/")
                     and sys.platform == "linux"
                     and os.uname().machine == "x86_64"
                 )
                 PH = "startup-python"
-                need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
-                need(sys.executable == str(_b11) and os.readlink("/proc/self/exe") == str(_b11))
-                need(
+                _stock_need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
+                _stock_need(sys.executable == str(_b11) and os.readlink("/proc/self/exe") == str(_b11))
+                _stock_need(
                     sys.flags.isolated
                     and sys.flags.no_site
                     and sys.flags.ignore_environment
@@ -132,16 +596,16 @@ jobs:
                     and sys.path == _b12
                 )
                 PH = "startup-identity"
-                need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
+                _stock_need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
                 PH = "startup-env"
-                need(
+                _stock_need(
                     set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
                     and os.environ["PATH"] == "/usr/bin:/bin"
                     and os.environ["HOME"] == os.environ["TMPDIR"] == "/nonexistent"
                     and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8"
                 )
                 PH = "startup-apis"
-                need(
+                _stock_need(
                     os.access in os.supports_dir_fd
                     and os.access in os.supports_effective_ids
                     and os.access in os.supports_follow_symlinks
@@ -152,17 +616,17 @@ jobs:
                 PH = "startup-caps"
                 with Path("/proc/self/status").open("rb") as _b2:
                     raw = _b2.read(16385)
-                need(len(raw) <= 16384)
+                _stock_need(len(raw) <= 16384)
                 for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
-                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                    _stock_need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
                 PH = "startup-threads"
-                need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                _stock_need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
                 with os.scandir("/proc/self/task") as it:
                     names = []
                     for entry in it:
-                        need(len(names) < 1)
+                        _stock_need(len(names) < 1)
                         names.append(entry.name)
-                need(names == [str(os.getpid())])
+                _stock_need(names == [str(os.getpid())])
 
 
             def _a11(fd):
@@ -174,11 +638,11 @@ jobs:
 
 
             def _a9(exp):
-                need(len(exp) <= 64)
+                _stock_need(len(exp) <= 64)
                 names = []
                 with os.scandir("/proc/self/fd") as it:
                     for entry in it:
-                        need(len(names) < len(exp) + 1 and re.fullmatch(r"0|[1-9][0-9]{0,2}", entry.name))
+                        _stock_need(len(names) < len(exp) + 1 and re.fullmatch(r"0|[1-9][0-9]{0,2}", entry.name))
                         names.append(int(entry.name))
                 live = set()
                 _b3 = 0
@@ -186,28 +650,29 @@ jobs:
                     try:
                         flags = fcntl.fcntl(fd, fcntl.F_GETFD)
                     except OSError as error:
-                        need(error.errno == errno.EBADF and fd not in exp)
+                        _stock_need(error.errno == errno.EBADF and fd not in exp)
                         _b3 += 1
                     else:
-                        need(fd < 3 or flags == fcntl.FD_CLOEXEC)
+                        _stock_need(fd < 3 or flags == fcntl.FD_CLOEXEC)
                         live.add(fd)
-                need(live == exp and _b3 <= 1)
+                _stock_need(live == exp and _b3 <= 1)
 
 
             def _a10():
                 names = []
                 with os.scandir("/proc/self/fd") as rows:
                     for row in rows:
-                        need(len(names) < 32 and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
+                        _stock_need(len(names) < 32 and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
                         names.append(int(row.name))
-                need(len(names) == len(set(names)))
+                _stock_need(len(names) == len(set(names)))
                 live = set()
                 vanished = 0
                 for fd in names:
                     try:
                         flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+          FLITZ_LZ4_E1_SOURCE_B: |2
                     except OSError as error:
-                        need(error.errno == errno.EBADF and fd >= 3)
+                        _stock_need(error.errno == errno.EBADF and fd >= 3)
                         vanished += 1
                     else:
                         if fd < 3:
@@ -224,18 +689,20 @@ jobs:
                         }
                         key = labels.get(kind, "OTHER") + ("-CLOEXEC" if flags & fcntl.FD_CLOEXEC else "-INHERITED")
                         _b16[key] = _b16.get(key, 0) + 1
-                        need(flags in (0, fcntl.FD_CLOEXEC) and kind in (stat.S_IFREG, stat.S_IFDIR, stat.S_IFIFO, stat.S_IFCHR))
+                        _stock_need(
+                            flags in (0, fcntl.FD_CLOEXEC) and kind in (stat.S_IFREG, stat.S_IFDIR, stat.S_IFIFO, stat.S_IFCHR)
+                        )
                         os.close(fd)
-                        need(_a11(fd))
+                        _stock_need(_a11(fd))
                         _a4[key] = _a4.get(key, 0) + 1
-                need(live == {0, 1, 2} and vanished <= 1)
+                _stock_need(live == {0, 1, 2} and vanished <= 1)
                 _a9({0, 1, 2})
 
 
             def audit(event, args):
                 global _a5, PROBE
                 if event == "flitz.clang_stock.audit_probe":
-                    need(
+                    _stock_need(
                         type(args) is tuple
                         and len(args) == 2
                         and type(args[0]) is str
@@ -325,19 +792,19 @@ jobs:
                     self.known = True
 
                 def take(self, fd):
-                    need(fd >= 3 and fd not in self.open)
+                    _stock_need(fd >= 3 and fd not in self.open)
                     self.open.add(fd)
                     self.order.append(fd)
-                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    _stock_need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
                     return fd
 
                 def close(self, fd):
-                    need(fd in self.open)
+                    _stock_need(fd in self.open)
                     self.open.remove(fd)
                     self.order.remove(fd)
                     try:
                         os.close(fd)
-                        need(_a11(fd))
+                        _stock_need(_a11(fd))
                     except (Hold, OSError):
                         self.known = False
                         raise Hold() from None
@@ -355,10 +822,10 @@ jobs:
                     return self.known
 
                 def directory(self, path):
-                    need(path.is_absolute() and path == Path(os.path.normpath(path)) and len(str(path)) <= 256)
+                    _stock_need(path.is_absolute() and path == Path(os.path.normpath(path)) and len(str(path)) <= 256)
                     if path in self.dirs:
                         fd, want = self.dirs[path]
-                        need(
+                        _stock_need(
                             mark(path.lstat()) == want == mark(os.fstat(fd))
                             and dir_ok(path.lstat(), path)
                             and path.resolve(strict=True) == path
@@ -380,7 +847,7 @@ jobs:
                         return False
                     fd = self.take(os.open(path, FLAGS | os.O_DIRECTORY))
                     want = mark(row)
-                    need(
+                    _stock_need(
                         want == mark(os.fstat(fd)) == mark(path.lstat()) and want[:2] not in self.identities and len(self.dirs) < 32
                     )
                     self.identities.add(want[:2])
@@ -388,15 +855,15 @@ jobs:
                     return True
 
                 def named(self, path, optional=False):
-                    need(time.monotonic() < self.deadline)
+                    _stock_need(time.monotonic() < self.deadline)
                     if not self.directory(path.parent):
-                        need(optional)
+                        _stock_need(optional)
                         self.unavailable[path] = self.unavailable[path.parent]
                         return None
                     try:
                         return mark(path.lstat())
                     except FileNotFoundError:
-                        need(optional)
+                        _stock_need(optional)
                         self.unavailable[path] = "ABSENT"
                         return None
 
@@ -405,25 +872,27 @@ jobs:
                     seen = set()
                     chain = []
                     for _ in range(5):
-                        need(role in DRIVERS and role not in seen)
+                        _stock_need(role in DRIVERS and role not in seen)
                         seen.add(role)
                         path = DRIVERS[role]
                         before = self.named(path)
-                        need(before[3] == before[4] == 0 and before[5] == 1)
+                        _stock_need(before[3] == before[4] == 0 and before[5] == 1)
                         if stat.S_ISREG(before[2]):
-                            need(path.resolve(strict=True) == path)
+                            _stock_need(path.resolve(strict=True) == path)
                             for alias, _, _ in chain:
-                                need(alias.resolve(strict=True) == path)
+                                _stock_need(alias.resolve(strict=True) == path)
                             return path, tuple(chain)
-                        need(stat.S_ISLNK(before[2]))
+                        _stock_need(stat.S_ISLNK(before[2]))
                         value = os.readlink(path)
-                        need(type(value) is str and 0 < len(value) <= 256 and re.fullmatch(r"[A-Za-z0-9._+/-]+", value) is not None)
+                        _stock_need(
+                            type(value) is str and 0 < len(value) <= 256 and re.fullmatch(r"[A-Za-z0-9._+/-]+", value) is not None
+                        )
                         targets = [r for r, p in DRIVERS.items() if value in (str(p), os.path.relpath(p, path.parent))]
-                        need(len(targets) == 1 and targets[0] != role and mark(path.lstat()) == before)
+                        _stock_need(len(targets) == 1 and targets[0] != role and mark(path.lstat()) == before)
                         target_role = targets[0]
                         pair = (before, value)
                         if path in self.aliases:
-                            need(self.aliases[path] == pair)
+                            _stock_need(self.aliases[path] == pair)
                         else:
                             self.aliases[path] = pair
                         chain.append((path, before, value))
@@ -431,29 +900,72 @@ jobs:
                     raise Hold()
 
                 def body(self, fd, want):
-                    need(mark(os.fstat(fd)) == want)
+                    _stock_need(mark(os.fstat(fd)) == want)
                     os.lseek(fd, 0, os.SEEK_SET)
                     remaining = want[6]
                     h = hashlib.sha256()
                     prefix = b""
                     while remaining:
-                        need(time.monotonic() < self.deadline)
+                        _stock_need(time.monotonic() < self.deadline)
                         data = os.read(fd, min(65536, remaining))
-                        need(type(data) is bytes and 0 < len(data) <= remaining)
+                        _stock_need(type(data) is bytes and 0 < len(data) <= remaining)
                         remaining -= len(data)
                         h.update(data)
                         if len(prefix) < 64:
                             prefix += data[: 64 - len(prefix)]
-                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == want)
+                    _stock_need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == want)
                     return h.hexdigest(), prefix
+
+                def elf_metadata(self, path):
+                    _stock_need(path == DRIVERS["CLANG"] and path in self.files)
+                    fd, want, sha, prefix, kind = self.files[path]
+                    _stock_need(
+                        kind == "DRIVER"
+                        and want[6] == PRIOR_CLANG_BYTES
+                        and sha == PRIOR_CLANG_BODY_SHA256
+                        and mark(os.fstat(fd)) == want == mark(path.lstat())
+                        and path.resolve(strict=True) == path
+                        and not access(path, os.W_OK)
+                        and fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC
+                    )
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    remaining = PRIOR_CLANG_BYTES
+                    parts = []
+                    while remaining:
+                        _stock_need(time.monotonic() < self.deadline)
+                        data = os.read(fd, min(65536, remaining))
+                        _stock_need(type(data) is bytes and 0 < len(data) <= remaining)
+                        remaining -= len(data)
+                        parts.append(data)
+                    _stock_need(os.read(fd, 1) == b"")
+                    raw = b"".join(parts)
+                    _stock_need(
+                        len(raw) == PRIOR_CLANG_BYTES
+                        and hashlib.sha256(raw).hexdigest() == sha
+                        and raw[:64] == prefix
+                        and mark(os.fstat(fd)) == want == mark(path.lstat())
+                        and not access(path, os.W_OK)
+                    )
+                    observed = parse_elf(raw, Role.DRIVER)
+                    _stock_need(
+                        observed.body_bytes == PRIOR_CLANG_BYTES
+                        and observed.body_sha256 == PRIOR_CLANG_BODY_SHA256
+                        and not observed.loader_authority
+                        and not observed.runtime_eligible
+                        and not observed.tool_invocation_authorized
+                        and not observed.rights_assessed
+                        and not observed.successor_authorized
+                        and time.monotonic() < self.deadline
+                    )
+                    return observed
 
                 def nominal(self, prefix, kind, want):
                     if kind == "NOTICE":
                         return "INERT_NOTICE"
                     if kind == "ARCHIVE":
-                        need(prefix.startswith(b"!<arch>\n"))
+                        _stock_need(prefix.startswith(b"!<arch>\n"))
                         return "AR_MAGIC"
-                    need(
+                    _stock_need(
                         len(prefix) >= 64
                         and prefix[:7] == b"\x7fELF\x02\x01\x01"
                         and int.from_bytes(prefix[18:20], "little") == 62
@@ -462,9 +974,9 @@ jobs:
                     )
                     etype = int.from_bytes(prefix[16:18], "little")
                     if kind == "DRIVER":
-                        need(etype in (2, 3) and bool(want[2] & 0o111))
+                        _stock_need(etype in (2, 3) and bool(want[2] & 0o111))
                     else:
-                        need(kind == "DYNLIB" and etype == 3)
+                        _stock_need(kind == "DYNLIB" and etype == 3)
                     return "ELF64_AMD64_EXEC" if etype == 2 else "ELF64_AMD64_DYN"
 
                 def file(self, path, kind, optional=False):
@@ -473,7 +985,7 @@ jobs:
                         return {"state": self.unavailable[path]}
                     if stat.S_ISLNK(before[2]) and optional:
                         value = os.readlink(path)
-                        need(type(value) is str and 0 < len(value) <= 256 and mark(path.lstat()) == before)
+                        _stock_need(type(value) is str and 0 < len(value) <= 256 and mark(path.lstat()) == before)
                         self.optional[path] = (before, value)
                         return {"state": "OPTIONAL_ALIAS_UNASSESSED"}
                     protected = (
@@ -488,16 +1000,18 @@ jobs:
                     if not protected and optional:
                         self.optional[path] = (before, None)
                         return {"state": "OPTIONAL_PROTECTION_UNASSESSED"}
-                    need(protected)
+                    _stock_need(protected)
                     if path in self.files:
                         fd, want, sha, prefix, oldkind = self.files[path]
-                        need(before == want and kind == oldkind)
+                        _stock_need(before == want and kind == oldkind)
                     else:
-                        need(self.total <= 512 * MIB - before[6] and before[:2] not in self.identities and len(self.files) < 24)
+                        _stock_need(
+                            self.total <= 512 * MIB - before[6] and before[:2] not in self.identities and len(self.files) < 24
+                        )
                         fd = self.take(os.open(path, FLAGS))
-                        need(before == mark(os.fstat(fd)) == mark(path.lstat()))
+                        _stock_need(before == mark(os.fstat(fd)) == mark(path.lstat()))
                         sha, prefix = self.body(fd, before)
-                        need(mark(path.lstat()) == before and not access(path, os.W_OK))
+                        _stock_need(mark(path.lstat()) == before and not access(path, os.W_OK))
                         self.files[path] = (fd, before, sha, prefix, kind)
                         self.identities.add(before[:2])
                         self.total += before[6]
@@ -511,19 +1025,19 @@ jobs:
 
                 def repeat(self):
                     for path, (fd, want) in self.dirs.items():
-                        need(
+                        _stock_need(
                             mark(os.fstat(fd)) == want == mark(path.lstat())
                             and dir_ok(path.lstat(), path)
                             and path.resolve(strict=True) == path
                         )
                     for path, (want, value) in self.aliases.items():
-                        need(mark(path.lstat()) == want and os.readlink(path) == value)
+                        _stock_need(mark(path.lstat()) == want and os.readlink(path) == value)
                     for path, (want, value) in self.optional.items():
-                        need(mark(path.lstat()) == want and (value is None or os.readlink(path) == value))
+                        _stock_need(mark(path.lstat()) == want and (value is None or os.readlink(path) == value))
                     for path, want in self.blocked.items():
-                        need(mark(path.lstat()) == want)
+                        _stock_need(mark(path.lstat()) == want)
                     for path, (fd, want, sha, prefix, kind) in self.files.items():
-                        need(
+                        _stock_need(
                             self.body(fd, want) == (sha, prefix)
                             and mark(path.lstat()) == want
                             and path.resolve(strict=True) == path
@@ -532,7 +1046,7 @@ jobs:
                         self.nominal(prefix, kind, want)
                         named = self.take(os.open(path, FLAGS))
                         try:
-                            need(mark(os.fstat(named)) == want == mark(path.lstat()))
+                            _stock_need(mark(os.fstat(named)) == want == mark(path.lstat()))
                         finally:
                             self.close(named)
                     for path, state in self.unavailable.items():
@@ -543,7 +1057,7 @@ jobs:
                         except FileNotFoundError:
                             pass
                         else:
-                            need(False)
+                            _stock_need(False)
                     _a9({0, 1, 2} | self.open)
 
 
@@ -553,6 +1067,11 @@ jobs:
                 status = "HOLD"
                 rows = []
                 chains = []
+                elf_metadata = None
+                elf_attempts = 0
+                elf_completed = 0
+                elf_refusal = "NONE"
+                roster_match = False
                 try:
                     _b21()
                     PH = "startup-fds"
@@ -568,12 +1087,12 @@ jobs:
                         soft, hard = resource.getrlimit(role)
                         n = min(v for v in (soft, hard, cap) if v != resource.RLIM_INFINITY)
                         resource.setrlimit(role, (n, n))
-                        need(resource.getrlimit(role) == (n, n))
+                        _stock_need(resource.getrlimit(role) == (n, n))
                     owner = Owner(time.monotonic() + 120)
                     PH = "audit"
                     sys.addaudithook(audit)
                     sys.audit("flitz.clang_stock.audit_probe", "fixed", 1)
-                    need(PROBE == 1 and not _a5)
+                    _stock_need(PROBE == 1 and not _a5)
                     PH = "python-stock"
                     rows.append({"role": "PYTHON", **owner.file(_b11, "DRIVER")})
                     PH = "versioned-driver"
@@ -592,20 +1111,48 @@ jobs:
                     PH = "fixed-runtime"
                     for role, path, kind in RUNTIME + NOTICES:
                         rows.append({"role": role, **owner.file(path, kind, True)})
+                    PH = "elf-prior-roster"
+                    roster = json.dumps(rows, sort_keys=True, separators=(",", ":")).encode("ascii")
+                    _stock_need(
+                        len(rows) == 20
+                        and len(roster) == 2256
+                        and hashlib.sha256(roster).hexdigest() == PRIOR_CLANG_ROWS_SHA256
+                        and len(owner.files) == 9
+                        and owner.total == 14952828
+                        and len(chains) == 2
+                        and all(path == DRIVERS["CLANG"] for _, path, _ in chains)
+                    )
+                    roster_match = True
+                    PH = "elf-driver"
+                    elf_attempts += 1
+                    elf_metadata = owner.elf_metadata(DRIVERS["CLANG"])
+                    elf_completed += 1
                     PH = "repeat"
                     owner.repeat()
                     for role, path, chain in chains:
-                        need(owner.chain(role) == (path, chain))
+                        _stock_need(owner.chain(role) == (path, chain))
+                    PH = "elf-driver-repeat"
+                    elf_attempts += 1
+                    elf_again = owner.elf_metadata(DRIVERS["CLANG"])
+                    elf_completed += 1
+                    _stock_need(elf_again == elf_metadata)
+                    PH = "repeat"
                     owner.repeat()
                     _b21()
-                    need(
+                    _stock_need(
                         PROBE == 1
                         and not _a5
                         and time.monotonic() < owner.deadline
                         and len(rows) == 3 + len(RUNTIME) + len(NOTICES)
+                        and roster_match
+                        and elf_attempts == elf_completed == 2
+                        and elf_metadata is not None
                     )
                     PH = "complete"
                     status = "OBSERVED_ONLY"
+                except ElfRefused as error:
+                    elf_refusal = error.reason.value
+                    status = "HOLD"
                 except Exception:
                     status = "HOLD"
                 finally:
@@ -641,6 +1188,35 @@ jobs:
                     ),
                     flush=True,
                 )
+                print(
+                    "FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_ELF_E1 "
+                    + json.dumps(
+                        {
+                            "state": "ELF_DYNAMIC_METADATA_ONLY" if ok else "HOLD",
+                            "phase": PH,
+                            "priorRosterMatch": roster_match,
+                            "priorRosterSHA256": PRIOR_CLANG_ROWS_SHA256 if roster_match else None,
+                            "parseAttempts": elf_attempts,
+                            "parsesComplete": elf_completed,
+                            "driverBodyBytesPerCompleteCapture": PRIOR_CLANG_BYTES if elf_completed else 0,
+                            "refusal": elf_refusal,
+                            "metadata": asdict(elf_metadata) if ok else None,
+                            "repeat": ok,
+                            "knownClose": known,
+                            "compilerInvocation": False,
+                            "sourceCompile": False,
+                            "download": False,
+                            "loaderAuthority": "UNASSESSED",
+                            "toolRuntime": "UNASSESSED",
+                            "parserRuntimeClosure": "UNASSESSED",
+                            "rights": "UNASSESSED",
+                            "successor": False,
+                        },
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                    flush=True,
+                )
                 return 0 if ok else 78
 
 
@@ -663,7 +1239,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 83d1466753f9804d3e19e749f4e7b7f0bb27d161 ]] || hold provider
+          "$EXPECTED_PARENT" == 92598c91ed0574697b54afd37602f62d52a315f4 ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -699,17 +1275,23 @@ jobs:
           shell_maps
           actor_digest(){
           local digest
-          [[ ${#FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE} == 19949 ]] || hold source-extent
-          read -r digest _ < <(builtin printf '%s' "$FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == e9ca49b7c48e00905697503e0e2bf95c71549de0d62f8761ee456398c27e2720 ]] || hold source-digest
+          [[ ${#FLITZ_LZ4_E1_SOURCE_A} == 20066 && ${#FLITZ_LZ4_E1_SOURCE_B} == 20066 ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$FLITZ_LZ4_E1_SOURCE_A" | /usr/bin/gnusha256sum) || hold source-a
+          [[ "$digest" == 7ced6860e7fd91fd447ec89ebf4f674092efe84fa3ef42099336528e230bc1b5 ]] || hold source-a
+          read -r digest _ < <(builtin printf '%s' "$FLITZ_LZ4_E1_SOURCE_B" | /usr/bin/gnusha256sum) || hold source-b
+          [[ "$digest" == b018ad78b79d3cd44c60295ec69c902647f0b8050aafbcabcdf8e3fba9a764bf ]] || hold source-b
+          read -r digest _ < <(builtin printf '%s%s' "$FLITZ_LZ4_E1_SOURCE_A" "$FLITZ_LZ4_E1_SOURCE_B" | \
+            /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == 6b1f801431e849a378cd76a005786c2b36f3990069a54b878ce3a7e03cb2c46d ]] || hold source-digest
           }
-          readonly FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE
+          readonly FLITZ_LZ4_E1_SOURCE_A FLITZ_LZ4_E1_SOURCE_B
           actor_digest
           rc=0
-          builtin printf '%s' "$FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE" | /usr/bin/gnuenv -i \
+          builtin printf '%s%s' "$FLITZ_LZ4_E1_SOURCE_A" "$FLITZ_LZ4_E1_SOURCE_B" | /usr/bin/gnuenv -i \
             PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
             /usr/bin/python3.14 -I -S -B -u - || rc=$?
           actor_digest
           shell_maps
           [[ "$rc" == 0 ]] || hold direct
-          printf '%s\n' 'FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_OUTER STOCK_NOMINAL_OBSERVATION_COMPLETE compiler=NO acquisition=NO successor=NO'
+          printf '%s\n' \
+            'FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_OUTER STOCK_AND_ELF_METADATA_OBSERVATION_COMPLETE compiler=NO acquisition=NO successor=NO'

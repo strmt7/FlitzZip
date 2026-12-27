@@ -223,7 +223,7 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           # GitHub's standard ubuntu-26.04 x64 image is GA; Actionlint
           # 1.7.12 predates the label. Admit that one documented label
-          # only for the exact observed workflow. All other YAML uses
+          # only for the exact reviewed workflow. All other YAML uses
           # the unchanged normal checker and all its diagnostics.
           known_label_path='.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml'
           label_admitted=false
@@ -232,10 +232,10 @@ jobs:
                 ! -L .github/actionlint.yml && ! -e .github/actionlint.yaml &&
                 ! -L .github/actionlint.yaml ]] &&
              [[ "$(git ls-files --stage -- "$known_label_path")" == \
-                "100644 d35bb061eeb877549bbbc5bd67aaf9beaec1ce09 0"$'\t'"$known_label_path" ]] &&
-             [[ "$(wc -c < "$known_label_path")" == 32321 ]]; then
+                "100644 4afadf1f1c4de79f31e43c3531c067f44fc54fd6 0"$'\t'"$known_label_path" ]] &&
+             [[ "$(wc -c < "$known_label_path")" == 59306 ]]; then
             label_body=$(sha256sum -- "$known_label_path")
-            if [[ "${label_body%% *}" == 19bf27f78df48916948ac084a23d62a6b2e848e5d8f97153aadaa726f17172d2 ]]; then
+            if [[ "${label_body%% *}" == fc4b7fae0f6befbc0b973db1322dccbcfdce99491a8924565a75f32fc85ecf57 ]]; then
               label_admitted=true
             fi
           fi
