@@ -1357,3 +1357,7 @@ remain unchanged. This additive notice coverage and private 25-role source
 plan do not themselves establish commercial title, patent, full linked or
 runtime rights, zero-fee distribution, customer terms or Store eligibility,
 nor authorize a package, installation, signing, release or submission.
+
+### Shared retail source-evidence boundary and component-notice controls
+
+The newly authored original adaptations and controls in `tools/ci/flitz_license_provenance.py`, `tools/ci/test_flitz_license_provenance.py`, `tools/ci/flitz_retail_source_map.py`, `tools/ci/test_flitz_retail_source_map.py`, `tools/ci/flitz_retail_artifact_evidence.py`, and `tools/ci/test_flitz_retail_artifact_evidence.py` remain subject to the applicable owner-original source terms only to the extent those rights are held. These controls distinguish the exact earlier and mixed source-grant layouts, retain applicable historical grants, and require the separately reviewed LZ4 and Zstandard component-notice roles where applicable. The vendor notice text and vendor rights are not owner-original expressions. No ownership, commercial right, fee clearance, customer licence, source or binary distribution, tool invocation, activation or release authority follows from this evidence.

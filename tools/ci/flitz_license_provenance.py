@@ -64,6 +64,11 @@ MIXED_ROLES = {
         "LICENSES/AGPL-3.0.txt": "HISTORICAL_GRANT_TEXT",
         "LICENSES/Flitz-Noncommercial-1.0.txt": "OWNER_ORIGINAL_TERMS",
     },
+    "strmt7/FlitzRAM": {
+        **ROLES["strmt7/FlitzRAM"],
+        "LICENSE": "MIXED_LICENSE_INDEX",
+        "LICENSES/Flitz-Noncommercial-1.0.txt": "OWNER_ORIGINAL_TERMS",
+    },
 }
 # Exact current root index, canonical archived AGPL, original-owner terms,
 # and the distinct ZIP former root with its historical example attribution.
@@ -79,6 +84,20 @@ LEGACY_ROOT_PINS = {
         34523,
         "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
         "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+    ),
+}
+# RAM had an exact owner-original root and an existing historical AGPL archive
+# before moving the unchanged owner terms to their separately named path.
+RAM_LEGACY_PINS = {
+    "LICENSE": (
+        5540,
+        "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
+        "243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a",
+    ),
+    "LICENSES/AGPL-3.0.txt": (
+        34523,
+        "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+        "f411c2535762f7fd99c56d45b0942ddc78395144f5f47ea9ddd78814093fb966",
     ),
 }
 MIXED_BOUNDARY_PINS = {
@@ -119,6 +138,23 @@ MIXED_BOUNDARY_PINS = {
             5540,
             "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
             "7dafd828d1f94866e424e72f33587d9e8c20cb66",
+        ),
+    },
+    "strmt7/FlitzRAM": {
+        "LICENSE": (
+            2413,
+            "dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2",
+            "99997b40fdb0003cc77f75994e3e4c199ff9a35e37bc7c13a573d8b93f7ebdda",
+        ),
+        "LICENSES/AGPL-3.0.txt": (
+            34523,
+            "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+            "f411c2535762f7fd99c56d45b0942ddc78395144f5f47ea9ddd78814093fb966",
+        ),
+        "LICENSES/Flitz-Noncommercial-1.0.txt": (
+            5540,
+            "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
+            "243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a",
         ),
     },
 }
@@ -523,36 +559,55 @@ def _census(a, relation, census, width):
     return rows
 
 
-def _profile_roster(a, document, rows):
-    profile_name = document["profile"]
-    need(type(profile_name) is str, "PROFILE_CONTEXT")
-    if a.repository not in MIXED_ROLES:
-        need(profile_name == PROFILE, "PROFILE_CONTEXT")
-        return ROLES[a.repository]
-    fixed = MIXED_BOUNDARY_PINS[a.repository]
-    mixed_marker = rows.get("LICENSE", {}).get("sha256") == fixed["LICENSE"][1]
+def _boundary_pin(row, want):
+    return (
+        type(row) is dict
+        and row.get("mode") == "100644"
+        and (row.get("bytes"), row.get("sha256"), row.get("native")) == want
+    )
+
+
+def boundary_profile(repo, rows, requested=None):
+    """Select a finite exact old or mixed source-grant boundary; never grant rights."""
+    need(repo in MIXED_ROLES and type(rows) is dict, "PROFILE_CONTEXT")
+    fixed = MIXED_BOUNDARY_PINS[repo]
+    root = rows.get("LICENSE", {})
+    need(type(root) is dict, "LEGACY_ROOT_PIN")
+    mixed_marker = root.get("sha256") == fixed["LICENSE"][1]
     observed_archives = MIXED_ARCHIVE_PATHS.intersection(rows)
-    if not mixed_marker and not observed_archives:
-        need(profile_name == PROFILE, "PROFILE_CONTEXT")
-        row = rows.get("LICENSE", {})
-        need(
-            row.get("mode") == "100644"
-            and (row.get("bytes"), row.get("sha256"), row.get("native")) == LEGACY_ROOT_PINS[a.repository],
-            "LEGACY_ROOT_PIN",
+    legacy = not mixed_marker and not observed_archives
+    if repo == "strmt7/FlitzRAM":
+        # The canonical AGPL archive already existed under the prior NC root.
+        # Its presence alone must neither force nor authorize a mixed profile.
+        legacy = (
+            not mixed_marker
+            and "LICENSES/Flitz-Noncommercial-1.0.txt" not in rows
+            and "LICENSES/AGPL-3.0-historical-root.txt" not in rows
         )
-        return ROLES[a.repository]
-    need(profile_name == MIXED_PROFILE, "MIXED_PROFILE_REQUIRED")
+    if legacy:
+        need(requested is None or requested == PROFILE, "PROFILE_CONTEXT")
+        if repo == "strmt7/FlitzRAM":
+            need(_boundary_pin(root, RAM_LEGACY_PINS["LICENSE"]), "LEGACY_ROOT_PIN")
+            archive = "LICENSES/AGPL-3.0.txt"
+            need(_boundary_pin(rows.get(archive), RAM_LEGACY_PINS[archive]), "LEGACY_ARCHIVE_PIN")
+        else:
+            need(_boundary_pin(root, LEGACY_ROOT_PINS[repo]), "LEGACY_ROOT_PIN")
+        return PROFILE
+    need(requested is None or requested == MIXED_PROFILE, "MIXED_PROFILE_REQUIRED")
     need(
         observed_archives == MIXED_ARCHIVE_PATHS.intersection(fixed) and set(fixed).issubset(rows),
         "MIXED_LICENSE_ROSTER",
     )
     for path, want in fixed.items():
-        row = rows[path]
-        need(
-            row["mode"] == "100644" and (row["bytes"], row["sha256"], row["native"]) == want,
-            "MIXED_LICENSE_PIN",
-        )
-    return MIXED_ROLES[a.repository]
+        need(_boundary_pin(rows[path], want), "MIXED_LICENSE_PIN")
+    return MIXED_PROFILE
+
+
+def _profile_roster(a, document, rows):
+    profile_name = document["profile"]
+    need(type(profile_name) is str, "PROFILE_CONTEXT")
+    selected = boundary_profile(a.repository, rows, profile_name)
+    return MIXED_ROLES[a.repository] if selected == MIXED_PROFILE else ROLES[a.repository]
 
 
 def _profile(a, document, rows, width):

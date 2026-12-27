@@ -152,6 +152,16 @@ class Provenance(unittest.TestCase):
         )
         patcher.start()
         self.addCleanup(patcher.stop)
+        self.production_ram_legacy_pins = dict(subject.RAM_LEGACY_PINS)
+        raw = b"private fixture LICENSE\n"
+        archive = b"private fixture LICENSES/AGPL-3.0.txt\n"
+        ram_fixture = {
+            "LICENSE": (len(raw), pin(raw)[1], native("sha256", raw)),
+            "LICENSES/AGPL-3.0.txt": (len(archive), pin(archive)[1], native("sha256", archive)),
+        }
+        ram_patcher = patch.object(subject, "RAM_LEGACY_PINS", ram_fixture)
+        ram_patcher.start()
+        self.addCleanup(ram_patcher.stop)
 
     def test_unknown_legacy_root_even_with_self_consistent_census_is_refused(self):
         self.assertEqual(
@@ -362,7 +372,7 @@ class Provenance(unittest.TestCase):
         self.assert_hold(evaluate(a, p, r, c, h), "PROFILE_ROLE")
 
     def test_exact_mixed_license_boundary_roles_and_both_historical_copies(self):
-        for repo, count in (("strmt7/FlitzZip", 15), ("strmt7/FlitzFS", 12)):
+        for repo, count in (("strmt7/FlitzZip", 15), ("strmt7/FlitzFS", 12), ("strmt7/FlitzRAM", 5)):
             with self.subTest(repo=repo):
                 a, p, r, c, h = make(repo, mixed=True)
                 fixed = {
@@ -379,7 +389,7 @@ class Provenance(unittest.TestCase):
                     self.assert_hold(evaluate(a, p, r, c, h), "MIXED_PROFILE_REQUIRED")
 
     def test_mixed_boundary_exact_pins_cannot_be_substituted(self):
-        for repo in ("strmt7/FlitzZip", "strmt7/FlitzFS"):
+        for repo in ("strmt7/FlitzZip", "strmt7/FlitzFS", "strmt7/FlitzRAM"):
             a, p, r, c, h = make(repo, mixed=True)
             fixed = {
                 row["path"]: (row["bytes"], row["sha256"], row["native"])
@@ -435,6 +445,65 @@ class Provenance(unittest.TestCase):
             self.assert_hold(evaluate(a, p, r, c, h), "MIXED_LICENSE_ROSTER")
             p["profile"] = subject.PROFILE
             self.assert_hold(evaluate(a, p, r, c, h), "MIXED_PROFILE_REQUIRED")
+
+    def test_exact_ram_legacy_and_homogeneous_mixed_native256_boundaries(self):
+        repo = "strmt7/FlitzRAM"
+        expected_old = {
+            "LICENSE": (
+                5540,
+                "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
+                "243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a",
+            ),
+            "LICENSES/AGPL-3.0.txt": (
+                34523,
+                "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+                "f411c2535762f7fd99c56d45b0942ddc78395144f5f47ea9ddd78814093fb966",
+            ),
+        }
+        self.assertEqual(self.production_ram_legacy_pins, expected_old)
+        expected_mixed = {
+            "LICENSE": (
+                2413,
+                "dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2",
+                "99997b40fdb0003cc77f75994e3e4c199ff9a35e37bc7c13a573d8b93f7ebdda",
+            ),
+            "LICENSES/AGPL-3.0.txt": expected_old["LICENSES/AGPL-3.0.txt"],
+            "LICENSES/Flitz-Noncommercial-1.0.txt": expected_old["LICENSE"],
+        }
+        self.assertEqual(subject.MIXED_BOUNDARY_PINS[repo], expected_mixed)
+
+        def rows(pins):
+            return {path: {"mode": "100644", "bytes": p[0], "sha256": p[1], "native": p[2]} for path, p in pins.items()}
+
+        with patch.object(subject, "RAM_LEGACY_PINS", expected_old):
+            old = rows(expected_old)
+            mixed = rows(expected_mixed)
+            self.assertEqual(subject.boundary_profile(repo, old), subject.PROFILE)
+            self.assertEqual(subject.boundary_profile(repo, mixed), subject.MIXED_PROFILE)
+            for path, reason in (
+                ("LICENSE", "LEGACY_ROOT_PIN"),
+                ("LICENSES/AGPL-3.0.txt", "LEGACY_ARCHIVE_PIN"),
+            ):
+                changed = rows(expected_old)
+                changed[path]["native"] = "f" * 64
+                with self.assertRaisesRegex(subject.Hold, "^" + reason + "$"):
+                    subject.boundary_profile(repo, changed)
+                del changed[path]
+                with self.assertRaisesRegex(subject.Hold, "^" + reason + "$"):
+                    subject.boundary_profile(repo, changed)
+            for path in ("LICENSES/AGPL-3.0.txt", "LICENSES/Flitz-Noncommercial-1.0.txt"):
+                changed = rows(expected_mixed)
+                del changed[path]
+                with self.assertRaisesRegex(subject.Hold, "^MIXED_LICENSE_ROSTER$"):
+                    subject.boundary_profile(repo, changed)
+            changed = rows(expected_mixed)
+            changed["LICENSES/AGPL-3.0-historical-root.txt"] = dict(changed["LICENSES/AGPL-3.0.txt"])
+            with self.assertRaisesRegex(subject.Hold, "^MIXED_LICENSE_ROSTER$"):
+                subject.boundary_profile(repo, changed)
+            changed = rows(expected_old)
+            changed["LICENSES/Flitz-Noncommercial-1.0.txt"] = dict(changed["LICENSE"])
+            with self.assertRaisesRegex(subject.Hold, "^MIXED_LICENSE_PIN$"):
+                subject.boundary_profile(repo, changed)
 
 
 if __name__ == "__main__":
