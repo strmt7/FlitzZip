@@ -1913,7 +1913,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Observe fixed public download status and retire response without body or formatter
+      - name: Observe fixed public download body custody without tool invocation
         shell: bash
         env:
           FLITZ_EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
@@ -2556,7 +2556,6 @@ jobs:
                     visited.add(next_url)
                     current = next_url
                     redirects += 1
-
 
 
             # R3 is deliberately a body-custody-only event. The measured R2 transport
@@ -3679,7 +3678,7 @@ jobs:
           del helper_body, helper, helper_name
           pins = (
               ("FLITZ_RUFF_ACTOR_1", 17969, "fd1ba003bf525e7bffe02234ce1c88113bc0c6f969b9f0a591f0a81abc39a6e4"),
-              ("FLITZ_RUFF_ACTOR_2", 17971, "1d0386da61d54c3809baa187f584c30fc153e8ea211c0e4cb220e2f3c915124b"),
+              ("FLITZ_RUFF_ACTOR_2", 17970, "8e9a6cca7768f22b7c710db1d0c105824003bc35bf1f1563bcfd478cb53f3ac5"),
               ("FLITZ_RUFF_ACTOR_3", 17974, "eddcb633ec559f3a2e1a7fb2b2f04b2b65d6f0478f5f0a13e61a3c24324b716c"),
               ("FLITZ_RUFF_ACTOR_4", 17937, "47eb2be280d98dffe361232a5826a4d8d83e606a611e247734a45e5ab2c2d679"),
               ("FLITZ_RUFF_ACTOR_5", 7380, "fcf6c6f9e8c61785f31a4eba693a9529fbf683b5d0f8e0ac5ef8c20b2fe4a056"),
@@ -3691,7 +3690,7 @@ jobs:
                   raise SystemExit(78)
               parts.append(raw)
           body = b"".join(parts)
-          if len(body) != 79231 or hashlib.sha256(body).hexdigest() != "6a47c9ecf4a97d7ac3443e240936334b4eefeef905d9cd30b812beaa5d68cee6":
+          if len(body) != 79230 or hashlib.sha256(body).hexdigest() != "59d397baf487e8f976c1e1eb8f44a35ae79a1db0c553934a7f7d3f55ca25efde":
               raise SystemExit(78)
           exec(compile(body, "<flitz-ruff-crawl-direct-fixed2-http-body-r3>", "exec", dont_inherit=True, optimize=0),
                {"__name__": "__main__"})
