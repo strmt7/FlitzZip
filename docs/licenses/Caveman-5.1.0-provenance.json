@@ -1,0 +1,117 @@
+{
+  "schema": "flitz.development-tool-provenance/1",
+  "scope": "Prospective local development-only reference; not installed, enabled, acquired, redistributed, or part of any application/package. No change to historical Caveman releases or the adapted local prompt skill.",
+  "observed": "2026-12-27",
+  "upstream": {
+    "repository": "https://github.com/JuliusBrussee/caveman",
+    "release": "v5.1.0",
+    "releaseURL": "https://github.com/JuliusBrussee/caveman/releases/tag/v5.1.0",
+    "published": "2026-11-30T05:32:43Z",
+    "tagObject": "10715b5f423f79393c5a4b34730d6ba4b34003e8",
+    "commit": "35c0b3066f039a5e49f07faec2585270da15e37f",
+    "licenses": [
+      {
+        "path": "LICENSE",
+        "bytes": 11358,
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "gitSha1": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/LICENSE"
+      },
+      {
+        "path": "LICENSING.md",
+        "bytes": 3850,
+        "sha256": "a6ba0a54e02dad038d8d03272106565e9ee7dd0549b70b9bea35e61be8c410ae",
+        "gitSha1": "c942a78b5218a087513d246fdd79a54467cbdd9a",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/LICENSING.md"
+      },
+      {
+        "path": "NOTICE",
+        "bytes": 2456,
+        "sha256": "14a6f7ba4406a876c904dd2a167cd4f05d348cb3e53af2a3c5164b724ba7c129",
+        "gitSha1": "facca3ea671d88d314156d4db7fbe536694948fa",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/NOTICE"
+      },
+      {
+        "path": "LICENSE-MIT",
+        "bytes": 1071,
+        "sha256": "5eb826cd03151bcc7cce3f80d40e87733237fedfc6c36d6908aca5fd650a0bdb",
+        "gitSha1": "d8c0ee8a752aeb14ee42044c3238e191f7571ac6",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/LICENSE-MIT"
+      }
+    ],
+    "dependencyEvidence": [
+      {
+        "path": "go.mod",
+        "bytes": 1572,
+        "sha256": "dc4c23c44494a48aaedd6369793963de1d807705ece679685dcdc82ea27227b7",
+        "gitSha1": "79ae160c1fb335c2921156a74e9b615e4b849ddb",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/go.mod"
+      },
+      {
+        "path": "go.sum",
+        "bytes": 10115,
+        "sha256": "270d980629a9f4bed65a5225ee25b11528b6f02cef14827a5b4bce2b48acbb07",
+        "gitSha1": "a65e1d9812b1af1d83d8bb6a51e6ddc624e9b955",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/go.sum"
+      },
+      {
+        "path": "packages/cli/package.json",
+        "bytes": 3002,
+        "sha256": "8146fee822af352c09e93f462221ba9bfa794211fbb290d7c643bd22674380fe",
+        "gitSha1": "5b32511b58095106d3430d084eac16515c593785",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/packages/cli/package.json"
+      },
+      {
+        "path": "skills/caveman/SKILL.md",
+        "bytes": 4678,
+        "sha256": "415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b",
+        "gitSha1": "9a94044529e5ee1576361c891b4a271504518e6f",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/skills/caveman/SKILL.md"
+      },
+      {
+        "path": "engine/pixel/NOTICE",
+        "bytes": 2001,
+        "sha256": "bb4dec62bfc539d7f7edf66d4fac1edfb84eeb705733f8f63611e0aa87171378",
+        "gitSha1": "be8a53dcae587669afe1b0887185598083eb3592",
+        "url": "https://raw.githubusercontent.com/JuliusBrussee/caveman/35c0b3066f039a5e49f07faec2585270da15e37f/engine/pixel/NOTICE"
+      }
+    ]
+  },
+  "terms": {
+    "firstPartyCode": "Apache-2.0 starting with Caveman 3.0.0, according to the immutable release LICENSING.md. Earlier releases retain their original terms.",
+    "historicMIT": "Earlier MIT contributors retain MIT permissions; upstream LICENSE-MIT and NOTICE remain required where applicable.",
+    "hostedService": "Caveman Cloud is separate commercial software, excluded.",
+    "thirdParty": "Release NOTICE identifies third-party code and font contributions; exact selected build dependency/license closure is not established by this metadata.",
+    "localDevelopmentCandidate": "No mandatory upstream first-party commercial license fee identified for this released local source; actual selected dependency, toolchain, network, and distribution conditions remain to be verified.",
+    "productUse": "HOLD; no product embedding, commercial distribution, source distribution or trademark authorization is inferred."
+  },
+  "currentLocal": {
+    "skillPath": ".agents/skills/caveman/SKILL.md",
+    "skillOrigin": "Adapted local MIT prompt-only overlay; no third-party runtime. Keep its explicit no-hooks, no-autoactivation, no-public-style-change behavior.",
+    "historicalNotices": [
+      "docs/licenses/Caveman-MIT.txt",
+      "docs/licenses/Caveman-licensing-scope.md"
+    ],
+    "currentManifest": "docs/licenses/development-notices.json",
+    "state": "UNCHANGED"
+  },
+  "candidatePlan": {
+    "first": "Review the exact upstream SKILL.md as a text reference only; retain existing local overlay semantics and original notices. No automatic import or rewrite.",
+    "optionalSecond": "If a local engine is independently justified, freeze exact separately linked local-only Go entrypoint, Go 1.26.11 and selected module graph/retained object and asset notices; use isolated synthetic fixture and blocked Cloud/API/billing/telemetry. The CLI declares Node >=22.13 and no runtime JS dependencies but builds companion binaries; broader closure not proven.",
+    "forbidden": [
+      "Cloud service",
+      "Paid account or token",
+      "Automatic hooks or install",
+      "Unreviewed source or binaries",
+      "Product deployment",
+      "Claim of unlimited commercialization from top-level license alone"
+    ]
+  },
+  "authority": {
+    "actualBuild": false,
+    "actualInstall": false,
+    "actualUse": false,
+    "distributionAuthorized": false,
+    "commercializationAuthorized": false
+  }
+}
