@@ -75,20 +75,56 @@ the underlying format or product lineage.
   the existing native rendering system; read the GUI rules before UI changes.
 - Do not launch the GUI for routine automated work. For requested UI work,
   announce the smoke test first and do not build/package while its GUI runs.
-- Caveman and CocoIndex are mandatory: apply
-  `.agents/skills/caveman/SKILL.md` to internal AI communication, and use
+
+## Shared development tools (mandatory)
+
+FlitzZip, FlitzFS and FlitzRAM use the same mandatory development tool roles.
+These are development requirements, not product runtime dependencies.
+
+- Caveman and CocoIndex are mandatory. Apply the Caveman concise internal
+  communication method on every task; preserve exact evidence, negation,
+  safety and technical detail, and use normal clear public prose. A reviewed
+  prompt-only profile does not require a hook, external service or runtime.
+- Use the latest independently qualified, pinned local CocoIndex Code profile
+  first for broad conceptual code navigation. Bind its reviewed provider and
+  private cache to the current source, limit results, retain actual-use and
+  freshness evidence, and confirm matches against the source. Direct source
+  reads and exact searches such as `rg` remain authoritative for identifiers,
+  paths, counts and technical claims. Never overwrite another repository's
+  registration, credentials or index.
+- Use an independently qualified, pinned self-hosted Crawl4AI profile first
+  for supported web-page reading and crawling. Use documented upstream
+  configuration, robots checks, finite limits and URL, status, text, version and
+  digest evidence. Search remains available for discovery; use exact native
+  transports for API, package, source and license bytes. Search snippets are
+  not evidence. Do not use an external LLM, personal account or
+  browser profile, stealth, challenge or access-control bypass to obtain research content.
+- Missing, blocked, unqualified or unsupported tools must be recorded as
+  a specific HOLD, not a successful invocation, waiver or removal. Use a
+  permitted direct primary-source or exact-search alternative after a
+  measured unavailable or unsupported result, retain the failed evidence
+  and continue unaffected work. Do not rerun endlessly or infer authority
+  from an unavailable tool.
+- Where a required profile is absent, establish the exact latest publisher
+  candidate, its dependency closure, license and zero-fee eligibility before
+  proposing the repository-local integration. Keep the currently qualified
+  version distinct from a newer unqualified candidate. Provisioning,
+  acquisition, automatic hooks and shared caches require their own authorized
+  scope; no implicit install, paid prerequisite, product redistribution,
+  license bypass or deletion of an existing development tool is authorized
+  by this rule. Preserve prior source grants and independent build/test lanes.
+
+- Apply `.agents/skills/caveman/SKILL.md` and use
   `.agents/skills/cocoindex-code-search/SKILL.md` first for broad conceptual
-  code navigation. Keep exact `rg` and direct source reads authoritative.
-  Neither skill changes product runtime behavior. Use the current skill files,
-  not an installed-tool assumption; [development context](docs/development-context.md)
-  explains bounded startup, actual-use evidence and freshness checks.
+  code navigation. The current [development context](docs/development-context.md)
+  defines bounded startup, actual-use evidence and freshness checks.
 - Use the self-hosted [Crawl4AI research tool](docs/crawl4ai.md) for web-page
-  reading and crawling first. Its portable launcher installs automatically when absent;
-  use documented upstream APIs and configuration, and retain access failures.
-  For a confirmed site restriction or unsupported content, use a permitted
-  alternative under the operating guide's research rules; mandatory use does
-  not require endless retries or conceal tool defects. Search remains available
-  for discovery. The guide defines evidence, diagnosis and access boundaries.
+  reading and crawling first. Invoke its documented portable launcher only
+  within the authorized, qualified tool scope; do not authorize a new
+  installation implicitly. Preserve access failures and use the permitted
+  alternative under the operating guide only for a measured restriction or
+  unsupported result, not a bypass. Search remains available for discovery;
+  the guide defines evidence, diagnosis and access boundaries.
 
 ## Required Reading
 
