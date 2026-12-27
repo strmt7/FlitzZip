@@ -46,7 +46,7 @@ def struct_wrapper():
 class StockWheelTests(unittest.TestCase):
     def test_exact_libz_map_one_canonical_path(self):
         raw = mapped(LIBZ) + mapped("/usr/bin/python3.14") + mapped(LIBZ)
-        self.assertEqual(str(stock.libz_path(raw)), LIBZ)
+        self.assertEqual(stock.libz_path(raw).as_posix(), LIBZ)
         for value in (
             b"",
             mapped("/lib/x86_64-linux-gnu/libz.so.1.3.1"),
