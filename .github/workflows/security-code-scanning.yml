@@ -510,7 +510,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == 'ec366786adc632bee09f9355b1622f9f837a0ef9' &&
+          github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -545,7 +545,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == ec366786adc632bee09f9355b1622f9f837a0ef9 &&
+             "${EXPECTED_PARENT:-}" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -604,11 +604,11 @@ jobs:
              "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]] || hold workspace
           actor_size=9138
-          actor_sha=5653233325da684156456064f3f7b0a549a689bea4ee5bc69b5ea85264f0ea56
-          module_size=20493
-          module_sha=55eef3e932ee66fc88f7c541115cd9e04e73756b76d80ece79f7e0b73422b31a
-          test_size=14743
-          test_sha=74a44a5019d323f77c29210a7d64d11a3ac637d3712cc29edc301f24de044c58
+          actor_sha=e7d54bc6a74746b8291a5fe7812e363cead141bd215cb52ac74104701e6dbed6
+          module_size=23309
+          module_sha=ac02d9ae6d121d38b1d6faf36a149d4fdc9dbcd952f69814cf723657e3913987
+          test_size=19369
+          test_sha=c2d7f861cfacc226a0540be1ebab773d39393ee695a6598b4923e10296281861
           git_stock=(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1
             GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
             GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
@@ -645,7 +645,7 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49236 7c6cab0d13cd85497c3e03cc51cbb7a58d24358dc5828fabfa9f4afd42c353b2
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49876 fb664c84c8b34bf36ae717a13c64a96322fb7f5a5fef64cb6352ebc93bc18483
           }
           verify_sources
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-semgrep-wcmatch-held-XXXXXXXX") || hold private-stage
@@ -782,7 +782,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == 'ec366786adc632bee09f9355b1622f9f837a0ef9' &&
+          github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -817,8 +817,8 @@ jobs:
             WORK=Path("/home/runner/work/FlitzZip/FlitzZip")
             TEMP=Path("/home/runner/work/_temp")
             BOOTSTRAP="tools/semgrep_active_wcmatch_bootstrap.py"
-            SOURCE=(49236,"7c6cab0d13cd85497c3e03cc51cbb7a58d24358dc5828fabfa9f4afd42c353b2")
-            ACTOR=(9138,"5653233325da684156456064f3f7b0a549a689bea4ee5bc69b5ea85264f0ea56")
+            SOURCE=(49876,"fb664c84c8b34bf36ae717a13c64a96322fb7f5a5fef64cb6352ebc93bc18483")
+            ACTOR=(9138,"e7d54bc6a74746b8291a5fe7812e363cead141bd215cb52ac74104701e6dbed6")
             STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
             READ=os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK
             DIR=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC
@@ -1108,7 +1108,7 @@ jobs:
                     diagnostic=(m is not None and (m[1]in(b"candidate-derivation-unentered",b"candidate-derivation-outer-guard",
                         b"candidate-derivation-actor-observation",b"candidate-derivation-actor-hold",b"candidate-derivation-returned-sticky")
                         or re.fullmatch(rb"candidate-derivation-q-(?:[0-9]|[1-4][0-9]|5[0-5])",m[1])is not None
-                        or re.fullmatch(rb"candidate-derivation-q-9-member-(?:input|output)-(?:0|[1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-5])-field-(?:[0-9]|1[0-3])",m[1])is not None))
+                        or re.fullmatch(rb"candidate-derivation-q-9-member-(?:input|output)-(?:0|[1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-5])-field-(?:0(?:-class-(?:data-shape|data-scheme|data-root|direct-shape|info-shape|path-shape))?|[1-9]|1[0-3])",m[1])is not None))
                     need(diagnostic or (m is not None and m[1]in(b"bootstrap",b"stock-before",b"source",b"archive",b"sealed-source",
                          b"stage",b"audit-registration",b"import-preflight",b"producer-receipt",b"pure-controls",b"stock-pre-body",
                          b"active-identity",b"candidate-derivation",b"held-repeat",b"stock-after",b"import-retire",b"sealed-close",
@@ -1117,7 +1117,7 @@ jobs:
                 r=json.loads(body.decode("ascii"),object_pairs_hook=strict_pairs,parse_float=reject_number,parse_constant=reject_number)
                 want={"state":"INERT_DERIVATIVE_OBSERVED_ACTIVATION_HOLD","controls":15,"source_and_stock_repeat":True,
                       "held_objects_repeated":True,"known_inner_close":True,"known_actor_close":True,"first_party_source_roles":6,
-                      "sealed_source_bytes":44862,"sealed_source_sha256":"c03610af9e0f889665b3c6aea7a8a45ff18289aeabbc3c9d5a364ef43292f834",
+                      "sealed_source_bytes":52304,"sealed_source_sha256":"472f8202b56167f7e2605e58f2fc64476bb4917fd44286b3edfb0757c22231d4",
                       "sealed_source_roles":3,"source_seals":47,"ordinary_static_imports":3,"audit_registration_probe":1,
                       "known_sealed_close":True,"source_mutation_probe":"NO","active_body_read":"YES","candidate_actual_derived":"YES",
                       "new_network":"NO","artifact_upload":"NO","scanner_change":"NO","policy_applied":"NO","distribution_rights":"UNASSESSED",
@@ -1199,7 +1199,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == ec366786adc632bee09f9355b1622f9f837a0ef9 &&
+             "${EXPECTED_PARENT:-}" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -1258,11 +1258,11 @@ jobs:
              "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]] || hold workspace
           actor_size=9138
-          actor_sha=5653233325da684156456064f3f7b0a549a689bea4ee5bc69b5ea85264f0ea56
-          module_size=20493
-          module_sha=55eef3e932ee66fc88f7c541115cd9e04e73756b76d80ece79f7e0b73422b31a
-          test_size=14743
-          test_sha=74a44a5019d323f77c29210a7d64d11a3ac637d3712cc29edc301f24de044c58
+          actor_sha=e7d54bc6a74746b8291a5fe7812e363cead141bd215cb52ac74104701e6dbed6
+          module_size=23309
+          module_sha=ac02d9ae6d121d38b1d6faf36a149d4fdc9dbcd952f69814cf723657e3913987
+          test_size=19369
+          test_sha=c2d7f861cfacc226a0540be1ebab773d39393ee695a6598b4923e10296281861
           git_stock=(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1
             GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
             GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
@@ -1299,14 +1299,14 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49236 7c6cab0d13cd85497c3e03cc51cbb7a58d24358dc5828fabfa9f4afd42c353b2
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49876 fb664c84c8b34bf36ae717a13c64a96322fb7f5a5fef64cb6352ebc93bc18483
           }
           verify_sources
           verify_parent_literal() {
             local digest
-            [[ "${#FLITZ_R3_PARENT_SOURCE}" == 21332 ]] || hold parent-extent
+            [[ "${#FLITZ_R3_PARENT_SOURCE}" == 21417 ]] || hold parent-extent
             read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_PARENT_SOURCE" | /usr/bin/gnusha256sum) || hold parent-digest
-            [[ "$digest" == f007750122933bb6468060cb7feccd46db6d995f0639f85f8f78ba0d158c717a ]] || hold parent-digest
+            [[ "$digest" == 481dcb3371273b3cdfb576a4fbb52bf124585c187477003805c50994296cddf1 ]] || hold parent-digest
           }
           verify_parent_literal
           readonly FLITZ_R3_PARENT_SOURCE
@@ -1326,7 +1326,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == 'ec366786adc632bee09f9355b1622f9f837a0ef9' &&
+          github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -1363,7 +1363,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == ec366786adc632bee09f9355b1622f9f837a0ef9 &&
+             "${EXPECTED_PARENT:-}" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -1422,11 +1422,11 @@ jobs:
              "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]] || hold workspace
           actor_size=9138
-          actor_sha=5653233325da684156456064f3f7b0a549a689bea4ee5bc69b5ea85264f0ea56
-          module_size=20493
-          module_sha=55eef3e932ee66fc88f7c541115cd9e04e73756b76d80ece79f7e0b73422b31a
-          test_size=14743
-          test_sha=74a44a5019d323f77c29210a7d64d11a3ac637d3712cc29edc301f24de044c58
+          actor_sha=e7d54bc6a74746b8291a5fe7812e363cead141bd215cb52ac74104701e6dbed6
+          module_size=23309
+          module_sha=ac02d9ae6d121d38b1d6faf36a149d4fdc9dbcd952f69814cf723657e3913987
+          test_size=19369
+          test_sha=c2d7f861cfacc226a0540be1ebab773d39393ee695a6598b4923e10296281861
           git_stock=(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1
             GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
             GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
@@ -1463,7 +1463,7 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49236 7c6cab0d13cd85497c3e03cc51cbb7a58d24358dc5828fabfa9f4afd42c353b2
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49876 fb664c84c8b34bf36ae717a13c64a96322fb7f5a5fef64cb6352ebc93bc18483
           }
           verify_sources
           case "$PREP_OUTCOME:$TRANSPORT_OUTCOME" in

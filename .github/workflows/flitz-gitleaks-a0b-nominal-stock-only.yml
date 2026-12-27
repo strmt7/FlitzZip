@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '50515a6739ce1a441a0632006de43296544fc37d' &&
+      github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -698,7 +698,6 @@ jobs:
                     need(16 <= n <= 65536 and n % 16 == 0 and _a30(va, n) == off)
                     rows = list(struct.iter_unpack("<qQ", at(off, n)))
                     end = next((i for i, (tag, _) in enumerate(rows) if tag == 0), -1)
-          FLITZ_GITLEAKS_A0B_SOURCE_2: |2
                     need(0 <= end < len(rows) and all(row == (0, 0) for row in rows[end:]))
                     rows = rows[:end]
                     need(
@@ -713,6 +712,7 @@ jobs:
                     )
                     _a26 = [val for tag, val in rows if tag == 5]
                     _a27 = [val for tag, val in rows if tag == 10]
+          FLITZ_GITLEAKS_A0B_SOURCE_2: |2
                     needed = [val for tag, val in rows if tag == 1]
                     sons = [val for tag, val in rows if tag == 14]
                     need(
@@ -789,13 +789,14 @@ jobs:
 
                 class CacheObservation(_FrozenRecord):
                     # Selected paths stay inside private source-to-holder join.
-                    __slots__ = ("rows", "selected", "generator_sha256", "hwcap_count", "raw_sha256")
+                    __slots__ = ("rows", "selected", "generator_sha256", "hwcap_count", "raw_sha256", "excluded_generic_libc6")
 
                     rows: int
                     selected: tuple[Candidate, ...]
                     generator_sha256: str | None
                     hwcap_count: int
                     raw_sha256: str
+                    excluded_generic_libc6: int
 
                     def __init__(
                         self,
@@ -804,6 +805,7 @@ jobs:
                         generator_sha256: str | None,
                         hwcap_count: int,
                         raw_sha256: str,
+                        excluded_generic_libc6: int,
                     ):
                         if hasattr(self, "rows"):
                             raise AttributeError("record already initialized")
@@ -812,20 +814,38 @@ jobs:
                         object.__setattr__(self, "generator_sha256", generator_sha256)
                         object.__setattr__(self, "hwcap_count", hwcap_count)
                         object.__setattr__(self, "raw_sha256", raw_sha256)
+                        object.__setattr__(self, "excluded_generic_libc6", excluded_generic_libc6)
 
                     def __eq__(self, other):
                         if type(other) is not type(self):
                             return NotImplemented
-                        return (self.rows, self.selected, self.generator_sha256, self.hwcap_count, self.raw_sha256) == (
+                        return (
+                            self.rows,
+                            self.selected,
+                            self.generator_sha256,
+                            self.hwcap_count,
+                            self.raw_sha256,
+                            self.excluded_generic_libc6,
+                        ) == (
                             other.rows,
                             other.selected,
                             other.generator_sha256,
                             other.hwcap_count,
                             other.raw_sha256,
+                            other.excluded_generic_libc6,
                         )
 
                     def __hash__(self):
-                        return hash((self.rows, self.selected, self.generator_sha256, self.hwcap_count, self.raw_sha256))
+                        return hash(
+                            (
+                                self.rows,
+                                self.selected,
+                                self.generator_sha256,
+                                self.hwcap_count,
+                                self.raw_sha256,
+                                self.excluded_generic_libc6,
+                            )
+                        )
 
                 def cache_candidates(raw, requested):
                     need(type(raw) is bytes and CACHE_HEADER <= len(raw) <= MIB, "CACHE_BOUND")
@@ -889,6 +909,7 @@ jobs:
                         need(end == len(raw), "CACHE_EXT_TRAILING")
 
                     chosen = []
+                    excluded_generic_libc6 = 0
                     labels = {ROLE_NAMES[role]: role for role in requested}
                     selected_keys = set()
                     for i in range(count):
@@ -899,7 +920,8 @@ jobs:
                             # Unrelated names are bounded and never consumed as paths.
                             continue
                         role = labels[name]
-                        if flags != CACHE_FLAGS_X64:
+                        generic_libc6 = role == "LIBC" and flags == 0x0003
+                        if flags != CACHE_FLAGS_X64 and not generic_libc6:
                             # The publisher defines these nominal ABI/type flags. They are
                             # finite refusal classes only, never selection authority.
                             flag_class = {
@@ -913,6 +935,8 @@ jobs:
                             }.get(flags, "CACHE_SELECTED_FLAGS_OTHER")
                             raise Refusal(flag_class)
                         need(osversion == 0, "CACHE_SELECTED_OSVERSION_NONZERO")
+                        if generic_libc6:
+                            need(hwcap == 0, "CACHE_GENERIC_LIBC6_HWCAP")
                         if hwcap == 0:
                             suffix = name
                             cap = "BASE"
@@ -924,12 +948,26 @@ jobs:
                             cap = caps[ordinal].decode("ascii")
                         matches = [i for i, root in enumerate(ROOT_DIRS) if path == root + suffix]
                         need(len(matches) == 1, "CACHE_SELECTED_PATH")
+                        if generic_libc6:
+                            # On x86-64 glibc the exact loader predicate admits 0x303,
+                            # never generic 0x003. Count this one observed LIBC base
+                            # cache row without producing a path candidate.
+                            need(excluded_generic_libc6 == 0, "CACHE_GENERIC_LIBC6_DUPLICATE")
+                            excluded_generic_libc6 += 1
+                            continue
                         key = (role, path, cap)
                         need(key not in selected_keys and len(chosen) < 128, "CACHE_SELECTED_DUPLICATE")
                         selected_keys.add(key)
                         chosen.append(Candidate(role, path, ("LIB_ALIAS" if matches[0] == 0 else "USR_LIB"), cap))
-                    # Missing cache rows remain distinct from default-dir candidate absence.
-                    return CacheObservation(count, tuple(chosen), generation, len(caps), hashlib.sha256(raw).hexdigest())
+                    # Missing eligible rows remain distinct from default-dir absence.
+                    if excluded_generic_libc6:
+                        need(
+                            any(item.role == "LIBC" and item.hwcap == "BASE" for item in chosen),
+                            "CACHE_GENERIC_LIBC6_WITHOUT_X64_BASE",
+                        )
+                    return CacheObservation(
+                        count, tuple(chosen), generation, len(caps), hashlib.sha256(raw).hexdigest(), excluded_generic_libc6
+                    )
 
                 def report_geometry(row):
                     need(
@@ -1218,6 +1256,7 @@ jobs:
             HOLD_CAP = 48
             TOTAL_CAP = 256 * MIB
             NOMINAL_ROLE = "UNASSESSED"
+          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
             NOMINAL_PREDICATES = frozenset(
                 (
                     "CACHE_BOUND",
@@ -1231,7 +1270,6 @@ jobs:
                     "CACHE_EXT_TAG",
                     "CACHE_EXT_TRAILING",
                     "CACHE_GENERATOR",
-          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
                     "CACHE_HWCAP_EXT",
                     "CACHE_HWCAP_NAMES",
                     "CACHE_MAGIC",
@@ -1242,6 +1280,9 @@ jobs:
                     "CACHE_SELECTED_FLAGS_ELF",
                     "CACHE_SELECTED_FLAGS_LIBC5",
                     "CACHE_SELECTED_FLAGS_LIBC6_GENERIC",
+                    "CACHE_GENERIC_LIBC6_HWCAP",
+                    "CACHE_GENERIC_LIBC6_DUPLICATE",
+                    "CACHE_GENERIC_LIBC6_WITHOUT_X64_BASE",
                     "CACHE_SELECTED_FLAGS_X64_ELF",
                     "CACHE_SELECTED_FLAGS_X64_LIBC5",
                     "CACHE_SELECTED_FLAGS_X32_LIBC6",
@@ -1662,6 +1703,7 @@ jobs:
                         for row, geometry in zip(root_rows, roots, strict=True)
                     ],
                     "cache": {"bytes": cache_row["stamp"][6], "sha256": cache_row["digest"]},
+                    "excludedGenericLibc6": sum(observation.excluded_generic_libc6 for _, observation in observations),
                     "packages": packages,
                     "packageStatus": {"bytes": status_row["stamp"][6], "sha256": status_row["digest"]},
                     "packageLists": [relation for _, _, _, relation in package_proofs],
@@ -1820,7 +1862,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-gitleaks-a0b-nominal-stock-only.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 50515a6739ce1a441a0632006de43296544fc37d ]] || hold provider
+          "$EXPECTED_PARENT" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1862,10 +1904,10 @@ jobs:
           }
           readonly FLITZ_GITLEAKS_A0B_SOURCE_1 FLITZ_GITLEAKS_A0B_SOURCE_2 FLITZ_GITLEAKS_A0B_SOURCE_3
           actor_digest(){
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 22475 d2fdb7a7e5d43d41c290d0fef32da4b806732d29a7e0d1a028e9acf523ec5f35
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 22410 a4adf640f3aa5e186a1865d0205ed0e2aa87af9ec84872fc26bf093283aa96e6
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 22434 75447c75629a75e3877985437e7e08123c29d1d1cf9bcddf4ad6b5ddb037cb85
-          piece_digest "$actor" 67319 784b8f96df45a64235cde50af1f21d4f72ff253cc37856ea9737e342ec7d8124
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 23000 254ad0c44e046d31600161a0d1cac4abe6e5562383efcde5c03910988c7744db
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 22973 f9712543646791d1537a11a7da2813308f08333328708c62bca3046e4295f58b
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 23008 d5f123b7b59e6e482edfd389965ec149828ef76c8b4af53d41a9ad36d2dd4505
+          piece_digest "$actor" 68981 febefd4a3457e78416e77fd2bff00773540c229ed3f6edc7d2af6022682abc5c
           }
           actor="$FLITZ_GITLEAKS_A0B_SOURCE_1$FLITZ_GITLEAKS_A0B_SOURCE_2$FLITZ_GITLEAKS_A0B_SOURCE_3"
           readonly actor

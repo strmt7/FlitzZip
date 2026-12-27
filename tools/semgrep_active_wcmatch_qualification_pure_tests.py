@@ -293,6 +293,92 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
                 (caught.exception.lane, caught.exception.ordinal, caught.exception.field), ("output", ordinal, 4)
             )
 
+    def test_exact_publisher_spread_namespace_and_inverse_member_map(self):
+        source_files = authored_files()
+        old_data = "semgrep-1.185.0.data/purelib/semgrep/"
+        new_data = "semgrep-1.185.0+flitzzip.security4.data/purelib/semgrep/"
+        files = {
+            old_data + name[len("semgrep/") :] if name.startswith("semgrep/") else name: value
+            for name, value in source_files.items()
+        }
+        selected, receipt = derive(fixture(files))
+        repeat, same = derive(fixture(files))
+        self.assertEqual((selected, receipt), (repeat, same))
+        self.assertEqual(
+            (receipt["members"], receipt["unchanged_members"], receipt["edited_metadata_members"]), (8, 5, 3)
+        )
+        self.assertEqual(receipt["engine_bytes"], len(source_files[ENGINE][0]))
+        self.assertEqual(receipt["engine_record_digest"], independent_token(source_files[ENGINE][0]))
+        self.assertEqual(receipt["engine_mode"], 0o100755)
+        direct, _ = derive(fixture(source_files))
+        with zipfile.ZipFile(io.BytesIO(selected)) as archive, zipfile.ZipFile(io.BytesIO(direct)) as reference:
+            expected = {}
+            names = archive.namelist()
+            self.assertEqual(names, sorted(names))
+            for name, (payload, mode) in files.items():
+                target = name.replace(OLD, NEW, 1) if name.startswith(OLD) else new_data + name[len(old_data) :]
+                self.assertEqual((q.mapped(name), q.inverse_mapped(target)), (target, name))
+                if name in (OLD + "METADATA", OLD + "WHEEL"):
+                    payload = reference.read(target)
+                self.assertEqual(archive.read(target), payload)
+                self.assertEqual(archive.getinfo(target).external_attr >> 16, mode)
+                expected[target] = (payload, mode)
+            self.assertEqual(set(names), set(expected) | {NEW + "RECORD"})
+            self.assertEqual(archive.read(NEW + "RECORD"), independent_record(expected, NEW + "RECORD"))
+            self.assertEqual(q.inverse_mapped(NEW + "RECORD"), OLD + "RECORD")
+            self.assertNotIn(ENGINE, names)
+            self.assertIn(new_data + "bin/semgrep-core", names)
+
+    def test_spread_foreign_schemes_alias_mix_and_wrong_root_refused(self):
+        old_data = "semgrep-1.185.0.data/purelib/semgrep/"
+        files = {
+            old_data + name[len("semgrep/") :] if name.startswith("semgrep/") else name: value
+            for name, value in authored_files().items()
+        }
+        for name in (
+            ENGINE,
+            "SEMgrep/data/foreign",
+            "semgrep-1.185.1.data/purelib/semgrep/foreign",
+            "semgrep-1.185.0.data/platlib/semgrep/foreign",
+            "semgrep-1.185.0.data/scripts/foreign",
+            "semgrep-1.185.0.data/purelib/other/foreign",
+            "SEMGREP-1.185.0.data/purelib/semgrep/foreign",
+            "semgrep-1.185.0+flitzzip.security4.data/purelib/semgrep/foreign",
+            old_data + "../foreign",
+        ):
+            with self.subTest(case=name.split("/")[0]):
+                self.assert_refused(fixture(files | {name: (b"synthetic", 0o100644)}))
+        wrong = mutate(files, OLD + "WHEEL", b"Root-Is-Purelib: false", b"Root-Is-Purelib: true")
+        self.assert_refused(fixture(wrong))
+        missing = dict(files)
+        del missing[old_data + "bin/semgrep-core"]
+        self.assert_refused(fixture(missing))
+
+    def test_finite_field_zero_path_classes(self):
+        for info, lane, spread, foreign in (
+            (q.ACTIVE_INFO, "input", q.ACTIVE_DATA, q.NEW_DATA),
+            (q.NEW_INFO, "output", q.NEW_DATA, q.ACTIVE_DATA),
+        ):
+            self.assertTrue(q.member_name(spread + "a.py", info, 0))
+            for name, path_class in (
+                (spread + "../bad", "data-shape"),
+                (spread.split("/", 1)[0] + "/scripts/bad", "data-scheme"),
+                (foreign + "bad", "data-root"),
+                ("semgrep/../bad", "direct-shape"),
+                ("foreign.dist-info/METADATA", "info-shape"),
+                ("bad", "path-shape"),
+            ):
+                with self.assertRaises(q.MemberHold) as caught:
+                    q.member_name(name, info, 5)
+                e = caught.exception
+                self.assertEqual(
+                    (e.lane, e.ordinal, e.field, e.path_class, e.args),
+                    (lane, 5, 0, path_class, ("exact normalized member",)),
+                )
+        with self.assertRaises(q.Hold) as caught:
+            q.member_field(False, q.ACTIVE_INFO, 5, 1, "data-root")
+        self.assertIs(type(caught.exception), q.Hold)
+
     def test_nonstored_or_archive_comment_refused(self):
         self.assert_refused(fixture(compression=zipfile.ZIP_DEFLATED))
         self.assert_refused(fixture(comment=b"unadmitted comment"))

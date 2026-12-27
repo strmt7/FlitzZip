@@ -22,7 +22,11 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '50515a6739ce1a441a0632006de43296544fc37d' &&
+      github.run_attempt == 1 &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -39,7 +43,7 @@ jobs:
           LD_AUDIT: ''
           BASH_ENV: ''
           ENV: ''
-          FLITZ_DEVSKIM_SDK_STOCK_SOURCE: |
+          FLITZ_DEVSKIM_SDK_STOCK_SOURCE_1: |2
             """Exact expanded publisher SDK transport stock preflight; dormant authored helpers only. No request or SDK body."""
 
             import errno
@@ -768,6 +772,7 @@ jobs:
                             or ip.is_unspecified
                             or ip.is_loopback
                             or ip.is_link_local
+          FLITZ_DEVSKIM_SDK_STOCK_SOURCE_2: |2
                             or ip.is_private
                         )
                     )
@@ -1341,6 +1346,7 @@ jobs:
                     self.members[name] = record
                     if name:
                         parts = name.split(b"/")
+          FLITZ_DEVSKIM_SDK_STOCK_SOURCE_3: |2
                         self.parents.update(b"/".join(parts[:end]) for end in range(1, len(parts)))
 
                 def begin(self):
@@ -1516,6 +1522,33 @@ jobs:
                 return "BUILTIN_EXACT_ALREADY_LOADED"
 
 
+            def builtin_zlib_baseline_roles(baseline, mapped):
+                """Only the fixed CP executable and one already mapped protected libz."""
+                cp = str(_b11)
+                libz = tuple(
+                    path for path in sorted(baseline) if re.fullmatch(r"/usr/lib/x86_64-linux-gnu/libz\.so(?:\.[0-9]+){1,4}", path)
+                )
+                need(cp in baseline and cp in mapped and len(libz) == 1 and libz[0] in mapped)
+                return cp, libz[0]
+
+
+            def builtin_zlib_stock(dl, baseline):
+                with Path("/proc/self/maps").open("rb") as stream:
+                    raw = stream.read(MIB + 1)
+                need(len(raw) <= MIB)
+                mapped = set()
+                for line in raw.decode("utf-8", "strict").splitlines():
+                    fields = line.split(maxsplit=5)
+                    if len(fields) == 6 and not fields[5].startswith("["):
+                        need(not fields[5].endswith(" (deleted)"))
+                        mapped.add(str(spath(Path(fields[5]))))
+                roles = builtin_zlib_baseline_roles(baseline, mapped)
+                rows = tuple((path, baseline[path]) for path in roles)
+                for path, row in rows:
+                    need(sfile(Path(path), dl, 64 * MIB) == row)
+                return rows
+
+
             def expanded_sdk_stock(dl, baseline):
                 global PH, SPEC_ROLE, SPEC_DETAIL, SPEC_CLASS, socket, ipaddress, zlib
                 PH = "expanded-importer"
@@ -1541,6 +1574,7 @@ jobs:
                 )
                 PH = "expanded-spec"
                 held = {}
+                builtin_zlib = None
                 for role, name, path, loader in expected:
                     SPEC_ROLE = role
                     SPEC_CLASS = "UNASSESSED"
@@ -1549,6 +1583,11 @@ jobs:
                     SPEC_DETAIL = "SPEC_PRESENT"
                     if spec is None and role == "ZLIB":
                         SPEC_CLASS = absent_zlib_class(frozen)
+                        if SPEC_CLASS == "BUILTIN_EXACT_UNLOADED":
+                            SPEC_DETAIL = "BUILTIN_BASELINE_CP_LIBZ"
+                            builtin_zlib = builtin_zlib_stock(dl, baseline)
+                            need(_b24(dl) == baseline and not _a5 and PROBE == 1)
+                            continue
                     need(spec is not None)
                     SPEC_DETAIL = "SPEC_NAME"
                     need(spec.name == name)
@@ -1596,10 +1635,27 @@ jobs:
                 PH = "expanded-import"
                 import ipaddress
                 import socket
+
+                if builtin_zlib is not None:
+                    need(
+                        external.PathFinder.find_spec("zlib", sys.path) is None
+                        and absent_zlib_class(frozen) == "BUILTIN_EXACT_UNLOADED"
+                        and builtin_zlib_stock(dl, baseline) == builtin_zlib
+                        and not _a5
+                        and PROBE == 1
+                    )
                 import zlib
 
                 actual = (socket, ipaddress, zlib)
                 for (role, name, path, loader), module in zip(expected, actual, strict=True):
+                    if role == "ZLIB" and builtin_zlib is not None:
+                        need(
+                            sys.modules.get(name) is module
+                            and external.PathFinder.find_spec(name, sys.path) is None
+                            and absent_zlib_class(frozen) == "BUILTIN_EXACT_ALREADY_LOADED"
+                            and builtin_zlib_stock(dl, baseline) == builtin_zlib
+                        )
+                        continue
                     prior = held[role]
                     need(
                         type(module) is type(sys)
@@ -1621,8 +1677,10 @@ jobs:
                     elif path == "/usr/lib/python3.14/ipaddress.py":
                         role = "IPADDRESS"
                     elif path == "/usr/lib/python3.14/lib-dynload/zlib.cpython-314-x86_64-linux-gnu.so":
+                        need(builtin_zlib is None)
                         role = "ZLIB"
                     elif re.fullmatch(r"/usr/lib/x86_64-linux-gnu/libz\.so(?:\.[0-9]+){1,4}", path):
+                        need(builtin_zlib is None)
                         role = "LIBZ"
                     else:
                         raise Hold()
@@ -1631,15 +1689,20 @@ jobs:
                     stamp, digest = expanded[path]
                     added.append({"role": role, "bytes": stamp[6], "sha256": digest})
                 need(len(added) <= 4)
+                modules = []
                 for role, _, path, _ in expected:
-                    need(expanded[str(path)] == held[role][4])
+                    if role == "ZLIB" and builtin_zlib is not None:
+                        for label, (actual_path, row) in zip(("ZLIB_BUILTIN_CP", "ZLIB_BUILTIN_LIBZ"), builtin_zlib, strict=True):
+                            need(expanded[actual_path] == baseline[actual_path] == row)
+                            modules.append({"role": label, "bytes": row[0][6], "sha256": row[1]})
+                    else:
+                        need(expanded[str(path)] == held[role][4])
+                        modules.append({"role": role, "bytes": held[role][4][0][6], "sha256": held[role][4][1]})
                 PH = "expanded-repeat"
+                if builtin_zlib is not None:
+                    need(builtin_zlib_stock(dl, baseline) == builtin_zlib)
                 need(_b24(dl) == expanded and not _a5 and PROBE == 1)
-                return (
-                    expanded,
-                    added,
-                    [{"role": role, "bytes": held[role][4][0][6], "sha256": held[role][4][1]} for role, _, _, _ in expected],
-                )
+                return expanded, added, modules
 
 
             def main():
@@ -1861,7 +1924,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 50515a6739ce1a441a0632006de43296544fc37d ]] || hold provider
+          "$EXPECTED_PARENT" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1895,16 +1958,24 @@ jobs:
           (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
           }
           shell_maps
-          actor_digest(){
-          local digest
-          [[ ${#FLITZ_DEVSKIM_SDK_STOCK_SOURCE} == 65154 ]] || hold source-extent
-          read -r digest _ < <(builtin printf '%s' "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == 637ffbbf73ae07747955c3a886a2e76e4812f183c7d94a0441922ed7d0c5036d ]] || hold source-digest
+          piece_digest(){
+          local body="$1" extent="$2" expected="$3" digest
+          [[ ${#body} == "$extent" ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == "$expected" ]] || hold source-digest
           }
-          readonly FLITZ_DEVSKIM_SDK_STOCK_SOURCE
+          readonly FLITZ_DEVSKIM_SDK_STOCK_SOURCE_1 FLITZ_DEVSKIM_SDK_STOCK_SOURCE_2 FLITZ_DEVSKIM_SDK_STOCK_SOURCE_3
+          actor_digest(){
+          piece_digest "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE_1" 22567 378d6148815e45e7c65102ac9359f2fdf68c59c775a400847da324ba6689c579
+          piece_digest "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE_2" 22584 ba52bf3fe55d9287517a1acf9bbacb9e822504d2508b81a4bb96399febf98603
+          piece_digest "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE_3" 22565 f6d0ef56e8ada3c7bfb59aaf9b610e362ff4d658ba2eaf4e849970c435989897
+          piece_digest "$actor" 67716 994a348c3348f55c6a92f8d85015cf6c46dbf53314a45a4cdadc70d9d1c10031
+          }
+          actor="$FLITZ_DEVSKIM_SDK_STOCK_SOURCE_1$FLITZ_DEVSKIM_SDK_STOCK_SOURCE_2$FLITZ_DEVSKIM_SDK_STOCK_SOURCE_3"
+          readonly actor
           actor_digest
           rc=0
-          builtin printf '%s' "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - || rc=$?
+          builtin printf '%s' "$actor" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - || rc=$?
           actor_digest
           shell_maps
           [[ "$rc" == 0 ]] || hold direct

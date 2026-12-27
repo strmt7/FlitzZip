@@ -40,6 +40,11 @@ OLD_TAGS = frozenset(f"{kind}{minor}-none-{PLATFORM}" for kind in ("cp", "py") f
 NEW_TAG = "cp314-none-" + PLATFORM
 ACTIVE_INFO = f"semgrep-{ACTIVE_VERSION}.dist-info/"
 NEW_INFO = f"semgrep-{CANDIDATE_VERSION}.dist-info/"
+ACTIVE_DATA = "semgrep-1.185.0.data/purelib/semgrep/"
+NEW_DATA = f"semgrep-{CANDIDATE_VERSION}.data/purelib/semgrep/"
+PATH_CLASSES = frozenset(
+    ("unassessed", "data-shape", "data-scheme", "data-root", "direct-shape", "info-shape", "path-shape")
+)
 CANDIDATE_FILENAME = f"semgrep-{CANDIDATE_VERSION}-{NEW_TAG}.whl"
 DATE = (2020, 1, 1, 0, 0, 0)
 DATE_BITS = (2020 - 1980) * 512 + 32 + 1
@@ -60,14 +65,15 @@ def need(ok: bool, label: str) -> None:
 class MemberHold(Hold):
     """Finite exact normalized-member refusal, with no member name or body."""
 
-    def __init__(self, lane: str, ordinal: int, field: int):
+    def __init__(self, lane: str, ordinal: int, field: int, path_class: str = "unassessed"):
         super().__init__("exact normalized member")
         self.lane = lane
         self.ordinal = ordinal
         self.field = field
+        self.path_class = path_class
 
 
-def member_field(ok: bool, info_prefix: str, ordinal: int, field: int) -> bool:
+def member_field(ok: bool, info_prefix: str, ordinal: int, field: int, path_class: str = "unassessed") -> bool:
     if not ok:
         if (
             info_prefix in (ACTIVE_INFO, NEW_INFO)
@@ -75,8 +81,11 @@ def member_field(ok: bool, info_prefix: str, ordinal: int, field: int) -> bool:
             and 0 <= ordinal < MEMBER_CAP
             and type(field) is int
             and 0 <= field <= 13
+            and type(path_class) is str
+            and path_class in PATH_CLASSES
+            and (field == 0 or path_class == "unassessed")
         ):
-            raise MemberHold("input" if info_prefix == ACTIVE_INFO else "output", ordinal, field)
+            raise MemberHold("input" if info_prefix == ACTIVE_INFO else "output", ordinal, field, path_class)
         raise Hold("exact normalized member")
     return True
 
@@ -102,16 +111,58 @@ def stream_pin(stream: BinaryIO, extent: int) -> str:
     return digest.hexdigest()
 
 
+def data_prefix(info_prefix: str) -> str:
+    if info_prefix == ACTIVE_INFO:
+        return ACTIVE_DATA
+    if info_prefix == NEW_INFO:
+        return NEW_DATA
+    return ""
+
+
+def package_engine(rows: dict, info_prefix: str) -> str:
+    spread_prefix = data_prefix(info_prefix)
+    spread = bool(spread_prefix) and any(name.startswith(spread_prefix) for name in rows)
+    direct = any(name.split("/", 1)[0].casefold() == "semgrep" for name in rows)
+    if spread and direct:
+        return ""
+    return spread_prefix + "bin/semgrep-core" if spread else ENGINE
+
+
 def ordinary_name(name: str, info_prefix: str) -> bool:
     if type(name) is not str or not 1 <= len(name) <= 1024 or not name.isascii():
         return False
     parts = name.split("/")
+    spread = data_prefix(info_prefix)
     return (
         2 <= len(parts) <= 16
         and all(PATH_PART.fullmatch(x) and x not in (".", "..") and not x.endswith(".") for x in parts)
         and (not parts[0].casefold().endswith(".dist-info") or name.startswith(info_prefix))
-        and not parts[0].casefold().endswith(".data")
+        and (not parts[0].casefold().endswith(".data") or (bool(spread) and name.startswith(spread)))
     )
+
+
+def refused_path_class(name: str, info_prefix: str) -> str:
+    if type(name) is not str or not 1 <= len(name) <= 1024 or not name.isascii():
+        return "path-shape"
+    head = name.split("/", 1)[0].casefold()
+    spread = data_prefix(info_prefix)
+    if head.endswith(".data"):
+        if spread and name.startswith(spread):
+            return "data-shape"
+        if spread and head == spread.split("/", 1)[0].casefold():
+            return "data-scheme"
+        return "data-root"
+    if head == "semgrep":
+        return "direct-shape"
+    if head.endswith(".dist-info"):
+        return "info-shape"
+    return "path-shape"
+
+
+def member_name(name: str, info_prefix: str, ordinal: int) -> bool:
+    if ordinary_name(name, info_prefix):
+        return True
+    return member_field(False, info_prefix, ordinal, 0, refused_path_class(name, info_prefix))
 
 
 def read_exact(stream: BinaryIO, count: int) -> bytes:
@@ -154,7 +205,7 @@ def roster(stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str) -> dict
         name = row.filename
         mode = row.external_attr >> 16
         need(
-            member_field(ordinary_name(name, info_prefix), info_prefix, ordinal, 0)
+            member_name(name, info_prefix, ordinal)
             and member_field(row.orig_filename == name, info_prefix, ordinal, 1)
             and member_field(name.casefold() not in folded, info_prefix, ordinal, 2)
             and member_field(row.create_system == 3, info_prefix, ordinal, 3)
@@ -210,8 +261,9 @@ def roster(stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str) -> dict
         parts = name.split("/")
         need(all("/".join(parts[:i]) not in rows for i in range(1, len(parts))), "no file ancestor")
     required = {info_prefix + leaf for leaf in ("METADATA", "WHEEL", "RECORD")}
+    engine = package_engine(rows, info_prefix)
     need(
-        required <= rows.keys() and ENGINE in rows and rows[ENGINE].external_attr >> 16 == 0o100755,
+        required <= rows.keys() and engine in rows and rows[engine].external_attr >> 16 == 0o100755,
         "required scanner engine and metadata roles",
     )
     need(
@@ -326,11 +378,11 @@ def candidate_metadata(raw: bytes) -> bytes:
     return selected
 
 
-def candidate_wheel(raw: bytes) -> bytes:
+def candidate_wheel(raw: bytes, *, spread: bool = False) -> bytes:
     old = parsed(raw)
     one(old, "Wheel-Version", "1.0")
     pure = old.get_all("Root-Is-Purelib")
-    need(pure in (["true"], ["false"]), "exact wheel install-root field")
+    need(pure in (["true"], ["false"]) and (not spread or pure == ["false"]), "exact wheel install-root field")
     tags = old.get_all("Tag", [])
     need(len(tags) == len(OLD_TAGS) and set(tags) == OLD_TAGS, "exact existing tag roster")
     lines = raw.splitlines(keepends=True)
@@ -355,7 +407,19 @@ def candidate_wheel(raw: bytes) -> bytes:
 
 
 def mapped(name: str) -> str:
-    return NEW_INFO + name[len(ACTIVE_INFO) :] if name.startswith(ACTIVE_INFO) else name
+    if name.startswith(ACTIVE_INFO):
+        return NEW_INFO + name[len(ACTIVE_INFO) :]
+    if name.startswith(ACTIVE_DATA):
+        return NEW_DATA + name[len(ACTIVE_DATA) :]
+    return name
+
+
+def inverse_mapped(name: str) -> str:
+    if name.startswith(NEW_INFO):
+        return ACTIVE_INFO + name[len(NEW_INFO) :]
+    if name.startswith(NEW_DATA):
+        return ACTIVE_DATA + name[len(NEW_DATA) :]
+    return name
 
 
 def output_info(name: str, mode: int, size: int) -> zipfile.ZipInfo:
@@ -396,11 +460,14 @@ def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
     with zipfile.ZipFile(source, "r") as old:
         rows = roster(source, old, ACTIVE_INFO)
         before = observed_pins(old, rows, ACTIVE_INFO)
+        original_engine = package_engine(rows, ACTIVE_INFO)
         old_meta, old_wheel, old_record = (ACTIVE_INFO + x for x in ("METADATA", "WHEEL", "RECORD"))
         new_record = NEW_INFO + "RECORD"
         edited = {
             mapped(old_meta): candidate_metadata(read_small(old, rows[old_meta], METADATA_CAP)),
-            mapped(old_wheel): candidate_wheel(read_small(old, rows[old_wheel], WHEEL_CAP)),
+            mapped(old_wheel): candidate_wheel(
+                read_small(old, rows[old_wheel], WHEEL_CAP), spread=original_engine != ENGINE
+            ),
         }
         need(
             len(edited[mapped(old_meta)]) <= METADATA_CAP and len(edited[mapped(old_wheel)]) <= WHEEL_CAP,
@@ -410,10 +477,13 @@ def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
         original: dict[str, str] = {}
         for name, pin in before.items():
             target = mapped(name)
-            need(target not in original and ordinary_name(target, NEW_INFO), "unique mapped member")
+            need(
+                target not in original and ordinary_name(target, NEW_INFO) and inverse_mapped(target) == name,
+                "unique mapped member",
+            )
             original[target] = name
             expected[target] = (digest_token(edited[target]), len(edited[target]), pin[2]) if target in edited else pin
-        need(new_record not in original, "unique new RECORD")
+        need(new_record not in original and inverse_mapped(new_record) == old_record, "unique new RECORD")
         edited[new_record] = canonical_record(expected, new_record)
         record_pin = (digest_token(edited[new_record]), len(edited[new_record]), rows[old_record].external_attr >> 16)
         original[new_record] = old_record
@@ -433,7 +503,11 @@ def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
         directory_geometry(destination)
         with zipfile.ZipFile(destination, "r") as new:
             selected_rows = roster(destination, new, NEW_INFO)
-            need(set(selected_rows) == set(complete), "exact selected member roster")
+            need(
+                set(selected_rows) == set(complete)
+                and package_engine(selected_rows, NEW_INFO) == mapped(original_engine),
+                "exact selected member roster",
+            )
             need(observed_pins(new, selected_rows, NEW_INFO) == expected, "exact selected RECORD and members")
             for name, pin in complete.items():
                 selected = selected_rows[name]
@@ -446,7 +520,7 @@ def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
                     need(read_small(new, selected, cap) == edited[name], "exact edited byte receipt")
                 else:
                     same_member(old, rows[original[name]], new, selected)
-        engine = before[ENGINE]
+        engine = before[original_engine]
         return {
             "candidate_filename": CANDIDATE_FILENAME,
             "candidate_bytes": predicted,
