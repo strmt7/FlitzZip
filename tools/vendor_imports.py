@@ -134,8 +134,18 @@ def git_exact_input(root: Path, name: str, extent: int, expected_sha256: str) ->
     flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     fd = os.open(path, flags)
     try:
-        if os.get_inheritable(fd) or _git_file_stamp(os.fstat(fd)) != before:
-            raise ValueError("Git source proof held identity differs")
+        if os.get_inheritable(fd):
+            raise ValueError("Git source proof held identity differs class=inheritable")
+        held = _git_file_stamp(os.fstat(fd))
+        if held != before:
+            # Bits follow the exact stamp order: dev, ino, mode, uid, gid,
+            # nlink, size, mtime_ns, ctime_ns, attributes. No values are emitted.
+            mask = sum(
+                1 << ordinal
+                for ordinal, (named, opened) in enumerate(zip(before, held, strict=True))
+                if named != opened
+            )
+            raise ValueError(f"Git source proof held identity differs class=stamp mask={mask:03x}")
         result = bytearray()
         while len(result) < extent:
             part = os.read(fd, min(65536, extent - len(result)))

@@ -199,7 +199,7 @@ jobs:
               @{role='src/core/result.hpp';length=1417;sha='6a748a3fd425bebcf034eb02d667e5b8079f781b1c2eb7ebbd87bcfefa464b8d';altLength=1417;altSha='6a748a3fd425bebcf034eb02d667e5b8079f781b1c2eb7ebbd87bcfefa464b8d'}
               @{role='tools/cmake_toolchain.ps1';length=11210;sha='a0d8ad46a7788c31c1755d299a369866fbd3e7153a33f40fa47db39c6b0a4329';altLength=11417;altSha='478cdb0b67cd3e1afc80f52ec33dcbaf5abc806714b81a7216430a20081853e7'}
               @{role='tools/cmake-toolchain.sha256';length=642;sha='ae7f169833e643818377c2b0d009914ac02a7780823348c10315096af96dc08c';altLength=649;altSha='01805e6ff3732ba0f9c2e2aa48667f9272ba70a7dd88b87126db9fafb052e6c7'}
-              @{role='.gitattributes';length=1264;sha='825d4e2b6c4ca01c05af445943d0d5fed41f7c245678d65167a5ed9694d96314';altLength=1264;altSha='825d4e2b6c4ca01c05af445943d0d5fed41f7c245678d65167a5ed9694d96314'}
+              @{role='.gitattributes';length=1595;sha='39c51c879a33ed5345fe86aa50e63fbdcbd1c7bc753f38f0afd25a671ada9a90';altLength=1595;altSha='39c51c879a33ed5345fe86aa50e63fbdcbd1c7bc753f38f0afd25a671ada9a90'}
               )
               Assert-Gate ($roster.Count -eq 24)
               foreach ($row in $roster) {
