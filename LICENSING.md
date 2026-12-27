@@ -1325,3 +1325,35 @@ complete dynamic loader or linked/runtime rights, native identity, effective
 access or Store eligibility. No package, installation, signing, release or
 submission is authorized. The historical license bytes continue as distinct
 private payload roles, not an approved customer distribution license.
+
+### Additional upstream component notice coverage
+
+Only the newly authored, copyrightable original expression owned by
+Efstratios Mitridis in the exact notice verification, private candidate plans,
+bounded role-binding and directed synthetic controls in this cohort is
+designated under the [Flitz Noncommercial License](LICENSES/Flitz-Noncommercial-1.0.txt),
+to the extent he holds the applicable rights. The affected original source
+changes are in `tools/verify_license_notices.ps1`,
+`tools/test_license_inventory.py`, `tools/flitzzip_msix.py`,
+`tools/test_flitzzip_msix.py`, `docs/third-party.md`,
+`third_party/zstd/README.FLITZZIP.md`,
+`resources/store/original-store-candidate-payload-plan.json`,
+`resources/store/original-store-classic-candidate-payload-plan.json`,
+`tools/ci/flitzzip_original_store_stage_b.py`,
+`tools/ci/test_flitzzip_original_store_stage_b.py`,
+`tools/ci/flitzzip_original_store_stage_b_materialize.py`,
+`tools/ci/test_flitzzip_original_store_stage_b_materialize.py`,
+`tools/ci/flitzzip_original_store_classic_private_payload.py`,
+`tools/ci/test_flitzzip_original_store_classic_private_payload.py`,
+`tools/ci/test_flitzzip_original_store_classic_materialize.py`,
+`tools/native_qualification/original_store_classic_graph_core.ps1`,
+`tools/native_qualification/observe_original_store_classic_private_payload.ps1`
+and `.github/workflows/wim-original-store-classic-private-payload.yml`.
+The verbatim upstream LZ4 and Zstandard component notices, their source
+identity and evidence facts, and the notice catalog references are not
+designated as owner-original expression. The archived AGPL and other
+previously applicable grants, upstream copyright statements and license terms
+remain unchanged. This additive notice coverage and private 25-role source
+plan do not themselves establish commercial title, patent, full linked or
+runtime rights, zero-fee distribution, customer terms or Store eligibility,
+nor authorize a package, installation, signing, release or submission.

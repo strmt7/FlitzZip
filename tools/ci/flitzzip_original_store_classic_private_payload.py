@@ -28,7 +28,7 @@ from flitzzip_original_store_stage_b_producers import make_runtime_identity
 PROFILE = "original-store-classic-candidate"
 STATE = "OBSERVED_ORIGINAL_STORE_CLASSIC_GRAPH_AND_SYNTHETIC_FIXTURE"
 CAPABILITY = "BOUNDED_CLASSIC_WIM_ONLY_NOT_PARITY"
-PLAN_PIN = (3861, "f3de03b44e30d92d7ee94a826a6a1e1ee203da7d34f95acf10ca3ca4a35d7f31")
+PLAN_PIN = (4278, "add30d39faf28eca15e77fbdf174f217a2d5d0cb9cfd4fe87137b51f33ed287f")
 GRAPH_CAP = 65536
 DIGEST = re.compile(r"[0-9a-f]{64}\Z")
 HEAD = re.compile(r"[0-9a-f]{40}\Z")
@@ -156,7 +156,7 @@ def read_graph(raw: bytes, binding: BuildBinding) -> dict[str, BodyPin]:
     need(
         all(
             type(value[key]) is int and value[key] == count
-            for key, count in (("stockRoles", 10), ("sourceRoles", 52), ("noticeRoles", 10))
+            for key, count in (("stockRoles", 10), ("sourceRoles", 55), ("noticeRoles", 13))
         )
         and all(type(value[key]) is int and value[key] == 0 for key in ("configure", "build", "fixture"))
         and type(value["exactMarker"]) is str
@@ -233,10 +233,10 @@ def observe_classic_private_payload(
 ) -> ClassicReceipt:
     need(type(plan) is bytes and (len(plan), sha(plan)) == PLAN_PIN, "CLASSIC_PLAN")
     graph = read_graph(graph_receipt, build)
-    # This reuses the established exact 22-role roster, historical private
+    # This reuses the established exact 25-role roster, historical private
     # license repeat and closed PE import/manifest parser. No loader action.
     relation = observe_private_payload(bodies, pins)
-    need(len(relation.rows) == len(TARGETS) == 22, "CLASSIC_ROSTER")
+    need(len(relation.rows) == len(TARGETS) == 25, "CLASSIC_ROSTER")
     for role in PE_ROLES:
         need(pins[role] == graph[role.rsplit("/", 1)[-1]], "CLASSIC_BUILD_PE")
     need(

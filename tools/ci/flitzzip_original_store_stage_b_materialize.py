@@ -43,7 +43,10 @@ INPUTS = {
     "xz-license.bin": "licenses/third_party/xz_embedded/COPYING",
     "lzma-license.bin": "licenses/third_party/lzma_sdk/LICENSE",
     "lz4-license.bin": "licenses/third_party/lz4/LICENSE",
+    "lz4-component.bin": "licenses/third_party/lz4/COMPONENT-NOTICES.txt",
     "zstd-license.bin": "licenses/third_party/zstd/LICENSE",
+    "zstd-component-1.bin": "licenses/third_party/zstd/COMPONENT-NOTICES-1.txt",
+    "zstd-component-2.bin": "licenses/third_party/zstd/COMPONENT-NOTICES-2.txt",
     "lhasa-license.bin": "licenses/third_party/lhasa/COPYING.md",
     "lhasa-component.bin": "licenses/third_party/lhasa/COMPONENT-NOTICES.txt",
 }

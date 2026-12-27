@@ -43,7 +43,10 @@ function Test-LicenseNoticeGeneration {
         "XZ Embedded",
         "LZMA SDK 26.06",
         $lz4Title,
+        "LZ4 component notices",
         "Zstandard 1.5.7",
+        "Zstandard component notices (1 of 2)",
+        "Zstandard component notices (2 of 2)",
         "Lhasa 0.6.0",
         "Lhasa component notices",
         "wimlib 1.14.5",
@@ -63,6 +66,9 @@ function Test-LicenseNoticeGeneration {
     }
     $componentNoticeSources = @(
         @{ Title = 'miniz component notices'; Source = 'third_party/miniz/COMPONENT-NOTICES.txt' },
+        @{ Title = 'LZ4 component notices'; Source = 'third_party/lz4/COMPONENT-NOTICES.txt' },
+        @{ Title = 'Zstandard component notices (1 of 2)'; Source = 'third_party/zstd/COMPONENT-NOTICES-1.txt' },
+        @{ Title = 'Zstandard component notices (2 of 2)'; Source = 'third_party/zstd/COMPONENT-NOTICES-2.txt' },
         @{ Title = 'Lhasa component notices'; Source = 'third_party/lhasa/COMPONENT-NOTICES.txt' }
     )
     foreach ($componentNoticeSource in $componentNoticeSources) {

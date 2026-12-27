@@ -61,6 +61,9 @@ FlitzZip vendors the LZ4 library for decoding LZ4 native archive blocks.
 - Immutable Git commit: `36f36d0f3e59668936da3d2b3a48e85cd1613062`.
 - Library license: BSD-2-Clause, preserved at `third_party/lz4/LICENSE`.
   Both selected source files retain their original per-file copyright notices.
+  The exact two component notice blocks are also reproduced in
+  [`third_party/lz4/COMPONENT-NOTICES.txt`](../third_party/lz4/COMPONENT-NOTICES.txt)
+  for installed binary notice materials.
 
 The library files under `third_party/lz4/` are compiled in process. The
 active schema 2 provenance manifest `third_party/lz4/upstream.json` binds the
@@ -110,15 +113,23 @@ upstream source archive, with multithreading and legacy decoding enabled.
 - Win64 runtime package SHA-256: `acb4e8111511749dc7a3ebedca9b04190e37a17afeb73f55d4425dbf0b90fad9`
 - Built DLL SHA-256: calculated at build time and embedded in the executable;
   a different runtime is rejected before loading.
-- License: BSD, preserved at `third_party/zstd/LICENSE`
+- License: BSD, preserved at `third_party/zstd/LICENSE`.
+- Immutable publisher source: `f8745da6ff1ad1e7bab384bd1f9d742439278e99`.
+- Supplemental exact component notices: [part 1](../third_party/zstd/COMPONENT-NOTICES-1.txt)
+  and [part 2](../third_party/zstd/COMPONENT-NOTICES-2.txt). These preserve
+  the distinct Yann Collet legacy/xxHash, Tino Reichardt threading, and
+  Yuta Mori libdivsufsort MIT notices as well as other publisher attribution.
+  The source evidence covers 86 configured C/header/resource roles, including
+  optional and preprocessor-disabled sources; it is not a linked-binary or
+  commercial title determination. Both installed notice catalogs include them.
 
 FlitzZip uses libzstd for bounded CPU-codec work: single-file
 `.zst`/`.zstd` streams and `.tar.zst`/`.tzst` stream filters over the native
 TAR adapter, and CPU Zstandard block candidates in native FLZIP archives.
 It does not provide GPU acceleration.
 
-The production copy under `third_party/zstd/` contains only license files and
-FlitzZip runtime notes. CMake verifies the source archive, builds `libzstd.dll`
+The production copy under `third_party/zstd/` contains license texts, notice
+source evidence, and FlitzZip runtime notes. CMake verifies the source archive, builds `libzstd.dll`
 in the build directory with reproducible legacy-context and custom-allocation repairs
 documented in `third_party/zstd/README.FLITZZIP.md`, and copies it beside each
 executable. The original archives and license notices remain unchanged. The official

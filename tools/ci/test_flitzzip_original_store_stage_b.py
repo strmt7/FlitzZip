@@ -218,7 +218,7 @@ def main() -> None:
     bodies = cohort(baseline, no_delay, dll)
     pins = sealed(bodies)
     receipt = observe_private_payload(bodies, pins)
-    assert len(receipt.rows) == 22 and len(receipt.pe) == 3 and len(receipt.local_imports) == 2
+    assert len(receipt.rows) == 25 and len(receipt.pe) == 3 and len(receipt.local_imports) == 2
     assert len(receipt.external_imports) == 4 and receipt.total_bytes == sum(map(len, bodies.values()))
     assert receipt.external_imports[1] == (
         PE_ROLES[0],
@@ -230,6 +230,14 @@ def main() -> None:
     bad = dict(bodies)
     bad.pop("SECURITY.md")
     refuse("ROLE_ROSTER", lambda: observe_private_payload(bad, pins))
+    for target in (
+        "licenses/third_party/lz4/COMPONENT-NOTICES.txt",
+        "licenses/third_party/zstd/COMPONENT-NOTICES-1.txt",
+        "licenses/third_party/zstd/COMPONENT-NOTICES-2.txt",
+    ):
+        omitted = dict(bodies)
+        omitted.pop(target)
+        refuse("ROLE_ROSTER", lambda omitted=omitted: observe_private_payload(omitted, sealed(omitted)))
     bad = dict(bodies, **{"bin/extra.dll": b"x"})
     refuse("ROLE_ROSTER", lambda: observe_private_payload(bad, sealed(bad)))
     wrong_key = dict(bodies)
@@ -248,7 +256,7 @@ def main() -> None:
     assert positive == 4 and len(negative) == 34
     print(
         "FLITZ_STORE_STAGE_B_PURE positive_pe=4 pe_refused=36 manifest_refused=7 "
-        "payload_roles=22 pe_roles=3 local=2 external_unresolved=4 payload_refused=8 "
+        "payload_roles=25 pe_roles=3 local=2 external_unresolved=4 payload_refused=11 "
         "materialized=NO loader=UNASSESSED rights=UNASSESSED package=NO"
     )
 

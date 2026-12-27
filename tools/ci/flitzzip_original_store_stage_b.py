@@ -37,7 +37,10 @@ TARGETS = (
     "licenses/third_party/xz_embedded/COPYING",
     "licenses/third_party/lzma_sdk/LICENSE",
     "licenses/third_party/lz4/LICENSE",
+    "licenses/third_party/lz4/COMPONENT-NOTICES.txt",
     "licenses/third_party/zstd/LICENSE",
+    "licenses/third_party/zstd/COMPONENT-NOTICES-1.txt",
+    "licenses/third_party/zstd/COMPONENT-NOTICES-2.txt",
     "licenses/third_party/lhasa/COPYING.md",
     "licenses/third_party/lhasa/COMPONENT-NOTICES.txt",
 )

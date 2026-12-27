@@ -73,7 +73,7 @@ def main() -> None:
     value = {
         "state": STATE,
         "stockRoles": 10,
-        "sourceRoles": 52,
+        "sourceRoles": 55,
         "graph": {"targets": 19, "sources": 235, "replyFiles": 24, "graphSha256": graph_hash},
         "configure": 0,
         "build": 0,
@@ -83,7 +83,7 @@ def main() -> None:
             {"role": name, "bytes": len(raw), "sha256": sha(raw)}
             for name, raw in zip(GRAPH_PE, (cli, gui, zstd, test), strict=True)
         ],
-        "noticeRoles": 10,
+        "noticeRoles": 13,
         "noticeHeaderBytes": notice.extent,
         "noticeHeaderSha256": notice.sha256,
         "wimEsdSwm": CAPABILITY,
@@ -176,15 +176,15 @@ def main() -> None:
                 assert receipt["state"] == "PRIVATE_ORIGINAL_CLASSIC_PAYLOAD_MATERIALIZED_IMPORT_NAMES_UNRESOLVED"
                 assert receipt["profile"] == "original-store-classic-candidate"
                 assert receipt["graphSha256"] == build.graph_sha256
-                assert len(receipt["roles"]) == 22 and len(receipt["pe"]) == 3
-                assert receipt["inputRoles"] == 19 and receipt["wimEsdSwm"] == CAPABILITY
+                assert len(receipt["roles"]) == 25 and len(receipt["pe"]) == 3
+                assert receipt["inputRoles"] == 22 and receipt["wimEsdSwm"] == CAPABILITY
                 assert receipt["loader"] == receipt["title"] == receipt["rights"] == "UNASSESSED"
                 assert not any(
                     receipt[k] for k in ("releaseReady", "install", "package", "sign", "submit", "aclApply", "hip")
                 )
                 assert [p.relative_to(payload).as_posix() for p, _, _ in writes] == list(TARGETS)
                 assert len(set(mkdirs)) == len(mkdirs) and mkdirs[0] == payload
-                assert output_checks == [payload] and len(repeats) == 44
+                assert output_checks == [payload] and len(repeats) == 50
                 assert rosters == [
                     (root, driver.ROOT_ROSTER),
                     (source, set(driver.NAMES) | {driver.PIN_FILE}),
@@ -209,22 +209,26 @@ def main() -> None:
         if expected_reads is not None:
             assert len(reads) == expected_reads
 
-    case(bodies, plan, graph, binding, expected_reads=22)
+    case(bodies, plan, graph, binding, expected_reads=25)
     crlf = dict(bodies)
     for name in docs:
         crlf[name] = docs[name].replace(b"\n", b"\r\n")
-    case(crlf, plan, graph, binding, expected_reads=22)
+    case(crlf, plan, graph, binding, expected_reads=25)
     stale = copy.deepcopy(value)
     stale["peRoles"][0]["sha256"] = "0" * 64
     stale_raw = encode(stale)
     case(bodies, plan, stale_raw, replace(binding, receipt_sha256=sha(stale_raw)), "CLASSIC_BUILD_PE", expected_reads=3)
-    case({**bodies, "cli-doc.bin": b"wrong"}, plan, graph, binding, "CLASSIC_DOC_PIN", expected_reads=22)
-    case(bodies, plan, graph, binding, "CLASSIC_INPUT_ALIAS", alias=True, expected_reads=22)
+    case({**bodies, "cli-doc.bin": b"wrong"}, plan, graph, binding, "CLASSIC_DOC_PIN", expected_reads=25)
+    case(bodies, plan, graph, binding, "CLASSIC_INPUT_ALIAS", alias=True, expected_reads=25)
     case(bodies, plan + b"\n", graph, binding, "FILE_PIN", expected_reads=1)
     case(bodies, plan, graph, replace(binding, run="1235"), "CLASSIC_STAGE_PATH", expected_reads=0)
-    case(bodies, plan, graph, binding, "SYNTHETIC_WRITE_HOLD", fail_write=True, expected_reads=22)
+    case(bodies, plan, graph, binding, "SYNTHETIC_WRITE_HOLD", fail_write=True, expected_reads=25)
+    for name in ("lz4-component.bin", "zstd-component-1.bin", "zstd-component-2.bin"):
+        omitted = dict(bodies)
+        omitted.pop(name)
+        case(omitted, plan, graph, binding, "PIN_ROSTER", expected_reads=3)
     print(
-        "FLITZ_STORE_CLASSIC_PRIVATE_DRIVER mocked_positive=2 roles=22 directed_refusals=6 "
+        "FLITZ_STORE_CLASSIC_PRIVATE_DRIVER mocked_positive=2 roles=25 directed_refusals=9 "
         "early_stale_pe=BEFORE_BODY_READ firstparty_docs=LF_OR_CRLF writes=MOCK_ONLY "
         "physical=NO loader=UNASSESSED rights=UNASSESSED install=NO package=NO release=NO"
     )
