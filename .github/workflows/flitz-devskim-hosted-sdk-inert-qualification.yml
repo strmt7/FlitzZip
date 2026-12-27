@@ -1,0 +1,3056 @@
+name: "FlitzZip protected SDK IDNA stock observation (no network)"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-devskim-hosted-sdk-inert-qualification.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-devskim-hosted-sdk-inert-qualification-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  sdk-inert:
+    name: "Protected fixed SDK hostname IDNA stock evidence only"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed protected stock and inert SDK IDNA only
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          FLITZ_DEVSKIM_SDK_CHILD_1: |2
+            """Exact expanded stock then one publisher archive observation; no SDK extraction, execution, installation, or successor."""
+
+            import errno
+            import fcntl
+            import hashlib
+            import http.client
+            import json
+            import os
+            import re
+            import resource
+            import ssl
+            import stat
+            import sys
+            import time
+            import urllib.parse
+            from pathlib import Path
+
+            MIB = 1024**2
+            _b17 = 512 * MIB
+            _b11 = Path("/usr/bin/python3.14")
+            _a2 = Path("/usr/lib/python3.14/urllib/__init__.py")
+            _b10 = (Path("/usr/lib/dotnet"), Path("/usr/share/dotnet"))
+            _b13 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            _b12 = ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
+            CA = Path("/etc/ssl/certs/ca-certificates.crt")
+            CACHE = Path("/etc/ld.so.cache")
+            CONFIG = Path("/etc/ssl/openssl.cnf")
+            BASE = Path("/home/runner/work/_temp")
+            _b14 = ((CA, 2 * MIB), (CACHE, MIB), (CONFIG, MIB))
+            HOST = "builds.dotnet.microsoft.com"
+            ROLE = "dotnet-sdk-10.0.405-linux-x64.tar.gz"
+            _b15 = "/dotnet/Sdk/10.0.405/" + ROLE
+            _a8 = (
+                "04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f"
+                "3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5"
+            )
+            PH = "startup"
+            SPEC_ROLE = "UNASSESSED"
+            SPEC_DETAIL = "UNENTERED"
+            SPEC_CLASS = "UNASSESSED"
+            _b16 = {}
+            _a4 = {}
+            _a5 = False
+            PROBE = 0
+            TRANSFER_AUDIT = None
+
+
+            class Hold(ValueError):
+                """Fixed refusal."""
+
+
+            def need(ok):
+                if not ok:
+                    raise Hold()
+
+
+            def mark(row):
+                return (
+                    row.st_dev,
+                    row.st_ino,
+                    row.st_mode,
+                    row.st_uid,
+                    row.st_gid,
+                    row.st_nlink,
+                    row.st_size,
+                    row.st_mtime_ns,
+                    row.st_ctime_ns,
+                )
+
+
+            def dir_ok(row, path):
+                return (
+                    stat.S_ISDIR(row.st_mode)
+                    and row.st_uid == row.st_gid == 0
+                    and not row.st_mode & 0o7022
+                    and row.st_nlink >= 1
+                    and row.st_size >= 0
+                    and not access(path, os.W_OK)
+                    and access(path, os.X_OK)
+                    and bool(row.st_mode & 0o111)
+                )
+
+
+            def _b21():
+                global PH
+                PH = "startup-context"
+                need(
+                    sys.argv == ["-"]
+                    and Path.cwd().resolve(strict=True) == Path("/")
+                    and sys.platform == "linux"
+                    and os.uname().machine == "x86_64"
+                )
+                PH = "startup-python"
+                need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
+                need(sys.executable == str(_b11) and os.readlink("/proc/self/exe") == str(_b11))
+                need(
+                    sys.flags.isolated
+                    and sys.flags.no_site
+                    and sys.flags.ignore_environment
+                    and sys.flags.dont_write_bytecode
+                    and sys.flags.optimize == 0
+                    and sys.path == _b12
+                )
+                PH = "startup-identity"
+                need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
+                PH = "startup-env"
+                need(
+                    set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
+                    and os.environ["PATH"] == "/usr/bin:/bin"
+                    and os.environ["HOME"] == os.environ["TMPDIR"] == "/nonexistent"
+                    and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8"
+                )
+                PH = "startup-apis"
+                need(
+                    os.access in os.supports_dir_fd
+                    and os.access in os.supports_effective_ids
+                    and os.access in os.supports_follow_symlinks
+                    and os.stat in os.supports_dir_fd
+                    and os.stat in os.supports_follow_symlinks
+                    and hasattr(os, "O_PATH")
+                )
+                PH = "startup-caps"
+                with Path("/proc/self/status").open("rb") as _b2:
+                    raw = _b2.read(16385)
+                need(len(raw) <= 16384)
+                for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                PH = "startup-threads"
+                need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                with os.scandir("/proc/self/task") as it:
+                    names = []
+                    for entry in it:
+                        need(len(names) < 1)
+                        names.append(entry.name)
+                need(names == [str(os.getpid())])
+
+
+            def _a9(exp):
+                need(len(exp) <= 18)
+                names = []
+                with os.scandir("/proc/self/fd") as it:
+                    for entry in it:
+                        need(len(names) < len(exp) + 1 and re.fullmatch(r"0|[1-9][0-9]{0,2}", entry.name))
+                        names.append(int(entry.name))
+                live = set()
+                _b3 = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd not in exp)
+                        _b3 += 1
+                    else:
+                        need(fd < 3 or flags == fcntl.FD_CLOEXEC)
+                        live.add(fd)
+                need(live == exp and _b3 <= 1)
+
+
+            def access(path, mode, _b0=None):
+                if _b0 is None:
+                    return os.access(path, mode, effective_ids=True, follow_symlinks=False)
+                return os.access(path, mode, dir_fd=_b0, effective_ids=True, follow_symlinks=False)
+
+
+            def _b23(path):
+                return any(path.is_relative_to(root) for root in _b10)
+
+
+            def spath(path):
+                need(type(path) is type(_b11) and path.is_absolute() and not _b23(path))
+                _b1 = path.resolve(strict=True)
+                need(_b1.is_relative_to(Path("/usr")) and not _b23(_b1))
+                return _b1
+
+
+            def sfile(path, dl, _b26):
+                need(type(_b26) is int and 0 <= _b26 <= 160 * MIB and spath(path) == path)
+                parents = {}
+                for _b0 in path.parents:
+                    row = _b0.lstat()
+                    need(dir_ok(row, _b0))
+                    parents[_b0] = mark(row)
+                row = path.lstat()
+                need(
+                    stat.S_ISREG(row.st_mode)
+                    and row.st_uid == row.st_gid == 0
+                    and row.st_nlink == 1
+                    and not row.st_mode & 0o7022
+                    and not access(path, os.W_OK)
+                    and 0 <= row.st_size <= _b26
+                    and ((path == _a2 and row.st_size == 0) or (path != _a2 and 0 < row.st_size <= 64 * MIB))
+                )
+                exp = mark(row)
+                _a0 = hashlib.sha256()
+                rem = row.st_size
+                fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try:
+                    need(mark(os.fstat(fd)) == exp)
+                    while rem:
+                        need(time.monotonic() < dl)
+                        data = os.read(fd, min(65536, rem))
+                        need(type(data) is bytes and 0 < len(data) <= rem)
+                        _a0.update(data)
+                        rem -= len(data)
+                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == exp == mark(path.lstat()))
+                finally:
+                    os.close(fd)
+                need(_a11(fd) and mark(path.lstat()) == exp)
+                for _b0, _b25 in parents.items():
+                    row = _b0.lstat()
+                    need(mark(row) == _b25 and dir_ok(row, _b0))
+                observed = _a0.hexdigest()
+                need(path != _a2 or observed == _b13)
+                return exp, observed
+
+
+            def _b24(dl):
+                global PH
+                previous = PH
+                _b21()
+                PH = previous
+                need(sys.modules.get("urllib.parse") is urllib.parse)
+                paths = {_b11}
+                for module in tuple(sys.modules.values()):
+                    origin = getattr(getattr(module, "__spec__", None), "origin", None)
+                    if origin is not None and origin not in ("built-in", "frozen"):
+                        paths.add(spath(Path(origin)))
+                with Path("/proc/self/maps").open("rb") as _b2:
+                    raw = _b2.read(MIB + 1)
+                need(len(raw) <= MIB)
+                for line in raw.decode("utf-8", "strict").splitlines():
+                    fields = line.split(maxsplit=5)
+                    if len(fields) == 6 and not fields[5].startswith("["):
+                        need(not fields[5].endswith(" (deleted)"))
+                        paths.add(spath(Path(fields[5])))
+                need(_a2 in paths and 1 <= len(paths) <= 192)
+                result = {}
+                total = 0
+                for path in sorted(paths):
+                    row = sfile(path, dl, 160 * MIB - total)
+                    total += row[0][6]
+                    need(total <= 160 * MIB)
+                    result[str(path)] = row
+                return result
+
+
+            def _a11(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as e:
+                    return e.errno == errno.EBADF
+                return False
+
+
+            def _a10():
+                names = []
+                with os.scandir("/proc/self/fd") as rows:
+                    for row in rows:
+                        need(len(names) < 32 and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
+                        names.append(int(row.name))
+                need(len(names) == len(set(names)))
+                live = set()
+                vanished = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd >= 3)
+                        vanished += 1
+                    else:
+                        if fd < 3:
+                            live.add(fd)
+                            continue
+                        kind = stat.S_IFMT(os.fstat(fd).st_mode)
+                        labels = {
+                            stat.S_IFREG: "REG",
+                            stat.S_IFDIR: "DIR",
+                            stat.S_IFIFO: "FIFO",
+                            stat.S_IFCHR: "CHR",
+                            stat.S_IFSOCK: "SOCKET",
+                            stat.S_IFBLK: "BLOCK",
+                        }
+                        key = labels.get(kind, "OTHER") + ("-CLOEXEC" if flags & fcntl.FD_CLOEXEC else "-INHERITED")
+                        _b16[key] = _b16.get(key, 0) + 1
+                        need(flags in (0, fcntl.FD_CLOEXEC) and kind in (stat.S_IFREG, stat.S_IFDIR, stat.S_IFIFO, stat.S_IFCHR))
+                        os.close(fd)
+                        need(_a11(fd))
+                        _a4[key] = _a4.get(key, 0) + 1
+                need(live == {0, 1, 2} and vanished <= 1)
+                _a9({0, 1, 2})
+
+
+            def _a1(status, version, headers, declared, chunked):
+                need(
+                    type(status) is int
+                    and status == 200
+                    and type(version) is int
+                    and version == 11
+                    and type(headers) is list
+                    and 1 <= len(headers) <= 64
+                    and type(chunked) is bool
+                    and not chunked
+                )
+                table = {}
+                size = 0
+                for item in headers:
+                    need(type(item) is tuple and len(item) == 2 and all(type(v) is str for v in item))
+                    k, v = item
+                    need(
+                        re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_\x60|~-]{1,128}", k)
+                        and len(v) <= 8192
+                        and all(32 <= ord(c) <= 126 or c == "\t" for c in v)
+                    )
+                    size += len(k) + len(v) + 4
+                    need(size <= 65536)
+                    table.setdefault(k.lower(), []).append(v)
+                need(not ({"transfer-encoding", "location", "content-range", "set-cookie", "proxy-authenticate"} & set(table)))
+                lengths = table.get("content-length", [])
+                need(len(lengths) == 1 and re.fullmatch(r"[1-9][0-9]{0,8}", lengths[0]))
+                n = int(lengths[0])
+                need(
+                    1 <= n <= _b17
+                    and type(declared) is int
+                    and declared == n
+                    and table.get("content-encoding", []) in ([], ["identity"])
+                    and table.get("content-type", []) in (["application/octet-stream"], ["application/gzip"])
+                )
+                return n
+
+
+            def _b7():
+                good = [("Content-Length", "7"), ("Content-Type", "application/octet-stream")]
+                need(_a1(200, 11, good, 7, False) == 7 and _a1(200, 11, good + [("Content-Encoding", "identity")], 7, False) == 7)
+                bad = (
+                    (307, 11, good, 7, False),
+                    (301, 11, good, 7, False),
+                    (200, 10, good, 7, False),
+                    (200, 11, good[1:], 7, False),
+                    (200, 11, good + [("Content-Length", "7")], 7, False),
+                    (200, 11, [("Content-Length", "07"), good[1]], 7, False),
+                    (200, 11, [("Content-Length", "0"), good[1]], 0, False),
+                    (200, 11, [("Content-Length", "536870913"), good[1]], 536870913, False),
+                    (200, 11, good + [("Transfer-Encoding", "chunked")], 7, True),
+                    (200, 11, good + [("Content-Encoding", "gzip")], 7, False),
+                    (200, 11, good + [("Content-Encoding", "identity"), ("Content-Encoding", "identity")], 7, False),
+                    (200, 11, [good[0], ("Content-Type", "text/html")], 7, False),
+                    (200, 11, good + [("Location", "https://invalid.invalid")], 7, False),
+                    (200, 11, good + [("Content-Range", "bytes 0-6/7")], 7, False),
+                    (200, 11, good, 8, False),
+                    (200, 11, good, True, False),
+                    (200, 11, good + [("Set-Cookie", "x=y")], 7, False),
+                )
+                for row in bad:
+                    try:
+                        _a1(*row)
+                    except Hold:
+                        continue
+                    raise Hold()
+                return len(bad) + 2
+
+
+            def _b8(value):
+                return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+
+
+            def audit(event, args):
+                global _a5, PROBE
+                if event == "flitz.sdk_stock.audit_probe":
+                    need(
+                        type(args) is tuple
+                        and len(args) == 2
+                        and type(args[0]) is str
+                        and args[0] == "fixed"
+                        and type(args[1]) is int
+                        and args[1] == 1
+                        and PROBE == 0
+                    )
+                    PROBE += 1
+                    return
+                bad = event.startswith(("socket.", "http.client.")) or event in {
+                    "subprocess.Popen",
+                    "os.system",
+                    "os.exec",
+                    "os.posix_spawn",
+                    "os.spawn",
+                    "os.fork",
+                    "os.forkpty",
+                    "ctypes.dlopen",
+                    "os.mkdir",
+                    "os.rename",
+                    "os.remove",
+                    "os.rmdir",
+                    "os.link",
+                    "os.symlink",
+                    "os.chmod",
+                    "os.chown",
+                    "os.truncate",
+                }
+                if event == "open":
+                    bad = (
+                        bad
+                        or len(args) != 3
+                        or type(args[2]) is not int
+                        or bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC))
+                    )
+                if bad:
+                    _a5 = True
+                    raise Hold()
+
+
+            def _b22(path):
+                out = {}
+                for _b0 in path.parents:
+                    row = _b0.lstat()
+                    need(_b0.resolve(strict=True) == _b0 and dir_ok(row, _b0))
+                    out[_b0] = mark(row)
+                return out
+
+
+            def _b5(rows):
+                for p, m in rows.items():
+                    row = p.lstat()
+                    need(mark(row) == m and p.resolve(strict=True) == p and dir_ok(row, p))
+
+
+            def _b9(fd, p, m, dl):
+                need(mark(os.fstat(fd)) == m == mark(p.lstat()))
+                body = bytearray()
+                at = 0
+                h = hashlib.sha256()
+                while at < m[6]:
+                    need(time.monotonic() < dl)
+                    data = os.pread(fd, min(65536, m[6] - at), at)
+                    need(type(data) is bytes and 0 < len(data) <= m[6] - at)
+                    h.update(data)
+                    body.extend(data)
+                    at += len(data)
+                need(os.pread(fd, 1, at) == b"" and mark(os.fstat(fd)) == m == mark(p.lstat()))
+                return h.hexdigest(), bytes(body)
+
+
+            def _b4():
+                out = {}
+                owner = (os.getuid(), os.getgid())
+                for p in (BASE, *BASE.parents):
+                    m = p.lstat()
+                    need(
+                        p.resolve(strict=True) == p
+                        and stat.S_ISDIR(m.st_mode)
+                        and not m.st_mode & 0o7022
+                        and (m.st_uid, m.st_gid) in ((0, 0), owner)
+                        and m.st_nlink >= 1
+                        and access(p, os.X_OK)
+                    )
+                    out[p] = (m.st_dev, m.st_ino, m.st_mode, m.st_uid, m.st_gid)
+                need(out[BASE][3:5] == owner and access(BASE, os.W_OK | os.X_OK))
+                return out
+
+
+            def _b6(ca, retain_context=False):
+                global PH
+                need(type(retain_context) is bool)
+                p = PH
+                PH = "t0"
+                need(
+                    type(ca) is bytes
+                    and 0 < len(ca) <= 2 * MIB
+                    and ca.count(b"-----BEGIN CERTIFICATE-----") == ca.count(b"-----END CERTIFICATE-----") > 0
+                )
+                PH = "t1"
+                s = ca.decode("ascii", "strict")
+                PH = "t2"
+                _a6 = ssl.create_default_context(cadata=s)
+                PH = "v"
+                v = _a6.verify_mode
+                PH = "v0" if v == ssl.CERT_NONE else "v1" if v == ssl.CERT_OPTIONAL else "v2" if v == ssl.CERT_REQUIRED else "vx"
+                need(v == ssl.CERT_REQUIRED)
+                PH = "h"
+                h = _a6.check_hostname
+                PH = "h1" if h is True else "h0" if h is False else "hx"
+                need(h)
+                PH = "m"
+                m = _a6.minimum_version
+                T = ssl.TLSVersion.TLSv1_2
+                f = m is ssl.TLSVersion.MINIMUM_SUPPORTED
+                opts = _a6.options
+                mx = _a6.maximum_version
+                if f:
+                    PH = "ms-set"
+                    _a6.minimum_version = T
+                    need(_a6.minimum_version is T)
+                    m = T
+                PH = "m-final"
+                need(
+                    (m is T or m is ssl.TLSVersion.TLSv1_3)
+                    and _a6.minimum_version is m
+                    and _a6.options == opts
+                    and _a6.maximum_version == mx
+                )
+                need(_a6.verify_mode == ssl.CERT_REQUIRED and _a6.check_hostname and _a6.minimum_version >= T)
+                PH = "t4"
+                stats = _a6.cert_store_stats()
+                PH = "t5"
+                need(
+                    type(stats) is dict
+                    and set(stats) == {"x509", "crl", "x509_ca"}
+                    and all(type(n) is int and 0 <= n <= 4096 for n in stats.values())
+                    and stats["x509_ca"] > 0
+                )
+                PH = p
+                observation = (stats, "SENTINEL_TLS12" if f else "TLS12" if m is T else "TLS13")
+                return (observation, _a6) if retain_context else observation
+
+
+            def stable(_b18, _a3):
+                rows = [[p, m[6], _a0] for p, (m, _a0) in _b18.items()]
+                rows.extend([str(p), m[6], _a0] for p, m, _a0 in _a3)
+                rows.sort()
+                need(len({p for p, _, _ in rows}) == len(rows))
+                return hashlib.sha256(_b8(rows)).hexdigest()
+
+
+            t1_HOST = "builds.dotnet.microsoft.com"
+            t1_PORT = 443
+            t1_ROLE = "dotnet-sdk-10.0.405-linux-x64.tar.gz"
+            t1_REQUEST_PATH = "/dotnet/Sdk/10.0.405/" + t1_ROLE
+            t1_SHA512_EXPECTED = (
+                "04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f"
+                "3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5"
+            )
+            t1_REQUEST = (
+                "GET " + t1_REQUEST_PATH + " HTTP/1.1\r\n"
+                "Host: " + t1_HOST + "\r\n"
+                "Accept-Encoding: identity\r\n"
+                "Connection: close\r\n"
+                "User-Agent: Flitz-dev-qualification/1\r\n"
+                "\r\n"
+            ).encode("ascii")
+            t1_STAGE = "flitz-devskim-sdk-t1"
+            t1_CAP = 512 * 1024 * 1024
+            t1_RESERVE = 32 * 1024 * 1024
+            t1_CHUNK = 65536
+            t1_MAX_HEADER = 65536
+            t1_T2_REFUSALS = frozenset(
+                (
+                    "COMPRESSED_BOUND",
+                    "COMPRESSED_EXTENT",
+                    "COMPRESSED_SHORT",
+                    "DEADLINE",
+                    "DECODED_BOUND",
+                    "DIR_GEOMETRY",
+                    "FIELD_NUL_PADDING",
+                    "FILE_BOUND",
+                    "GNU_ATIME",
+                    "GNU_CONTROL",
+                    "GNU_CONTROL_DUPLICATE",
+                    "GNU_CONTROL_NUL",
+                    "GNU_CTIME",
+                    "GNU_EXTENSION",
+                    "GNU_ORPHAN",
+                    "GZIP_INCOMPLETE",
+                    "GZIP_INVALID",
+                    "GZIP_PROGRESS",
+                    "GZIP_TRAILING",
+                    "HEADER_BOUND",
+                    "LINK_ABSENT",
+                    "LINK_CHAIN",
+                    "LINK_GEOMETRY",
+                    "LONG_CONTROL_BOUND",
+                    "PATH_ALIAS",
+                    "PATH_BOUND",
+                    "PATH_COMPONENT",
+                    "PATH_DEPTH",
+                    "PATH_DUPLICATE",
+                    "PATH_INDEX_BOUND",
+                    "PATH_LEAF_PARENT",
+                    "READ_BOUND",
+                    "TAR_ALIGNMENT",
+                    "TAR_CHECKSUM",
+                    "TAR_DEVICE",
+                    "TAR_END",
+                    "TAR_GID",
+                    "TAR_HEADER",
+                    "TAR_HEADER_TAIL",
+                    "TAR_MAGIC",
+                    "TAR_MODE",
+                    "TAR_MTIME",
+                    "TAR_PADDING",
+                    "TAR_SHORT",
+                    "TAR_SPECIAL_MODE",
+                    "TAR_TRAILING",
+                    "TAR_TYPE",
+                    "TAR_UID",
+                    "TERMS_GEOMETRY",
+                    "TERMS_MISSING",
+                    "UNEXPECTED_LINK",
+                )
+            )
+            t1_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+            t1_WRITE_FLAGS = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+            t1_READ_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+
+
+            class t1_TransferHold(ValueError):
+                """Finite transport predicate only."""
+
+
+            def t1_need(ok):
+                if not ok:
+                    raise t1_TransferHold()
+
+
+            def t1_remaining(deadline):
+                seconds = deadline - time.monotonic()
+                t1_need(seconds > 0)
+                return min(seconds, 30.0)
+
+
+            def t1_mark(row):
+                return (
+                    row.st_dev,
+                    row.st_ino,
+                    row.st_mode,
+                    row.st_uid,
+                    row.st_gid,
+                    row.st_nlink,
+          FLITZ_DEVSKIM_SDK_CHILD_2: |2
+                    row.st_size,
+                    row.st_mtime_ns,
+                    row.st_ctime_ns,
+                )
+
+
+            def t1_identity(row):
+                return t1_mark(row)[:5]
+
+
+            def t1_absent(basefd, name):
+                try:
+                    os.stat(name, dir_fd=basefd, follow_symlinks=False)
+                except FileNotFoundError:
+                    return
+                raise t1_TransferHold()
+
+
+            def t1_closed(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as error:
+                    return error.errno == errno.EBADF
+                return False
+
+
+            class t1_TransportAudit:
+                """One exact event permit at a time; no wildcard grant.
+
+                Parent audit hook must route every socket event and every mutating open,
+                mkdir and chmod here if this exact selected helper is admitted. Unknown
+                or malformed event is sticky and parent must refuse any positive result.
+                Audit open lacks dir_fd; exact source and held stage bind that separately.
+                """
+
+                def __init__(self):
+                    self.expected = None
+                    self.counts = dict.fromkeys(("DNS", "SOCKET", "CONNECT", "TLS", "MKDIR", "CREATE", "CHMOD"), 0)
+                    self.bad = False
+
+                def arm(self, role, value):
+                    t1_need(not self.bad and self.expected is None and role in self.counts and self.counts[role] == 0)
+                    self.expected = (role, value)
+
+                def verify(self, event, args):
+                    try:
+                        t1_need(type(args) is tuple and self.expected is not None)
+                        role, value = self.expected
+                        if role == "DNS":
+                            t1_need(
+                                event == "socket.getaddrinfo"
+                                and args == (t1_HOST, t1_PORT, socket.AF_UNSPEC, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+                            )
+                        elif role in ("SOCKET", "TLS"):
+                            family = value
+                            cls = socket.socket if role == "SOCKET" else ssl.SSLSocket
+                            t1_need(
+                                event == "socket.__new__"
+                                and len(args) == 4
+                                and type(args[0]) is cls
+                                and tuple(args[1:]) == (family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+                            )
+                        elif role == "CONNECT":
+                            raw, address = value
+                            t1_need(event == "socket.connect" and len(args) == 2 and args[0] is raw and args[1] == address)
+                        elif role == "MKDIR":
+                            t1_need(event == "os.mkdir" and args == (t1_STAGE, 0o700, value))
+                        elif role == "CREATE":
+                            t1_need(event == "open" and args == (t1_ROLE, None, t1_WRITE_FLAGS))
+                        elif role == "CHMOD":
+                            t1_need(event == "os.chmod" and args == (value, 0o400, -1))
+                        else:
+                            raise t1_TransferHold()
+                        self.counts[role] += 1
+                        self.expected = None
+                    except Exception:
+                        self.bad = True
+                        raise t1_TransferHold() from None
+
+                def completed(self):
+                    t1_need(not self.bad and self.expected is None)
+
+
+            def t1_address_rows(rows):
+                t1_need(type(rows) is list and 1 <= len(rows) <= 16)
+                out = []
+                for row in rows:
+                    t1_need(type(row) is tuple and len(row) == 5)
+                    family, kind, proto, canon, address = row
+                    t1_need(
+                        family in (socket.AF_INET, socket.AF_INET6) and kind == socket.SOCK_STREAM and proto == socket.IPPROTO_TCP
+                    )
+                    t1_need(canon == "" and type(address) is tuple)
+                    t1_need(len(address) == (2 if family == socket.AF_INET else 4))
+                    t1_need(type(address[0]) is str and type(address[1]) is int and address[1] == t1_PORT)
+                    ip = ipaddress.ip_address(address[0])
+                    t1_need(
+                        ip.version == (4 if family == socket.AF_INET else 6)
+                        and ip.is_global
+                        and not (
+                            ip.is_multicast
+                            or ip.is_reserved
+                            or ip.is_unspecified
+                            or ip.is_loopback
+                            or ip.is_link_local
+                            or ip.is_private
+                        )
+                    )
+                    if family == socket.AF_INET6:
+                        t1_need(address[2:] == (0, 0) and ip.ipv4_mapped is None and ip.scope_id is None)
+                    t1_need(str(ip) == address[0])
+                    out.append((family, address))
+                t1_need(len(set(out)) == len(out))
+                return out
+
+
+            class t1_BorrowedFDReader:
+                """Read-only pread cursor, no fd ownership or pathname behavior."""
+
+                def __init__(self, fd, deadline):
+                    self.fd = fd
+                    self.offset = 0
+                    self.deadline = deadline
+
+                def read(self, n):
+                    t1_remaining(self.deadline)
+                    t1_need(type(n) is int and 0 < n <= t1_CHUNK)
+                    out = os.pread(self.fd, n, self.offset)
+                    self.offset += len(out)
+                    return out
+
+
+            def t1_file_hash(fd, size, deadline):
+                t1_need(0 < size <= t1_CAP)
+                a = hashlib.sha512()
+                b = hashlib.sha256()
+                offset = 0
+                while offset < size:
+                    t1_remaining(deadline)
+                    data = os.pread(fd, min(t1_CHUNK, size - offset), offset)
+                    t1_need(type(data) is bytes and 0 < len(data) <= size - offset)
+                    a.update(data)
+                    b.update(data)
+                    offset += len(data)
+                t1_need(os.pread(fd, 1, offset) == b"")
+                return a.hexdigest(), b.hexdigest()
+
+
+            def t1_stage_check(basefd, stagefd, stage_identity, expected, stamp=None):
+                direct = os.stat(t1_STAGE, dir_fd=basefd, follow_symlinks=False)
+                st = os.fstat(stagefd)
+                t1_need(t1_identity(st) == t1_identity(direct) == stage_identity)
+                t1_need(t1_mark(st) == t1_mark(direct) and (stamp is None or t1_mark(st) == stamp))
+                t1_need(
+                    stat.S_ISDIR(st.st_mode)
+                    and stat.S_IMODE(st.st_mode) == 0o700
+                    and (st.st_uid, st.st_gid) == (os.getuid(), os.getgid())
+                )
+                # Private stage has at most the single exact archive role; refuse
+                # any unexpected/duplicate name before unbounded enumeration.
+                found = set()
+                with os.scandir(stagefd) as entries:
+                    for entry in entries:
+                        t1_need(entry.name in expected and entry.name not in found)
+                        found.add(entry.name)
+                t1_need(found == expected)
+
+
+            def t1_known_file(basefd, stagefd, stage_identity, fd, expected_mark, stamp=None):
+                t1_stage_check(basefd, stagefd, stage_identity, {t1_ROLE}, stamp)
+                named = os.stat(t1_ROLE, dir_fd=stagefd, follow_symlinks=False)
+                st = os.fstat(fd)
+                t1_need(t1_mark(st) == t1_mark(named) == expected_mark)
+                t1_need(
+                    stat.S_ISREG(st.st_mode)
+                    and stat.S_IMODE(st.st_mode) == 0o400
+                    and (st.st_uid, st.st_gid) == (os.getuid(), os.getgid())
+                    and st.st_nlink == 1
+                    and 0 < st.st_size <= t1_CAP
+                )
+
+
+            def t1_parse_head(raw, admit_headers):
+                """Fixed ASCII CRLF header block; no intermediate response or folding."""
+                t1_need(type(raw) is bytes and 0 < len(raw) <= t1_MAX_HEADER and raw.endswith(b"\r\n\r\n"))
+                lines = raw[:-4].split(b"\r\n")
+                t1_need(2 <= len(lines) <= 65 and re.fullmatch(rb"HTTP/1\.1 200(?: [ -~]{1,256})?", lines[0]) is not None)
+                pairs = []
+                for line in lines[1:]:
+                    key, sep, val = line.partition(b":")
+                    t1_need(
+                        bool(sep)
+                        and re.fullmatch(rb"[A-Za-z0-9!#$%&'*+.^_\x60|~-]{1,128}", key) is not None
+                        and len(val) <= 8192
+                        and all(c == 9 or 32 <= c <= 126 for c in val)
+                    )
+                    value = val.strip(b" \t")
+                    pairs.append((key.decode("ascii"), value.decode("ascii")))
+                lengths = [value for key, value in pairs if key.lower() == "content-length"]
+                t1_need(len(lengths) == 1 and re.fullmatch(r"[1-9][0-9]{0,8}", lengths[0]) is not None)
+                declared = int(lengths[0])
+                extent = admit_headers(200, 11, pairs, declared, False)
+                t1_need(type(extent) is int and extent == declared and 0 < extent <= t1_CAP)
+                return extent
+
+
+            def t1_read_head(tls, deadline, admit_headers):
+                data = bytearray()
+                start = 0
+                while True:
+                    where = data.find(b"\r\n\r\n", start)
+                    if where >= 0:
+                        end = where + 4
+                        extent = t1_parse_head(bytes(data[:end]), admit_headers)
+                        prefix = bytes(data[end:])
+                        t1_need(len(prefix) <= extent)
+                        return extent, prefix
+                    t1_need(len(data) < t1_MAX_HEADER)
+                    start = max(0, len(data) - 3)
+                    tls.settimeout(t1_remaining(deadline))
+                    chunk = tls.recv(min(t1_CHUNK, t1_MAX_HEADER - len(data)))
+                    t1_need(type(chunk) is bytes and 0 < len(chunk) <= t1_MAX_HEADER - len(data))
+                    data.extend(chunk)
+
+
+            def t1_inert_reason(error, refusal_type):
+                if (
+                    type(error) is refusal_type
+                    and isinstance(error, ValueError)
+                    and len(error.args) == 1
+                    and type(error.args[0]) is str
+                    and error.args[0] in t1_T2_REFUSALS
+                ):
+                    return error.args[0]
+                return "INERT_UNKNOWN"
+
+
+            def t1_transport(ctx, basefd, base_identity, deadline, audit, admit_headers, inspect, refusal_type):
+                """Exact source caller only; returns finite receipt and no live owner.
+
+                The two call targets and refusal class must be exact selected fixed
+                definitions, not externally supplied objects. The parent must prove
+                this statically, then repeat base ancestry/stock and FD roster.
+                """
+                state = {
+                    "phase": "preflight",
+                    "requestEntered": False,
+                    "headersAccepted": False,
+                    "created": False,
+                    "transfer": 0,
+                    "framedEOF": False,
+                    "archiveVerified": False,
+                    "inertObserved": False,
+                    "inertReason": "NOT_ENTERED",
+                    "networkClose": False,
+                    "fileClose": False,
+                    "inventory": None,
+                    "sha512": None,
+                    "sha256": None,
+                    "status": "HOLD",
+                }
+                raw = tls = None
+                wire_fd = None
+                stagefd = writer = reader = None
+                stage_ident = None
+                stage_stamp = None
+                writer_known = True
+                published = None
+                received = None
+                got = None
+                try:
+                    t1_need(type(audit) is t1_TransportAudit and not audit.bad)
+                    t1_need(type(ctx) is ssl.SSLContext and ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname is True)
+                    t1_need(ctx.minimum_version in (ssl.TLSVersion.TLSv1_2, ssl.TLSVersion.TLSv1_3))
+                    t1_need(t1_identity(os.fstat(basefd)) == base_identity)
+                    t1_absent(basefd, t1_STAGE)
+                    free = os.fstatvfs(basefd)
+                    t1_need(free.f_frsize > 0 and free.f_bavail >= 0 and free.f_frsize * free.f_bavail >= t1_CAP + t1_RESERVE)
+                    t1_remaining(deadline)
+                    state["phase"] = "dns"
+                    audit.arm("DNS", None)
+                    rows = socket.getaddrinfo(t1_HOST, t1_PORT, socket.AF_UNSPEC, socket.SOCK_STREAM, socket.IPPROTO_TCP, 0)
+                    audit.completed()
+                    family, address = t1_address_rows(rows)[0]
+                    t1_remaining(deadline)
+                    state["phase"] = "connect"
+                    audit.arm("SOCKET", family)
+                    raw = socket.socket(family, socket.SOCK_STREAM, socket.IPPROTO_TCP)
+                    audit.completed()
+                    wire_fd = raw.fileno()
+                    t1_need(wire_fd >= 3 and fcntl.fcntl(wire_fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    raw.settimeout(t1_remaining(deadline))
+                    audit.arm("CONNECT", (raw, address))
+                    raw.connect(address)
+                    audit.completed()
+                    state["phase"] = "tls"
+                    raw.settimeout(t1_remaining(deadline))
+                    audit.arm("TLS", family)
+                    tls = ctx.wrap_socket(raw, server_hostname=t1_HOST)
+                    audit.completed()
+                    t1_need(raw.fileno() == -1 and tls.fileno() == wire_fd)
+                    t1_need(tls.version() in ("TLSv1.2", "TLSv1.3") and tls.getpeercert())
+                    tls.settimeout(t1_remaining(deadline))
+                    state["phase"] = "request"
+                    state["requestEntered"] = True
+                    tls.sendall(t1_REQUEST)
+                    state["phase"] = "headers"
+                    extent, prefix = t1_read_head(tls, deadline, admit_headers)
+                    state["headersAccepted"] = True
+                    state["phase"] = "stage"
+                    t1_remaining(deadline)
+                    t1_need(t1_identity(os.fstat(basefd)) == base_identity)
+                    t1_absent(basefd, t1_STAGE)
+                    audit.arm("MKDIR", basefd)
+                    os.mkdir(t1_STAGE, 0o700, dir_fd=basefd)
+                    audit.completed()
+                    stagefd = os.open(t1_STAGE, t1_DIR_FLAGS, dir_fd=basefd)
+                    t1_need(fcntl.fcntl(stagefd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    stage_ident = t1_identity(os.fstat(stagefd))
+                    t1_stage_check(basefd, stagefd, stage_ident, set())
+                    audit.arm("CREATE", None)
+                    writer = os.open(t1_ROLE, t1_WRITE_FLAGS, 0o600, dir_fd=stagefd)
+                    writer_known = False
+                    state["created"] = True
+                    audit.completed()
+                    first = os.fstat(writer)
+                    t1_need(
+                        stat.S_ISREG(first.st_mode)
+                        and stat.S_IMODE(first.st_mode) == 0o600
+                        and (first.st_uid, first.st_gid) == (os.getuid(), os.getgid())
+                        and first.st_nlink == 1
+                        and first.st_size == 0
+                        and t1_mark(first) == t1_mark(os.stat(t1_ROLE, dir_fd=stagefd, follow_symlinks=False))
+                        and fcntl.fcntl(writer, fcntl.F_GETFD) == fcntl.FD_CLOEXEC
+                    )
+                    t1_stage_check(basefd, stagefd, stage_ident, {t1_ROLE})
+                    state["phase"] = "transfer"
+                    a = hashlib.sha512()
+                    b = hashlib.sha256()
+                    while state["transfer"] < extent:
+                        if prefix:
+                            data = prefix
+                            prefix = b""
+                        else:
+                            tls.settimeout(t1_remaining(deadline))
+                            data = tls.recv(min(t1_CHUNK, extent - state["transfer"]))
+                        t1_need(type(data) is bytes and 0 < len(data) <= extent - state["transfer"])
+                        offset = 0
+                        while offset < len(data):
+                            t1_remaining(deadline)
+                            n = os.write(writer, data[offset:])
+                            t1_need(type(n) is int and 0 < n <= len(data) - offset)
+                            offset += n
+                            state["transfer"] += n
+                        a.update(data)
+                        b.update(data)
+                    # Content-Length framing ends at this exact count; raw TCP EOF is
+                    # not claimed or required. No extra response is parsed or followed.
+                    t1_need(state["transfer"] == extent and not prefix)
+                    state["framedEOF"] = True
+                    received = (a.hexdigest(), b.hexdigest())
+                    t1_need(received[0] == t1_SHA512_EXPECTED)
+                    got = t1_file_hash(writer, extent, deadline)
+                    t1_need(got == received and os.fstat(writer).st_size == extent)
+                    state["phase"] = "seal"
+                    t1_remaining(deadline)
+                    audit.arm("CHMOD", writer)
+                    os.fchmod(writer, 0o400)
+                    audit.completed()
+                    os.fsync(writer)
+                    os.fsync(stagefd)
+                    published = t1_mark(os.fstat(writer))
+                    stage_stamp = t1_mark(os.fstat(stagefd))
+                    t1_known_file(basefd, stagefd, stage_ident, writer, published, stage_stamp)
+                    reader = os.open(t1_ROLE, t1_READ_FLAGS, dir_fd=stagefd)
+                    t1_need(reader != writer and fcntl.fcntl(reader, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    t1_need(fcntl.fcntl(reader, fcntl.F_GETFL) & os.O_ACCMODE == os.O_RDONLY)
+                    t1_known_file(basefd, stagefd, stage_ident, reader, published, stage_stamp)
+                    t1_need(t1_file_hash(reader, extent, deadline) == received)
+                    t1_known_file(basefd, stagefd, stage_ident, reader, published, stage_stamp)
+                    # Writer retires before T2; failed attempts retain the stage.
+                    fd = writer
+                    writer = None
+                    os.close(fd)
+                    t1_need(t1_closed(fd))
+                    writer_known = True
+                    state["archiveVerified"] = True
+                except Exception:
+                    pass
+                finally:
+                    known = True
+                    for connection in (tls, raw):
+                        if connection is not None and connection.fileno() >= 0:
+                            try:
+                                connection.close()
+                                t1_need(connection.fileno() == -1)
+                            except Exception:
+                                known = False
+                    if wire_fd is not None:
+                        known = known and t1_closed(wire_fd)
+                    state["networkClose"] = known
+                try:
+                    t1_need(
+                        state["archiveVerified"]
+                        and state["networkClose"]
+                        and writer_known
+                        and writer is None
+                        and reader is not None
+                    )
+                    t1_need(not audit.bad and audit.expected is None and all(n == 1 for n in audit.counts.values()))
+                    t1_need(t1_identity(os.fstat(basefd)) == base_identity and received is not None and got == received)
+                    # Exact T1 digest remains evidence if T2 later refuses, but the
+                    # aggregate status stays HOLD and no inventory may escape.
+                    state["sha512"], state["sha256"] = received
+                    state["phase"] = "inert"
+                    state["inertReason"] = "INERT_UNKNOWN"
+                    t1_remaining(deadline)
+                    inventory = inspect(t1_BorrowedFDReader(reader, deadline), state["transfer"], deadline=deadline)
+                    t1_remaining(deadline)
+                    state["phase"] = "inert-verify"
+                    state["inertReason"] = "INERT_VERIFICATION_HOLD"
+                    t1_known_file(basefd, stagefd, stage_ident, reader, published, stage_stamp)
+                    t1_need(t1_file_hash(reader, state["transfer"], deadline) == received)
+                    t1_known_file(basefd, stagefd, stage_ident, reader, published, stage_stamp)
+                    t1_need(t1_identity(os.fstat(basefd)) == base_identity)
+                    state["inventory"] = inventory
+                    state["inertObserved"] = True
+                    state["inertReason"] = "INERT_OBSERVED"
+                except Exception as error:
+                    if state["phase"] == "inert":
+                        state["inertReason"] = t1_inert_reason(error, refusal_type)
+                finally:
+                    known = True
+                    for fd in (reader, writer, stagefd):
+                        if fd is not None:
+                            try:
+                                os.close(fd)
+                                t1_need(t1_closed(fd))
+                                if fd == writer:
+                                    writer_known = True
+                            except Exception:
+                                known = False
+                    state["fileClose"] = known and writer_known
+                if state["inertObserved"] and state["fileClose"] and state["networkClose"] and not audit.bad:
+                    state["status"] = "CANDIDATE_INERT_ONLY"
+                    state["phase"] = "complete"
+                else:
+                    state["inventory"] = None
+                    if state["inertObserved"]:
+                        state["inertReason"] = "INERT_CLOSE_HOLD"
+                return state
+
+
+            t2_CHUNK = 65536
+            t2_MAX_COMPRESSED = 512 * 1024 * 1024
+            t2_MAX_DECODED = 2 * 1024 * 1024 * 1024
+            t2_MAX_FILE = t2_MAX_COMPRESSED
+            t2_MAX_HEADERS = 65536
+            t2_MAX_PATH = 1024
+            t2_MAX_PATH_INDEX = 8 * 1024 * 1024
+            t2_MAX_DEPTH = 32
+            t2_BLOCK = 512
+            t2_ZERO_BLOCK = bytes(t2_BLOCK)
+            t2_LICENSE_ROLES = (b"LICENSE.txt", b"ThirdPartyNotices.txt")
+            t2_KINDS = {b"0": "FILE", b"\0": "FILE", b"5": "DIR", b"1": "HARD", b"2": "SYM"}
+
+
+            class t2_Refusal(ValueError):
+                """Finite structural predicate, never a vendor string."""
+
+
+            def t2_need(ok, code):
+                if not ok:
+                    raise t2_Refusal(code)
+
+
+            def t2_tick(deadline):
+                t2_need(
+                    deadline is None or (type(deadline) is float and time.monotonic() < deadline < float("inf")),
+                    "DEADLINE",
+                )
+
+
+            def t2_octal(field, cap, code, empty=False):
+                data = field.strip(b" \0")
+                if empty and not data:
+                    return 0
+                t2_need(re.fullmatch(rb" *[0-7]+[ \0]*", field) is not None, code)
+                value = int(data, 8)
+                t2_need(value <= cap, code)
+                return value
+
+
+            def t2_field_text(field):
+                value, sep, rest = field.partition(b"\0")
+                t2_need(not sep or not any(rest), "FIELD_NUL_PADDING")
+                return value
+
+
+            def t2_canonical_name(value, kind):
+                t2_need(type(value) is bytes and 0 < len(value) <= t2_MAX_PATH, "PATH_BOUND")
+                if kind == "DIR" and value == b"./":
+                    return b""
+                if value.startswith(b"./"):
+          FLITZ_DEVSKIM_SDK_CHILD_3: |2
+                    value = value[2:]
+                if kind == "DIR" and value.endswith(b"/"):
+                    value = value[:-1]
+                segments = value.split(b"/")
+                t2_need(0 < len(segments) <= t2_MAX_DEPTH, "PATH_DEPTH")
+                for segment in segments:
+                    t2_need(
+                        0 < len(segment) <= 255
+                        and segment not in (b".", b"..")
+                        and 32 <= segment[0] <= 126
+                        and all(32 <= c <= 126 and c not in b'\\:*?"<>|' for c in segment)
+                        and not segment.startswith(b" ")
+                        and not segment.endswith((b" ", b".")),
+                        "PATH_COMPONENT",
+                    )
+                return b"/".join(segments)
+
+
+            def t2_gzip_chunks(reader, extent, decoded_cap=t2_MAX_DECODED, deadline=None):
+                t2_tick(deadline)
+                t2_need(type(extent) is int and 0 < extent <= t2_MAX_COMPRESSED, "COMPRESSED_BOUND")
+                t2_need(type(decoded_cap) is int and 0 < decoded_cap <= t2_MAX_DECODED, "DECODED_BOUND")
+                decoder = zlib.decompressobj(wbits=31)
+                left = extent
+                total = 0
+                while left:
+                    t2_tick(deadline)
+                    t2_need(not decoder.eof, "GZIP_TRAILING")
+                    wanted = min(t2_CHUNK, left)
+                    data = reader.read(wanted)
+                    t2_need(type(data) is bytes and 0 < len(data) <= wanted, "COMPRESSED_SHORT")
+                    left -= len(data)
+                    while data:
+                        t2_tick(deadline)
+                        previous = len(data)
+                        try:
+                            output = decoder.decompress(data, t2_CHUNK)
+                        except zlib.error:
+                            raise t2_Refusal("GZIP_INVALID") from None
+                        data = decoder.unconsumed_tail
+                        t2_need(not decoder.unused_data, "GZIP_TRAILING")
+                        t2_need(len(data) < previous or bool(output), "GZIP_PROGRESS")
+                        total += len(output)
+                        t2_need(total <= decoded_cap, "DECODED_BOUND")
+                        if output:
+                            yield output
+                        if decoder.eof:
+                            t2_need(not data and left == 0, "GZIP_TRAILING")
+                # max_length may leave pending decoded output even after every input byte
+                # has been taken; the trailer/eof must still be observed.
+                while not decoder.eof:
+                    t2_tick(deadline)
+                    try:
+                        output = decoder.decompress(b"", t2_CHUNK)
+                    except zlib.error:
+                        raise t2_Refusal("GZIP_INVALID") from None
+                    t2_need(bool(output) or decoder.eof, "GZIP_INCOMPLETE")
+                    t2_need(not decoder.unused_data and not decoder.unconsumed_tail, "GZIP_TRAILING")
+                    total += len(output)
+                    t2_need(total <= decoded_cap, "DECODED_BOUND")
+                    if output:
+                        yield output
+                t2_tick(deadline)
+                t2_need(reader.read(1) == b"", "COMPRESSED_EXTENT")
+                t2_need(total % t2_BLOCK == 0, "TAR_ALIGNMENT")
+
+
+            class t2_Blocks:
+                def __init__(self, chunks, deadline):
+                    self.chunks = iter(chunks)
+                    self.deadline = deadline
+                    self.pending = b""
+                    self.offset = 0
+                    self.total = 0
+
+                def take(self, count, allow_empty=False):
+                    t2_tick(self.deadline)
+                    t2_need(type(count) is int and 0 < count <= t2_CHUNK, "READ_BOUND")
+                    result = bytearray()
+                    while len(result) < count:
+                        if self.offset == len(self.pending):
+                            self.pending = next(self.chunks, b"")
+                            self.offset = 0
+                            if not self.pending:
+                                t2_need(allow_empty and not result, "TAR_SHORT")
+                                return b""
+                            self.total += len(self.pending)
+                        step = min(count - len(result), len(self.pending) - self.offset)
+                        result += self.pending[self.offset : self.offset + step]
+                        self.offset += step
+                    return bytes(result)
+
+                def body(self, size, collect=False):
+                    t2_need(0 <= size <= t2_MAX_FILE, "FILE_BOUND")
+                    t2_need(not collect or size <= t2_MAX_PATH + 1, "LONG_CONTROL_BOUND")
+                    gathered = bytearray()
+                    digest = hashlib.sha256()
+                    left = size
+                    while left:
+                        piece = self.take(min(t2_CHUNK, left))
+                        digest.update(piece)
+                        if collect:
+                            gathered += piece
+                        left -= len(piece)
+                    pad = (-size) % t2_BLOCK
+                    if pad:
+                        t2_need(not any(self.take(pad)), "TAR_PADDING")
+                    return digest.digest(), bytes(gathered)
+
+
+            def t2_parse_header(header):
+                t2_need(len(header) == t2_BLOCK and header != t2_ZERO_BLOCK, "TAR_HEADER")
+                expected = t2_octal(header[148:156], 255 * t2_BLOCK, "TAR_CHECKSUM")
+                t2_need(sum(header[:148]) + 256 + sum(header[156:]) == expected, "TAR_CHECKSUM")
+                mode = t2_octal(header[100:108], 0o7777, "TAR_MODE")
+                t2_need(mode & 0o7000 == 0, "TAR_SPECIAL_MODE")
+                t2_octal(header[108:116], 0xFFFFFFFF, "TAR_UID")
+                t2_octal(header[116:124], 0xFFFFFFFF, "TAR_GID")
+                size = t2_octal(header[124:136], t2_MAX_FILE, "FILE_BOUND")
+                t2_octal(header[136:148], (1 << 63) - 1, "TAR_MTIME")
+                magic = header[257:265]
+                t2_need(magic in (b"ustar\0" + b"00", b"ustar  \0"), "TAR_MAGIC")
+                name = t2_field_text(header[:100])
+                target = t2_field_text(header[157:257])
+                flag = header[156:157]
+                t2_field_text(header[265:297])
+                t2_field_text(header[297:329])
+                t2_need(
+                    t2_octal(header[329:337], 0, "TAR_DEVICE", empty=True) == 0
+                    and t2_octal(header[337:345], 0, "TAR_DEVICE", empty=True) == 0,
+                    "TAR_DEVICE",
+                )
+                if magic == b"ustar\0" + b"00":
+                    prefix = t2_field_text(header[345:500])
+                    t2_need(not any(header[500:]), "TAR_HEADER_TAIL")
+                    if prefix:
+                        name = prefix + b"/" + name
+                else:
+                    # GNU ordinary (non-sparse) header time fields only. Other
+                    # extension flags or sparse geometry are not admitted.
+                    t2_octal(header[345:357], (1 << 63) - 1, "GNU_ATIME", empty=True)
+                    t2_octal(header[357:369], (1 << 63) - 1, "GNU_CTIME", empty=True)
+                    t2_need(not any(header[369:]), "GNU_EXTENSION")
+                return name, target, flag, mode, size
+
+
+            class t2_Paths:
+                def __init__(self):
+                    self.spelling = {}
+                    self.members = {}
+                    self.bytes = 0
+
+                def add(self, name, kind, record):
+                    t2_need(name not in self.members, "PATH_DUPLICATE")
+                    if name:
+                        parts = name.split(b"/")
+                        for end in range(1, len(parts) + 1):
+                            prefix = b"/".join(parts[:end])
+                            key = prefix.lower()
+                            if key in self.spelling:
+                                t2_need(self.spelling[key] == prefix, "PATH_ALIAS")
+                            else:
+                                self.bytes += len(prefix) + len(key)
+                                t2_need(self.bytes <= t2_MAX_PATH_INDEX, "PATH_INDEX_BOUND")
+                                self.spelling[key] = prefix
+                            if end < len(parts) and prefix in self.members:
+                                t2_need(self.members[prefix][0] == "DIR", "PATH_LEAF_PARENT")
+                    if kind != "DIR":
+                        # Parent prefixes were recorded even before an explicit directory
+                        # member. A later leaf cannot replace an already used parent.
+                        t2_need(name not in self.parents, "PATH_LEAF_PARENT")
+                    self.members[name] = record
+                    if name:
+                        parts = name.split(b"/")
+                        self.parents.update(b"/".join(parts[:end]) for end in range(1, len(parts)))
+
+                def begin(self):
+                    self.parents = set()
+
+
+            def t2_link_target(name, target, kind):
+                # No ".." or absolute target, even when it could resolve inside.
+                relative = t2_canonical_name(target, "LINK")
+                if kind == "HARD":
+                    return relative
+                parent, sep, _ = name.rpartition(b"/")
+                return t2_canonical_name(parent + sep + relative, "LINK")
+
+
+            def t2_inspect_archive(reader, compressed_extent, decoded_cap=t2_MAX_DECODED, deadline=None):
+                t2_tick(deadline)
+                blocks = t2_Blocks(t2_gzip_chunks(reader, compressed_extent, decoded_cap, deadline), deadline)
+                paths = t2_Paths()
+                paths.begin()
+                headers = 0
+                pending_name = None
+                pending_link = None
+                counts = dict.fromkeys(("FILE", "DIR", "HARD", "SYM", "LONGNAME", "LONGLINK"), 0)
+                while True:
+                    header = blocks.take(t2_BLOCK)
+                    if header == t2_ZERO_BLOCK:
+                        t2_need(blocks.take(t2_BLOCK) == t2_ZERO_BLOCK, "TAR_END")
+                        t2_need(pending_name is None and pending_link is None, "GNU_ORPHAN")
+                        break
+                    headers += 1
+                    t2_need(headers <= t2_MAX_HEADERS, "HEADER_BOUND")
+                    raw_name, raw_target, flag, mode, size = t2_parse_header(header)
+                    if flag in (b"L", b"K"):
+                        t2_need(
+                            header[257:265] == b"ustar  \0"
+                            and raw_name == b"././@LongLink"
+                            and not raw_target
+                            and 1 < size <= t2_MAX_PATH + 1,
+                            "GNU_CONTROL",
+                        )
+                        _, value = blocks.body(size, collect=True)
+                        t2_need(value.endswith(b"\0") and b"\0" not in value[:-1], "GNU_CONTROL_NUL")
+                        if flag == b"L":
+                            t2_need(pending_name is None, "GNU_CONTROL_DUPLICATE")
+                            pending_name = value[:-1]
+                            counts["LONGNAME"] += 1
+                        else:
+                            t2_need(pending_link is None, "GNU_CONTROL_DUPLICATE")
+                            pending_link = value[:-1]
+                            counts["LONGLINK"] += 1
+                        continue
+                    t2_need(flag in t2_KINDS, "TAR_TYPE")
+                    kind = t2_KINDS[flag]
+                    name = t2_canonical_name(raw_name if pending_name is None else pending_name, kind)
+                    if pending_name is not None:
+                        t2_canonical_name(raw_name, kind)
+                    target = raw_target if pending_link is None else pending_link
+                    if kind in ("HARD", "SYM"):
+                        t2_need(size == 0 and bool(target), "LINK_GEOMETRY")
+                        resolved = t2_link_target(name, target, kind)
+                        if pending_link is not None and raw_target:
+                            t2_canonical_name(raw_target, "LINK")
+                    else:
+                        t2_need(not raw_target and pending_link is None, "UNEXPECTED_LINK")
+                        resolved = b""
+                        if kind == "DIR":
+                            t2_need(size == 0, "DIR_GEOMETRY")
+                    pending_name = pending_link = None
+                    digest, _ = blocks.body(size)
+                    paths.add(name, kind, (kind, mode, size, digest, resolved))
+                    counts[kind] += 1
+                while True:
+                    tail = blocks.take(t2_BLOCK, allow_empty=True)
+                    if not tail:
+                        break
+                    t2_need(tail == t2_ZERO_BLOCK, "TAR_TRAILING")
+                # Refuse dangling, chained or alias link targets; no path traversal
+                # or link following is performed. Directory metadata may be implicit
+                # for ordinary files, but a link target must be explicit.
+                for kind, _, _, _, target in paths.members.values():
+                    t2_tick(deadline)
+                    if kind in ("HARD", "SYM"):
+                        t2_need(target in paths.members, "LINK_ABSENT")
+                        allowed = ("FILE",) if kind == "HARD" else ("FILE", "DIR")
+                        t2_need(paths.members[target][0] in allowed, "LINK_CHAIN")
+                roles = {}
+                for name in t2_LICENSE_ROLES:
+                    t2_need(name in paths.members, "TERMS_MISSING")
+                    kind, _, size, digest, _ = paths.members[name]
+                    t2_need(kind == "FILE" and 0 < size <= 16 * 1024 * 1024, "TERMS_GEOMETRY")
+                    roles[name.decode("ascii")] = {"bytes": size, "sha256": digest.hex()}
+                ledger = hashlib.sha256()
+                likely_terms = 0
+                for name in sorted(paths.members):
+                    t2_tick(deadline)
+                    kind, mode, size, digest, target = paths.members[name]
+                    leaf = name.rsplit(b"/", 1)[-1].lower()
+                    if kind == "FILE" and any(word in leaf for word in (b"license", b"notice", b"copying")):
+                        likely_terms += 1
+                    ledger.update(hashlib.sha256(name).digest())
+                    ledger.update(kind.encode("ascii") + b"\0")
+                    ledger.update(mode.to_bytes(2, "big") + size.to_bytes(8, "big"))
+                    ledger.update(digest + hashlib.sha256(target).digest())
+                t2_tick(deadline)
+                return {
+                    "compressedBytes": compressed_extent,
+                    "decodedBytes": blocks.total,
+                    "headers": headers,
+                    "members": len(paths.members),
+                    "counts": counts,
+                    "terms": roles,
+                    "likelyTerms": likely_terms,
+                    "inventorySha256": ledger.hexdigest(),
+                    "scope": "INERT_STRUCTURE_NO_RIGHTS",
+                }
+
+
+            # The additional standard-library imports still occur only after exact previous
+            # protected stock evidence. The separately admitted T1/T2 caller below remains
+            # restricted to one publisher request, bounded inert observation, and no successor.
+            def spec_origin_class(origin, expected_path):
+                if origin is None:
+                    return "NONE"
+                if type(origin) is not str:
+                    return "OTHER"
+                if origin == str(expected_path):
+                    return "EXPECTED"
+                if origin == "built-in":
+                    return "BUILTIN"
+                if origin == "frozen":
+                    return "FROZEN"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.abi3.so":
+                    return "FIXED_ZLIB_ABI3"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.abi3-x86_64-linux-gnu.so":
+                    return "FIXED_ZLIB_ABI3_X64"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.so":
+                    return "FIXED_ZLIB_SO"
+                return "OTHER"
+
+
+            def absent_zlib_class(frozen):
+                """Finite metadata only: identify the historical absent file-based ZLIB spec."""
+                builtin = frozen.BuiltinImporter.find_spec("zlib")
+                if builtin is None:
+                    return "BUILTIN_ABSENT"
+                if type(builtin) is not frozen.ModuleSpec:
+                    return "BUILTIN_SPEC_OTHER"
+                if builtin.name != "zlib":
+                    return "BUILTIN_NAME_OTHER"
+                if builtin.origin != "built-in":
+                    return "BUILTIN_ORIGIN_OTHER"
+                if builtin.loader is not frozen.BuiltinImporter:
+                    return "BUILTIN_LOADER_OTHER"
+                if builtin.submodule_search_locations is not None:
+                    return "BUILTIN_PACKAGE_OTHER"
+                if type(sys.builtin_module_names) is not tuple or sys.builtin_module_names.count("zlib") != 1:
+                    return "BUILTIN_ROSTER_OTHER"
+                if frozen.FrozenImporter.find_spec("zlib") is not None:
+                    return "BUILTIN_FROZEN_OTHER"
+                if "zlib" not in sys.modules:
+                    return "BUILTIN_EXACT_UNLOADED"
+                loaded = sys.modules.get("zlib")
+                if (
+                    type(loaded) is not type(sys)
+                    or type(loaded.__spec__) is not frozen.ModuleSpec
+                    or loaded.__spec__.name != "zlib"
+                    or loaded.__spec__.origin != "built-in"
+                    or loaded.__spec__.loader is not frozen.BuiltinImporter
+                    or loaded.__spec__.submodule_search_locations is not None
+                ):
+                    return "BUILTIN_PREVIOUS_OTHER"
+                return "BUILTIN_EXACT_ALREADY_LOADED"
+
+
+            def builtin_zlib_baseline_roles(baseline, mapped):
+                """Only the fixed CP executable and one already mapped protected libz."""
+                cp = str(_b11)
+                libz = tuple(
+                    path for path in sorted(baseline) if re.fullmatch(r"/usr/lib/x86_64-linux-gnu/libz\.so(?:\.[0-9]+){1,4}", path)
+                )
+                need(cp in baseline and cp in mapped and len(libz) == 1 and libz[0] in mapped)
+                return cp, libz[0]
+
+
+            def builtin_zlib_stock(dl, baseline):
+                with Path("/proc/self/maps").open("rb") as stream:
+                    raw = stream.read(MIB + 1)
+                need(len(raw) <= MIB)
+                mapped = set()
+                for line in raw.decode("utf-8", "strict").splitlines():
+                    fields = line.split(maxsplit=5)
+                    if len(fields) == 6 and not fields[5].startswith("["):
+                        need(not fields[5].endswith(" (deleted)"))
+                        mapped.add(str(spath(Path(fields[5]))))
+                roles = builtin_zlib_baseline_roles(baseline, mapped)
+                rows = tuple((path, baseline[path]) for path in roles)
+                for path, row in rows:
+                    need(sfile(Path(path), dl, 64 * MIB) == row)
+                return rows
+
+
+            def expanded_sdk_stock(dl, baseline):
+                global PH, SPEC_ROLE, SPEC_DETAIL, SPEC_CLASS, socket, ipaddress, zlib
+                PH = "expanded-importer"
+                frozen = sys.modules.get("_frozen_importlib")
+                external = sys.modules.get("_frozen_importlib_external")
+                zipper = sys.modules.get("zipimport")
+                need(
+                    all(type(m) is type(sys) and m.__spec__.origin == "frozen" for m in (frozen, external, zipper))
+                    and sys.meta_path == [frozen.BuiltinImporter, frozen.FrozenImporter, external.PathFinder]
+                )
+                for entry in sys.path:
+                    importer = sys.path_importer_cache.get(entry)
+                    need(importer is None or type(importer) in (external.FileFinder, zipper.zipimporter))
+                expected = (
+                    ("SOCKET", "socket", Path("/usr/lib/python3.14/socket.py"), external.SourceFileLoader),
+                    ("IPADDRESS", "ipaddress", Path("/usr/lib/python3.14/ipaddress.py"), external.SourceFileLoader),
+                    (
+                        "ZLIB",
+                        "zlib",
+                        Path("/usr/lib/python3.14/lib-dynload/zlib.cpython-314-x86_64-linux-gnu.so"),
+                        external.ExtensionFileLoader,
+                    ),
+                )
+                PH = "expanded-spec"
+                held = {}
+                builtin_zlib = None
+                for role, name, path, loader in expected:
+                    SPEC_ROLE = role
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "FIND_SPEC"
+                    spec = external.PathFinder.find_spec(name, sys.path)
+                    SPEC_DETAIL = "SPEC_PRESENT"
+                    if spec is None and role == "ZLIB":
+                        SPEC_CLASS = absent_zlib_class(frozen)
+                        if SPEC_CLASS == "BUILTIN_EXACT_UNLOADED":
+                            SPEC_DETAIL = "BUILTIN_BASELINE_CP_LIBZ"
+                            builtin_zlib = builtin_zlib_stock(dl, baseline)
+                            need(_b24(dl) == baseline and not _a5 and PROBE == 1)
+                            continue
+                    need(spec is not None)
+                    SPEC_DETAIL = "SPEC_NAME"
+                    need(spec.name == name)
+                    SPEC_DETAIL = "SPEC_ORIGIN"
+                    origin = spec.origin
+                    matches = bool(origin == str(path))
+                    if not matches:
+                        SPEC_CLASS = spec_origin_class(origin, path)
+                    need(matches)
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "LOADER_TYPE"
+                    need(type(spec.loader) is loader)
+                    SPEC_DETAIL = "LOADER_NAME"
+                    need(spec.loader.name == name)
+                    SPEC_DETAIL = "LOADER_PATH"
+                    origin = spec.loader.path
+                    matches = bool(origin == str(path))
+                    if not matches:
+                        SPEC_CLASS = spec_origin_class(origin, path)
+                    need(matches)
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "NOT_PACKAGE"
+                    need(spec.submodule_search_locations is None)
+                    SPEC_DETAIL = "BUILTIN_ABSENCE"
+                    need(frozen.BuiltinImporter.find_spec(name) is None)
+                    SPEC_DETAIL = "FROZEN_ABSENCE"
+                    need(frozen.FrozenImporter.find_spec(name) is None)
+                    previous = sys.modules.get(name)
+                    if previous is not None:
+                        SPEC_DETAIL = "PREVIOUS_TYPE"
+                        need(type(previous) is type(sys))
+                        SPEC_DETAIL = "PREVIOUS_NAME"
+                        need(previous.__spec__.name == name)
+                        SPEC_DETAIL = "PREVIOUS_ORIGIN"
+                        origin = previous.__spec__.origin
+                        matches = bool(origin == str(path))
+                        if not matches:
+                            SPEC_CLASS = spec_origin_class(origin, path)
+                        need(matches)
+                        SPEC_CLASS = "UNASSESSED"
+                        SPEC_DETAIL = "PREVIOUS_LOADER"
+                        need(type(previous.__spec__.loader) is loader)
+                    SPEC_DETAIL = "PROTECTED_FILE"
+                    held[role] = (name, path, loader, previous, sfile(path, dl, 64 * MIB))
+                PH = "expanded-import"
+                import ipaddress
+                import socket
+
+                if builtin_zlib is not None:
+                    need(
+                        external.PathFinder.find_spec("zlib", sys.path) is None
+                        and absent_zlib_class(frozen) == "BUILTIN_EXACT_UNLOADED"
+                        and builtin_zlib_stock(dl, baseline) == builtin_zlib
+                        and not _a5
+                        and PROBE == 1
+                    )
+                import zlib
+
+                actual = (socket, ipaddress, zlib)
+          FLITZ_DEVSKIM_SDK_CHILD_4: |2
+                for (role, name, path, loader), module in zip(expected, actual, strict=True):
+                    if role == "ZLIB" and builtin_zlib is not None:
+                        need(
+                            sys.modules.get(name) is module
+                            and external.PathFinder.find_spec(name, sys.path) is None
+                            and absent_zlib_class(frozen) == "BUILTIN_EXACT_ALREADY_LOADED"
+                            and builtin_zlib_stock(dl, baseline) == builtin_zlib
+                        )
+                        continue
+                    prior = held[role]
+                    need(
+                        type(module) is type(sys)
+                        and sys.modules.get(name) is module
+                        and (prior[3] is None or prior[3] is module)
+                        and module.__spec__.name == name
+                        and module.__spec__.origin == str(path)
+                        and type(module.__spec__.loader) is loader
+                        and sfile(path, dl, 64 * MIB) == prior[4]
+                    )
+                PH = "expanded-roster"
+                expanded = _b24(dl)
+                need(set(baseline) <= set(expanded) and all(expanded[p] == row for p, row in baseline.items()))
+                added = []
+                labels = set()
+                for path in sorted(set(expanded) - set(baseline)):
+                    if path == "/usr/lib/python3.14/socket.py":
+                        role = "SOCKET"
+                    elif path == "/usr/lib/python3.14/ipaddress.py":
+                        role = "IPADDRESS"
+                    elif path == "/usr/lib/python3.14/lib-dynload/zlib.cpython-314-x86_64-linux-gnu.so":
+                        need(builtin_zlib is None)
+                        role = "ZLIB"
+                    elif re.fullmatch(r"/usr/lib/x86_64-linux-gnu/libz\.so(?:\.[0-9]+){1,4}", path):
+                        need(builtin_zlib is None)
+                        role = "LIBZ"
+                    else:
+                        raise Hold()
+                    need(role not in labels)
+                    labels.add(role)
+                    stamp, digest = expanded[path]
+                    added.append({"role": role, "bytes": stamp[6], "sha256": digest})
+                need(len(added) <= 4)
+                modules = []
+                for role, _, path, _ in expected:
+                    if role == "ZLIB" and builtin_zlib is not None:
+                        for label, (actual_path, row) in zip(("ZLIB_BUILTIN_CP", "ZLIB_BUILTIN_LIBZ"), builtin_zlib, strict=True):
+                            need(expanded[actual_path] == baseline[actual_path] == row)
+                            modules.append({"role": label, "bytes": row[0][6], "sha256": row[1]})
+                    else:
+                        need(expanded[str(path)] == held[role][4])
+                        modules.append({"role": role, "bytes": held[role][4][0][6], "sha256": held[role][4][1]})
+                PH = "expanded-repeat"
+                if builtin_zlib is not None:
+                    need(builtin_zlib_stock(dl, baseline) == builtin_zlib)
+                need(_b24(dl) == expanded and not _a5 and PROBE == 1)
+                return expanded, added, modules
+
+
+            SDK_UNICODE_CP_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
+
+
+            def sdk_unicode_spec(frozen):
+                # The exact same hosted CP314.4 run measured unicodedata as a builtin.
+                # This never admits a file-based or other builtin/frozen role.
+                name = "unicodedata"
+                spec = frozen.BuiltinImporter.find_spec(name)
+                need(
+                    type(spec) is frozen.ModuleSpec and spec.name == name and spec.origin == "built-in"
+                    and spec.loader is frozen.BuiltinImporter and spec.has_location is False
+                    and spec.submodule_search_locations is None and type(sys.builtin_module_names) is tuple
+                    and sys.builtin_module_names.count(name) == 1
+                    and frozen.FrozenImporter.find_spec(name) is None
+                )
+                return spec
+
+
+            def sdk_unicode_binding(frozen, module):
+                name = "unicodedata"
+                sdk_unicode_spec(frozen)
+                spec = getattr(module, "__spec__", None)
+                need(
+                    type(module) is type(sys) and getattr(module, "__name__", None) == name
+                    and sys.modules.get(name) is module and type(spec) is frozen.ModuleSpec
+                    and spec.name == name and spec.origin == "built-in" and spec.loader is frozen.BuiltinImporter
+                    and spec.has_location is False and spec.submodule_search_locations is None
+                    and getattr(module, "__loader__", None) is spec.loader and not hasattr(module, "__file__")
+                )
+                return (module, spec, spec.loader)
+
+
+            def sdk_unicode_repeat(frozen, expected):
+                actual = sdk_unicode_binding(frozen, sys.modules.get("unicodedata"))
+                need(type(expected) is tuple and len(expected) == 3)
+                need(all(left is right for left, right in zip(expected, actual, strict=True)))
+
+
+            # Inert, fixed CPython 3.14.4 DNS/TLS hostname codec warmup only.
+            # No DNS request, socket, TLS wrap, archive transfer, extraction or execution.
+            def sdk_idna_stock(dl, baseline, context):
+                global PH
+                PH = "sdk-idna-spec"
+                frozen = sys.modules.get("_frozen_importlib")
+                external = sys.modules.get("_frozen_importlib_external")
+                encodings = sys.modules.get("encodings")
+                need(
+                    type(frozen) is type(external) is type(encodings) is type(sys)
+                    and frozen.__spec__.origin == external.__spec__.origin == "frozen"
+                    and sys.meta_path == [frozen.BuiltinImporter, frozen.FrozenImporter, external.PathFinder]
+                    and encodings.__spec__.origin == "/usr/lib/python3.14/encodings/__init__.py"
+                    and list(encodings.__path__) == ["/usr/lib/python3.14/encodings"]
+                    and str(Path(encodings.__spec__.origin).resolve(strict=True)) == encodings.__spec__.origin
+                    and encodings.__spec__.origin in baseline
+                )
+                expected = (
+                    ("IDNA", "encodings.idna", Path("/usr/lib/python3.14/encodings/idna.py"),
+                     external.SourceFileLoader, list(encodings.__path__)),
+                    ("STRINGPREP", "stringprep", Path("/usr/lib/python3.14/stringprep.py"),
+                     external.SourceFileLoader, sys.path),
+                )
+                before = dict(sys.modules)
+                held = {}
+                sdk_unicode_spec(frozen)
+                cp = str(_b11)
+                need(cp in baseline)
+                cp_before = sfile(_b11, dl, 64 * MIB)
+                need(cp_before == baseline[cp] and (cp_before[0][6], cp_before[1]) == SDK_UNICODE_CP_PIN)
+                prior_unicode = None
+                if "unicodedata" in before:
+                    prior_unicode = sdk_unicode_binding(frozen, before["unicodedata"])
+                for label, name, path, loader, search in expected:
+                    spec = external.PathFinder.find_spec(name, search)
+                    need(
+                        spec is not None and spec.name == name and spec.origin == str(path)
+                        and type(spec.loader) is loader and spec.loader.name == name and spec.loader.path == str(path)
+                        and spec.submodule_search_locations is None and frozen.BuiltinImporter.find_spec(name) is None
+                        and frozen.FrozenImporter.find_spec(name) is None
+                    )
+                    prior = before.get(name)
+                    if prior is not None:
+                        need(type(prior) is type(sys) and prior.__spec__.name == name
+                             and prior.__spec__.origin == str(path) and type(prior.__spec__.loader) is loader)
+                    held[name] = sfile(path, dl, 64 * MIB)
+                need(set(sys.modules) == set(before) and all(sys.modules[k] is v for k, v in before.items()))
+                PH = "sdk-idna-import"
+                need(
+                    HOST == "builds.dotnet.microsoft.com" and type(context) is ssl.SSLContext
+                    and HOST.encode("idna") == b"builds.dotnet.microsoft.com"
+                    and context._encode_hostname(HOST) == HOST
+                    and b"builds.dotnet.microsoft.com".decode("idna") == HOST
+                )
+                allowed = {name for _, name, _, _, _ in expected} | {"unicodedata"}
+                need(
+                    set(before) <= set(sys.modules) and all(sys.modules[k] is v for k, v in before.items())
+                    and set(sys.modules) - set(before) <= allowed and allowed <= set(sys.modules)
+                    and sys.meta_path == [frozen.BuiltinImporter, frozen.FrozenImporter, external.PathFinder]
+                )
+                unicode_binding = sdk_unicode_binding(frozen, sys.modules.get("unicodedata"))
+                if prior_unicode is not None:
+                    sdk_unicode_repeat(frozen, prior_unicode)
+                need(sfile(_b11, dl, 64 * MIB) == cp_before)
+                roles = []
+                for label, name, path, loader, _ in expected:
+                    module = sys.modules[name]
+                    need(
+                        type(module) is type(sys) and module.__spec__.name == name and module.__spec__.origin == str(path)
+                        and type(module.__spec__.loader) is loader and module.__spec__.loader.path == str(path)
+                        and sfile(path, dl, 64 * MIB) == held[name]
+                    )
+                    roles.append({"role": label, "bytes": held[name][0][6], "sha256": held[name][1]})
+                roles.append({"role": "UNICODEDATA_BUILTIN_CP", "bytes": cp_before[0][6], "sha256": cp_before[1]})
+                PH = "sdk-idna-repeat"
+                after = _b24(dl)
+                need(set(baseline) <= set(after) and all(after[path] == row for path, row in baseline.items()))
+                by_path = {str(path): label for label, _, path, _, _ in expected}
+                added = []
+                for path in sorted(set(after) - set(baseline)):
+                    need(path in by_path)
+                    stamp, digest = after[path]
+                    added.append({"role": by_path[path], "bytes": stamp[6], "sha256": digest})
+                need(len(added) <= 2 and all(after[str(path)] == held[name] for _, name, path, _, _ in expected))
+                need(after[cp] == cp_before and _b24(dl) == after and not _a5 and PROBE == 1)
+                sdk_unicode_repeat(frozen, unicode_binding)
+                need(sfile(_b11, dl, 64 * MIB) == cp_before)
+                return after, added, roles, unicode_binding
+
+
+            def validate_inert_transfer(receipt, counts):
+                """Fixed typed shape; never return archive paths or contents."""
+                need(
+                    type(receipt) is dict
+                    and set(receipt) == {
+                        "phase", "requestEntered", "headersAccepted", "created", "transfer", "framedEOF",
+                        "archiveVerified", "inertObserved", "inertReason", "networkClose", "fileClose",
+                        "inventory", "sha512", "sha256", "status",
+                    }
+                    and type(counts) is dict
+                    and set(counts) == {"DNS", "SOCKET", "CONNECT", "TLS", "MKDIR", "CREATE", "CHMOD"}
+                    and all(type(value) is int and value in (0, 1) for value in counts.values())
+                    and type(receipt["phase"]) is str
+                    and receipt["phase"] in {
+                        "preflight", "dns", "connect", "tls", "request", "headers", "stage",
+                        "transfer", "seal", "inert", "inert-verify", "complete",
+                    }
+                    and type(receipt["inertReason"]) is str
+                    and receipt["inertReason"] in t1_T2_REFUSALS | {
+                        "NOT_ENTERED", "INERT_UNKNOWN", "INERT_VERIFICATION_HOLD", "INERT_OBSERVED", "INERT_CLOSE_HOLD",
+                    }
+                    and type(receipt["transfer"]) is int
+                    and 0 <= receipt["transfer"] <= t1_CAP
+                    and all(
+                        type(receipt[key]) is bool
+                        for key in ("requestEntered", "headersAccepted", "created", "framedEOF", "archiveVerified",
+                                    "inertObserved", "networkClose", "fileClose")
+                    )
+                    and type(receipt["status"]) is str
+                    and receipt["status"] in ("CANDIDATE_INERT_ONLY", "HOLD")
+                    and (not receipt["headersAccepted"] or receipt["requestEntered"])
+                    and (not receipt["created"] or receipt["headersAccepted"])
+                    and (receipt["transfer"] == 0 or receipt["created"])
+                    and (not receipt["framedEOF"] or (receipt["created"] and receipt["transfer"] > 0))
+                    and (not receipt["archiveVerified"] or receipt["framedEOF"])
+                    and (not receipt["inertObserved"] or (receipt["archiveVerified"] and receipt["networkClose"]))
+                )
+                need(
+                    (receipt["sha512"] is None and receipt["sha256"] is None)
+                    or (
+                        receipt["archiveVerified"] and receipt["networkClose"]
+                        and receipt["sha512"] == t1_SHA512_EXPECTED
+                        and type(receipt["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])
+                    )
+                )
+                if receipt["status"] == "HOLD":
+                    need(receipt["inventory"] is None and receipt["phase"] != "complete")
+                    return False
+                need(
+                    receipt["phase"] == "complete" and receipt["inertReason"] == "INERT_OBSERVED"
+                    and 0 < receipt["transfer"] <= t1_CAP
+                    and all(receipt[key] for key in ("requestEntered", "headersAccepted", "created", "framedEOF",
+                                                    "archiveVerified", "inertObserved", "networkClose", "fileClose"))
+                    and receipt["sha512"] == t1_SHA512_EXPECTED and type(receipt["sha256"]) is str
+                    and all(value == 1 for value in counts.values())
+                )
+                inventory = receipt["inventory"]
+                need(
+                    type(inventory) is dict
+                    and set(inventory) == {"compressedBytes", "decodedBytes", "headers", "members", "counts",
+                                          "terms", "likelyTerms", "inventorySha256", "scope"}
+                    and inventory["scope"] == "INERT_STRUCTURE_NO_RIGHTS"
+                    and type(inventory["compressedBytes"]) is int and inventory["compressedBytes"] == receipt["transfer"]
+                    and type(inventory["decodedBytes"]) is int and 0 < inventory["decodedBytes"] <= t2_MAX_DECODED
+                    and type(inventory["headers"]) is int and 0 < inventory["headers"] <= t2_MAX_HEADERS
+                    and type(inventory["members"]) is int and 0 < inventory["members"] <= inventory["headers"]
+                    and type(inventory["likelyTerms"]) is int and 2 <= inventory["likelyTerms"] <= inventory["members"]
+                    and type(inventory["inventorySha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", inventory["inventorySha256"])
+                    and type(inventory["counts"]) is dict
+                    and set(inventory["counts"]) == {"FILE", "DIR", "HARD", "SYM", "LONGNAME", "LONGLINK"}
+                    and all(type(value) is int and 0 <= value <= inventory["headers"] for value in inventory["counts"].values())
+                    and sum(inventory["counts"].values()) == inventory["headers"]
+                    and sum(inventory["counts"][key] for key in ("FILE", "DIR", "HARD", "SYM")) == inventory["members"]
+                    and type(inventory["terms"]) is dict and set(inventory["terms"]) == {"LICENSE.txt", "ThirdPartyNotices.txt"}
+                )
+                for term in inventory["terms"].values():
+                    need(
+                        type(term) is dict and set(term) == {"bytes", "sha256"}
+                        and type(term["bytes"]) is int and 0 < term["bytes"] <= 16 * MIB
+                        and type(term["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", term["sha256"])
+                    )
+                return True
+
+
+            def main():
+                global PH, TRANSFER_AUDIT
+                _b19 = {0, 1, 2}
+                retire = []
+                _a3 = []
+                _b18 = None
+                close = False
+                _b20 = None
+                old_binding_diagnostic = None
+                transfer_receipt = None
+                transfer_counts = dict.fromkeys(("DNS", "SOCKET", "CONNECT", "TLS", "MKDIR", "CREATE", "CHMOD"), 0)
+                transfer_ok = False
+                transfer_invoked = False
+                post_repeat = False
+                try:
+                    _b21()
+                    PH = "startup-fds"
+                    _a10()
+                    PH = "limits"
+                    for role, cap in (
+                        (resource.RLIMIT_AS, 512 * MIB),
+                        (resource.RLIMIT_CPU, 45),
+                        (resource.RLIMIT_NOFILE, 64),
+                        (resource.RLIMIT_FSIZE, t1_CAP),
+                        (resource.RLIMIT_CORE, 0),
+                    ):
+                        soft, hard = resource.getrlimit(role)
+                        n = min(v for v in (soft, hard, cap) if v != resource.RLIM_INFINITY)
+                        resource.setrlimit(role, (n, n))
+                        need(resource.getrlimit(role) == (n, n))
+                    need(resource.getrlimit(resource.RLIMIT_FSIZE) == (t1_CAP, t1_CAP))
+                    dl = time.monotonic() + 120
+                    PH = "audit-registration"
+                    sys.addaudithook(audit)
+                    sys.audit("flitz.sdk_stock.audit_probe", "fixed", 1)
+                    need(PROBE == 1 and not _a5)
+
+                    def take(fd):
+                        need(fd >= 3 and fd not in _b19)
+                        _b19.add(fd)
+                        retire.append(fd)
+                        need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                        return fd
+
+                    PH = "base"
+                    base = _b4()
+                    basefd = take(os.open(BASE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC))
+                    bm = os.fstat(basefd)
+                    need((bm.st_dev, bm.st_ino, bm.st_mode, bm.st_uid, bm.st_gid) == base[BASE])
+                    PH = "special-stock"
+                    _a7 = set()
+                    for p, cap in _b14:
+                        anc = _b22(p)
+                        need(p.resolve(strict=True) == p)
+                        m = mark(p.lstat())
+                        need(
+                            stat.S_ISREG(m[2])
+                            and m[3:5] == (0, 0)
+                            and m[5] == 1
+                            and not m[2] & 0o7022
+                            and not access(p, os.W_OK)
+                            and 0 < m[6] <= cap
+                            and m[:2] not in _a7
+                        )
+                        fd = take(os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK))
+                        _a7.add(m[:2])
+                        _a0, raw = _b9(fd, p, m, dl)
+                        _b5(anc)
+                        _a3.append((p, fd, m, anc, _a0, raw))
+                    _a9(_b19)
+                    PH = "t"
+                    ca = _a3[0][5]
+                    stats = _b6(ca)
+                    PH = "stock-before"
+                    _b18 = _b24(dl)
+                    required = {
+                        str(_b11),
+                        "/usr/lib/python3.14/ssl.py",
+                        "/usr/lib/python3.14/http/client.py",
+                        "/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so",
+                    }
+                    need(required <= set(_b18) and sys.modules.get("ssl") is ssl and sys.modules.get("http.client") is http.client)
+                    PH = "controls"
+                    need(_b7() == 19 and _b6(ca) == stats)
+                    PH = "stock-repeat"
+                    need(_b24(dl) == _b18 and PROBE == 1 and not _a5)
+                    for p, fd, m, anc, _a0, raw in _a3:
+                        need(_b9(fd, p, m, dl) == (_a0, raw))
+                        _b5(anc)
+                    bm = os.fstat(basefd)
+                    need(_b4() == base and (bm.st_dev, bm.st_ino, bm.st_mode, bm.st_uid, bm.st_gid) == base[BASE])
+                    _a9(_b19)
+                    body = stable(_b18, [(p, m, _a0) for p, _, m, _, _a0, _ in _a3])
+                    PH = "old-stock-binding"
+                    old_binding_diagnostic = {
+                        "stockFiles": len(_b18),
+                        "stockBytes": sum(m[6] for m, _ in _b18.values()),
+                        "stableStockSHA256": body,
+                        "caStats": stats[0],
+                        "tlsMinimum": stats[1],
+                        "filesMatch": len(_b18) == 70,
+                        "bytesMatch": sum(m[6] for m, _ in _b18.values()) == 24278112,
+                        "stableMatch": body == "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662",
+                        "caMatch": stats[0] == {"x509": 112, "crl": 0, "x509_ca": 112},
+                        "tlsMatch": stats[1] == "SENTINEL_TLS12",
+                        "special": [
+                            {"role": role, "bytes": m[6], "sha256": digest}
+                            for role, (_, _, m, _, digest, _) in zip(("CA", "LOADER_CACHE", "OPENSSL_CONFIG"), _a3, strict=True)
+                        ],
+                    }
+                    need(
+                        len(_b18) == 70
+                        and sum(m[6] for m, _ in _b18.values()) == 24278112
+                        and body == "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
+                        and stats == ({"x509": 112, "crl": 0, "x509_ca": 112}, "SENTINEL_TLS12")
+                    )
+                    expanded, added, modules = expanded_sdk_stock(dl, _b18)
+                    for p, fd, m, anc, _a0, raw in _a3:
+                        need(_b9(fd, p, m, dl) == (_a0, raw))
+                        _b5(anc)
+                    bm = os.fstat(basefd)
+                    need(_b4() == base and (bm.st_dev, bm.st_ino, bm.st_mode, bm.st_uid, bm.st_gid) == base[BASE])
+                    _a9(_b19)
+                    _b21()
+                    PH = "expanded-final"
+                    need(_b24(dl) == expanded and not _a5 and PROBE == 1)
+                    expandedBody = stable(expanded, [(p, m, _a0) for p, _, m, _, _a0, _ in _a3])
+                    physical = hashlib.sha256(_b8(_b18)).hexdigest()
+                    _b20 = {
+                        "stockFiles": len(_b18),
+                        "stockBytes": sum(m[6] for m, _ in _b18.values()),
+                        "stableStockSHA256": body,
+                        "physicalStockSHA256": physical,
+                        "special": [
+                            {"role": role, "bytes": m[6], "sha256": _a0}
+                            for role, (_, _, m, _, _a0, _) in zip(("CA", "LOADER_CACHE", "OPENSSL_CONFIG"), _a3, strict=True)
+                        ],
+                        "caStats": stats[0],
+                        "tlsMinimum": stats[1],
+                        "opensslVersion": list(ssl.OPENSSL_VERSION_INFO),
+          FLITZ_DEVSKIM_SDK_CHILD_5: |2
+                        "controls": 19,
+                        "baseRepeat": True,
+                        "expandedFiles": len(expanded),
+                        "expandedBytes": sum(m[6] for m, _ in expanded.values()),
+                        "expandedStableSHA256": expandedBody,
+                        "newStockRoles": added,
+                        "fixedModuleRoles": modules,
+                        "dormantHelpers": "QUALIFIED_STATIC_SOURCE",
+                        "transportInvoked": False,
+                    }
+                    need(time.monotonic() < dl and PROBE == 1 and not _a5)
+                    PH = "transfer-stock-admission"
+                    need(
+                        len(expanded) == 70 and sum(m[6] for m, _ in expanded.values()) == 24278112
+                        and expandedBody == body == "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
+                        and not added and list(ssl.OPENSSL_VERSION_INFO) == [3, 5, 0, 5, 0]
+                        and modules == [
+                            {"role":"SOCKET","bytes":37275,"sha256":"6d223ec9cbaff437546a1bfadd8bfc5c8044a8e61962bf32f81d6eb9967787e4"},
+                            {"role":"IPADDRESS","bytes":81162,"sha256":"4cba28ab40dc34c685950535cf9adf6251bee5b63c82eed1f315d93853d4eaca"},
+                            {"role":"ZLIB_BUILTIN_CP","bytes":7468968,"sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"},
+                            {"role":"ZLIB_BUILTIN_LIBZ","bytes":121272,"sha256":"da78d3cbf7c96c9a8d2f6428c9e3e499488cb921673353a699478d12dea75e44"},
+                        ]
+                    )
+                    PH = "sdk-idna-context"
+                    observation, context = _b6(ca, retain_context=True)
+                    need(observation == stats and type(context) is ssl.SSLContext and not _a5 and PROBE == 1)
+                    need(_b24(dl) == expanded and _b4() == base)
+                    _a9(_b19)
+                    idna, idna_added, idna_modules, unicode_binding = sdk_idna_stock(dl, expanded, context)
+                    PH = "sdk-idna-final"
+                    need(
+                        TRANSFER_AUDIT is None and _b24(dl) == idna and _b4() == base
+                        and t1_identity(os.fstat(basefd)) == base[BASE] and not _a5 and PROBE == 1
+                    )
+                    for path, fd, stamp, ancestors, sha, raw in _a3:
+                        need(_b9(fd, path, stamp, dl) == (sha, raw))
+                        _b5(ancestors)
+                    need(_b6(ca) == stats and time.monotonic() < dl and not _a5 and PROBE == 1)
+                    _a9(_b19)
+                    _b21()
+                    sdk_unicode_repeat(sys.modules.get("_frozen_importlib"), unicode_binding)
+                    need(sfile(_b11, dl, 64 * MIB) == idna[str(_b11)])
+                    _b20.update({
+                        "sdkIdnaFiles": len(idna), "sdkIdnaBytes": sum(row[0][6] for row in idna.values()),
+                        "sdkIdnaStableSHA256": stable(idna, [(p, m, digest) for p, _, m, _, digest, _ in _a3]),
+                        "sdkIdnaAdded": idna_added, "sdkIdnaRoles": idna_modules,
+                    })
+                    PH = "sdk-idna-complete"
+                    post_repeat = True
+                except Exception:
+                    _b20 = None
+                finally:
+                    close = True
+                    for fd in reversed(retire):
+                        _b19.discard(fd)
+                        try:
+                            os.close(fd)
+                            need(_a11(fd))
+                        except (Hold, OSError):
+                            close = False
+                    try:
+                        _a9({0, 1, 2})
+                    except (Hold, OSError):
+                        close = False
+                    close = close and _b19 == {0, 1, 2}
+                ok = close and not _a5 and post_repeat and _b20 is not None and TRANSFER_AUDIT is None
+                if not ok:
+                    _b20 = None
+                r = {
+                    "state": "OBSERVED_SDK_IDNA_STOCK_ONLY" if ok else "HOLD",
+                    "phase": "complete" if ok else PH,
+                    "stock": _b20, "stockRepeat": _b20 is not None, "knownLocalClose": close,
+                    "auditProbe": PROBE, "fdClasses": _b16, "fdRetired": _a4,
+                    "publisherSHA512": _a8, "requestEntered": False, "headersAccepted": False,
+                    "created": False, "transfer": 0, "transferAudit": transfer_counts,
+                    "transferReceipt": None, "transferDiagnostic": None, "sdkBody": "NO",
+                    "sdkExecute": "NO", "network": "NO", "rights": "UNASSESSED",
+                    "loaderAuthority": "UNASSESSED", "successor": "NO",
+                }
+                if PH == "old-stock-binding" and _b20 is None and close and not _a5 and old_binding_diagnostic is not None:
+                    r["oldBindingDiagnostic"] = old_binding_diagnostic
+                if PH == "expanded-spec" and _b20 is None and close and not _a5:
+                    r["expandedSpecDiagnostic"] = {
+                        "role": SPEC_ROLE, "predicate": SPEC_DETAIL, "observedClass": SPEC_CLASS,
+                    }
+                print(
+                    "FLITZ_DEVSKIM_HOSTED_SDK_IDNA_STOCK_R1 "
+                    + json.dumps(r, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
+                    flush=True,
+                )
+                return 0 if ok else 78
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
+          FLITZ_DEVSKIM_SDK_PARENT_1: |2
+            """Held exact SDK T1/T2 source transport; no SDK body execution or successor.
+
+            The direct child alone owns the separately authorized exact publisher request.
+            No raw stdout/stderr or unvalidated child receipt is exported. Parent transport
+            is not a supplier, loader, redistribution, or process-isolation proof.
+            """
+
+            import contextlib
+            import errno
+            import fcntl
+            import hashlib
+            import json
+            import os
+            import re
+            import select
+            import signal
+            import stat
+            import subprocess
+            import sys
+            import time
+            from pathlib import Path
+
+            MIB = 1024**2
+            PYTHON = Path("/usr/bin/python3.14")
+            PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
+            BASE = Path("/home/runner/work/_temp")
+            SOURCE_PIN = (81711, "97929fc4674ab510dac00f5bb9809d39f514c752dc3a87e3539465b08ea59525")
+            SOURCE_NAME = "source.py"
+            STAGE = re.compile(r"flitz-sdk-t1-t2-watchdog-[A-Za-z0-9]{6,12}")
+            READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
+            DIRECTORY = READ | os.O_DIRECTORY
+            ENV = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": "/nonexistent",
+                "TMPDIR": "/nonexistent",
+                "LANG": "C.UTF-8",
+                "LC_ALL": "C.UTF-8",
+            }
+            PREFIX = b"FLITZ_DEVSKIM_HOSTED_SDK_IDNA_STOCK_R1 "
+            OUT_CAP = 65536
+            ERR_CAP = 4096
+            WALL_SECONDS = 150
+            RETIRE_SECONDS = 5
+            WAIT_FLAGS = os.WEXITED | os.WNOHANG | os.WNOWAIT
+            AUDIT_KEYS = frozenset({"DNS", "SOCKET", "CONNECT", "TLS", "MKDIR", "CREATE", "CHMOD"})
+            CHILD_PHASES = frozenset(
+                {
+                    "startup", "startup-context", "startup-python", "startup-identity", "startup-env", "startup-apis",
+                    "startup-caps", "startup-threads", "startup-fds", "limits", "audit-registration", "base", "special-stock",
+                    "t", "t0", "t1", "t2", "v", "v0", "v1", "v2", "vx", "h", "h1", "h0", "hx", "m", "ms-set", "m-final",
+                    "t4", "t5", "stock-before", "controls", "stock-repeat", "old-stock-binding", "expanded-importer",
+                    "expanded-spec", "expanded-import", "expanded-roster", "expanded-repeat", "expanded-final",
+                    "transfer-stock-admission", "transfer-context", "transfer", "transfer-post-repeat", "transfer-hold",
+                    "transfer-complete", "complete", "sdk-idna-context", "sdk-idna-spec",
+                    "sdk-idna-import", "sdk-idna-repeat", "sdk-idna-final", "sdk-idna-complete",
+                }
+            )
+            CHILD_FIELDS = frozenset(
+                {
+                    "state", "phase", "stock", "stockRepeat", "knownLocalClose", "auditProbe", "fdClasses", "fdRetired",
+                    "publisherSHA512", "requestEntered", "headersAccepted", "created", "transfer", "transferAudit",
+                    "transferReceipt", "transferDiagnostic", "sdkBody", "sdkExecute", "network", "rights",
+                    "loaderAuthority", "successor",
+                }
+            )
+            t1_CAP = 512 * MIB
+            t2_MAX_DECODED = 2 * 1024 * MIB
+            t2_MAX_HEADERS = 65536
+            t1_SHA512_EXPECTED = (
+                "04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f"
+                "3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5"
+            )
+            t1_T2_REFUSALS = frozenset(
+                (
+                    "COMPRESSED_BOUND",
+                    "COMPRESSED_EXTENT",
+                    "COMPRESSED_SHORT",
+                    "DEADLINE",
+                    "DECODED_BOUND",
+                    "DIR_GEOMETRY",
+                    "FIELD_NUL_PADDING",
+                    "FILE_BOUND",
+                    "GNU_ATIME",
+                    "GNU_CONTROL",
+                    "GNU_CONTROL_DUPLICATE",
+                    "GNU_CONTROL_NUL",
+                    "GNU_CTIME",
+                    "GNU_EXTENSION",
+                    "GNU_ORPHAN",
+                    "GZIP_INCOMPLETE",
+                    "GZIP_INVALID",
+                    "GZIP_PROGRESS",
+                    "GZIP_TRAILING",
+                    "HEADER_BOUND",
+                    "LINK_ABSENT",
+                    "LINK_CHAIN",
+                    "LINK_GEOMETRY",
+                    "LONG_CONTROL_BOUND",
+                    "PATH_ALIAS",
+                    "PATH_BOUND",
+                    "PATH_COMPONENT",
+                    "PATH_DEPTH",
+                    "PATH_DUPLICATE",
+                    "PATH_INDEX_BOUND",
+                    "PATH_LEAF_PARENT",
+                    "READ_BOUND",
+                    "TAR_ALIGNMENT",
+                    "TAR_CHECKSUM",
+                    "TAR_DEVICE",
+                    "TAR_END",
+                    "TAR_GID",
+                    "TAR_HEADER",
+                    "TAR_HEADER_TAIL",
+                    "TAR_MAGIC",
+                    "TAR_MODE",
+                    "TAR_MTIME",
+                    "TAR_PADDING",
+                    "TAR_SHORT",
+                    "TAR_SPECIAL_MODE",
+                    "TAR_TRAILING",
+                    "TAR_TYPE",
+                    "TAR_UID",
+                    "TERMS_GEOMETRY",
+                    "TERMS_MISSING",
+                    "UNEXPECTED_LINK",
+                )
+            )
+
+
+
+            class Hold(ValueError):
+                """Fixed refusal; never carry caller text."""
+
+
+            class CloseHold(Hold):
+                """Sticky unknown local close."""
+
+
+            class DirectUnknown(Hold):
+                """Sticky unknown direct-child relationship or retirement."""
+
+
+            def need(ok):
+                if not ok:
+                    raise Hold()
+
+
+            def mark(row):
+                return (
+                    row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink, row.st_size,
+                    row.st_mtime_ns, row.st_ctime_ns,
+                )
+
+
+            def closed(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as error:
+                    return error.errno == errno.EBADF
+                return False
+
+
+            def close_fd(fd):
+                try:
+                    os.close(fd)
+                    return closed(fd)
+                except OSError:
+                    return False
+
+
+            def close_pipe(stream):
+                try:
+                    fd = stream.fileno()
+                    stream.close()
+                    return closed(fd)
+                except (OSError, ValueError):
+                    return False
+
+
+            def enumerate_fds(cap):
+                names = []
+                with os.scandir("/proc/self/fd") as rows:
+                    for row in rows:
+                        need(len(names) < cap and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
+                        names.append(int(row.name))
+                need(len(names) == len(set(names)))
+                result = {}
+                vanished = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd >= 3)
+                        vanished += 1
+                    else:
+                        result[fd] = flags, mark(os.fstat(fd))
+                need(vanished <= 1 and {0, 1, 2} <= result.keys())
+                return result
+
+
+            def retire_inherited():
+                rows = enumerate_fds(32)
+                extra = {fd: value for fd, value in rows.items() if fd >= 3}
+                counts = {"FIFO": 0, "REG": 0}
+                for flags, stamp in extra.values():
+                    need(flags == 0)
+                    kind = stat.S_IFMT(stamp[2])
+                    need(kind in (stat.S_IFIFO, stat.S_IFREG))
+                    counts["FIFO" if kind == stat.S_IFIFO else "REG"] += 1
+                need(not extra or counts in ({"FIFO": 2, "REG": 0}, {"FIFO": 2, "REG": 1}))
+                need(enumerate_fds(32) == rows)
+                for fd, (flags, stamp) in sorted(extra.items(), reverse=True):
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == flags and mark(os.fstat(fd)) == stamp)
+                    if not close_fd(fd):
+                        raise CloseHold()
+                need(set(enumerate_fds(4)) == {0, 1, 2})
+                return counts
+
+
+            def startup():
+                need(
+                    len(sys.argv) == 2 and sys.argv[0] == "-" and Path.cwd() == Path("/")
+                    and sys.platform == "linux" and os.uname().machine == "x86_64"
+                    and sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4)
+                    and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                    and sys.flags.dont_write_bytecode and sys.flags.optimize == 0
+                    and sys.executable == str(PYTHON) and os.readlink("/proc/self/exe") == str(PYTHON)
+                    and dict(os.environ) == ENV
+                    and os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid()
+                    and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL
+                    and hasattr(os, "P_PIDFD") and hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal")
+                )
+                need(sys.path == ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"])
+                with Path("/proc/self/status").open("rb") as stream:
+                    raw = stream.read(16385)
+                need(len(raw) <= 16384 and re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                with os.scandir("/proc/self/task") as rows:
+                    names = []
+                    for row in rows:
+                        need(len(names) < 1)
+                        names.append(row.name)
+                    need(names == [str(os.getpid())])
+                path = Path(sys.argv[1])
+                need(str(path) == sys.argv[1] and path.parent == BASE and STAGE.fullmatch(path.name))
+                return path
+
+
+            def chain(path, owner_allowed):
+                result = []
+                uidgid = (os.getuid(), os.getgid())
+                for item in reversed((path, *path.parents)):
+                    st = item.lstat()
+                    need(
+                        stat.S_ISDIR(st.st_mode) and not st.st_mode & 0o7022 and st.st_nlink >= 1
+                        and (st.st_uid, st.st_gid) in (((0, 0), uidgid) if owner_allowed else ((0, 0),))
+                        and item.resolve(strict=True) == item and os.access(item, os.X_OK, effective_ids=True)
+                        and (owner_allowed or not os.access(item, os.W_OK, effective_ids=True))
+                    )
+                    result.append((item, mark(st)[:5]))
+                return tuple(result)
+
+
+            def read_exact_fd(fd, stamp, pin, deadline):
+                need(mark(os.fstat(fd)) == stamp and stamp[6] == pin[0])
+                body = bytearray()
+                while len(body) < stamp[6]:
+                    need(time.monotonic() < deadline)
+                    block = os.pread(fd, min(65536, stamp[6] - len(body)), len(body))
+                    need(type(block) is bytes and 0 < len(block) <= stamp[6] - len(body))
+                    body.extend(block)
+                need(os.pread(fd, 1, len(body)) == b"" and mark(os.fstat(fd)) == stamp)
+                need(hashlib.sha256(body).hexdigest() == pin[1])
+                return bytes(body)
+
+
+            def stock_python(deadline):
+                parents = chain(PYTHON.parent, False)
+                stamp = mark(PYTHON.lstat())
+                need(
+                    stat.S_ISREG(stamp[2]) and stamp[3:5] == (0, 0) and stamp[5] == 1
+                    and not stamp[2] & 0o7022 and stamp[2] & 0o111 and not os.access(PYTHON, os.W_OK, effective_ids=True)
+                    and PYTHON.resolve(strict=True) == PYTHON and stamp[6] == PYTHON_PIN[0]
+                )
+                fd = os.open(PYTHON, READ)
+                try:
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    read_exact_fd(fd, stamp, PYTHON_PIN, deadline)
+                    need(mark(PYTHON.lstat()) == stamp and chain(PYTHON.parent, False) == parents)
+                finally:
+                    if not close_fd(fd):
+                        raise CloseHold()
+                return parents, stamp
+
+
+            def source_stage(path, owned, deadline):
+                parents = chain(BASE, True)
+                base_stat = BASE.lstat()
+                need((base_stat.st_uid, base_stat.st_gid) == (os.getuid(), os.getgid()))
+                owned[0] = os.open(BASE, DIRECTORY)
+                need(mark(os.fstat(owned[0]))[:5] == mark(base_stat)[:5])
+                owned[1] = os.open(path.name, DIRECTORY, dir_fd=owned[0])
+                stage_stamp = mark(os.fstat(owned[1]))
+                need(
+                    stage_stamp == mark(path.lstat()) and stat.S_IMODE(stage_stamp[2]) == 0o700
+                    and stage_stamp[3:5] == (os.getuid(), os.getgid()) and stage_stamp[5] >= 1
+                )
+                with os.scandir(owned[1]) as rows:
+                    names = []
+                    for row in rows:
+                        need(len(names) < 1)
+                        names.append(row.name)
+                    need(names == [SOURCE_NAME])
+                owned[2] = os.open(SOURCE_NAME, READ, dir_fd=owned[1])
+                stamp = mark(os.fstat(owned[2]))
+                need(
+                    stat.S_ISREG(stamp[2]) and stat.S_IMODE(stamp[2]) == 0o400
+                    and stamp[3:5] == (os.getuid(), os.getgid()) and stamp[5] == 1
+                    and stamp == mark((path / SOURCE_NAME).lstat())
+                    and all(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC for fd in owned)
+                )
+                body = read_exact_fd(owned[2], stamp, SOURCE_PIN, deadline)
+                repeat_source(path, owned, parents, stage_stamp, stamp, body, deadline)
+                return parents, stage_stamp, stamp, body
+
+
+            def repeat_source(path, owned, parents, stage_stamp, stamp, body, deadline):
+                need(
+                    chain(BASE, True) == parents and mark(os.fstat(owned[0]))[:5] == mark(BASE.lstat())[:5]
+                    and mark(os.fstat(owned[1])) == stage_stamp == mark(path.lstat())
+                    and mark(os.stat(path.name, dir_fd=owned[0], follow_symlinks=False)) == stage_stamp
+                    and mark(os.fstat(owned[2])) == stamp == mark((path / SOURCE_NAME).lstat())
+                    and mark(os.stat(SOURCE_NAME, dir_fd=owned[1], follow_symlinks=False)) == stamp
+                )
+                with os.scandir(owned[1]) as rows:
+                    names = []
+                    for row in rows:
+                        need(len(names) < 1)
+                        names.append(row.name)
+                    need(names == [SOURCE_NAME])
+                need(read_exact_fd(owned[2], stamp, SOURCE_PIN, deadline) == body)
+
+
+            def child_status(child, pidfd):
+                try:
+                    value = os.waitid(os.P_PIDFD, pidfd, WAIT_FLAGS)
+                except OSError:
+                    raise DirectUnknown() from None
+                if value is not None and (
+                    value.si_pid != child.pid or value.si_code not in (os.CLD_EXITED, os.CLD_KILLED, os.CLD_DUMPED)
+                ):
+                    raise DirectUnknown()
+                return value
+
+
+            def reap_exact(child, value, deadline):
+                if value is None or time.monotonic() >= deadline:
+                    raise DirectUnknown()
+                expected = value.si_status if value.si_code == os.CLD_EXITED else -value.si_status
+                if type(expected) is not int:
+                    raise DirectUnknown()
+                try:
+                    rc = child.wait(timeout=max(0.001, deadline - time.monotonic()))
+                except (OSError, subprocess.TimeoutExpired):
+                    raise DirectUnknown() from None
+                if rc != expected:
+                    raise DirectUnknown()
+                return rc
+
+
+            def await_status(child, pidfd, deadline):
+                while time.monotonic() < deadline:
+                    status = child_status(child, pidfd)
+                    if status is not None:
+                        return status
+                    time.sleep(min(0.02, max(0, deadline - time.monotonic())))
+                return None
+
+
+            def retire_direct(child, pidfd, force):
+                """Known direct PIDFD only. No process group, numeric signal, or second attempt."""
+                deadline = time.monotonic() + RETIRE_SECONDS
+                status = child_status(child, pidfd)
+                if status is None and force:
+                    with contextlib.suppress(ProcessLookupError):
+                        signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+                if status is None:
+                    status = await_status(child, pidfd, deadline)
+                return reap_exact(child, status, deadline)
+
+
+            def direct(body):
+                """One bounded child; capture is private and no candidate output is evaluated."""
+                receipt = {
+                    "created": False, "retired": False, "dualEOF": False, "inputComplete": False,
+                    "knownClose": True, "cause": "NOT_ENTERED", "rc": None, "stdoutBytes": 0, "stderrBytes": 0,
+                }
+                child = None
+                pidfd = None
+                pipes = [None, None, None]
+                out = bytearray()
+                err = bytearray()
+                sent = 0
+                eof = set()
+                known_close = True
+                relationship = False
+                deadline = time.monotonic() + WALL_SECONDS
+                try:
+                    receipt["cause"] = "CREATE"
+                    child = subprocess.Popen(
+                        (str(PYTHON), "-I", "-S", "-B", "-u", "-"),
+                        cwd="/", env=ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        shell=False, close_fds=True, bufsize=0,
+                    )
+                    receipt["created"] = True
+                    pipes[0] = child.stdin
+                    pipes[1] = child.stdout
+                    pipes[2] = child.stderr
+                    need(all(p is not None for p in pipes))
+                    pidfd = os.pidfd_open(child.pid, 0)
+                    need(fcntl.fcntl(pidfd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    # A successful P_PIDFD waitid, even when returning no exited status,
+                    # establishes the direct-child relationship before any future signal.
+                    child_status(child, pidfd)
+                    relationship = True
+                    poller = select.poll()
+                    descriptors = {}
+                    for role, stream in enumerate(pipes):
+                        fd = stream.fileno()
+                        need(fd not in descriptors)
+                        descriptors[fd] = role
+                        os.set_blocking(fd, False)
+                        poller.register(fd, (select.POLLOUT if role == 0 else select.POLLIN) | select.POLLHUP | select.POLLERR)
+                    receipt["cause"] = "TRANSPORT"
+                    while descriptors:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            receipt["cause"] = "DEADLINE"
+                            break
+                        for fd, _event in poller.poll(max(1, min(250, int(remaining * 1000)))):
+                            need(fd in descriptors)
+                            role = descriptors[fd]
+                            finished = False
+                            if role == 0:
+                                try:
+                                    count = os.write(fd, body[sent : sent + 65536])
+                                    need(type(count) is int and 0 < count <= len(body) - sent)
+                                    sent += count
+                                    finished = sent == len(body)
+                                except BlockingIOError:
+                                    continue
+                                except BrokenPipeError:
+                                    finished = True
+                            else:
+                                target, cap = (out, OUT_CAP) if role == 1 else (err, ERR_CAP)
+                                try:
+                                    data = os.read(fd, min(65536, cap + 1 - len(target)))
+                                except BlockingIOError:
+                                    continue
+                                if data:
+                                    target.extend(data)
+                                    if len(target) > cap:
+                                        receipt["cause"] = "OUTPUT_CAP"
+                                        raise Hold()
+                                else:
+                                    eof.add(role)
+                                    finished = True
+                            if finished:
+                                poller.unregister(fd)
+                                del descriptors[fd]
+                                stream, pipes[role] = pipes[role], None
+                                known_close = close_pipe(stream) and known_close
+                                need(known_close)
+                    receipt["inputComplete"] = sent == len(body)
+                    receipt["dualEOF"] = eof == {1, 2}
+                    status = await_status(child, pidfd, deadline)
+                    if status is None:
+                        receipt["cause"] = "DEADLINE"
+                    else:
+                        receipt["rc"] = reap_exact(child, status, deadline + RETIRE_SECONDS)
+                        receipt["retired"] = True
+                        if receipt["inputComplete"] and receipt["dualEOF"] and known_close:
+                            receipt["cause"] = "NATURAL"
+                except DirectUnknown:
+                    relationship = False
+                    receipt["cause"] = "RETIRE_UNKNOWN"
+                except (Hold, OSError, ValueError, subprocess.TimeoutExpired):
+                    if child is None:
+                        known_close = False
+                except Exception:
+                    known_close = False
+                    receipt["cause"] = "TRANSPORT_UNKNOWN"
+                finally:
+                    if child is not None and pidfd is not None and relationship and not receipt["retired"]:
+                        try:
+                            receipt["rc"] = retire_direct(child, pidfd, True)
+                            receipt["retired"] = True
+                        except (Hold, OSError, ValueError, subprocess.TimeoutExpired):
+                            receipt["cause"] = "RETIRE_UNKNOWN"
+                    elif child is not None and not receipt["retired"]:
+                        receipt["cause"] = "RETIRE_UNKNOWN"
+                    for role in reversed(range(len(pipes))):
+                        stream, pipes[role] = pipes[role], None
+                        if stream is not None:
+                            known_close = close_pipe(stream) and known_close
+                    if pidfd is not None:
+                        known_close = close_fd(pidfd) and known_close
+                receipt["knownClose"] = known_close
+                receipt["inputComplete"] = sent == len(body)
+                receipt["dualEOF"] = eof == {1, 2}
+                receipt["stdoutBytes"] = len(out)
+                receipt["stderrBytes"] = len(err)
+                return receipt, bytes(out), bytes(err)
+
+
+            def strict_pairs(pairs):
+                result = {}
+                for key, value in pairs:
+                    need(type(key) is str and key not in result)
+                    result[key] = value
+                return result
+
+
+            def reject_constant(_value):
+                raise Hold()
+
+
+            def validate_inert_transfer(receipt, counts):
+                """Fixed typed shape; never return archive paths or contents."""
+                need(
+                    type(receipt) is dict
+                    and set(receipt) == {
+                        "phase", "requestEntered", "headersAccepted", "created", "transfer", "framedEOF",
+          FLITZ_DEVSKIM_SDK_PARENT_2: |2
+                        "archiveVerified", "inertObserved", "inertReason", "networkClose", "fileClose",
+                        "inventory", "sha512", "sha256", "status",
+                    }
+                    and type(counts) is dict
+                    and set(counts) == {"DNS", "SOCKET", "CONNECT", "TLS", "MKDIR", "CREATE", "CHMOD"}
+                    and all(type(value) is int and value in (0, 1) for value in counts.values())
+                    and type(receipt["phase"]) is str
+                    and receipt["phase"] in {
+                        "preflight", "dns", "connect", "tls", "request", "headers", "stage",
+                        "transfer", "seal", "inert", "inert-verify", "complete",
+                    }
+                    and type(receipt["inertReason"]) is str
+                    and receipt["inertReason"] in t1_T2_REFUSALS | {
+                        "NOT_ENTERED", "INERT_UNKNOWN", "INERT_VERIFICATION_HOLD", "INERT_OBSERVED", "INERT_CLOSE_HOLD",
+                    }
+                    and type(receipt["transfer"]) is int
+                    and 0 <= receipt["transfer"] <= t1_CAP
+                    and all(
+                        type(receipt[key]) is bool
+                        for key in ("requestEntered", "headersAccepted", "created", "framedEOF", "archiveVerified",
+                                    "inertObserved", "networkClose", "fileClose")
+                    )
+                    and type(receipt["status"]) is str
+                    and receipt["status"] in ("CANDIDATE_INERT_ONLY", "HOLD")
+                    and (not receipt["headersAccepted"] or receipt["requestEntered"])
+                    and (not receipt["created"] or receipt["headersAccepted"])
+                    and (receipt["transfer"] == 0 or receipt["created"])
+                    and (not receipt["framedEOF"] or (receipt["created"] and receipt["transfer"] > 0))
+                    and (not receipt["archiveVerified"] or receipt["framedEOF"])
+                    and (not receipt["inertObserved"] or (receipt["archiveVerified"] and receipt["networkClose"]))
+                )
+                need(
+                    (receipt["sha512"] is None and receipt["sha256"] is None)
+                    or (
+                        receipt["archiveVerified"] and receipt["networkClose"]
+                        and receipt["sha512"] == t1_SHA512_EXPECTED
+                        and type(receipt["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", receipt["sha256"])
+                    )
+                )
+                if receipt["status"] == "HOLD":
+                    need(receipt["inventory"] is None and receipt["phase"] != "complete")
+                    return False
+                need(
+                    receipt["phase"] == "complete" and receipt["inertReason"] == "INERT_OBSERVED"
+                    and 0 < receipt["transfer"] <= t1_CAP
+                    and all(receipt[key] for key in ("requestEntered", "headersAccepted", "created", "framedEOF",
+                                                    "archiveVerified", "inertObserved", "networkClose", "fileClose"))
+                    and receipt["sha512"] == t1_SHA512_EXPECTED and type(receipt["sha256"]) is str
+                    and all(value == 1 for value in counts.values())
+                )
+                inventory = receipt["inventory"]
+                need(
+                    type(inventory) is dict
+                    and set(inventory) == {"compressedBytes", "decodedBytes", "headers", "members", "counts",
+                                          "terms", "likelyTerms", "inventorySha256", "scope"}
+                    and inventory["scope"] == "INERT_STRUCTURE_NO_RIGHTS"
+                    and type(inventory["compressedBytes"]) is int and inventory["compressedBytes"] == receipt["transfer"]
+                    and type(inventory["decodedBytes"]) is int and 0 < inventory["decodedBytes"] <= t2_MAX_DECODED
+                    and type(inventory["headers"]) is int and 0 < inventory["headers"] <= t2_MAX_HEADERS
+                    and type(inventory["members"]) is int and 0 < inventory["members"] <= inventory["headers"]
+                    and type(inventory["likelyTerms"]) is int and 2 <= inventory["likelyTerms"] <= inventory["members"]
+                    and type(inventory["inventorySha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", inventory["inventorySha256"])
+                    and type(inventory["counts"]) is dict
+                    and set(inventory["counts"]) == {"FILE", "DIR", "HARD", "SYM", "LONGNAME", "LONGLINK"}
+                    and all(type(value) is int and 0 <= value <= inventory["headers"] for value in inventory["counts"].values())
+                    and sum(inventory["counts"].values()) == inventory["headers"]
+                    and sum(inventory["counts"][key] for key in ("FILE", "DIR", "HARD", "SYM")) == inventory["members"]
+                    and type(inventory["terms"]) is dict and set(inventory["terms"]) == {"LICENSE.txt", "ThirdPartyNotices.txt"}
+                )
+                for term in inventory["terms"].values():
+                    need(
+                        type(term) is dict and set(term) == {"bytes", "sha256"}
+                        and type(term["bytes"]) is int and 0 < term["bytes"] <= 16 * MIB
+                        and type(term["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", term["sha256"])
+                    )
+                return True
+
+
+
+            SDK_IDNA_ROLES = ("IDNA", "STRINGPREP", "UNICODEDATA_BUILTIN_CP")
+            SDK_IDNA_ADD_ORDER = ("IDNA", "STRINGPREP")
+            SDK_BASE_STOCK_SHA = "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
+            SDK_BASE_MODULES = [
+                {"role":"SOCKET","bytes":37275,"sha256":"6d223ec9cbaff437546a1bfadd8bfc5c8044a8e61962bf32f81d6eb9967787e4"},
+                {"role":"IPADDRESS","bytes":81162,"sha256":"4cba28ab40dc34c685950535cf9adf6251bee5b63c82eed1f315d93853d4eaca"},
+                {"role":"ZLIB_BUILTIN_CP","bytes":7468968,"sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"},
+                {"role":"ZLIB_BUILTIN_LIBZ","bytes":121272,"sha256":"da78d3cbf7c96c9a8d2f6428c9e3e499488cb921673353a699478d12dea75e44"},
+            ]
+
+
+            def sdk_stock_rows(rows, labels):
+                need(type(rows) is list and len(rows) <= len(labels))
+                seen = []
+                for row in rows:
+                    need(type(row) is dict and set(row) == {"role", "bytes", "sha256"})
+                    need(
+                        type(row["role"]) is str and row["role"] in labels and row["role"] not in seen
+                        and type(row["bytes"]) is int and 0 < row["bytes"] <= 64 * MIB
+                        and type(row["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+                    )
+                    seen.append(row["role"])
+                need(seen == [label for label in labels if label in seen])
+                return seen
+
+
+            def sdk_idna_projection(stock):
+                need(type(stock) is dict and set(stock) == {
+                    "stockFiles", "stockBytes", "stableStockSHA256", "physicalStockSHA256", "special",
+                    "caStats", "tlsMinimum", "opensslVersion", "controls", "baseRepeat",
+                    "expandedFiles", "expandedBytes", "expandedStableSHA256", "newStockRoles",
+                    "fixedModuleRoles", "dormantHelpers", "transportInvoked",
+                    "sdkIdnaFiles", "sdkIdnaBytes", "sdkIdnaStableSHA256", "sdkIdnaAdded", "sdkIdnaRoles",
+                })
+                need(
+                    type(stock["stockFiles"]) is int and stock["stockFiles"] == 70
+                    and type(stock["stockBytes"]) is int and stock["stockBytes"] == 24278112
+                    and stock["stableStockSHA256"] == stock["expandedStableSHA256"] == SDK_BASE_STOCK_SHA
+                    and type(stock["physicalStockSHA256"]) is str and re.fullmatch(r"[a-f0-9]{64}", stock["physicalStockSHA256"])
+                    and type(stock["expandedFiles"]) is int and stock["expandedFiles"] == 70
+                    and type(stock["expandedBytes"]) is int and stock["expandedBytes"] == 24278112
+                    and stock["newStockRoles"] == [] and stock["fixedModuleRoles"] == SDK_BASE_MODULES
+                    and type(stock["controls"]) is int and stock["controls"] == 19 and stock["baseRepeat"] is True
+                    and stock["dormantHelpers"] == "QUALIFIED_STATIC_SOURCE" and stock["transportInvoked"] is False
+                    and stock["caStats"] == {"x509": 112, "crl": 0, "x509_ca": 112}
+                    and all(type(value) is int for value in stock["caStats"].values())
+                    and stock["tlsMinimum"] == "SENTINEL_TLS12"
+                    and stock["opensslVersion"] == [3, 5, 0, 5, 0] and all(type(value) is int for value in stock["opensslVersion"])
+                )
+                need(sdk_stock_rows(stock["special"], ("CA", "LOADER_CACHE", "OPENSSL_CONFIG"))
+                     == ["CA", "LOADER_CACHE", "OPENSSL_CONFIG"])
+                need(sdk_stock_rows(stock["fixedModuleRoles"], tuple(row["role"] for row in SDK_BASE_MODULES))
+                     == [row["role"] for row in SDK_BASE_MODULES])
+                need(sdk_stock_rows(stock["sdkIdnaRoles"], SDK_IDNA_ROLES) == list(SDK_IDNA_ROLES))
+                added = sdk_stock_rows(stock["sdkIdnaAdded"], SDK_IDNA_ADD_ORDER)
+                by_name = {row["role"]: row for row in stock["sdkIdnaRoles"]}
+                need(by_name["UNICODEDATA_BUILTIN_CP"] == {**SDK_BASE_MODULES[2], "role": "UNICODEDATA_BUILTIN_CP"})
+                need(all(row == by_name[row["role"]] for row in stock["sdkIdnaAdded"]))
+                need(
+                    type(stock["sdkIdnaFiles"]) is int and stock["sdkIdnaFiles"] == 70 + len(added)
+                    and type(stock["sdkIdnaBytes"]) is int
+                    and stock["sdkIdnaBytes"] == 24278112 + sum(row["bytes"] for row in stock["sdkIdnaAdded"])
+                    and type(stock["sdkIdnaStableSHA256"]) is str and re.fullmatch(r"[a-f0-9]{64}", stock["sdkIdnaStableSHA256"])
+                    and (stock["sdkIdnaStableSHA256"] == SDK_BASE_STOCK_SHA) == (not added)
+                )
+                return {key: stock[key] for key in ("sdkIdnaFiles", "sdkIdnaBytes", "sdkIdnaStableSHA256",
+                                                    "sdkIdnaAdded", "sdkIdnaRoles")}
+
+
+            def child_projection(stdout, stderr, direct_result):
+                need(
+                    direct_result["cause"] == "NATURAL" and direct_result["created"] is True
+                    and direct_result["retired"] is True and direct_result["dualEOF"] is True
+                    and direct_result["inputComplete"] is True and direct_result["knownClose"] is True
+                    and type(direct_result["rc"]) is int and direct_result["rc"] in (0, 78) and stderr == b""
+                    and direct_result["stdoutBytes"] == len(stdout) and direct_result["stderrBytes"] == 0
+                    and type(stdout) is bytes and 0 < len(stdout) <= OUT_CAP
+                    and stdout.startswith(PREFIX) and stdout.endswith(b"\n") and stdout.count(b"\n") == 1
+                )
+                raw = stdout[len(PREFIX) : -1]
+                result = json.loads(raw.decode("ascii"), object_pairs_hook=strict_pairs, parse_constant=reject_constant)
+                need(type(result) is dict and CHILD_FIELDS <= set(result))
+                need(set(result) - CHILD_FIELDS <= {"oldBindingDiagnostic", "expandedSpecDiagnostic"})
+                need(json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") == raw)
+                counts = result["transferAudit"]
+                need(
+                    type(counts) is dict and set(counts) == AUDIT_KEYS
+                    and all(type(value) is int and value == 0 for value in counts.values())
+                    and result["state"] in ("OBSERVED_SDK_IDNA_STOCK_ONLY", "HOLD")
+                    and type(result["phase"]) is str and result["phase"] in CHILD_PHASES
+                    and result["publisherSHA512"] == t1_SHA512_EXPECTED
+                    and type(result["stockRepeat"]) is bool and type(result["knownLocalClose"]) is bool
+                    and type(result["auditProbe"]) is int and result["auditProbe"] in (0, 1)
+                    and result["requestEntered"] is False and result["headersAccepted"] is False and result["created"] is False
+                    and type(result["transfer"]) is int and result["transfer"] == 0
+                    and result["transferReceipt"] is None and result["transferDiagnostic"] is None
+                    and result["sdkBody"] == "NO" and result["network"] == "NO"
+                    and result["sdkExecute"] == "NO" and result["rights"] == "UNASSESSED"
+                    and result["loaderAuthority"] == "UNASSESSED" and result["successor"] == "NO"
+                )
+                summary = {
+                    "state": "HOLD", "phase": result["phase"], "stockRepeat": result["stockRepeat"],
+                    "knownLocalClose": result["knownLocalClose"], "auditCounts": counts, "stock": None,
+                    "network": "NO", "sdkBody": "NO",
+                }
+                if direct_result["rc"] == 78:
+                    need(result["state"] == "HOLD" and result["stock"] is None and result["stockRepeat"] is False)
+                    return summary
+                need(
+                    set(result) == CHILD_FIELDS and result["state"] == "OBSERVED_SDK_IDNA_STOCK_ONLY"
+                    and result["phase"] == "complete" and result["stockRepeat"] is True
+                    and result["knownLocalClose"] is True and result["auditProbe"] == 1
+                )
+                summary.update(state="OBSERVED_SDK_IDNA_STOCK_ONLY", stock=sdk_idna_projection(result["stock"]))
+                return summary
+
+
+            def main():
+                phase = "startup"
+                owned = [None, None, None]
+                transport = None
+                projection = None
+                source_repeat = False
+                stock_repeat = False
+                known_close = True
+                inherited = None
+                try:
+                    path = startup()
+                    phase = "inherited-fds"
+                    inherited = retire_inherited()
+                    deadline = time.monotonic() + 30
+                    phase = "stock-before"
+                    stock = stock_python(deadline)
+                    phase = "source-before"
+                    parents, stage_stamp, stamp, body = source_stage(path, owned, deadline)
+                    phase = "direct"
+                    transport, stdout, stderr = direct(body)
+                    need(transport["retired"] is True and transport["knownClose"] is True)
+                    phase = "source-repeat"
+                    repeat_source(path, owned, parents, stage_stamp, stamp, body, time.monotonic() + 30)
+                    source_repeat = True
+                    phase = "stock-repeat"
+                    stock_repeat = stock_python(time.monotonic() + 30) == stock
+                    need(stock_repeat)
+                    phase = "child-receipt"
+                    projection = child_projection(stdout, stderr, transport)
+                    phase = "complete" if projection["state"] == "OBSERVED_SDK_IDNA_STOCK_ONLY" else "child-hold"
+                except CloseHold:
+                    known_close = False
+                except (Hold, OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError):
+                    pass
+                except Exception:
+                    known_close = False
+                finally:
+                    for role in reversed(range(len(owned))):
+                        fd, owned[role] = owned[role], None
+                        if fd is not None:
+                            known_close = close_fd(fd) and known_close
+                    try:
+                        known_close = set(enumerate_fds(4)) == {0, 1, 2} and known_close
+                    except (Hold, OSError):
+                        known_close = False
+                ok = (
+                    phase == "complete" and projection is not None and projection["state"] == "OBSERVED_SDK_IDNA_STOCK_ONLY"
+                    and source_repeat and stock_repeat and known_close and transport is not None and transport["knownClose"] is True
+                )
+                if not ok and projection is not None:
+                    projection = {**projection, "state": "HOLD", "stock": None}
+                receipt = {
+                    "state": "OBSERVED_SDK_IDNA_STOCK_ONLY" if ok else "HOLD", "phase": phase, "direct": transport,
+                    "sourceRepeat": source_repeat, "stockRepeat": stock_repeat, "knownLocalClose": known_close,
+                    "stockScope": "PROTECTED_PARENT_CP_BINARY_ONLY_CHILD_FULL_STOCK_SEPARATE",
+                    "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER", "inheritedClasses": inherited, "child": projection, "sdkExecute": "NO", "rights": "UNASSESSED",
+                    "loaderAuthority": "UNASSESSED", "successor": "NO",
+                }
+                print("FLITZ_DEVSKIM_SDK_IDNA_STOCK_WATCHDOG_R1 " + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
+                return 0 if ok else 78
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_DEVSKIM_HOSTED_SDK_IDNA_STOCK_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          [[ -z "${GLIBC_TUNABLES-}" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE GLIBC_TUNABLES
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-inert-qualification.yml@refs/heads/main &&
+          "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+          "$EXPECTED_PARENT" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a &&
+          "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath gnusha256sum gnumktemp bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          piece_digest(){
+          local body="$1" extent="$2" expected="$3" digest
+          [[ ${#body} == "$extent" ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == "$expected" ]] || hold source-digest
+          }
+          readonly FLITZ_DEVSKIM_SDK_CHILD_1 FLITZ_DEVSKIM_SDK_CHILD_2 FLITZ_DEVSKIM_SDK_CHILD_3 FLITZ_DEVSKIM_SDK_CHILD_4 FLITZ_DEVSKIM_SDK_CHILD_5
+          readonly FLITZ_DEVSKIM_SDK_PARENT_1 FLITZ_DEVSKIM_SDK_PARENT_2
+          child="$FLITZ_DEVSKIM_SDK_CHILD_1$FLITZ_DEVSKIM_SDK_CHILD_2$FLITZ_DEVSKIM_SDK_CHILD_3$FLITZ_DEVSKIM_SDK_CHILD_4$FLITZ_DEVSKIM_SDK_CHILD_5"
+          parent="$FLITZ_DEVSKIM_SDK_PARENT_1$FLITZ_DEVSKIM_SDK_PARENT_2"
+          readonly child parent
+          source_digests(){
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_1" 18932 33d98611cf264c63a92cb2a95d4dc41e81e95425617059a79716c0f70f208603
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_2" 19317 06a70e90bf7b1fbeccb1de0cbba4fdf03a863b749494cc8dcf29e3a25ffb5bd3
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_3" 19455 efdcbf573726990df8b534b5e9f3a756ac9921309bb277b5348a5eb53ffb2e01
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_4" 19477 dc41afb03b2b2af7e7e49b321bb4a8b67c0bd5585d79bd4f345d980bfa4fd107
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_5" 4530 868df5d14cd300c424dd57d8f7da59e3210eaebf2477a14ca431cf68e99e46dc
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 19425 0353faef4421a734f9a12bd1ffcf99a90252a2a7a32fcc4949edcdae0f24c27e
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 14581 7835269bf83f39abf623ed530a411ca209ba22e5ce8a649a31247346709fc8af
+          piece_digest "$child" 81711 97929fc4674ab510dac00f5bb9809d39f514c752dc3a87e3539465b08ea59525
+          piece_digest "$parent" 34006 d43fadd37df3b7e27dc6438a7339dd64b6746435f66642ed9cba4336f967cc5a
+          }
+          source_digests
+          stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-sdk-t1-t2-watchdog-XXXXXXXX") || hold private-stage
+          [[ "$stage" =~ ^/home/runner/work/_temp/flitz-sdk-t1-t2-watchdog-[A-Za-z0-9]{8}$ &&
+             -d "$stage" && ! -L "$stage" ]] || hold private-stage
+          read -r uid mode < <(/usr/bin/gnustat -c '%u %a' -- "$stage") || hold private-stage
+          [[ "$uid" == "$UID" && "$mode" == 700 ]] || hold private-stage
+          set -C
+          umask 377
+          builtin printf '%s' "$child" > "$stage/source.py" || hold private-source
+          umask 077
+          set +C
+          stage_source(){
+          local uid mode links size digest
+          [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
+          read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 81711 ]] || hold private-source
+          read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
+          [[ "$digest" == 97929fc4674ab510dac00f5bb9809d39f514c752dc3a87e3539465b08ea59525 ]] || hold private-source
+          }
+          stage_source
+          rc=0
+          builtin printf '%s' "$parent" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - "$stage" || rc=$?
+          source_digests
+          stage_source
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_DEVSKIM_HOSTED_SDK_IDNA_STOCK_OUTER OBSERVATION_COMPLETE network=NO sdkBody=NO sdkExecute=NO successor=NO'
