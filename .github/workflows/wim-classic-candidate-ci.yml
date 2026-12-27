@@ -178,6 +178,25 @@ jobs:
                 @($lines | Where-Object { $_ -isnot [string] -or $_.Length -gt 4096 }).Count -ne 0 -or
                 @($lines | Where-Object { $_ -ceq ("[RUN ] " + $name) }).Count -ne 1 -or
                 @($lines | Where-Object { $_ -ceq ("[PASS] " + $name) }).Count -ne 1) {
+              # A failed selected fixture may emit exactly one closed, finite diagnostic.
+              # Never relay unvalidated stdout or change the original failure.
+              if ($status -ne 0 -and
+                  $name -ceq 'wim_classic_streamed_security_references_verification_candidate' -and
+                  $lines.Count -le 128 -and
+                  @($lines | Where-Object { $_ -isnot [string] -or $_.Length -gt 4096 }).Count -eq 0) {
+                $diagnosticPattern = (
+                    '\AFLITZ_WIM_SECURITY_REFERENCE_REFUSAL_DIAGNOSTIC phase=' +
+                    '(?:[12] ordinal=(?:[0-9]|1[0-8]) expected_code=1|' +
+                    '3 ordinal=0 expected_code=2|' +
+                    '4 ordinal=(?:[3-9]|1[0-7]) expected_code=3|' +
+                    '5 ordinal=(?:[0-9]|[12][0-9]) expected_code=(?:5|10[0-9]|11[0-9]|199)|' +
+                    '6 ordinal=0 expected_code=110)' +
+                    ' actual_code=(?:[0-5]|10[0-9]|11[0-9]|199|255)\z')
+                $finiteDiagnostic = @($lines | Where-Object {
+                    $_.Length -le 128 -and $_ -cmatch $diagnosticPattern
+                })
+                if ($finiteDiagnostic.Count -eq 1) { Write-Output $finiteDiagnostic[0] }
+              }
               throw 'HOLD: exact classic WIM candidate native test failed.'
             }
             if ($name -cin @('wim_classic_candidate_explicit_profile_availability',
