@@ -362,11 +362,7 @@ def notice_refusal(archive: zipfile.ZipFile, rows: dict[str, zipfile.ZipInfo], i
         # The original missing-notice refusal remains terminal if the optional
         # bounded metadata diagnosis itself cannot be established.
         expression = license_file = "unassessed"
-    if (
-        0 <= mask <= 31
-        and 0 <= count <= MEMBER_CAP
-        and (mask == 0) == (count == 0)
-    ):
+    if 0 <= mask <= 31 and 0 <= count <= MEMBER_CAP and (mask == 0) == (count == 0):
         return NoticeHold(lane, mask, count, expression, license_file)
     return Hold("retained notice role")
 
