@@ -4,10 +4,10 @@
   "source": {
     "cmakeLists": {
       "path": "CMakeLists.txt",
-      "bytes": 76734,
-      "sha256": "f1a3e492d2cb558ed3bd6762808e16e779baece2a1a88ce546657901ffa72e7c",
-      "git1": "5a5e171cd4a2e544b23534dc385f8e562ededdeb",
-      "git256": "fb7b89d412f7f41443b6d214bf242abb6a530225ca320e02b88b49a41b0f9578"
+      "bytes": 77713,
+      "sha256": "1e1e53a09fdd45bba50ee2ac513ca583f966dab985e690ae1d4232173d4b09a3",
+      "git1": "48ce79328c8f8dd500a89b395bf6a63cc1af19be",
+      "git256": "17d26a2a4d6c03682534d0b5cd295985f89272aeeee2b05cd32cbc7b0c4e8db0"
     },
     "archive": {
       "path": "third_party/upstream/zstd/v1.5.7/zstd-v1.5.7.zip",
@@ -1377,10 +1377,10 @@
     "rightsBoundary": "The project patch controls, inserted fragments, three C++ translation units and two headers are distinct source roles. Existing historical and derived expression grants remain unchanged; no exclusive owner title or new proprietary entitlement is implied.",
     "currentHistoricalBoundary": {
       "path": "LICENSING.md",
-      "bytes": 166745,
-      "sha256": "4bfb4510fee6a3fdd68328b6a1cc848a3742668914b1c9772693d298e032cc12",
-      "git1": "f37478243a5574425088be8b90210c1e4cea1778",
-      "git256": "5e0c2906acf37b27efed91890b3fc8569b4ea415d059d9091d1bcafb2bffab95",
+      "bytes": 167839,
+      "sha256": "0204e4af60868e3106924ece61681cbb5a771abed7aca8d52e471ac7dc5364a1",
+      "git1": "82e2f6c0c05175c7e025f83a781373f2c822cfc2",
+      "git256": "f432e0fe2fe082f985288f869af1b42ac74a2fe43151183ff8181a0d94d9eef7",
       "scope": "Current exact index has no explicit cmake/Zstd* or PatchZstdLegacy path names. Do not treat unlisted project patch roles as owner-exclusive/new NC title; preserve prior AGPL/upstream/derived grants. Current notice verification clause excludes upstream facts and verbatim notices."
     }
   },

@@ -1079,6 +1079,25 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
   endforeach()
 endif()
 
+# Explicit non-installed measurement targets, never part of ordinary/default
+# builds or CTest. The native harness reuses the already admitted core.
+if(FLITZZIP_BUILD_CPU_RESEARCH AND WIN32 AND MSVC)
+  add_executable(
+    flitzzip_packed_cold_measurement EXCLUDE_FROM_ALL
+    tools/research/packed_cold_native_measurement.cpp
+    tools/research/packed_cold_measurement_model.hpp)
+  target_link_libraries(flitzzip_packed_cold_measurement PRIVATE flitzzip_core)
+  flitzzip_copy_zstd_runtime(flitzzip_packed_cold_measurement)
+  target_compile_options(flitzzip_packed_cold_measurement
+                         PRIVATE /W4 /WX /permissive- /EHsc)
+  add_executable(
+    flitzzip_packed_cold_measurement_model_tests EXCLUDE_FROM_ALL
+    tools/research/packed_cold_measurement_model_tests.cpp
+    tools/research/packed_cold_measurement_model.hpp)
+  target_compile_options(flitzzip_packed_cold_measurement_model_tests
+                         PRIVATE /W4 /WX /permissive- /EHsc)
+endif()
+
 if(FLITZZIP_BUILD_GUI AND WIN32)
   set(FLITZZIP_BRAND_LOGO_SVG
       "${CMAKE_CURRENT_SOURCE_DIR}/resources/brand/flitzzip-logo.svg")
