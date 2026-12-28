@@ -28,7 +28,7 @@ jobs:
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha &&
-      github.event.before == '0000000000000000000000000000000000000000'
+      github.event.before == '77ff16d1bacc4581afe0974c1b4f421afc4d4530'
     runs-on: windows-2025-vs2026
     timeout-minutes: 8
     env:
@@ -38,7 +38,7 @@ jobs:
       PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
       PUSH_AFTER: ${{ github.event.after }}
       PUSH_BEFORE: ${{ github.event.before }}
-      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
+      EXPECTED_BEFORE: '77ff16d1bacc4581afe0974c1b4f421afc4d4530'
     steps:
       - name: Observe fixed Roslyn ACL chain without stock body or compiler
         if: >-
@@ -55,7 +55,7 @@ jobs:
           github.event.after == github.sha &&
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
-          github.event.before == '0000000000000000000000000000000000000000'
+          github.event.before == '77ff16d1bacc4581afe0974c1b4f421afc4d4530'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         run: |
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
