@@ -528,7 +528,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '3c9dfed2b8a3725c5eeb9ddb15f231c885b38713' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha
         timeout-minutes: 8
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1417,13 +1417,23 @@ jobs:
                 return namespace
 
 
+            PACKAGING_LOCAL_ORDINAL = -1
+
+
+            def packaging_local_need(ok, ordinal):
+                global PACKAGING_LOCAL_ORDINAL
+                if not ok:
+                    PACKAGING_LOCAL_ORDINAL = ordinal
+                    raise Hold("PACKAGING_LOCAL")
+
+
             def stock21_observation(model, base_roles, baseline_modules):
                 try:
                     row = model["observe_fixed"](base_roles, baseline_modules, sys.modules, machinery.ModuleSpec)
                 except model["Hold"] as error:
-                    need(type(error) is model["Hold"] and len(error.args) == 1 and type(error.args[0]) is str
+                    packaging_local_need(type(error) is model["Hold"] and len(error.args) == 1 and type(error.args[0]) is str
                          and error.args[0] in ("STOCK21_SHAPE", "STOCK21_BASE_SHAPE", "STOCK21_BASE_IDENTITY",
-                                                "STOCK21_REGISTRY"), "PACKAGING_LOCAL")
+                                                "STOCK21_REGISTRY"), 4)
                     return {"state": "HOLD", "roles": 21, "qualified": 0, "classes": [], "reason": error.args[0],
                             "successor": False, "supplierImport": False, "stockImport": False}
                 return {**row, "reason": "COMPLETE" if row["state"] == "STOCK21_COMPLETE" else "ROLE_INCOMPLETE"}
@@ -1435,33 +1445,33 @@ jobs:
 
 
             def stock5_hold(reason, ordinal, known):
-                need(type(reason) is str and reason in STOCK5_READER_REASONS and type(ordinal) is int
+                packaging_local_need(type(reason) is str and reason in STOCK5_READER_REASONS and type(ordinal) is int
                      and -1 <= ordinal < 5 and type(known) is bool
-                     and (known is False) == (reason == "CLOSE_UNKNOWN"), "PACKAGING_LOCAL")
+                     and (known is False) == (reason == "CLOSE_UNKNOWN"), 8)
                 return {"state": "HOLD", "reason": reason, "ordinal": ordinal, "knownClose": known}
 
 
             def stock5_path_mark(name, fixed_paths, reader):
                 # No arbitrary path or import discovery. The caller uses the exact fixed
                 # five-path list outside the open-only audit phase for parent preflight.
-                need(type(name) is str and name in fixed_paths, "PACKAGING_LOCAL")
+                packaging_local_need(type(name) is str and name in fixed_paths, 7)
                 path = pathlib.Path(name)
-                need(path.is_absolute() and path.resolve(strict=True) == path, "PACKAGING_LOCAL")
+                packaging_local_need(path.is_absolute() and path.resolve(strict=True) == path, 7)
                 protected_dir(path.parent)
                 mark = reader["file_mark"](os.lstat(name))
-                need(reader["mark_ok"](mark), "PACKAGING_LOCAL")
+                packaging_local_need(reader["mark_ok"](mark), 7)
                 return mark
 
 
             def stock5_read_observation(model, reader, base_roles):
                 global STOCK5_PHASE, STOCK5_PERMIT, STOCK5_OWNERS
                 fixed_paths = reader["PATHS"]
-                need(type(fixed_paths) is tuple and len(fixed_paths) == 5
+                packaging_local_need(type(fixed_paths) is tuple and len(fixed_paths) == 5
                      and all(type(name) is str for name in fixed_paths)
                      and fixed_paths == tuple(row[0] for row in model["MISSING5"])
                      and all(name not in base_roles for name in fixed_paths)
                      and STOCK5_PHASE is False and STOCK5_PERMIT is None and STOCK5_OWNERS is None,
-                     "PACKAGING_LOCAL")
+                     6)
                 try:
                     initial = {name: stock5_path_mark(name, fixed_paths, reader) for name in fixed_paths}
                     need(not AUDIT_STICKY, "AUDIT")
@@ -1482,33 +1492,33 @@ jobs:
                 finally:
                     if STOCK5_OWNERS.known is True and STOCK5_OWNERS.retired is True:
                         STOCK5_PHASE = False
-                need(type(local) is dict and all(type(key) is str for key in local)
-                     and type(local.get("knownClose")) is bool, "PACKAGING_LOCAL")
+                packaging_local_need(type(local) is dict and all(type(key) is str for key in local)
+                     and type(local.get("knownClose")) is bool, 9)
                 if rows is None:
-                    need(set(local) == {"state", "reason", "ordinal", "knownClose"}
+                    packaging_local_need(set(local) == {"state", "reason", "ordinal", "knownClose"}
                          and type(local["state"]) is str and local["state"] == "HOLD"
                          and type(local["reason"]) is str and local["reason"] in STOCK5_READER_REASONS
-                         and type(local["ordinal"]) is int and -1 <= local["ordinal"] < 5, "PACKAGING_LOCAL")
+                         and type(local["ordinal"]) is int and -1 <= local["ordinal"] < 5, 10)
                 if local["knownClose"] is not True:
-                    need(rows is None and STOCK5_OWNERS.known is False and STOCK5_PHASE is True, "PACKAGING_LOCAL")
+                    packaging_local_need(rows is None and STOCK5_OWNERS.known is False and STOCK5_PHASE is True, 11)
                     return None, stock5_hold("CLOSE_UNKNOWN", local["ordinal"], False), False
-                need(STOCK5_PHASE is False and STOCK5_OWNERS.retired is True and not STOCK5_OWNERS.slots, "PACKAGING_LOCAL")
+                packaging_local_need(STOCK5_PHASE is False and STOCK5_OWNERS.retired is True and not STOCK5_OWNERS.slots, 12)
                 if AUDIT_STICKY:
                     return None, stock5_hold("AUDIT", -1, True), False
                 if rows is None:
                     return None, stock5_hold(local["reason"], local["ordinal"], True), False
-                need(type(rows) is tuple and len(rows) == 5 and all(type(row) is tuple and len(row) == 2
+                packaging_local_need(type(rows) is tuple and len(rows) == 5 and all(type(row) is tuple and len(row) == 2
                      and type(row[0]) is str and type(row[1]) is tuple and len(row[1]) == 2
-                     and reader["mark_ok"](row[1][0]) and type(row[1][1]) is str for row in rows), "PACKAGING_LOCAL")
-                need(set(local) == {"state", "roles", "openEvents", "knownClose", "namedHeldRepeat", "bytes"}
+                     and reader["mark_ok"](row[1][0]) and type(row[1][1]) is str for row in rows), 13)
+                packaging_local_need(set(local) == {"state", "roles", "openEvents", "knownClose", "namedHeldRepeat", "bytes"}
                      and type(local["state"]) is str and local["state"] == "STOCK5_HELD_SOURCE_ONLY"
                      and type(local["roles"]) is int and local["roles"] == 5
                      and type(local["openEvents"]) is int and local["openEvents"] == 5
                      and local["knownClose"] is local["namedHeldRepeat"] is True
-                     and type(local["bytes"]) is int and local["bytes"] == sum(row[1][0][6] for row in rows), "PACKAGING_LOCAL")
+                     and type(local["bytes"]) is int and local["bytes"] == sum(row[1][0][6] for row in rows), 14)
                 try:
                     repeat = {name: stock5_path_mark(name, fixed_paths, reader) for name in fixed_paths}
-                    need(repeat == initial and not AUDIT_STICKY, "PACKAGING_LOCAL")
+                    packaging_local_need(repeat == initial and not AUDIT_STICKY, 15)
                 except BaseException:
                     return None, stock5_hold("PARENT_REPEAT" if not AUDIT_STICKY else "AUDIT", -1, True), False
                 return rows, local, True
@@ -1543,18 +1553,18 @@ jobs:
 
 
             def owner_receipt(local, audit_ok, stock_ok, signal_ok, fd_ok):
-                need(type(local) is dict and set(local) == {
+                packaging_local_need(type(local) is dict and set(local) == {
                     "state", "roles", "bytes", "knownClose", "namedHeldRepeat", "openEvents",
-                }, "PACKAGING_LOCAL")
-                need(
+                }, 0)
+                packaging_local_need(
                     type(local["state"]) is str and local["state"] == "HELD_SOURCE_CANDIDATE_ONLY"
                     and type(local["roles"]) is int and local["roles"] == 16
+          FLITZ_PACKAGING_CHILD_06: |2
                     and type(local["bytes"]) is int and local["bytes"] == 247230
                     and type(local["openEvents"]) is int and local["openEvents"] == 28
                     and local["knownClose"] is True and local["namedHeldRepeat"] is True
-          FLITZ_PACKAGING_CHILD_06: |2
                     and audit_ok is stock_ok is signal_ok is fd_ok is True,
-                    "PACKAGING_LOCAL",
+                    0,
                 )
                 return {
                     "fixedRoot": True, "namedHeldRepeat": True, "sourceRepeat": True, "stockRepeat": True,
@@ -1573,17 +1583,17 @@ jobs:
 
 
             def local_hold(row):
-                need(type(row) is dict and set(row) == {"state", "reason", "ordinal", "knownClose"}, "PACKAGING_LOCAL")
-                need(type(row["state"]) is str and row["state"] == "HOLD"
+                packaging_local_need(type(row) is dict and set(row) == {"state", "reason", "ordinal", "knownClose"}, 1)
+                packaging_local_need(type(row["state"]) is str and row["state"] == "HOLD"
                      and type(row["reason"]) is str and row["reason"] in READER_HOLD_REASONS
                      and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 16
-                     and type(row["knownClose"]) is bool, "PACKAGING_LOCAL")
+                     and type(row["knownClose"]) is bool, 1)
                 return {"state": "HOLD", "reason": row["reason"], "ordinal": row["ordinal"], "knownClose": row["knownClose"]}
 
 
             def finish_receipt(row, stock_repeat, reader_entered):
-                need(type(row) is dict and type(stock_repeat) is bool
-                     and type(reader_entered) is bool, "PACKAGING_LOCAL")
+                packaging_local_need(type(row) is dict and type(stock_repeat) is bool
+                     and type(reader_entered) is bool, 1)
                 return {
                     **row, "stockRepeat": stock_repeat, "readerEntered": reader_entered,
                     "network": False, "supplierImport": False, "supplierExecution": False,
@@ -1631,7 +1641,7 @@ jobs:
                 finally:
                     PACKAGING_PHASE = False
                 if local is None:
-                    raise Hold("PACKAGING_LOCAL")
+                    packaging_local_need(False, 2)
                 if candidate is None:
                     # Never route a failed or uncertain acquisition into comparison.
                     refusal = local_hold(local)
@@ -1663,7 +1673,7 @@ jobs:
                     projected = census["source_identity"](candidate, owner)
                 except census["Hold"] as error:
                     refusal = census["finite_hold"](error)
-                    need(refusal["reason"] in CENSUS_HOLD_REASONS, "PACKAGING_LOCAL")
+                    packaging_local_need(refusal["reason"] in CENSUS_HOLD_REASONS, 3)
                     return finish_receipt({"state": "HOLD", "reason": refusal["reason"], "ordinal": refusal["ordinal"],
                                            "knownClose": True}, True, reader_entered)
                 finally:
@@ -1688,7 +1698,7 @@ jobs:
                 fd_roster({0, 1, 2})
                 need(pair(READER_SOURCE.encode("utf-8")) == READER_PIN and pair(CENSUS_SOURCE.encode("utf-8")) == CENSUS_PIN
                      and pair(STOCK21_SOURCE.encode("utf-8")) == STOCK21_PIN, "PACKAGING_SOURCE")
-                need(projected["state"] == "SOURCE_IDENTITY_ONLY", "PACKAGING_LOCAL")
+                packaging_local_need(projected["state"] == "SOURCE_IDENTITY_ONLY", 5)
                 PHASE = "stock5"
                 rows, local, parent_repeat = stock5_read_observation(stock21, stock5_reader, base_roles)
                 # A missing/ambiguous descriptor acquisition or close cannot admit any
@@ -1716,7 +1726,7 @@ jobs:
                 if rows is None:
                     selected = local
                 else:
-                    need(parent_repeat is True and local["knownClose"] is True, "PACKAGING_LOCAL")
+                    packaging_local_need(parent_repeat is True and local["knownClose"] is True, 15)
                     selected = stock21["compare_missing5"](rows, {
                         "baseRepeat": True, "registryRepeat": True, "protectedParents": True,
                         "sameHeldReadRepeat": True, "knownClose": True, "fdRosterRepeat": True, "auditOk": True,
@@ -1738,10 +1748,10 @@ jobs:
                     if not AUDIT_STICKY and type(error) is Hold and len(error.args) == 1 and type(error.args[0]) is str:
                         if error.args[0] in REFUSALS | PACKAGING_HOLD_REASONS | BASE_HOLD_REASONS:
                             reason = error.args[0]
-                    row = finish_receipt({"state": "HOLD", "reason": reason, "ordinal": -1, "knownClose": False},
+                    row = finish_receipt({"state": "HOLD", "reason": reason, "ordinal": PACKAGING_LOCAL_ORDINAL if reason == "PACKAGING_LOCAL" else -1, "knownClose": False},
                                          False, PHASE in ("reader", "source-repeat", "compare", "stock21", "stock5"))
                 body = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-                need(type(body) is str and body.isascii() and len(body) <= 1536, "PACKAGING_LOCAL")
+                packaging_local_need(type(body) is str and body.isascii() and len(body) <= 1536, 15)
                 print(PACKAGING_OUTPUT + body, flush=True)
                 return 0 if (row["state"] == "SOURCE_IDENTITY_AND_STOCK5_ONLY"
                              and row["knownClose"] is row["stockRepeat"] is True
@@ -1772,7 +1782,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (92996, "b1d6db97454092cd0eb8da508bbd765127bbdb6c25470858fd4d40a9ed0eea7d")
+            SOURCE_PIN = (93267, "c87f83f3cac00c5ba18107023c38093a690ccb0bac6ce38c52de796f47fe6197")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-packaging263-source-[A-Za-z0-9]{8}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2597,7 +2607,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 3c9dfed2b8a3725c5eeb9ddb15f231c885b38713 &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2651,12 +2661,12 @@ jobs:
           piece_digest "$FLITZ_PACKAGING_CHILD_02" 13125 f47579ba4ac97ff0d8ff97439ce6bc150239e3fcdc7001bfeed138bc0c9723df
           piece_digest "$FLITZ_PACKAGING_CHILD_03" 8944 bf0fed9c373ff05f41961adf266ff32b7875eca99fa1191caf0e5603c2dbc240
           piece_digest "$FLITZ_PACKAGING_CHILD_04" 11090 421fda7edbdd1f0a9a4fa209d7cabebb6140c08c66cf60c1d1a8f0b8f34117d2
-          piece_digest "$FLITZ_PACKAGING_CHILD_05" 17986 d0d6767c38d5e9670c5fe2bb5879f9af251439d85cdb58679970b69503f1528a
-          piece_digest "$FLITZ_PACKAGING_CHILD_06" 10714 748fbc837f1efdc68000aff6926f3d11c9b3644e0f18c1304a61a5f1f51c1412
-          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17952 37e4149d0bc671856533d00e6c093dc92a0383e1e112c2b09fdfee85e96967ae
+          piece_digest "$FLITZ_PACKAGING_CHILD_05" 17989 7e6781fc323510871ec6fa979fe8f48812530bf1c2f6b46fa7524e8bd25c6e15
+          piece_digest "$FLITZ_PACKAGING_CHILD_06" 10982 6b50b653a0f3a5db815e16d99b02d154a8ded3488e33f62b173a2717d667a3bb
+          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17952 107cea412544a852d9de55a56ebb0d4b46d8251c0fc23ce7c46adefb8a68c064
           piece_digest "$FLITZ_PACKAGING_PARENT_01" 16007 dc7b7038e07062e51b8608804dddff59e3b1dc879cb16ca624b37693b6b2ae95
-          piece_digest "$child" 92996 b1d6db97454092cd0eb8da508bbd765127bbdb6c25470858fd4d40a9ed0eea7d
-          piece_digest "$parent" 33959 7ed308f671297912edf58259b0affb014fa105c52bff4297ac328bdfd3eedba5
+          piece_digest "$child" 93267 c87f83f3cac00c5ba18107023c38093a690ccb0bac6ce38c52de796f47fe6197
+          piece_digest "$parent" 33959 9325daefd202620884704dd584d18b03baa534b55a5d388903e77695905912fa
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2782,9 +2792,9 @@ jobs:
           local owner mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r owner mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 92996 ]] || hold private-source
+          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 93267 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == b1d6db97454092cd0eb8da508bbd765127bbdb6c25470858fd4d40a9ed0eea7d ]] || hold private-source
+          [[ "$digest" == c87f83f3cac00c5ba18107023c38093a690ccb0bac6ce38c52de796f47fe6197 ]] || hold private-source
           }
           stage_source
           rc=0
