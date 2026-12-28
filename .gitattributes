@@ -99,3 +99,10 @@ clean_product/flzip_raw_extract_win32_directory_records_contract.cpp text eol=lf
 clean_product/flzip_raw_extract_win32_transport.hpp text eol=lf
 clean_product/flzip_raw_extract_win32_hosted_parent.hpp text eol=lf
 clean_product/flzip_raw_extract_win32_hosted_fixture.cpp text eol=lf
+
+# Independent original clean archive-create standalone source and contract.
+clean_product_create/CMakeLists.txt text eol=lf
+clean_product_create/README.md text eol=lf
+clean_product_create/flzip_raw_create.hpp text eol=lf
+clean_product_create/flzip_raw_create.cpp text eol=lf
+clean_product_create/flzip_raw_create_contract.cpp text eol=lf

@@ -27,7 +27,14 @@ on:
       - clean_product/flzip_raw_extract_win32_hosted_fixture.cpp
       - clean_product/README.md
       - clean_product/**
+      - clean_product_create/CMakeLists.txt
+      - clean_product_create/README.md
+      - clean_product_create/flzip_raw_create.hpp
+      - clean_product_create/flzip_raw_create.cpp
+      - clean_product_create/flzip_raw_create_contract.cpp
+      - clean_product_create/**
       - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]/**'
+      - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[cC][rR][eE][aA][tT][eE]/**'
       - tests/zstd/**
       - tests/cmake/precompiled_headers/**
       - tests/cpp/**

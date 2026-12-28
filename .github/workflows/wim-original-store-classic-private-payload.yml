@@ -128,7 +128,7 @@ jobs:
           $stageClassicPhysicalWrapperExtent = 90343
           $stageClassicPhysicalWrapperStrong = '673179e09bcdb1c80aaa649bdfa8a4152891259a2c3ef9f233aa3ca6efaa6779'
           $stageClassicPhysicalWrapperLfExtent = 88813
-          $stageClassicPhysicalWrapperLfStrong = '00499c18a2091a00d8a64abb893311aaa1de24a1fe3c7d2ae768c58e5b1f71dd'
+          $stageClassicPhysicalWrapperLfStrong = 'd6957237f23c54cc3a5d4d7aa73c26d9414098fe4d2b41149aae07dd0643f5b4'
           $stageClassicPhysicalWrapperParents = ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress
           $stageClassicPhysicalWrapperBefore = Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent
           $stageClassicPhysicalWrapperKnown = $true

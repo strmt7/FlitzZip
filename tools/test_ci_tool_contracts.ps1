@@ -35,7 +35,10 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product/flzip_raw_extract_win32_transport.hpp',
         'clean_product/flzip_raw_extract_win32_hosted_parent.hpp',
         'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
-        'clean_product/README.md', 'tools/test_clean_raw_seed_contract.py')) {
+        'clean_product/README.md', 'clean_product_create/CMakeLists.txt', 'clean_product_create/README.md',
+        'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
+        'clean_product_create/flzip_raw_create_contract.cpp', 'tools/test_clean_raw_seed_contract.py',
+        'tools/test_clean_raw_create_contract.py')) {
     Assert-CiContractPlan -Path $cleanPath -Required @('clean-raw-seed-contracts')
     $cleanJson = @(& $runner -ChangedPath $cleanPath -PlanOnly) -join [Environment]::NewLine
     $cleanCommands = @(ConvertFrom-Json -InputObject $cleanJson)
@@ -302,7 +305,13 @@ try {
             @{ Path = 'clean_product/flzip_raw_extract_win32_hosted_parent.hpp'; Selected = 'false' },
             @{ Path = 'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp'; Selected = 'false' },
             @{ Path = 'clean_product/README.md'; Selected = 'false' },
-            @{ Path = 'tools/test_clean_raw_seed_contract.py'; Selected = 'false' })) {
+            @{ Path = 'clean_product_create/CMakeLists.txt'; Selected = 'false' },
+            @{ Path = 'clean_product_create/README.md'; Selected = 'false' },
+            @{ Path = 'clean_product_create/flzip_raw_create.hpp'; Selected = 'false' },
+            @{ Path = 'clean_product_create/flzip_raw_create.cpp'; Selected = 'false' },
+            @{ Path = 'clean_product_create/flzip_raw_create_contract.cpp'; Selected = 'false' },
+            @{ Path = 'tools/test_clean_raw_seed_contract.py'; Selected = 'false' },
+            @{ Path = 'tools/test_clean_raw_create_contract.py'; Selected = 'false' })) {
         [IO.File]::WriteAllText($output, '')
         $null = & $runner -ChangedPath $case.Path -PlanOnly -GitHubOutput $output
         $signal = @(Get-Content -LiteralPath $output | Where-Object { $_ -like 'installer_lifecycle=*' })
@@ -332,8 +341,16 @@ try {
             throw 'Cannot identify the local comparison fixture.'
         }
         $missing = 'f' * 40
-        if (-not (Test-FlitzZipComponentLocalCommit -Base $present[0]) -or
-            (Test-FlitzZipComponentLocalCommit -Base $missing)) { throw 'Incorrect local comparison availability.' }
+        $presentAvailable = Test-FlitzZipComponentLocalCommit -Base $present[0]
+        $missingAvailable = Test-FlitzZipComponentLocalCommit -Base $missing
+        if ($presentAvailable -isnot [bool] -or $missingAvailable -isnot [bool] -or
+            -not $presentAvailable -or $missingAvailable) {
+            $presentClass = if ($presentAvailable -isnot [bool]) { 'NONBOOL' }
+            elseif ($presentAvailable) { 'BOOL_TRUE' } else { 'BOOL_FALSE' }
+            $missingClass = if ($missingAvailable -isnot [bool]) { 'NONBOOL' }
+            elseif ($missingAvailable) { 'BOOL_TRUE' } else { 'BOOL_FALSE' }
+            throw "Incorrect local comparison availability: present=$presentClass missing=$missingClass."
+        }
         $treeObject = @(git rev-parse 'HEAD^{tree}')
         if ($LASTEXITCODE -ne 0 -or $treeObject.Count -ne 1 -or $treeObject[0] -cnotmatch '^[0-9a-f]{40}$') {
             throw 'Cannot identify the local noncommit comparison fixture.'

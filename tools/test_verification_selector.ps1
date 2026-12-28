@@ -127,7 +127,9 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product/flzip_raw_extract_win32_transport.hpp',
         'clean_product/flzip_raw_extract_win32_hosted_parent.hpp',
         'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
-        'clean_product/README.md')) {
+        'clean_product/README.md', 'clean_product_create/CMakeLists.txt', 'clean_product_create/README.md',
+        'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
+        'clean_product_create/flzip_raw_create_contract.cpp')) {
     $cleanPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanPath)
     Assert-Selector (-not $cleanPlan.scope.requiresClassificationReview -and
         $cleanPlan.scope.touchesCleanRawSeed -and $cleanPlan.scope.touchesLintSurface -and
@@ -138,6 +140,9 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
             'verification-selector-self-test', 'ci-tool-contracts-tests', 'lint-routing-tests')) {
         Assert-Selector (Test-RequiredCommand -Plan $cleanPlan -Id $id) "Clean source retains required contract: $cleanPath/$id"
     }
+    $cleanContract = @($cleanPlan.requiredLocalCommands | Where-Object id -CEQ 'clean-raw-seed-contracts')
+    Assert-Selector ($cleanContract.Count -eq 1 -and ($cleanContract[0].arguments -join '|') -ceq
+        '-3|-B|-m|unittest|tools.test_clean_raw_seed_contract|tools.test_clean_raw_create_contract') "Both exact clean source contracts are selected: $cleanPath"
     foreach ($id in @('release-build', 'unit-tests', 'package-smoke', 'installer-authoring-contracts', 'msi-version-contracts')) {
         Assert-Selector (-not (Test-RequiredCommand -Plan $cleanPlan -Id $id)) "Clean-only must not admit legacy or MSI: $cleanPath/$id"
     }
@@ -147,7 +152,8 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $cleanPath) "Clean role must trigger its mandatory source contracts: $cleanPath"
 }
 # The own seed contract and its exact route controls are mutually tested source dependencies.
-foreach ($cleanControl in @('tools/test_clean_raw_seed_contract.py', 'tools/flitzzip_verification.psm1',
+foreach ($cleanControl in @('tools/test_clean_raw_seed_contract.py', 'tools/test_clean_raw_create_contract.py',
+        'tools/flitzzip_verification.psm1',
         'tools/test_verification_selector.ps1')) {
     $controlPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanControl)
     Assert-Selector (-not $controlPlan.scope.requiresClassificationReview -and
@@ -171,7 +177,8 @@ foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_ra
         'clean_product/Flzip_raw_extract_win32_directory_records_contract.cpp',
         'Clean_Product/flzip_raw_extract_win32_transport.hpp',
         'clean_product/Flzip_raw_extract_win32_hosted_parent.hpp',
-        'Clean_Product/flzip_raw_extract_win32_hosted_fixture.cpp')) {
+        'Clean_Product/flzip_raw_extract_win32_hosted_fixture.cpp', 'clean_product_create/foreign.hpp',
+        'Clean_Product_Create/flzip_raw_create.cpp', 'clean_product_create/Flzip_raw_create_contract.cpp')) {
     $unknownClean = Get-FlitzZipVerificationScope -ChangedPath @($foreignClean)
     Assert-Selector ($unknownClean.requiresClassificationReview -and
         $foreignClean -cin $unknownClean.unknownPaths -and -not $unknownClean.touchesCleanRawSeed) "Unreviewed clean source stays HOLD: $foreignClean"
@@ -189,6 +196,22 @@ foreach ($first in @($cleanExact, $cleanAlias)) {
     catch {
         if ($_.Exception.Message -like '*Classify these changed paths*' -and
             $_.Exception.Message.Contains($cleanAlias)) { $rejectedClean = $true }
+        else { throw }
+    }
+    Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"
+}
+$createExact = 'clean_product_create/flzip_raw_create.cpp'
+$createAlias = 'Clean_Product_Create/flzip_raw_create.cpp'
+foreach ($first in @($createExact, $createAlias)) {
+    $second = if ($first -ceq $createExact) { $createAlias } else { $createExact }
+    $mixedClean = Get-FlitzZipVerificationScope -ChangedPath @($first, $second)
+    Assert-Selector ($mixedClean.pathCount -eq 2 -and $mixedClean.touchesCleanRawSeed -and
+        $mixedClean.requiresClassificationReview -and $createAlias -cin $mixedClean.unknownPaths) "Mixed exact and case alias stays HOLD in either order: $first"
+    $rejectedClean = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath @($first, $second) | Out-Null }
+    catch {
+        if ($_.Exception.Message -like '*Classify these changed paths*' -and
+            $_.Exception.Message.Contains($createAlias)) { $rejectedClean = $true }
         else { throw }
     }
     Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"

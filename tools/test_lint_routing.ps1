@@ -45,7 +45,7 @@ $filePattern = @(Get-LintRoutingLiteral -Name 'FilePattern')
 $allPathspec = @(Get-LintRoutingLiteral -Name 'AllPathspec')
 $expected = @('CMakeLists.txt', 'cmake/WriteRuntimeIdentity.cmake',
     'tests/cmake/test_zstd_legacy_patch.cmake', 'tools/fixture.cmake',
-    'tests/fixture/CMakeLists.txt', 'clean_product/CMakeLists.txt')
+    'tests/fixture/CMakeLists.txt', 'clean_product/CMakeLists.txt', 'clean_product_create/CMakeLists.txt')
 $excluded = @('third_party/vendor/CMakeLists.txt', 'third_party/vendor/file.cmake', 'docs/guide.md')
 $selected = @(Get-LintTargetFile -ChangedPath ($expected + $excluded) `
     -AllPathspec $allPathspec -FilePattern $filePattern)
@@ -101,7 +101,9 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'clean_product/flzip_raw_extract_win32_directory_records_contract.cpp',
     'clean_product/flzip_raw_extract_win32_transport.hpp',
     'clean_product/flzip_raw_extract_win32_hosted_parent.hpp',
-    'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp')
+    'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
+    'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
+    'clean_product_create/flzip_raw_create_contract.cpp')
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
     'Clean_Product/flzip_raw_core.cpp', 'Clean_Product/flzip_raw_cross_contract.cpp',
@@ -115,7 +117,9 @@ $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party
     'clean_product/Flzip_raw_extract_win32_directory_records_contract.cpp',
     'Clean_Product/flzip_raw_extract_win32_transport.hpp',
     'clean_product/Flzip_raw_extract_win32_hosted_parent.hpp',
-    'Clean_Product/flzip_raw_extract_win32_hosted_fixture.cpp', 'clean_product/README.md')))
+    'Clean_Product/flzip_raw_extract_win32_hosted_fixture.cpp', 'clean_product/README.md',
+    'clean_product_create/foreign.hpp', 'Clean_Product_Create/flzip_raw_create.cpp',
+    'clean_product_create/Flzip_raw_create_contract.cpp', 'clean_product_create/README.md')))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
 }
@@ -153,7 +157,9 @@ $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.
     'clean_product/flzip_raw_extract_win32_directory_records_contract.cpp',
     'clean_product/flzip_raw_extract_win32_transport.hpp',
     'clean_product/flzip_raw_extract_win32_hosted_parent.hpp',
-    'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp')
+    'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
+    'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
+    'clean_product_create/flzip_raw_create_contract.cpp')
 $allOwnedCpp = @(Select-FlitzZipCppLintFile -Path @(Get-TrackedLintFile -Pathspec $cppSpecs))
 foreach ($cleanPath in $cleanCpp) {
     if ($cleanPath -cnotin $cppSpecs -or $cleanPath -cnotin $allOwnedCpp) {

@@ -2,7 +2,7 @@ $Script:FlitzZipVerificationRepoRoot = Split-Path -Parent $PSScriptRoot
 $Script:FlitzZipReviewEvidencePattern = '^docs/(?:(?:history/security/)?security-(?:nltk-ssrf-fixture|crawl4ai-public-(?:proxy|test))-review-[0-9-]+|security-reviews/[^/]+)\.md$'
 $Script:FlitzZipAgentToolPattern = '^tools/(?:(?:agent_context|test_agent_context|atomic_file|test_atomic_file|cocoindex_agent_search|test_cocoindex_agent_search)\.py|requirements/(?:requirements-)?cocoindex-code\.(?:in|txt))$'
 $Script:FlitzZipCommerceControlPattern = '^(include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy)\.hpp|tests/(?:store_entitlement_gate|store_feature_policy)_tests\.cpp|tests/commerce/CMakeLists\.txt)$'
-$Script:FlitzZipCleanRawSeedPattern = '^(?-i:clean_product/(?:CMakeLists\.txt|flzip_raw_core\.(?:hpp|cpp)|flzip_raw_contract\.cpp|flzip_raw_v3_fixture_restore\.hpp|flzip_raw_cross_contract\.cpp|flzip_raw_multi\.(?:hpp|cpp)|flzip_raw_multi_contract\.cpp|flzip_raw_extract\.(?:hpp|cpp)|flzip_raw_extract_contract\.cpp|flzip_raw_extract_native_tree\.hpp|flzip_raw_extract_native_tree_contract\.cpp|flzip_raw_extract_win32_directory_records\.hpp|flzip_raw_extract_win32_directory_records_contract\.cpp|flzip_raw_extract_win32_transport\.hpp|flzip_raw_extract_win32_hosted_parent\.hpp|flzip_raw_extract_win32_hosted_fixture\.cpp|README\.md))$'
+$Script:FlitzZipCleanRawSeedPattern = '^(?-i:(?:clean_product/(?:CMakeLists\.txt|flzip_raw_core\.(?:hpp|cpp)|flzip_raw_contract\.cpp|flzip_raw_v3_fixture_restore\.hpp|flzip_raw_cross_contract\.cpp|flzip_raw_multi\.(?:hpp|cpp)|flzip_raw_multi_contract\.cpp|flzip_raw_extract\.(?:hpp|cpp)|flzip_raw_extract_contract\.cpp|flzip_raw_extract_native_tree\.hpp|flzip_raw_extract_native_tree_contract\.cpp|flzip_raw_extract_win32_directory_records\.hpp|flzip_raw_extract_win32_directory_records_contract\.cpp|flzip_raw_extract_win32_transport\.hpp|flzip_raw_extract_win32_hosted_parent\.hpp|flzip_raw_extract_win32_hosted_fixture\.cpp|README\.md)|clean_product_create/(?:CMakeLists\.txt|README\.md|flzip_raw_create\.(?:hpp|cpp)|flzip_raw_create_contract\.cpp)))$'
 $Script:FlitzZipPrivateWheelPattern = '^tools/(?:flitz_semgrep_private_wheel_body_(?:child|parent)|(?:test_)?flitz_semgrep_private_wheel_(?:inventory|stock)|(?:test_)?flitz_private_held_source_loader)\.py$'
 . (Join-Path $PSScriptRoot 'local_resources.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
@@ -49,7 +49,7 @@ function Select-FlitzZipUniquePath {
         }
         $relative = ConvertTo-FlitzZipRelativePath -Path $item
         if (-not [string]::IsNullOrWhiteSpace($relative)) {
-            if ($relative -match '^(?i:clean_product)(?:/|$)') {
+            if ($relative -match '^(?i:clean_product(?:_create)?)(?:/|$)') {
                 [void]$cleanSet.Add($relative)
             } else {
                 [void]$set.Add($relative)
@@ -332,7 +332,7 @@ function Get-FlitzZipVerificationScope {
         '^tools/(bootstrap_rocm_sdk|test_bootstrap_rocm_sdk)\.py$',
         '^tools/(native_build_(provenance|receipt)|test_native_build_(provenance|receipt)|vendor_imports|test_vendor_imports)\.py$',
         '^tools/(c3_runtime_build_evidence|test_c3_runtime_build_evidence)\.py$',
-        '^tools/test_clean_raw_seed_contract\.py$',
+        '^tools/test_clean_raw_(?:seed|create)_contract\.py$',
         '^tools/(cli_outcome_contract|test_cli_outcome_contract)\.py$',
         '^tools/(lz4_git_source_receipt|test_lz4_git_source_receipt)\.py$',
         '^tools/(process_environment|test_process_environment)\.ps1$',
@@ -537,7 +537,7 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'native-runner-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_runner.ps1') -Reason 'the exact production test runner must preserve default/substring selection and reject invalid exact filters') }
         @{ Pattern = @('^tools/(native_test_selection|native_component_tests|test_native_selection)\.ps1$', '^tools/flitzzip_verification\.psm1$', '^CMakeLists\.txt$', '^tests/cpp/.*\.(cpp|hpp)$', $Script:FlitzZipCommerceControlPattern)
            Command = (Get-FlitzZipVerificationCommand -Id 'native-selection-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_selection.ps1') -Reason 'native component selection must preserve registry coverage, exact execution, HIP readiness and failure propagation') }
-        @{ Pattern = @('^tools/(ci_tool_contracts|test_ci_tool_contracts)\.ps1$', '^\.github/workflows/(component-contracts|windows-ci)\.yml$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1)$', $Script:FlitzZipCleanRawSeedPattern, '^tools/test_clean_raw_seed_contract\.py$')
+        @{ Pattern = @('^tools/(ci_tool_contracts|test_ci_tool_contracts)\.ps1$', '^\.github/workflows/(component-contracts|windows-ci)\.yml$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1)$', $Script:FlitzZipCleanRawSeedPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$')
            Command = (Get-FlitzZipVerificationCommand -Id 'ci-tool-contracts-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_ci_tool_contracts.ps1') -Reason 'CI projection must retain affected tool contracts without executing product or timing workloads') }
         @{ Pattern = @('^tools/(rocm_toolchain|test_rocm_toolchain|compile_hip_object|build)\.ps1$', '^tools/rocm-sdk-lock\.json$', '^\.github/workflows/(rocm-qualification|release)\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'rocm-toolchain-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_rocm_toolchain.ps1') -Reason 'changed compiler scoping requires the production ROCm environment contracts') }
@@ -549,9 +549,9 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'precompiled-header-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_precompiled_headers.ps1') -Reason 'private standard-only PCH must preserve mixed-language compilation, independent target policies and disabled-build parity') }
         @{ Pattern = @('^tools/(cmake_toolchain|test_cmake_toolchain|build)\.ps1$', '^tools/cmake-toolchain\.sha256$')
            Command = (Get-FlitzZipVerificationCommand -Id 'cmake-toolchain-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_cmake_toolchain.ps1') -Reason 'changed CMake discovery requires official toolchain and path contracts') }
-        @{ Pattern = @('^tools/(lint|test_lint_routing)\.ps1$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, '^tools/test_clean_raw_seed_contract\.py$')
+        @{ Pattern = @('^tools/(lint|test_lint_routing)\.ps1$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$')
            Command = (Get-FlitzZipVerificationCommand -Id "lint-routing-tests" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_lint_routing.ps1") -Reason "changed/all/configuration lint routing must retain newly added files and cover owned CMake fixtures") }
-        @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^\.github/workflows/(fuzzing|greenbone-openvas-vulnetix)\.yml$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, '^tools/test_clean_raw_seed_contract\.py$')
+        @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^\.github/workflows/(fuzzing|greenbone-openvas-vulnetix)\.yml$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$')
            Command = (Get-FlitzZipVerificationCommand -Id "verification-selector-self-test" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_verification_selector.ps1") -Reason "verification tooling or full escalation requires classifier scenario self-tests") }
         @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^tools/test_verification_runner\.ps1$')
            Command = (Get-FlitzZipVerificationCommand -Id "verification-runner-tests" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_verification_runner.ps1") -Reason "runner failures must stop immediately without executing unrelated or repeated commands") }
@@ -647,10 +647,10 @@ function Get-FlitzZipLocalVerificationCommand {
         Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "language-lint" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/lint.ps1", "-CppMode", "Changed", "-IncludeUntracked") -Reason "changed docs, workflow, script, CMake, or C/C++ surfaces require the fast language linter lane")
     }
     if ($scope.touchesCleanRawSeed -or $scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
-            '^tools/test_clean_raw_seed_contract\.py$',
+            '^tools/test_clean_raw_(?:seed|create)_contract\.py$',
             '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|test_ci_tool_contracts\.ps1|lint\.ps1|test_lint_routing\.ps1)$',
             '^\.github/workflows/component-contracts\.yml$'))) {
-        Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id 'clean-raw-seed-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_clean_raw_seed_contract') -Reason 'exact isolated original Raw source roster, standalone graph, and independent fixed wire contract; no legacy build or installer')
+        Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id 'clean-raw-seed-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_clean_raw_seed_contract', 'tools.test_clean_raw_create_contract') -Reason 'exact isolated original Raw and archive-create source rosters, separate graphs, and independent fixed wire contracts; no legacy build or installer')
     }
     if ($touchesBenchmarkGraph -or $scope.fullEscalationRequired) {
         $benchmarkTests = @('-3', '-m', 'unittest', 'tools.test_benchmark_graph',

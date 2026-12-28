@@ -1,0 +1,197 @@
+"""Exact source-only contract for the independent original archive-create graph.
+
+No CMake/native execution, filesystem creation, package, legacy linkage, or
+retail/default claim. Existing clean Raw source helpers are deliberately reused.
+"""
+
+import binascii
+import hashlib
+import os
+import re
+import struct
+import unittest
+from pathlib import Path
+
+from tools.test_clean_raw_seed_contract import cross_view, mark, ordinary, pin, read_exact
+
+REPO = Path(__file__).resolve().parents[1]
+CREATE_ROOT = REPO / "clean_product_create"
+RAW_ROOT = REPO / "clean_product"
+CREATE_ROLES = {
+    "CMakeLists.txt": (
+        2747,
+        "1c2179970608235cf65cc4208a477723d69adb68ef2fb1876cde7fbcac9fe1a7",
+        "a240c09adff8918ca957398af27d53f5861201db",
+        "f0e48351a928e4b7a3e43a51d911ab479139ec1abb81fdbfea1e09338a3d932f",
+    ),
+    "README.md": (
+        2537,
+        "9549ea638239931cead529c58375b6765acefb50d0bd7b240bcd4e664a4b163f",
+        "9d32fe79efe836e94bc2157b20e28c8eb88efd33",
+        "823d249e01c59aca52be3f37d48b918527af8ee2577931a985811305b0fdb976",
+    ),
+    "flzip_raw_create.hpp": (
+        8078,
+        "11ad06eda9417c64e32fd64509d517d0d040e0d648f67e494786f224cf1586f3",
+        "017421fae232ea366bf83e86622f02f91c54fdae",
+        "9e986a0106e4729d9f06e8ffffadce984f6bb0217ca93e7c9feab489a96048bc",
+    ),
+    "flzip_raw_create.cpp": (
+        20359,
+        "6eb0da9384e94f45d1d90a15e501cc1d84a4a47526affb5a618dcc17d677c43a",
+        "0a761b06ac4328b7843bb80d1c80d1bddee6ad6c",
+        "973058880f848fe9ca4fe8eebcb8a6fc1175a92f052c18df3b9b2d5646afa9ca",
+    ),
+    "flzip_raw_create_contract.cpp": (
+        27402,
+        "1132b2ddeeba4a0252d6ea65e6d42c1a56adc70a1a83f1c04f2cf1c20066ac4f",
+        "19b8e7d0685e8ce222afbbc1a305acb789c51d61",
+        "0a4f02a2bab8e9f14e28ca075efc370e5d81e76e27cb551b4155c5dfb52b70e5",
+    ),
+}
+RAW_ROLES = {
+    "flzip_raw_multi.hpp": (
+        2451,
+        "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847",
+        "a084e48f5dace8510504e98f32ebc8ebde205bac",
+        "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7",
+    ),
+    "flzip_raw_multi.cpp": (
+        15362,
+        "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1",
+        "246d2652aab1e5f1a209ce678f647595d4a6f3e8",
+        "9d557de3b6bf542e33844526a5610e513a2976e7a23a1875ff621774e0d7633c",
+    ),
+}
+
+
+def read_fixed_role(root, name, expected):
+    path = root / name
+    before = path.lstat()
+    windows = os.name == "nt"
+    if not ordinary(before) or before.st_nlink != 1 or before.st_size != expected[0]:
+        raise ValueError("nonordinary archive-create source role")
+    named = mark(before, windows)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        held = os.fstat(fd)
+        admitted, _, _ = cross_view(before, held, windows)
+        if not admitted:
+            raise ValueError("archive-create source custody")
+        recorded = mark(held, windows)
+        first = read_exact(fd, expected[0])
+        if mark(os.fstat(fd), windows) != recorded or os.lseek(fd, 0, os.SEEK_SET):
+            raise ValueError("changed archive-create source role")
+        second = read_exact(fd, expected[0])
+        if first != second or mark(os.fstat(fd), windows) != recorded or mark(path.lstat(), windows) != named:
+            raise ValueError("changed archive-create source role")
+    finally:
+        os.close(fd)
+    if mark(path.lstat(), windows) != named or pin(first) != expected:
+        raise ValueError("archive-create source pin")
+    return first
+
+
+def verify_role_set(bodies, expected):
+    if set(bodies) != set(expected) or any(pin(bodies[name]) != value for name, value in expected.items()):
+        raise ValueError("archive-create closed source roster")
+
+
+def read_roster(root, expected, *, exact):
+    before = root.lstat()
+    windows = os.name == "nt"
+    if not ordinary(before, directory=True):
+        raise ValueError("archive-create source root")
+    if exact and {path.name for path in root.iterdir()} != set(expected):
+        raise ValueError("archive-create source roster")
+    bodies = {name: read_fixed_role(root, name, value) for name, value in expected.items()}
+    if mark(root.lstat(), windows) != mark(before, windows):
+        raise ValueError("changed archive-create source root")
+    verify_role_set(bodies, expected)
+    return bodies
+
+
+class CleanArchiveCreateContracts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.create = read_roster(CREATE_ROOT, CREATE_ROLES, exact=True)
+        cls.raw = read_roster(RAW_ROOT, RAW_ROLES, exact=False)
+
+    def test_exact_closed_source_roles(self):
+        verify_role_set(self.create, CREATE_ROLES)
+        verify_role_set(self.raw, RAW_ROLES)
+        self.assertEqual(len(self.create), 5)
+        self.assertEqual(len(self.raw), 2)
+        for malformed in (
+            {**self.create, "extra.cpp": b""},
+            {name: value for name, value in self.create.items() if name != "README.md"},
+            {**self.create, "README.md": self.create["README.md"] + b"x"},
+        ):
+            with self.assertRaises(ValueError):
+                verify_role_set(malformed, CREATE_ROLES)
+
+    def test_exact_quoted_edges(self):
+        expected = {
+            "flzip_raw_create.hpp": ["flzip_raw_multi.hpp"],
+            "flzip_raw_create.cpp": ["flzip_raw_create.hpp"],
+            "flzip_raw_create_contract.cpp": ["flzip_raw_create.hpp"],
+            "flzip_raw_multi.hpp": [],
+            "flzip_raw_multi.cpp": ["flzip_raw_multi.hpp"],
+        }
+        bodies = {**self.create, **self.raw}
+        for name, edges in expected.items():
+            body = bodies[name].decode("utf-8", "strict")
+            self.assertEqual(re.findall(r'^#include "([^"]+)"$', body, flags=re.MULTILINE), edges)
+            for forbidden in ("<filesystem>", "<windows.h>", "<Windows.h>", "<fstream>"):
+                self.assertNotIn(forbidden, body)
+
+    def test_standalone_graph_without_legacy_or_native(self):
+        cmake = self.create["CMakeLists.txt"].decode("utf-8", "strict")
+        self.assertEqual(
+            re.findall(r"^add_library\((\w+) STATIC$", cmake, flags=re.MULTILINE),
+            ["flitzzip_clean_create_raw_multi", "flitzzip_clean_create_controller"],
+        )
+        self.assertEqual(
+            re.findall(r"^add_executable\((\w+)", cmake, flags=re.MULTILINE), ["flitzzip_clean_create_contract"]
+        )
+        self.assertEqual(
+            re.findall(r"^add_test\(NAME (\w+)", cmake, flags=re.MULTILINE), ["clean_archive_create_contract"]
+        )
+        self.assertIn("if(CMAKE_HOST_WIN32)\n  message(FATAL_ERROR", cmake)
+        self.assertIn('"${create_raw}/flzip_raw_multi.cpp"', cmake)
+        self.assertIn('"${create_raw}/flzip_raw_multi.hpp"', cmake)
+        for forbidden in (
+            "add_subdirectory(",
+            "include(",
+            "find_package(",
+            "FetchContent",
+            "install(",
+            "execute_process(",
+        ):
+            self.assertNotIn(forbidden, cmake)
+
+    def test_independent_fixed105_wire(self):
+        body = bytes.fromhex("00010203ff")
+        name = b"fixture.bin"
+        crc = binascii.crc32(body)
+        index = (
+            struct.pack("<4sIIH", b"SUZP", 1, 1, len(name))
+            + name
+            + struct.pack("<BQQQII", 0, len(body), 0, len(body), crc, 1)
+            + struct.pack("<BBIQI", 0, 0, len(body), 0, len(body))
+        )
+        complete = body + index + struct.pack("<4sIQQ", b"SUZF", 1, len(body), len(index))
+        self.assertEqual((len(complete), len(index), crc), (105, 76, 0x7B35F858))
+        self.assertEqual(
+            hashlib.sha256(complete).hexdigest(), "25ed4f633e6d08168ebc0c4c60c217afd56a312ddb91bfcaa5a2791e57c949e7"
+        )
+
+    def test_named_caps(self):
+        self.assertEqual(4 * 64 + 9, 265)
+        self.assertEqual(4 * 64 + 6, 262)
+        self.assertEqual(2 * 1048576 + 65536 + 1067364, 3230052)
+        header = self.create["flzip_raw_create.hpp"].decode("utf-8", "strict")
+        self.assertIn("max_backend_calls == 265U", header)
+        self.assertIn("max_stop_polls == 262U", header)
+        self.assertIn("max_named_body_bytes == 3230052U", header)
