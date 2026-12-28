@@ -209,9 +209,12 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
             ? 3ULL * std::min(compression->block_size, kMaxPackedGroupBytes) +
                   kMaxPackedGroupEntries * (sizeof(ManifestSourceLock) + sizeof(EncodedChunk) + sizeof(BlockDescriptor))
             : 0ULL;
-    const auto memory_limited_inflight =
-        resolve_host_pipeline_inflight_limit(query_host_memory_snapshot(), chunk_size,
-                                             reuse_reserve + packed_cache_reserve + packed_encode_reserve, workspace);
+    const auto packed_cold_reserve = compression && compression->packed_cold_profile != NativePackedColdProfile::Legacy
+                                         ? archive_packed_cold_encode_reserve()
+                                         : 0ULL;
+    const auto memory_limited_inflight = resolve_host_pipeline_inflight_limit(
+        query_host_memory_snapshot(), chunk_size,
+        reuse_reserve + packed_cache_reserve + packed_encode_reserve + packed_cold_reserve, workspace);
     const auto automatic_inflight = std::min({workers, memory_limited_inflight, kMaxInflightArchiveChunks});
     const auto inflight = requested_inflight == 0 ? automatic_inflight : requested_inflight;
     if (inflight > memory_limited_inflight) {
@@ -1430,6 +1433,20 @@ void validate_native_create_options(const CompressOptions& options) {
                                      !native_mode_uses_cpu_ppmd(options.compression_mode) || options.deduplicate)) {
         throw ArchiveError("CPU packed mode requires CPU density and excludes deduplication");
     }
+    switch (options.packed_cold_profile) {
+    case NativePackedColdProfile::Legacy:
+        break;
+    case NativePackedColdProfile::P0V1:
+    case NativePackedColdProfile::P1V1:
+    case NativePackedColdProfile::P2V1:
+        if (!options.pack_small_files || !options.verify_after_write || options.history || options.compact_index) {
+            throw ArchiveError(
+                "packed cold V1 requires explicit CPU packing and readback without history or compact index");
+        }
+        break;
+    default:
+        throw ArchiveError("unknown packed cold profile");
+    }
     if (options.deduplicate && !options.force_cpu) {
         throw ArchiveError("FLZIP deduplication requires forced CPU compression");
     }
@@ -1452,6 +1469,14 @@ bool compress_manifest_entries(const Manifest& manifest, const CompressOptions& 
                                const ProgressCallback& progress_callback, const std::filesystem::path& staging_path,
                                std::optional<std::uint64_t> incumbent_minimum) {
     std::uint64_t archive_block_count = 0;
+    if (options.packed_cold_profile != NativePackedColdProfile::Legacy) {
+        if (incumbent_minimum) {
+            throw ArchiveError("packed cold V1 cannot share a history incumbent");
+        }
+        stats.packed_cold = compress_manifest_packed_cold(manifest.entries, options, output, index, archive_block_count,
+                                                          progress, progress_callback, gpu_telemetry);
+        return true;
+    }
     std::optional<ArchiveFileReuse> reuse;
     std::unique_ptr<ArchiveStreamReuse> stream_reuse;
     if (options.deduplicate) {
@@ -1639,6 +1664,9 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     const auto gpu_telemetry = std::make_shared<GpuTelemetry>();
     const auto started = std::chrono::steady_clock::now();
     const auto manifest = build_creation_manifest(sources, output_archive);
+    if (options.packed_cold_profile != NativePackedColdProfile::Legacy) {
+        validate_archive_packed_cold_manifest(manifest.entries, options);
+    }
     const auto history_roots = options.history ? resolve_history_roots(sources, manifest) : std::vector<std::string>{};
     ProgressState progress;
     progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.entries.size());
@@ -1693,6 +1721,16 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
         complete_history_progress(progress, progress_callback);
     }
     stats.output_bytes = regular_file_size(publication.staging_path());
+    if (options.packed_cold_profile != NativePackedColdProfile::Legacy) {
+        if (!stats.packed_cold || !ordinary_complete || history_selected ||
+            index.index_offset != stats.packed_cold->selected.payload ||
+            index.index_size != stats.packed_cold->selected.index ||
+            index.version != stats.packed_cold->selected.wire_version ||
+            stats.output_bytes != stats.packed_cold->selected.complete ||
+            index.entries.size() != manifest.entries.size()) {
+            throw ArchiveError("packed cold V1 final native price differs");
+        }
+    }
     stats.gpu_runtime = snapshot_gpu_telemetry(*gpu_telemetry);
 
     // Read back private output through the normal bounded decoder before replacing the final archive.

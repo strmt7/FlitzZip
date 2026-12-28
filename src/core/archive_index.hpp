@@ -61,7 +61,7 @@ struct ArchiveEntry {
     std::uint64_t payload_offset = 0;
     std::uint64_t payload_size = 0;
     std::uint32_t crc32 = 0;
-    std::vector<BlockDescriptor> blocks;
+    std::vector<BlockDescriptor> blocks{};
     std::optional<PackedMember> packed = std::nullopt;
 };
 
