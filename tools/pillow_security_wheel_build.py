@@ -1677,15 +1677,96 @@ def fribidi_lstat(parent, name):
         return None
 
 
+def fribidi_exclusive_owner():
+    """Controlled Linux actor only; no concurrent Python owner or custom signal handler."""
+    need(sys.platform == "linux" and os.name == "posix")
+    pid = str(os.getpid())
+    names = []
+    with os.scandir("/proc/self/task") as entries:
+        for entry in entries:
+            need(not names and entry.name == pid)
+            names.append(entry.name)
+    need(names == [pid])
+    # subprocess already loaded signal in this fixed interpreter. No new import.
+    stock_signal = sys.modules.get("signal")
+    need(type(stock_signal) is type(sys) and stock_signal.__name__ == "signal")
+    signals = stock_signal.valid_signals()
+    need(type(signals) is set and 0 < len(signals) <= 128 and stock_signal.SIGINT in signals)
+    for signum in signals:
+        handler = stock_signal.getsignal(signum)
+        need(
+            handler is stock_signal.SIG_DFL
+            or handler is stock_signal.SIG_IGN
+            or (signum == stock_signal.SIGINT and handler is stock_signal.default_int_handler)
+        )
+    need(sys.modules.get("signal") is stock_signal)
+
+
+FRIBIDI_DIRECTORY_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+FRIBIDI_FILE_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+
+
+def fribidi_take(owners, name, flags, parent=None):
+    """Reserve before acquiring one exact owner. A null slot is sticky unknown."""
+    need(
+        type(owners) is list
+        and len(owners) < 16
+        and all(type(fd) is int and fd >= 3 for fd in owners)
+        and len(set(owners)) == len(owners)
+        and type(name) is str
+        and type(flags) is int
+        and flags in (FRIBIDI_DIRECTORY_FLAGS, FRIBIDI_FILE_FLAGS)
+    )
+    need(
+        (parent is None and name == "/" and flags == FRIBIDI_DIRECTORY_FLAGS)
+        or (
+            type(parent) is int
+            and parent in owners
+            and name not in ("", ".", "..")
+            and "/" not in name
+        )
+    )
+    owners.append(None)
+    fd = os.open(name, flags) if parent is None else os.open(name, flags, dir_fd=parent)
+    # Never retire an ambiguous descriptor as a new owner or retry the open.
+    need(type(fd) is int and fd >= 3 and fd not in owners)
+    owners[-1] = fd
+    return fd
+
+
+def fribidi_retire(owners):
+    """Pop before one close attempt; unjoined or unverified ownership stays unknown."""
+    known = True
+    while owners:
+        fd = owners.pop()
+        if type(fd) is not int or fd < 3 or fd in owners:
+            known = False
+            continue
+        try:
+            os.close(fd)
+        except BaseException:
+            known = False
+            continue
+        try:
+            os.fstat(fd)
+        except OSError as error:
+            known = known and error.errno == errno.EBADF
+        except BaseException:
+            known = False
+        else:
+            known = False
+    return known
+
+
 def fribidi_role(path, maximum, remaining, allow_library_link):
     """Fixed role, no-follow held ancestors, same-held body twice, known closes."""
     need(path in (*FRIBIDI_ROLES, *FRIBIDI_NOTICES, FRIBIDI_CACHE))
+    fribidi_exclusive_owner()
     fds = []
     named = []
     marks = []
-    root = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
-    fds.append(root)
     try:
+        root = fribidi_take(fds, "/", FRIBIDI_DIRECTORY_FLAGS)
         root_info = os.fstat(root)
         fribidi_protected(root_info, root, directory=True)
         marks.append((root, compiler_stamp(root_info)))
@@ -1710,8 +1791,7 @@ def fribidi_role(path, maximum, remaining, allow_library_link):
             need(stat.S_ISDIR(info.st_mode))
             stamp = compiler_stamp(info)
             named.append((current, part, stamp, None))
-            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=current)
-            fds.append(child)
+            child = fribidi_take(fds, part, FRIBIDI_DIRECTORY_FLAGS, current)
             need(compiler_stamp(os.fstat(child)) == stamp)
             fribidi_protected(info, child, directory=True)
             marks.append((child, stamp))
@@ -1738,8 +1818,7 @@ def fribidi_role(path, maximum, remaining, allow_library_link):
                 need(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= min(maximum, remaining))
                 stamp = compiler_stamp(info)
                 named.append((current, name, stamp, None))
-                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=current)
-                fds.append(fd)
+                fd = fribidi_take(fds, name, FRIBIDI_FILE_FLAGS, current)
                 need(compiler_stamp(os.fstat(fd)) == stamp)
                 fribidi_protected(info, fd, directory=False)
                 marks.append((fd, stamp))
@@ -1767,13 +1846,8 @@ def fribidi_role(path, maximum, remaining, allow_library_link):
         physical = (tuple((name, mark, target) for _, name, mark, target in named), tuple(mark for _, mark in marks))
         return status, raw, physical
     finally:
-        closed = True
-        for fd in reversed(fds):
-            try:
-                os.close(fd)
-            except OSError:
-                closed = False
-        need(closed)
+        need(fribidi_retire(fds))
+        fribidi_exclusive_owner()
 
 
 def fribidi_observation():
@@ -1829,8 +1903,10 @@ def fribidi_observation():
 
 
 def fribidi_metadata():
+    fribidi_exclusive_owner()
     result, marks = fribidi_observation()
     need(fribidi_observation() == (result, marks))
+    fribidi_exclusive_owner()
     return result
 
 
