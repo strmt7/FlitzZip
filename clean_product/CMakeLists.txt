@@ -1,0 +1,39 @@
+cmake_minimum_required(VERSION 3.25)
+# Independent source-only target; the mature application root is not included.
+if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR OR
+   NOT CMAKE_CURRENT_BINARY_DIR STREQUAL CMAKE_BINARY_DIR)
+  message(FATAL_ERROR "Independent FLZIP seed must be top level")
+endif()
+get_filename_component(clean_src "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
+get_filename_component(clean_out "${CMAKE_CURRENT_BINARY_DIR}" REALPATH)
+cmake_path(IS_PREFIX clean_src "${clean_out}" NORMALIZE below_source)
+cmake_path(IS_PREFIX clean_out "${clean_src}" NORMALIZE above_source)
+if(below_source OR above_source OR
+   NOT clean_src STREQUAL CMAKE_CURRENT_SOURCE_DIR OR
+   NOT clean_out STREQUAL CMAKE_CURRENT_BINARY_DIR)
+  message(FATAL_ERROR "Use a canonical separate external build directory")
+endif()
+project(FlitzZipCleanRawV1 LANGUAGES CXX)
+enable_testing()
+add_library(flitzzip_clean_raw_v1 STATIC
+  flzip_raw_core.cpp flzip_raw_core.hpp)
+target_compile_features(flitzzip_clean_raw_v1 PUBLIC cxx_std_20)
+target_include_directories(flitzzip_clean_raw_v1 PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}")
+add_executable(flitzzip_clean_raw_v1_contract flzip_raw_contract.cpp)
+target_link_libraries(flitzzip_clean_raw_v1_contract PRIVATE
+  flitzzip_clean_raw_v1)
+foreach(target IN ITEMS
+    flitzzip_clean_raw_v1
+    flitzzip_clean_raw_v1_contract)
+  set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+    target_compile_options(${target} PRIVATE
+      -Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion -Wshadow)
+  else()
+    message(FATAL_ERROR "Unreviewed C++ compiler")
+  endif()
+endforeach()
+add_test(NAME clean_raw_v1_contract COMMAND flitzzip_clean_raw_v1_contract)

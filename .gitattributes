@@ -77,3 +77,10 @@ tools/ci/flitz_mandatory_development_tools.json text eol=lf
 tools/ci/flitz_mandatory_development_tool_route.py text eol=lf
 tools/ci/test_flitz_mandatory_development_tool_route.py text eol=lf
 .github/workflows/flitz-mandatory-development-tools.yml text eol=lf
+
+# Independent native FLZIP v1 original stored-record development seed.
+clean_product/CMakeLists.txt text eol=lf
+clean_product/flzip_raw_core.hpp text eol=lf
+clean_product/flzip_raw_core.cpp text eol=lf
+clean_product/flzip_raw_contract.cpp text eol=lf
+clean_product/README.md text eol=lf
