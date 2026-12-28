@@ -12,6 +12,9 @@ on:
       - clean_product/flzip_raw_contract.cpp
       - clean_product/flzip_raw_v3_fixture_restore.hpp
       - clean_product/flzip_raw_cross_contract.cpp
+      - clean_product/flzip_raw_multi.hpp
+      - clean_product/flzip_raw_multi.cpp
+      - clean_product/flzip_raw_multi_contract.cpp
       - clean_product/README.md
       - clean_product/**
       - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]/**'

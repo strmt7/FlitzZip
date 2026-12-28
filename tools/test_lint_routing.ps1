@@ -91,11 +91,13 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'include/flitz/commerce/store_entitlement_gate.hpp', 'include/flitz/commerce/store_feature_policy.hpp',
     'clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.cpp',
     'clean_product/flzip_raw_contract.cpp', 'clean_product/flzip_raw_v3_fixture_restore.hpp',
-    'clean_product/flzip_raw_cross_contract.cpp')
+    'clean_product/flzip_raw_cross_contract.cpp', 'clean_product/flzip_raw_multi.hpp',
+    'clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi_contract.cpp')
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
     'Clean_Product/flzip_raw_core.cpp', 'Clean_Product/flzip_raw_cross_contract.cpp',
-    'clean_product/Flzip_raw_v3_fixture_restore.hpp', 'clean_product/README.md')))
+    'clean_product/Flzip_raw_v3_fixture_restore.hpp', 'clean_product/Flzip_raw_multi.hpp',
+    'Clean_Product/flzip_raw_multi_contract.cpp', 'clean_product/README.md')))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
 }
@@ -123,7 +125,8 @@ for ($index = 0; $index -lt $cppElements.Count - 1; ++$index) {
 }
 $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.cpp',
     'clean_product/flzip_raw_contract.cpp', 'clean_product/flzip_raw_v3_fixture_restore.hpp',
-    'clean_product/flzip_raw_cross_contract.cpp')
+    'clean_product/flzip_raw_cross_contract.cpp', 'clean_product/flzip_raw_multi.hpp',
+    'clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi_contract.cpp')
 $allOwnedCpp = @(Select-FlitzZipCppLintFile -Path @(Get-TrackedLintFile -Pathspec $cppSpecs))
 foreach ($cleanPath in $cleanCpp) {
     if ($cleanPath -cnotin $cppSpecs -or $cleanPath -cnotin $allOwnedCpp) {

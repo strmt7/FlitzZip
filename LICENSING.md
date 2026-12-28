@@ -1652,3 +1652,18 @@ readback specimen, not a new archive method, default, general v3 support,
 mature-code import, retail binary, or authorization to redistribute any
 third-party source or tool. No new title, commercial distribution, Store,
 installer, signing or driver authority is established by this notice.
+
+### Bounded multi-file ordinary v1 Raw development facade
+
+The newly authored original-only `clean_product/flzip_raw_multi.hpp`,
+`clean_product/flzip_raw_multi.cpp` and
+`clean_product/flzip_raw_multi_contract.cpp` development roles and original
+additions to the isolated CMake, README and exact clean-source route/contract
+tests preserve all existing grants, notices, attribution and provenance of
+unchanged code. Their fixed ordinary v1 Raw wire facts, bounded synthetic
+fixtures and original standard-library-only implementation do not import or
+link the mature archive implementation. They do not establish native
+filesystem ownership, a new compression method, general FLZIP support,
+a default change, retail qualification, or any third-party tool or data
+redistribution right. No new title, commercial distribution, Store,
+installer, signing or driver authority is established by this notice.

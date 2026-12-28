@@ -27,10 +27,21 @@ add_executable(flitzzip_clean_raw_v3_cross_contract
   flzip_raw_cross_contract.cpp flzip_raw_v3_fixture_restore.hpp)
 target_link_libraries(flitzzip_clean_raw_v3_cross_contract PRIVATE
   flitzzip_clean_raw_v1)
+add_library(flitzzip_clean_raw_v1_multi STATIC
+  flzip_raw_multi.cpp flzip_raw_multi.hpp)
+target_compile_features(flitzzip_clean_raw_v1_multi PUBLIC cxx_std_20)
+target_include_directories(flitzzip_clean_raw_v1_multi PUBLIC
+  "${CMAKE_CURRENT_SOURCE_DIR}")
+add_executable(flitzzip_clean_raw_v1_multi_contract
+  flzip_raw_multi_contract.cpp)
+target_link_libraries(flitzzip_clean_raw_v1_multi_contract PRIVATE
+  flitzzip_clean_raw_v1_multi)
 foreach(target IN ITEMS
     flitzzip_clean_raw_v1
     flitzzip_clean_raw_v1_contract
-    flitzzip_clean_raw_v3_cross_contract)
+    flitzzip_clean_raw_v3_cross_contract
+    flitzzip_clean_raw_v1_multi
+    flitzzip_clean_raw_v1_multi_contract)
   set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
@@ -44,3 +55,5 @@ endforeach()
 add_test(NAME clean_raw_v1_contract COMMAND flitzzip_clean_raw_v1_contract)
 add_test(NAME clean_raw_v3_cross_contract
   COMMAND flitzzip_clean_raw_v3_cross_contract --neutral)
+add_test(NAME clean_raw_v1_multi_contract
+  COMMAND flitzzip_clean_raw_v1_multi_contract)

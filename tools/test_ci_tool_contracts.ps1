@@ -25,7 +25,8 @@ Assert-CiContractPlan -Path 'tools/cocoindex_agent_search.py' -Required @('agent
 foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_raw_core.hpp',
         'clean_product/flzip_raw_core.cpp', 'clean_product/flzip_raw_contract.cpp',
         'clean_product/flzip_raw_v3_fixture_restore.hpp', 'clean_product/flzip_raw_cross_contract.cpp',
-        'clean_product/README.md', 'tools/test_clean_raw_seed_contract.py')) {
+        'clean_product/flzip_raw_multi.hpp', 'clean_product/flzip_raw_multi.cpp',
+        'clean_product/flzip_raw_multi_contract.cpp', 'clean_product/README.md', 'tools/test_clean_raw_seed_contract.py')) {
     Assert-CiContractPlan -Path $cleanPath -Required @('clean-raw-seed-contracts')
     $cleanJson = @(& $runner -ChangedPath $cleanPath -PlanOnly) -join [Environment]::NewLine
     $cleanCommands = @(ConvertFrom-Json -InputObject $cleanJson)
@@ -188,6 +189,9 @@ try {
             @{ Path = 'clean_product/flzip_raw_contract.cpp'; Selected = 'false' },
             @{ Path = 'clean_product/flzip_raw_v3_fixture_restore.hpp'; Selected = 'false' },
             @{ Path = 'clean_product/flzip_raw_cross_contract.cpp'; Selected = 'false' },
+            @{ Path = 'clean_product/flzip_raw_multi.hpp'; Selected = 'false' },
+            @{ Path = 'clean_product/flzip_raw_multi.cpp'; Selected = 'false' },
+            @{ Path = 'clean_product/flzip_raw_multi_contract.cpp'; Selected = 'false' },
             @{ Path = 'clean_product/README.md'; Selected = 'false' },
             @{ Path = 'tools/test_clean_raw_seed_contract.py'; Selected = 'false' })) {
         [IO.File]::WriteAllText($output, '')

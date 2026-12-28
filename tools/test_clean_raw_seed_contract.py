@@ -34,16 +34,16 @@ ROLES = {
         "5c20e7a1096d8a9b3fc95b6a4bfc62d448182bf4bef564fda6a1e5cc992f9bc1",
     ),
     "CMakeLists.txt": (
-        2190,
-        "a46af9e8556d7cf9ac20f69d6541d6cc23dfb088d4c35adebaa67c9ea5ed5ed3",
-        "78510f56fcda729ac56c6e37a32cce72e78c4bc8",
-        "ea7e0a348c406acabc582f511f9fd48e1a5e2c761dab2fb54030de34f6e4ccad",
+        2791,
+        "7414aa07c5a570c8ec0a8f2b67f0759c2b20b3a2f449abd4e146386f6ae97421",
+        "345eda6724348977c1471412e3428ef460905afc",
+        "ced93e43f220ee9500514cd485823e53eed0d638a1f9df774070730f83ec374a",
     ),
     "README.md": (
-        3136,
-        "c9b055e0b2a37bd5228980499567d12b3a3096898c4b262dc42bf6de0747a529",
-        "17c8cc49fa1e72f444813182d35b1d3235d5acdb",
-        "a5f34454eeb190616d5f3300e96d2ce7d7539b1232e5f9006320e1a07bd16847",
+        4706,
+        "ebaf76f84b2c22e65ebc3f42228ff874d5fa7d448c8f0dd7d790bec054d7d6c5",
+        "7298b402c0111d584f3584baa9276c7af5ba5baa",
+        "e2b739188944b6a5d25ecab2d58c45c8c1779b41aea1e9b111d8909fa03b3c48",
     ),
     "flzip_raw_v3_fixture_restore.hpp": (
         2738,
@@ -56,6 +56,24 @@ ROLES = {
         "743e5c4219303609fff44be9d1b71f25d2aeb5a296449061f0639fecb74c6607",
         "e5af3a218e4fc7737cce0c55a64c7fadb46939b2",
         "67e7ab415cafd398bd9ca72ae434117a50984c724645412195612d12650c02bd",
+    ),
+    "flzip_raw_multi.cpp": (
+        15362,
+        "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1",
+        "246d2652aab1e5f1a209ce678f647595d4a6f3e8",
+        "9d557de3b6bf542e33844526a5610e513a2976e7a23a1875ff621774e0d7633c",
+    ),
+    "flzip_raw_multi.hpp": (
+        2451,
+        "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847",
+        "a084e48f5dace8510504e98f32ebc8ebde205bac",
+        "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7",
+    ),
+    "flzip_raw_multi_contract.cpp": (
+        17465,
+        "8542f9bdd9301ec1b52cae53a009466ed86df3a3801f329e9f8e86cbb525f525",
+        "1d706e0fa0e0fbe4cde722c03dcd80e650f5662f",
+        "f2ce71c4191bb5d20df33f39dd51098456cff1769f1b96012e02cff309bad5a2",
     ),
 }
 ROOT = Path(__file__).resolve().parents[1] / "clean_product"
@@ -188,7 +206,7 @@ class CleanRawSeedContracts(unittest.TestCase):
 
     def test_exact_source_roster(self):
         verify_roles(self.bodies)
-        self.assertEqual(len(self.bodies), 7)
+        self.assertEqual(len(self.bodies), 10)
 
     def test_refuse_missing_extra_tampered(self):
         missing = dict(self.bodies)
@@ -198,7 +216,9 @@ class CleanRawSeedContracts(unittest.TestCase):
         changed["flzip_raw_core.cpp"] += b"\n"
         changed_cross = dict(self.bodies)
         changed_cross["flzip_raw_v3_fixture_restore.hpp"] += b"\n"
-        for bad in (missing, extra, changed, changed_cross):
+        changed_multi = dict(self.bodies)
+        changed_multi["flzip_raw_multi.cpp"] += b"\n"
+        for bad in (missing, extra, changed, changed_cross, changed_multi):
             with self.assertRaises(ValueError):
                 verify_roles(bad)
 
@@ -258,6 +278,13 @@ class CleanRawSeedContracts(unittest.TestCase):
             "add_test(NAME clean_raw_v3_cross_contract COMMAND flitzzip_clean_raw_v3_cross_contract --neutral)",
             flat,
         )
+        self.assertIn("add_library(flitzzip_clean_raw_v1_multi STATIC flzip_raw_multi.cpp flzip_raw_multi.hpp)", flat)
+        self.assertIn("add_executable(flitzzip_clean_raw_v1_multi_contract flzip_raw_multi_contract.cpp)", flat)
+        self.assertIn(
+            "target_link_libraries(flitzzip_clean_raw_v1_multi_contract PRIVATE flitzzip_clean_raw_v1_multi)",
+            flat,
+        )
+        self.assertIn("add_test(NAME clean_raw_v1_multi_contract COMMAND flitzzip_clean_raw_v1_multi_contract)", flat)
         self.assertIsNone(re.search(r"(?im)^\s*(include|add_subdirectory|find_package|install)\s*\(", cmake))
 
     def test_exact_quoted_source_edges(self):
@@ -271,6 +298,9 @@ class CleanRawSeedContracts(unittest.TestCase):
             re.findall(pattern, self.bodies["flzip_raw_cross_contract.cpp"], re.M),
             [b"flzip_raw_core.hpp", b"flzip_raw_v3_fixture_restore.hpp"],
         )
+        self.assertEqual(re.findall(pattern, self.bodies["flzip_raw_multi.hpp"], re.M), [])
+        for name in ("flzip_raw_multi.cpp", "flzip_raw_multi_contract.cpp"):
+            self.assertEqual(re.findall(pattern, self.bodies[name], re.M), [b"flzip_raw_multi.hpp"])
 
     def test_independent_fixed_existing_wire(self):
         archive = fixture()
@@ -292,6 +322,35 @@ class CleanRawSeedContracts(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(ordinary_v3).hexdigest(),
             "39267b6d045ed98d7d12d8fefd4eea9c6061bc39c4587e951a89d6c4d5db624b",
+        )
+
+    def test_independent_fixed_existing_multifile_wire(self):
+        # Independent append-only ordinary v1 geometry, matching prereg C2/C4.
+        def multi(members):
+            body = bytearray()
+            index = bytearray(struct.pack("<4sII", b"SUZP", 1, len(members)))
+            for name, payload in sorted(members):
+                extent = len(payload)
+                index.extend(struct.pack("<H", len(name)) + name)
+                index.extend(
+                    struct.pack("<BQQQII", 0, extent, len(body), extent, binascii.crc32(payload), int(bool(payload)))
+                )
+                if payload:
+                    index.extend(struct.pack("<BBIQI", 0, 0, extent, 0, extent))
+                body.extend(payload)
+            return bytes(body + index + struct.pack("<4sIQQ", b"SUZF", 1, len(body), len(index)))
+
+        two = multi(((b"z.bin", b"\x00\xff"), (b"a.txt", b"\x01\x02\x03")))
+        empty = multi(((b"empty.bin", b""), (b"data.bin", b"\x00\x01\x02\x03")))
+        self.assertEqual(len(two), 157)
+        self.assertEqual(len(empty), 145)
+        self.assertEqual(
+            hashlib.sha256(two).hexdigest(),
+            "ae73755211b14675787e6e21d4914e171537cab81ce383b567c9a6a1bf61912e",
+        )
+        self.assertEqual(
+            hashlib.sha256(empty).hexdigest(),
+            "1b57f2f79aa763aa58491d03b9c15f11e4b2b1d4383c0e83d933f291ae0a8fae",
         )
 
 
