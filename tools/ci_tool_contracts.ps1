@@ -6,6 +6,13 @@ param(
     [string]$HeadRef = 'HEAD',
     [string[]]$ChangedPath = @(),
     [switch]$InitialPush,
+    [switch]$FullContracts,
+    [switch]$HostedEvent,
+    [string]$EventName = '',
+    [string]$PushBase = '',
+    [string]$PushForced = '',
+    [string]$PrBase = '',
+    [string]$PushRef = '',
     [string]$DefaultBranch = '',
     [switch]$PlanOnly,
     [switch]$HostedInstallerAuthoringSplit,
@@ -71,6 +78,85 @@ function Get-FlitzZipHostedInstallerAuthoringPlan {
     }
 }
 
+# Purpose: Identify the exact native sanitizer contract owned by its separate build lane.
+# Inputs: One complete planner command descriptor. Outputs: True only for the existing native sanitizer invocation.
+function Test-FlitzZipSeparateNativeSanitizerContract {
+    param([Parameter(Mandatory = $true)]$Command)
+    if ($Command.id -isnot [string] -or $Command.stage -isnot [string] -or
+        $Command.executable -isnot [string] -or $Command.requirement -isnot [string]) { return $false }
+    $argv = @($Command.arguments)
+    return ($Command.id -ceq 'zstd-sanitizer-tests' -and $Command.stage -ceq 'local' -and
+        $Command.executable -ceq 'powershell' -and $Command.requirement -ceq 'required' -and
+        $argv.Count -eq 5 -and $argv[0] -is [string] -and $argv[0] -ceq '-NoProfile' -and
+        $argv[1] -is [string] -and $argv[1] -ceq '-ExecutionPolicy' -and
+        $argv[2] -is [string] -and $argv[2] -ceq 'Bypass' -and
+        $argv[3] -is [string] -and $argv[3] -ceq '-File' -and
+        $argv[4] -is [string] -and $argv[4] -ceq 'tools/test_zstd_sanitizers.ps1')
+}
+
+# Purpose: Select an exact hosted comparison or conservative full contract lane.
+# Inputs: Provider event scalars and a local-only commit-availability observation.
+# Outputs: A closed route name; a missing prior never means zero checks.
+function Get-FlitzZipComponentComparisonMode {
+    param([string]$Event, [string]$Base, [string]$Forced, [bool]$DefaultPush, [bool]$BaseAvailable)
+    if ($Event -ceq 'workflow_dispatch') { return 'parent' }
+    if ($Event -cne 'push' -and $Event -cne 'pull_request') { throw 'Invalid component event.' }
+    if ($Base -and $Base -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid comparison commit.' }
+    if ($Event -ceq 'push') {
+        if ($Forced -cne 'true' -and $Forced -cne 'false') { throw 'Invalid push force flag.' }
+        if ($Forced -ceq 'true') { return 'full' }
+        if (-not $Base -or $Base -cmatch '^0{40}$') {
+            if ($DefaultPush) { return 'full' }
+            return 'initial'
+        }
+    } elseif (-not $Base -or $Base -cmatch '^0{40}$') {
+        throw 'Missing pull-request comparison commit.'
+    }
+    if ($BaseAvailable) { return 'range' }
+    return 'full'
+}
+
+# Purpose: Establish local commit availability only, never fetch a rewritten prior.
+# Inputs: A validated native commit SHA. Outputs: True only for a local commit object.
+function Test-FlitzZipComponentLocalCommit {
+    param([string]$Base)
+    if ($Base -cnotmatch '^[0-9a-f]{40}$' -or $Base -cmatch '^0{40}$') { throw 'Invalid local comparison commit.' }
+    # A missing object is the expected negative result of this local probe.
+    # Scope the PowerShell native-command preference to this function only.
+    $PSNativeCommandUseErrorActionPreference = $false
+    $kind = @(& git --no-lazy-fetch cat-file -t $Base 2>$null)
+    return ($LASTEXITCODE -eq 0 -and $kind.Count -eq 1 -and $kind[0] -ceq 'commit')
+}
+
+if ($HostedEvent.IsPresent) {
+    if ($BaseRef -or $ChangedPath.Count -or $InitialPush.IsPresent -or $FullContracts.IsPresent -or $HeadRef -cne 'HEAD') {
+        throw 'Hosted event cannot also supply explicit comparison inputs.'
+    }
+    $eventBase = if ($EventName -ceq 'pull_request') { $PrBase } else { $PushBase }
+    $available = $false
+    if (($EventName -ceq 'pull_request' -or ($EventName -ceq 'push' -and $PushForced -ceq 'false')) -and
+        $eventBase -cmatch '^[0-9a-f]{40}$' -and $eventBase -cnotmatch '^0{40}$') {
+        $available = Test-FlitzZipComponentLocalCommit -Base $eventBase
+    }
+    $mode = Get-FlitzZipComponentComparisonMode -Event $EventName -Base $eventBase -Forced $PushForced `
+        -DefaultPush:($PushRef -ceq "refs/heads/$DefaultBranch") -BaseAvailable:$available
+    switch ($mode) {
+        'range' { $BaseRef = $eventBase }
+        'parent' { $BaseRef = 'HEAD~1' }
+        'initial' { $InitialPush = [switch]$true }
+        'full' {
+            $ChangedPath = @(& git --no-lazy-fetch ls-files)
+            if ($LASTEXITCODE -ne 0 -or $ChangedPath.Count -eq 0) { throw 'Cannot enumerate full current component inputs.' }
+            $FullContracts = [switch]$true
+        }
+        default { throw 'Invalid component comparison route.' }
+    }
+}
+
+if ($FullContracts.IsPresent -and ($BaseRef -or $InitialPush.IsPresent -or $ChangedPath.Count -eq 0)) {
+    throw 'Full component checks require explicit current paths without a prior comparison.'
+}
+
 if ($InitialPush.IsPresent) {
     if ($BaseRef -or $ChangedPath.Count) { throw 'Initial push cannot also supply a comparison range or paths.' }
     $ChangedPath = @(Get-FlitzZipInitialPushPath -Root (Split-Path -Parent $PSScriptRoot) -DefaultBranch $DefaultBranch -HeadRef $HeadRef)
@@ -83,14 +169,56 @@ if ($InitialPush.IsPresent) {
         return
     }
 }
-$plan = Get-FlitzZipVerificationPlan -ChangedPath $ChangedPath -BaseRef $BaseRef -HeadRef $HeadRef -Checkpoint intermediate
+$plan = Get-FlitzZipVerificationPlan -ChangedPath $ChangedPath -BaseRef $BaseRef -HeadRef $HeadRef -Checkpoint intermediate `
+    -SuspectGlobalBug:$FullContracts
+if ($FullContracts.IsPresent -and $plan.scope.requiresClassificationReview) {
+    throw 'Full component check has unclassified current paths.'
+}
 # Keep the complete canonical plan for PlanOnly and ordinary local callers.
 $contracts = @($plan.requiredLocalCommands | Where-Object { Test-FlitzZipToolContractCommand -Command $_ })
+if ($FullContracts.IsPresent) {
+    # The canonical broad native plan may omit helper tests that tools/test.ps1
+    # already runs. This component-only lane does not run that native driver.
+    $known = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($command in $contracts) {
+        if ($known.ContainsKey($command.id)) { throw 'Duplicate full component contract.' }
+        $known.Add($command.id, $command)
+    }
+    $separateNative = 0
+    foreach ($command in @(Get-FlitzZipToolVerificationCommand -Scope $plan.scope -Paths $plan.scope.paths)) {
+        if (-not (Test-FlitzZipToolContractCommand -Command $command)) {
+            if (-not (Test-FlitzZipSeparateNativeSanitizerContract -Command $command)) {
+                throw 'Invalid full component contract.'
+            }
+            $separateNative += 1
+            if ($separateNative -ne 1) { throw 'Invalid full component contract.' }
+            continue
+        }
+        if ($known.ContainsKey($command.id)) {
+            # Different rules may explain the same invocation; never silently
+            # deduplicate a different command under an existing contract id.
+            $existing = $known[$command.id]
+            $oldArguments = @($existing.arguments)
+            $newArguments = @($command.arguments)
+            if ($existing.id -cne $command.id -or $existing.stage -cne $command.stage -or
+                $existing.executable -cne $command.executable -or $existing.requirement -cne $command.requirement -or
+                $oldArguments.Count -ne $newArguments.Count) { throw 'Conflicting full component contract.' }
+            for ($i = 0; $i -lt $oldArguments.Count; $i++) {
+                if ($oldArguments[$i] -cne $newArguments[$i]) { throw 'Conflicting full component argument.' }
+            }
+        } else {
+            $known.Add($command.id, $command)
+            $contracts += $command
+        }
+    }
+    if ($separateNative -ne 1) { throw 'Missing separately owned native sanitizer contract.' }
+    if ($contracts.Count -eq 0) { throw 'Full component check cannot be empty.' }
+}
 $hosted = Get-FlitzZipHostedInstallerAuthoringPlan -Contracts $contracts
 if ($GitHubOutput) {
-    $needsResolution = (Test-FlitzZipResearchLockChange -Paths $plan.scope.paths).ToString().ToLowerInvariant()
+    $needsResolution = ($FullContracts.IsPresent -or (Test-FlitzZipResearchLockChange -Paths $plan.scope.paths)).ToString().ToLowerInvariant()
     Add-Content -LiteralPath $GitHubOutput -Value "research_lock_changed=$needsResolution" -Encoding utf8
-    $needsInstaller = 'installer-authoring-contracts' -in $plan.requiredLocalCommands.id -or
+    $needsInstaller = $FullContracts.IsPresent -or 'installer-authoring-contracts' -in $plan.requiredLocalCommands.id -or
         '.github/workflows/component-contracts.yml' -in $plan.scope.paths
     Add-Content -LiteralPath $GitHubOutput -Value ('installer_lifecycle=' + $needsInstaller.ToString().ToLowerInvariant()) -Encoding utf8
     Add-Content -LiteralPath $GitHubOutput -Value ('installer_authoring=' + $hosted.installerAuthoring.ToString().ToLowerInvariant()) -Encoding utf8

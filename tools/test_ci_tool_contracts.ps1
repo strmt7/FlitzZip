@@ -123,6 +123,72 @@ Assert-CiContractPlan -Path '.github/workflows/security-code-scanning.yml' -Requ
 # Load the actual production comparison helper without executing any selected command.
 . $runner -ChangedPath 'README.md' -PlanOnly | Out-Null
 
+# Closed event-mode controls on the real helper; no Git history is fetched.
+$validPrior = '1' * 40
+$zeroPrior = '0' * 40
+foreach ($case in @(
+        @{ Event = 'push'; Base = $validPrior; Forced = 'false'; Default = $true; Local = $true; Wanted = 'range' },
+        @{ Event = 'push'; Base = $validPrior; Forced = 'false'; Default = $true; Local = $false; Wanted = 'full' },
+        @{ Event = 'push'; Base = $validPrior; Forced = 'true'; Default = $true; Local = $true; Wanted = 'full' },
+        @{ Event = 'push'; Base = $validPrior; Forced = 'true'; Default = $false; Local = $false; Wanted = 'full' },
+        @{ Event = 'push'; Base = $zeroPrior; Forced = 'false'; Default = $true; Local = $false; Wanted = 'full' },
+        @{ Event = 'push'; Base = $zeroPrior; Forced = 'false'; Default = $false; Local = $false; Wanted = 'initial' },
+        @{ Event = 'pull_request'; Base = $validPrior; Forced = 'null'; Default = $false; Local = $true; Wanted = 'range' },
+        @{ Event = 'pull_request'; Base = $validPrior; Forced = 'null'; Default = $false; Local = $false; Wanted = 'full' },
+        @{ Event = 'workflow_dispatch'; Base = ''; Forced = 'null'; Default = $false; Local = $false; Wanted = 'parent' })) {
+    $mode = Get-FlitzZipComponentComparisonMode -Event $case.Event -Base $case.Base -Forced $case.Forced `
+        -DefaultPush:$case.Default -BaseAvailable:$case.Local
+    if ($mode -cne $case.Wanted) { throw 'Incorrect component comparison mode.' }
+}
+foreach ($case in @(
+        @{ Event = 'push'; Base = 'HEAD'; Forced = 'true' },
+        @{ Event = 'push'; Base = $validPrior; Forced = 'null' },
+        @{ Event = 'pull_request'; Base = $zeroPrior; Forced = 'null' },
+        @{ Event = 'schedule'; Base = $validPrior; Forced = 'false' })) {
+    $refused = $false
+    try {
+        Get-FlitzZipComponentComparisonMode -Event $case.Event -Base $case.Base -Forced $case.Forced `
+            -DefaultPush:$true -BaseAvailable:$false | Out-Null
+    } catch { $refused = $true }
+    if (-not $refused) { throw 'Invalid component comparison metadata was admitted.' }
+}
+$fullJson = @(& $runner -ChangedPath 'README.md' -FullContracts -PlanOnly) -join [Environment]::NewLine
+$fullParsed = ConvertFrom-Json -InputObject $fullJson
+$full = @($fullParsed)
+$fullIds = @($full | ForEach-Object { $_.id })
+$fullScope = Get-FlitzZipVerificationScope -ChangedPath 'README.md' -SuspectGlobalBug
+$declared = @(Get-FlitzZipToolVerificationCommand -Scope $fullScope -Paths $fullScope.paths)
+if ($full.Count -eq 0 -or @($fullIds | Sort-Object -Unique).Count -ne $fullIds.Count) {
+    throw 'Full component roster is empty or duplicated.'
+}
+$separateNative = @($declared | Where-Object { -not (Test-FlitzZipToolContractCommand -Command $_) })
+if ($separateNative.Count -ne 1 -or -not (Test-FlitzZipSeparateNativeSanitizerContract -Command $separateNative[0]) -or
+    'zstd-sanitizer-tests' -cin $fullIds) { throw 'Unexpected separately owned native sanitizer contract.' }
+foreach ($field in @('id', 'stage', 'executable', 'requirement')) {
+    $wrong = $separateNative[0].PSObject.Copy()
+    $wrong.PSObject.Properties[$field].Value = 'unexpected'
+    if (Test-FlitzZipSeparateNativeSanitizerContract -Command $wrong) { throw 'Invalid separate native shape admitted.' }
+}
+$wrong = $separateNative[0].PSObject.Copy()
+$wrong.arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'other.ps1')
+if (Test-FlitzZipSeparateNativeSanitizerContract -Command $wrong) { throw 'Invalid separate native shape admitted.' }
+$wrong.arguments = @($separateNative[0].arguments) + '-Extra'
+if (Test-FlitzZipSeparateNativeSanitizerContract -Command $wrong) { throw 'Invalid separate native shape admitted.' }
+foreach ($command in $declared) {
+    if (Test-FlitzZipSeparateNativeSanitizerContract -Command $command) { continue }
+    if (-not (Test-FlitzZipToolContractCommand -Command $command) -or $command.id -cnotin $fullIds) {
+        throw 'Full component roster omitted a declared mechanism.'
+    }
+}
+foreach ($id in @('rocm-toolchain-tests', 'hip-architecture-tests', 'process-environment-tests',
+        'cmake-toolchain-tests', 'installer-authoring-contracts', 'crawl4ai-source-contracts')) {
+    if ($id -cnotin $fullIds) { throw 'Full component roster omitted an independent contract.' }
+}
+foreach ($command in $full) {
+    if (-not (Test-FlitzZipToolContractCommand -Command $command)) { throw 'Full component roster admitted a product command.' }
+}
+
+
 # Purpose: Confirm the hosted split cannot lose the old canonical contract or block independent ones.
 # Inputs: The real unexecuted installer plan; outputs a tested ordered split and fixed refusal controls.
 function Assert-HostedInstallerAuthoringSplit {
@@ -235,6 +301,32 @@ try {
     & git -C $fixtureRoot add SECURITY.md
     & git -C $fixtureRoot commit --quiet -m 'Default branch fixture'
     & git -C $fixtureRoot update-ref refs/remotes/origin/main HEAD
+    Push-Location $fixtureRoot
+    try {
+        $present = @(git rev-parse HEAD)
+        if ($LASTEXITCODE -ne 0 -or $present.Count -ne 1 -or $present[0] -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'Cannot identify the local comparison fixture.'
+        }
+        $missing = 'f' * 40
+        if (-not (Test-FlitzZipComponentLocalCommit -Base $present[0]) -or
+            (Test-FlitzZipComponentLocalCommit -Base $missing)) { throw 'Incorrect local comparison availability.' }
+        foreach ($forced in @('true', 'false')) {
+            $eventJson = @(& $runner -HostedEvent -EventName 'push' -PushBase $missing -PushForced $forced `
+                    -PushRef 'refs/heads/main' -DefaultBranch 'main' -PlanOnly) -join [Environment]::NewLine
+            $eventParsed = ConvertFrom-Json -InputObject $eventJson
+            $eventPlan = @($eventParsed)
+            $eventIds = @($eventPlan.id)
+            if ($eventIds.Count -eq 0 -or @($eventIds | Sort-Object -Unique).Count -ne $eventIds.Count) {
+                throw 'Missing or forced comparison has an empty or duplicate plan.'
+            }
+            foreach ($id in $fullIds) {
+                if ($id -cnotin $eventIds) { throw 'Missing or forced comparison omitted full component checks.' }
+            }
+            foreach ($command in $eventPlan) {
+                if (-not (Test-FlitzZipToolContractCommand -Command $command)) { throw 'Hosted full plan admitted a product command.' }
+            }
+        }
+    } finally { Pop-Location }
     $empty = @(Get-FlitzZipInitialPushPath -Root $fixtureRoot -DefaultBranch main)
     if ($empty.Count) { throw 'An unchanged initial branch selected inherited files.' }
     New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'tools/requirements') | Out-Null

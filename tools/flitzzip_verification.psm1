@@ -909,4 +909,5 @@ Export-ModuleMember -Function `
     Invoke-FlitzZipHostedNativeTest, `
     Assert-FlitzZipCpuValidationReceipt, `
     Test-FlitzZipToolContractCommand, `
+    Get-FlitzZipToolVerificationCommand, `
     Invoke-FlitzZipVerificationCommand
