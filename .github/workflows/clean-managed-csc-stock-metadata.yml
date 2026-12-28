@@ -1,0 +1,822 @@
+name: clean-managed-csc-stock-metadata
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/clean-managed-csc-stock-metadata.yml
+
+permissions: {}
+concurrency:
+  group: clean-managed-csc-stock-metadata
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    name: Observe fixed installed managed compiler metadata only
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha &&
+      github.event.before == '0000000000000000000000000000000000000000'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_CREATED: ${{ toJSON(github.event.created) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_AFTER: ${{ github.event.after }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
+    steps:
+      - name: Observe fixed stock names and held metadata without compiler or body
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          github.event.after == github.sha &&
+          github.run_attempt == '1' &&
+          github.workflow_sha == github.sha &&
+          github.event.before == '0000000000000000000000000000000000000000'
+        shell: '/usr/bin/python3 -I -S -B {0}'
+        run: |
+          """Original fixed Ubuntu stock managed-compiler metadata observer.
+
+          No read/open-for-data, compiler, restoration, loader, package, subprocess,
+          network, signing or candidate. O_PATH descriptors for regular stock names
+          are metadata capabilities only. The one fixed hostfxr directory is listed
+          twice. Root ownership/mode/link/device/held-name observations are not
+          package title, mount topology, signatures, ACL/effective writer proof or
+          a complete runtime dependency closure. Always intentional HOLD.
+          """
+          import errno
+          import os
+          import re
+          import stat
+          import sys
+          import time
+
+          HOSTFXR = ("8.0.6", "8.0.22", "8.0.34", "9.0.6", "9.0.23",
+                     "10.0.8", "10.0.11", "10.0.16", "11.0.1")
+          DIRECTORIES = (
+              ("/", 0, False),
+              ("/usr", 0, False),
+              ("/usr/share", 0, False),
+              ("/usr/share/dotnet", 0, False),
+              ("/usr/share/dotnet/host", 0, False),
+              ("/usr/share/dotnet/host/fxr", 0, True),
+              ("/usr/share/dotnet/host/fxr/8.0.6", 0, False),
+              ("/usr/share/dotnet/host/fxr/8.0.22", 0, False),
+              ("/usr/share/dotnet/host/fxr/8.0.34", 0, False),
+              ("/usr/share/dotnet/host/fxr/9.0.6", 0, False),
+              ("/usr/share/dotnet/host/fxr/9.0.23", 0, False),
+              ("/usr/share/dotnet/host/fxr/10.0.8", 0, False),
+              ("/usr/share/dotnet/host/fxr/10.0.11", 0, False),
+              ("/usr/share/dotnet/host/fxr/10.0.16", 0, False),
+              ("/usr/share/dotnet/host/fxr/11.0.1", 0, False),
+              ("/usr/share/dotnet/sdk", 0, False),
+              ("/usr/share/dotnet/sdk/10.0.405", 0, False),
+              ("/usr/share/dotnet/sdk/10.0.405/Roslyn", 0, False),
+              ("/usr/share/dotnet/sdk/10.0.405/Roslyn/bincore", 0, False),
+              ("/usr/share/dotnet/shared", 0, False),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App", 0, False),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16", 0, False),
+              ("/usr/share/dotnet/packs", 0, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref", 0, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12", 1, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref", 1, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref/net10.0", 1, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/data", 1, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16", 2, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref", 2, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0", 2, False),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/data", 2, False),
+          )
+          FILES = (
+              ("/usr/share/dotnet/dotnet", 0),
+              ("/usr/share/dotnet/LICENSE.txt", 0),
+              ("/usr/share/dotnet/ThirdPartyNotices.txt", 0),
+              ("/usr/share/dotnet/host/fxr/8.0.6/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/8.0.22/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/8.0.34/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/9.0.6/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/9.0.23/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/10.0.8/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/10.0.11/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/10.0.16/libhostfxr.so", 0),
+              ("/usr/share/dotnet/host/fxr/11.0.1/libhostfxr.so", 0),
+              ("/usr/share/dotnet/sdk/10.0.405/Roslyn/bincore/csc.dll", 0),
+              ("/usr/share/dotnet/sdk/10.0.405/Roslyn/bincore/csc.deps.json", 0),
+              ("/usr/share/dotnet/sdk/10.0.405/Roslyn/bincore/csc.runtimeconfig.json", 0),
+              ("/usr/share/dotnet/sdk/10.0.405/Roslyn/bincore/Microsoft.CodeAnalysis.dll", 0),
+              ("/usr/share/dotnet/sdk/10.0.405/Roslyn/bincore/Microsoft.CodeAnalysis.CSharp.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/Microsoft.NETCore.App.deps.json", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/Microsoft.NETCore.App.runtimeconfig.json", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libhostpolicy.so", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libcoreclr.so", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libclrjit.so", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libSystem.Native.so", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libSystem.Security.Cryptography.Native.OpenSsl.so", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/libSystem.Globalization.Native.so", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Private.CoreLib.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Runtime.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Console.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Memory.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Threading.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Runtime.InteropServices.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Security.Cryptography.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Collections.Immutable.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Reflection.Metadata.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Collections.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Text.Encoding.CodePages.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Runtime.Loader.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.IO.FileSystem.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Text.Json.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Linq.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Diagnostics.Process.dll", 0),
+              ("/usr/share/dotnet/shared/Microsoft.NETCore.App/10.0.16/System.Threading.Thread.dll", 0),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref/net10.0/System.Runtime.dll", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref/net10.0/System.Memory.dll", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref/net10.0/System.Threading.dll", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref/net10.0/System.Runtime.InteropServices.dll", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref/net10.0/System.Security.Cryptography.dll", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/ref/net10.0/System.Console.dll", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/data/FrameworkList.xml", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12/data/PlatformManifest.txt", 1),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0/System.Runtime.dll", 2),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0/System.Memory.dll", 2),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0/System.Threading.dll", 2),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0/System.Runtime.InteropServices.dll", 2),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0/System.Security.Cryptography.dll", 2),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/ref/net10.0/System.Console.dll", 2),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/data/FrameworkList.xml", 2),
+              ("/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16/data/PlatformManifest.txt", 2),
+          )
+          ARM_ROOT = (None, "/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.12",
+                      "/usr/share/dotnet/packs/Microsoft.NETCore.App.Ref/10.0.16")
+          SLOT_CAP = 90
+          FILE_CAP = 134217728
+          TOTAL_CAP = 536870912
+          DIR_CAP = 16777216
+          SCAN_CAP = 64
+          DEADLINE = 45.0
+          ZERO = "0" * 40
+
+
+          class Hold(Exception):
+              def __init__(self, code):
+                  self.code = code
+                  super().__init__(code)
+
+
+          def require(ok, code):
+              if not ok:
+                  raise Hold(code)
+
+
+          def parent_name(path):
+              require(type(path) is str and path.startswith("/") and len(path) <= 256,
+                      "PLAN_PATH")
+              if path == "/":
+                  return None, "/"
+              parts = path.split("/")[1:]
+              require(1 <= len(parts) <= 12 and all(
+                  re.fullmatch(r"[A-Za-z0-9._-]{1,128}", x, flags=re.ASCII)
+                  and x not in (".", "..") for x in parts), "PLAN_COMPONENT")
+              return ("/".join(path.split("/")[:-1]) or "/"), parts[-1]
+
+
+          def plan_check():
+              require(len(DIRECTORIES) == 32 and len(FILES) == 58
+                      and len(DIRECTORIES) + len(FILES) == SLOT_CAP, "PLAN_COUNT")
+              seen = {}
+              for i, (path, arm, listing) in enumerate(DIRECTORIES):
+                  require(type(arm) is int and arm in (0, 1, 2)
+                          and type(listing) is bool and path not in seen, "PLAN_DIR")
+                  parent, _ = parent_name(path)
+                  require((i == 0 and parent is None and arm == 0 and not listing)
+                          or (i > 0 and parent in seen and
+                              (seen[parent] == arm or
+                               (seen[parent] == 0 and path == ARM_ROOT[arm]))),
+                          "PLAN_PARENT")
+                  require(listing == (path == "/usr/share/dotnet/host/fxr"), "PLAN_LIST")
+                  seen[path] = arm
+              count = [0, 0, 0]
+              for path, arm in FILES:
+                  require(type(arm) is int and arm in (0, 1, 2) and path not in seen,
+                          "PLAN_FILE")
+                  parent, _ = parent_name(path)
+                  require(parent in seen and seen[parent] == arm, "PLAN_FILE_PARENT")
+                  seen[path] = arm
+                  count[arm] += 1
+              require(count == [42, 8, 8] and len(seen) == SLOT_CAP, "PLAN_ARM_COUNT")
+              require(tuple(sorted(HOSTFXR, key=version_key)) == HOSTFXR
+                      and len(set(HOSTFXR)) == 9 and HOSTFXR[-1] == "11.0.1", "PLAN_FXR")
+              return True
+
+
+          def version_key(name):
+              require(type(name) is str and re.fullmatch(
+                  r"(?:8|9|10|11)\.0\.(?:0|[1-9][0-9]{0,2})", name, flags=re.ASCII),
+                  "FXR_NAME")
+              return tuple(int(part) for part in name.split("."))
+
+
+          def exact_fxr(names):
+              require(type(names) is tuple and len(names) <= SCAN_CAP, "FXR_CAP")
+              require(all(type(x) is str and x in HOSTFXR for x in names), "FXR_ENTRY")
+              require(len(set(names)) == len(names), "FXR_DUPLICATE")
+              require(tuple(sorted(names, key=version_key)) == HOSTFXR, "FXR_SET")
+              return True
+
+
+          def mark(s):
+              return (s.st_dev, s.st_ino, s.st_mode, s.st_nlink, s.st_uid, s.st_gid,
+                      s.st_size, s.st_ctime_ns, s.st_mtime_ns)
+
+
+          def valid_mark(m, directory, device, executable=False):
+              require(type(m) is tuple and len(m) == 9 and
+                      all(type(x) is int for x in m), "MARK_SHAPE")
+              dev, ino, mode, links, uid, gid, size, ctime, mtime = m
+              require(type(directory) is bool and type(executable) is bool
+                      and type(device) is int and device > 0 and dev == device
+                      and ino > 0 and ctime >= 0 and mtime >= 0 and 0 <= mode <= 0o177777, "MARK_ID")
+              require(uid == 0 and gid == 0 and not (stat.S_IMODE(mode) & 0o7022),
+                      "MARK_PRIVILEGE")
+              if directory:
+                  require(stat.S_ISDIR(mode) and 1 <= links <= 1000000
+                          and 0 <= size <= DIR_CAP and not executable and bool(mode & 0o100), "MARK_DIRECTORY")
+              else:
+                  require(stat.S_ISREG(mode) and links == 1 and 1 <= size <= FILE_CAP
+                          and bool(mode & 0o400), "MARK_FILE")
+                  require(not executable or bool(mode & 0o100), "MARK_EXECUTE")
+              return True
+
+
+          class Custody:
+              """Fixed preallocated ownership only; no operating-system operation."""
+              def __init__(self):
+                  self.fds = [None] * SLOT_CAP
+                  self.fd_states = ["FRESH"] * SLOT_CAP
+                  self.pending_fd = -1
+                  self.raw_returned = 0
+                  self.opened = 0
+                  self.closed = 0
+                  self.iterators = [None, None]
+                  self.iterator_states = ["FRESH", "FRESH"]
+                  self.iterator_returned = 0
+                  self.iterator_managed_terminal = 0
+                  self.pending_iterator = -1
+                  self.pending_call = None
+                  self.unknown = False
+
+              def begin_fd(self, ordinal):
+                  require(not self.unknown and type(ordinal) is int
+                          and 0 <= ordinal < SLOT_CAP and self.fds[ordinal] is None
+                          and self.fd_states[ordinal] == "FRESH" and self.pending_fd == -1
+                          and self.pending_iterator == -1 and
+                          all(x in ("FRESH", "MANAGED_TERMINAL") for x in self.iterator_states), "FD_RESERVE")
+                  self.fd_states[ordinal] = "PENDING_OPEN"
+                  self.pending_fd = ordinal
+                  self.unknown = True
+
+              def admit_fd(self, ordinal):
+                  # Caller assigned returned value directly into reserved slot before
+                  # this postcheck. Retain even out-of-profile or aliased raw tokens.
+                  require(self.unknown and self.pending_fd == ordinal and
+                          self.fd_states[ordinal] == "PENDING_OPEN", "FD_PENDING")
+                  raw = self.fds[ordinal]
+                  self.raw_returned += 1
+                  require(type(raw) is int and 0 <= raw <= 2147483647 and
+                          all(i == ordinal or other != raw for i, other in enumerate(self.fds)),
+                          "FD_ALIAS_OR_RANGE")
+                  self.opened += 1
+                  self.fd_states[ordinal] = "OWNED"
+                  self.pending_fd = -1
+                  self.unknown = False
+                  return raw
+
+              def begin_retire(self, ordinal):
+                  require(not self.unknown and type(ordinal) is int
+                          and 0 <= ordinal < SLOT_CAP and type(self.fds[ordinal]) is int
+                          and self.fd_states[ordinal] == "OWNED" and
+                          self.pending_fd == -1 and self.pending_iterator == -1
+                          and all(x in ("FRESH", "MANAGED_TERMINAL") for x in self.iterator_states),
+                          "FD_RETIRE_RESERVE")
+                  self.fd_states[ordinal] = "PENDING_CLOSE"
+                  self.pending_fd = ordinal
+                  self.unknown = True
+
+              def finish_retire(self, ordinal):
+                  require(self.unknown and self.pending_fd == ordinal and
+                          self.fd_states[ordinal] == "PENDING_CLOSE", "FD_RETIRE_PENDING")
+                  self.fds[ordinal] = None
+                  self.fd_states[ordinal] = "CLOSED"
+                  self.closed += 1
+                  self.pending_fd = -1
+                  self.unknown = False
+
+              def begin_iterator(self):
+                  slot = self.iterator_returned
+                  require(not self.unknown and self.pending_iterator == -1
+                          and self.pending_fd == -1 and 0 <= slot < 2
+                          and self.iterator_states[slot] == "FRESH" and self.iterators[slot] is None
+                          and all(self.iterator_states[i] == "MANAGED_TERMINAL" for i in range(slot)), "ITER_RESERVE")
+                  self.pending_iterator = slot
+                  self.unknown = True
+                  return slot
+
+              def admit_iterator(self, slot):
+                  # Caller assigned the returned iterator directly into the reserved
+                  # owner slot; never discard an uncertain result or repeat acquisition.
+                  require(self.unknown and self.pending_iterator == slot, "ITER_PENDING")
+                  token = self.iterators[slot]
+                  self.iterator_returned += 1
+                  require(token is not None and
+                          all(i == slot or other is not token for i, other in enumerate(self.iterators)),
+                          "ITER_ALIAS_OR_EMPTY")
+                  self.iterator_states[slot] = "OWNED"
+                  self.pending_iterator = -1
+                  self.unknown = False
+
+              def begin_iterator_call(self, slot, kind):
+                  require(not self.unknown and self.pending_iterator == -1
+                          and type(slot) is int and 0 <= slot < 2 and
+                          self.iterator_states[slot] == "OWNED" and
+                          self.iterators[slot] is not None and kind in ("next", "close"),
+                          "ITER_CALL_RESERVE")
+                  self.pending_iterator = slot
+                  self.pending_call = kind
+                  self.unknown = True
+
+              def iterator_entry(self, slot):
+                  require(self.unknown and self.pending_iterator == slot
+                          and self.pending_call == "next", "ITER_ENTRY_PENDING")
+                  self.pending_iterator = -1
+                  self.pending_call = None
+                  self.unknown = False
+
+              def iterator_terminal(self, slot):
+                  # CPython sets internal dirp NULL on expected exhaustion/close,
+                  # but ignores closedir's native result. Preserve the Python object
+                  # and distinguish managed terminal state from native close authority.
+                  require(self.unknown and self.pending_iterator == slot
+                          and self.pending_call in ("next", "close"), "ITER_TERMINAL_PENDING")
+                  self.iterator_states[slot] = "MANAGED_TERMINAL"
+                  self.iterator_managed_terminal += 1
+                  self.pending_iterator = -1
+                  self.pending_call = None
+                  self.unknown = False
+
+
+          def ownership_fixture():
+              def refused(call, code):
+                  try:
+                      call()
+                  except Hold as exc:
+                      require(exc.code == code, "PURE_OWNER_REASON")
+                  else:
+                      raise Hold("PURE_OWNER_ACCEPTED")
+
+              o = Custody()
+              o.begin_fd(0)
+              o.fds[0] = 7
+              require(o.admit_fd(0) == 7 and o.opened == o.raw_returned == 1, "PURE_FD")
+              o.begin_retire(0)
+              o.finish_retire(0)
+              require(o.closed == 1 and o.fds[0] is None and not o.unknown, "PURE_FD_RETIRE")
+              refused(lambda: o.begin_fd(0), "FD_RESERVE")
+              o = Custody()
+              first, second = object(), object()
+              for i, token in enumerate((first, second)):
+                  require(o.begin_iterator() == i, "PURE_ITER_RESERVE")
+                  o.iterators[i] = token
+                  o.admit_iterator(i)
+                  o.begin_iterator_call(i, "next")
+                  o.iterator_entry(i)
+                  o.begin_iterator_call(i, "next" if i == 0 else "close")
+                  o.iterator_terminal(i)
+              require(o.iterator_returned == o.iterator_managed_terminal == 2
+                      and o.iterators == [first, second] and not o.unknown, "PURE_ITER_TERMINAL")
+              negative = 1
+              for raw in (7, 2147483648, True):
+                  o = Custody()
+                  o.begin_fd(0)
+                  o.fds[0] = 7
+                  o.admit_fd(0)
+                  o.begin_fd(1)
+                  o.fds[1] = raw
+                  refused(lambda: o.admit_fd(1), "FD_ALIAS_OR_RANGE")
+                  refused(lambda: o.begin_fd(2), "FD_RESERVE")
+                  refused(lambda: o.begin_retire(0), "FD_RETIRE_RESERVE")
+                  require(o.unknown and o.fds[0] == 7 and o.fds[1] is raw
+                          and o.raw_returned == 2 and o.opened == 1 and o.closed == 0,
+                          "PURE_RETAIN_RAW")
+                  negative += 3
+              o = Custody()
+              o.begin_fd(0)  # no returned value, unknown acquisition.
+              refused(lambda: o.begin_fd(1), "FD_RESERVE")
+              require(o.unknown and o.pending_fd == 0 and o.opened == 0, "PURE_UNKNOWN_OPEN")
+              negative += 1
+              o = Custody()
+              o.begin_fd(0)
+              o.fds[0] = 7
+              o.admit_fd(0)
+              o.begin_retire(0)  # unknown close, no retry.
+              refused(lambda: o.begin_retire(0), "FD_RETIRE_RESERVE")
+              require(o.unknown and o.fds[0] == 7 and o.closed == 0, "PURE_UNKNOWN_CLOSE")
+              negative += 1
+              o = Custody()
+              require(o.begin_iterator() == 0, "PURE_ITER_RESERVE")
+              token = object()
+              o.iterators[0] = token
+              o.admit_iterator(0)
+              o.begin_iterator_call(0, "next")
+              o.iterator_terminal(0)
+              require(o.begin_iterator() == 1, "PURE_ITER_RESERVE")
+              o.iterators[1] = token
+              refused(lambda: o.admit_iterator(1), "ITER_ALIAS_OR_EMPTY")
+              refused(lambda: o.begin_iterator(), "ITER_RESERVE")
+              require(o.unknown and o.iterators == [token, token], "PURE_ITER_ALIAS")
+              negative += 2
+              for kind in ("next", "close"):
+                  o = Custody()
+                  i = o.begin_iterator()
+                  token = object()
+                  o.iterators[i] = token
+                  o.admit_iterator(i)
+                  o.begin_iterator_call(i, kind)  # unexpected operation result.
+                  refused(lambda: o.begin_iterator_call(i, "close"), "ITER_CALL_RESERVE")
+                  refused(lambda: o.begin_fd(0), "FD_RESERVE")
+                  require(o.unknown and o.iterators[i] is token
+                          and o.iterator_managed_terminal == 0, "PURE_ITER_UNKNOWN")
+                  negative += 2
+              o = Custody()
+              i = o.begin_iterator()
+              o.iterators[i] = None
+              refused(lambda: o.admit_iterator(i), "ITER_ALIAS_OR_EMPTY")
+              require(o.unknown and o.pending_iterator == i, "PURE_ITER_EMPTY")
+              negative += 1
+              o = Custody()
+              refused(lambda: o.begin_fd(-1), "FD_RESERVE")
+              require(not o.unknown and o.raw_returned == 0, "PURE_INVALID_ORDINAL")
+              negative += 1
+              o = Custody()
+              o.begin_fd(0)
+              o.fds[0] = 7
+              o.admit_fd(0)
+              i = o.begin_iterator()
+              o.iterators[i] = object()
+              o.admit_iterator(i)
+              refused(lambda: o.begin_retire(0), "FD_RETIRE_RESERVE")
+              require(o.fds[0] == 7 and o.closed == 0, "PURE_LIVE_ITERATOR")
+              negative += 1
+              require(negative == 21, "PURE_OWNER_COUNT")
+              return "ownershipPositive=2 ownershipRefused=21"
+
+
+          def pure():
+              require(plan_check(), "PURE_PLAN")
+              good_dir = (5, 6, stat.S_IFDIR | 0o755, 2, 0, 0, 4096, 8, 9)
+              good_file = (5, 7, stat.S_IFREG | 0o644, 1, 0, 0, 100, 8, 9)
+              good_bin = (5, 8, stat.S_IFREG | 0o755, 1, 0, 0, 100, 8, 9)
+              require(valid_mark(good_dir, True, 5) and
+                      valid_mark(good_file, False, 5) and
+                      valid_mark(good_bin, False, 5, True) and
+                      exact_fxr(tuple(reversed(HOSTFXR))), "PURE_POSITIVE")
+              negatives = (
+                  (good_file[:-1], False, 5, False, "MARK_SHAPE"),
+                  ((5, True, *good_file[2:]), False, 5, False, "MARK_SHAPE"),
+                  (good_file, False, 6, False, "MARK_ID"),
+                  ((5, 0, *good_file[2:]), False, 5, False, "MARK_ID"),
+                  ((5, 7, -1, *good_file[3:]), False, 5, False, "MARK_ID"),
+                  ((5, 7, 0o200000, *good_file[3:]), False, 5, False, "MARK_ID"),
+                  ((5, 7, stat.S_IFREG | 0o664, *good_file[3:]), False, 5, False, "MARK_PRIVILEGE"),
+                  ((5, 7, stat.S_IFREG | 0o4644, *good_file[3:]), False, 5, False, "MARK_PRIVILEGE"),
+                  ((5, 7, good_file[2], 1, 1000, *good_file[5:]), False, 5, False, "MARK_PRIVILEGE"),
+                  ((5, 7, good_file[2], 1, 0, 1000, *good_file[6:]), False, 5, False, "MARK_PRIVILEGE"),
+                  ((5, 7, stat.S_IFLNK | 0o755, *good_file[3:]), False, 5, False, "MARK_FILE"),
+                  ((5, 7, good_file[2], 2, *good_file[4:]), False, 5, False, "MARK_FILE"),
+                  ((5, 7, *good_file[2:6], 0, 8, 9), False, 5, False, "MARK_FILE"),
+                  ((5, 7, *good_file[2:6], FILE_CAP + 1, 8, 9), False, 5, False, "MARK_FILE"),
+                  (good_file, False, 5, True, "MARK_EXECUTE"),
+                  (good_file, True, 5, False, "MARK_DIRECTORY"),
+                  ((5, 6, *good_dir[2:6], DIR_CAP + 1, 8, 9), True, 5, False, "MARK_DIRECTORY"),
+              )
+              count = 0
+              for m, is_dir, dev, executable, code in negatives:
+                  try:
+                      valid_mark(m, is_dir, dev, executable)
+                  except Hold as exc:
+                      require(exc.code == code, "PURE_MARK_REASON")
+                      count += 1
+                  else:
+                      raise Hold("PURE_MARK_ACCEPTED")
+              for names, code in (
+                  (HOSTFXR[:-1], "FXR_SET"),
+                  (HOSTFXR + (HOSTFXR[0],), "FXR_DUPLICATE"),
+                  (HOSTFXR + ("11.0.2",), "FXR_ENTRY"),
+                  ((HOSTFXR[0],) * 65, "FXR_CAP"),
+              ):
+                  try:
+                      exact_fxr(names)
+                  except Hold as exc:
+                      require(exc.code == code, "PURE_FXR_REASON")
+                      count += 1
+                  else:
+                      raise Hold("PURE_FXR_ACCEPTED")
+              for path, code in ((None, "PLAN_PATH"), ("relative", "PLAN_PATH"),
+                                 ("/usr//share", "PLAN_COMPONENT"), ("/usr/../share", "PLAN_COMPONENT")):
+                  try:
+                      parent_name(path)
+                  except Hold as exc:
+                      require(exc.code == code, "PURE_PATH_REASON")
+                      count += 1
+                  else:
+                      raise Hold("PURE_PATH_ACCEPTED")
+              require(count == 25, "PURE_COUNT")
+              return ("FLITZ_MANAGED_STOCK_PURE positive=4 refused=25 dirs=32 roles=58 slots=90 stock=NO "
+                      + ownership_fixture())
+
+
+          def context():
+              env = os.environ
+              require(sys.implementation.name == "cpython" and
+                      sys.version_info[:3] == (3, 14, 4) and sys.flags.isolated == 1 and
+                      sys.flags.no_site == 1 and sys.dont_write_bytecode and len(sys.argv) == 1,
+                      "HOST_PYTHON")
+              require(sys.platform == "linux" and os.geteuid() != 0 and
+                      os.uname().machine == "x86_64" and os.uname().release == "7.0.0-1024-azure"
+                      and hasattr(os, "O_PATH") and hasattr(os, "O_NOFOLLOW"), "HOST_KERNEL")
+              require(env.get("RUNNER_OS") == "Linux" and env.get("RUNNER_ARCH") == "X64"
+                      and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                      and env.get("ImageOS") == "ubuntu26" and
+                      env.get("ImageVersion") == "20261214.36.1", "HOST_IMAGE")
+              fixed = {
+                  "GITHUB_REPOSITORY": "strmt7/FlitzZip", "GITHUB_REPOSITORY_OWNER": "strmt7",
+                  "GITHUB_ACTOR": "strmt7", "GITHUB_TRIGGERING_ACTOR": "strmt7",
+                  "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "push",
+                  "GITHUB_RUN_ATTEMPT": "1", "REPOSITORY_PRIVATE": "false",
+                  "PUSH_FORCED": "false", "PUSH_CREATED": "false", "PUSH_DELETED": "false",
+                  "GITHUB_WORKFLOW_REF": "strmt7/FlitzZip/.github/workflows/clean-managed-csc-stock-metadata.yml@refs/heads/main",
+              }
+              require(all(env.get(k) == v for k, v in fixed.items()), "HOST_EVENT")
+              before = env.get("EXPECTED_BEFORE", "")
+              after = env.get("GITHUB_SHA", "")
+              require(re.fullmatch(r"[0-9a-f]{40}", before, flags=re.ASCII) and before != ZERO
+                      and env.get("PUSH_BEFORE") == before and
+                      re.fullmatch(r"[0-9a-f]{40}", after, flags=re.ASCII) and
+                      env.get("PUSH_AFTER") == after and env.get("GITHUB_WORKFLOW_SHA") == after,
+                      "HOST_EVENT_SHA")
+
+
+          class Owners(Custody):
+              def __init__(self):
+                  # Preallocate all ownership slots before any stock open, retaining
+                  # each returned raw result immediately before postchecks.
+                  super().__init__()
+                  self.marks = [None] * SLOT_CAP
+                  self.absent = [False] * SLOT_CAP
+                  self.paths = tuple(x[0] for x in DIRECTORIES) + tuple(x[0] for x in FILES)
+                  self.index = {path: i for i, path in enumerate(self.paths)}
+                  self.arm_absent = [False, False, False]
+                  self.device = None
+                  self.total = 0
+                  self.phase = "stock"
+                  self.ordinal = -1
+                  self.start = time.monotonic()
+
+              def time(self):
+                  require(time.monotonic() - self.start <= DEADLINE, "STOCK_DEADLINE")
+
+              def parent(self, path):
+                  name_parent, name = parent_name(path)
+                  if name_parent is None:
+                      return None, name
+                  parent = self.index[name_parent]
+                  require(parent < len(DIRECTORIES) and self.fds[parent] is not None
+                          and not self.absent[parent], "HELD_PARENT")
+                  return self.fds[parent], name
+
+              def named(self, path):
+                  fd, name = self.parent(path)
+                  return mark(os.stat(name, dir_fd=fd, follow_symlinks=False))
+
+              def open(self, ordinal, path, arm, directory, listing):
+                  self.ordinal = ordinal
+                  self.time()
+                  require(not self.unknown and self.fds[ordinal] is None
+                          and self.marks[ordinal] is None and not self.absent[ordinal],
+                          "SLOT_STATE")
+                  if arm and self.arm_absent[arm]:
+                      self.absent[ordinal] = True
+                      return
+                  try:
+                      named_before = self.named(path)
+                  except FileNotFoundError as exc:
+                      require(exc.errno == errno.ENOENT and directory and
+                              arm in (1, 2) and path == ARM_ROOT[arm], "REQUIRED_ABSENT")
+                      self.arm_absent[arm] = True
+                      self.absent[ordinal] = True
+                      return
+                  device = named_before[0] if ordinal == 0 else self.device
+                  executable = path == "/usr/share/dotnet/dotnet"
+                  valid_mark(named_before, directory, device, executable)
+                  parent_fd, name = self.parent(path)
+                  flags = os.O_NOFOLLOW | os.O_CLOEXEC
+                  if directory:
+                      flags |= os.O_DIRECTORY | (os.O_RDONLY | os.O_NONBLOCK if listing else os.O_PATH)
+                  else:
+                      flags |= os.O_PATH
+                  self.begin_fd(ordinal)
+                  self.fds[ordinal] = os.open(name, flags, dir_fd=parent_fd)
+                  raw = self.admit_fd(ordinal)
+                  actual = mark(os.fstat(raw))
+                  valid_mark(actual, directory, device, executable)
+                  require(actual == named_before and actual == self.named(path)
+                          and all(previous is None or actual[:2] != previous[:2]
+                                  for previous in self.marks), "HELD_ID")
+                  self.marks[ordinal] = actual
+                  if ordinal == 0:
+                      self.device = actual[0]
+                  if not directory:
+                      require(actual[6] <= TOTAL_CAP - self.total, "STOCK_TOTAL")
+                      self.total += actual[6]
+                  self.time()
+
+              def fxr_names(self):
+                  self.phase = "fxr-roster"
+                  self.ordinal = self.index["/usr/share/dotnet/host/fxr"]
+                  fd = self.fds[self.ordinal]
+                  require(fd is not None and not self.unknown, "FXR_HELD")
+                  done = False
+                  names = []
+                  slot = self.begin_iterator()
+                  self.iterators[slot] = os.scandir(fd)
+                  self.admit_iterator(slot)
+                  try:
+                      for _ in range(SCAN_CAP + 1):
+                          self.time()
+                          self.begin_iterator_call(slot, "next")
+                          try:
+                              entry = next(self.iterators[slot])
+                          except StopIteration:
+                              self.iterator_terminal(slot)
+                              done = True  # Managed terminal only; native closedir unassessed.
+                              break
+                          self.iterator_entry(slot)
+                          require(len(names) < SCAN_CAP and type(entry.name) is str
+                                  and entry.name in HOSTFXR, "FXR_ENTRY")
+                          names.append(entry.name)
+                      require(done, "FXR_CAP")
+                      return exact_fxr(tuple(names))
+                  finally:
+                      if not done and not self.unknown:
+                          self.begin_iterator_call(slot, "close")
+                          self.iterators[slot].close()
+                          self.iterator_terminal(slot)
+
+              def repeat(self):
+                  self.phase = "repeat"
+                  for ordinal, path in enumerate(self.paths):
+                      self.ordinal = ordinal
+                      self.time()
+                      if self.absent[ordinal]:
+                          continue
+                      fd = self.fds[ordinal]
+                      m = self.marks[ordinal]
+                      require(fd is not None and m is not None and
+                              m == mark(os.fstat(fd)) == self.named(path), "HELD_REPEAT")
+                  for arm in (1, 2):
+                      if self.arm_absent[arm]:
+                          try:
+                              self.named(ARM_ROOT[arm])
+                          except FileNotFoundError as exc:
+                              require(exc.errno == errno.ENOENT, "ABSENT_REPEAT")
+                          else:
+                              raise Hold("ABSENT_CHANGED")
+                  require(self.fxr_names(), "FXR_REPEAT")
+
+              def close(self):
+                  # Linux close is never retried; a raw close with an ambiguous
+                  # receipt stops every later retirement. No future process or body.
+                  if self.unknown:
+                      return
+                  for ordinal in range(SLOT_CAP - 1, -1, -1):
+                      fd = self.fds[ordinal]
+                      if fd is None:
+                          continue
+                      self.ordinal = ordinal
+                      self.phase = "retire"
+                      try:
+                          self.begin_retire(ordinal)
+                          os.close(fd)
+                          try:
+                              os.fstat(fd)
+                          except OSError as exc:
+                              require(exc.errno == errno.EBADF, "CLOSE_UNKNOWN")
+                          else:
+                              raise Hold("CLOSE_UNKNOWN")
+                          self.finish_retire(ordinal)
+                      except BaseException:
+                          self.unknown = True
+                          raise Hold("CLOSE_UNKNOWN") from None
+
+              def observe(self):
+                  require(plan_check(), "PLAN_COUNT")
+                  for ordinal, (path, arm, listing) in enumerate(DIRECTORIES):
+                      self.phase = "directory"
+                      self.open(ordinal, path, arm, True, listing)
+                      if listing:
+                          require(self.fxr_names(), "FXR_FIRST")
+                  for i, (path, arm) in enumerate(FILES):
+                      self.phase = "role"
+                      self.open(len(DIRECTORIES) + i, path, arm, False, False)
+                  self.repeat()
+                  require(self.raw_returned == self.opened and
+                          self.opened + sum(self.absent) == SLOT_CAP and
+                          self.iterator_returned == self.iterator_managed_terminal == 2 and
+                          not self.unknown and 0 < self.total <= TOTAL_CAP, "STOCK_COUNT")
+                  # No provider or reference-arm choice here. Both arms are observed
+                  # independently; the later root review selects a new exact plan.
+                  require(not (self.arm_absent[1] and self.arm_absent[2]), "REF_BOTH_ABSENT")
+                  rows = []
+                  for i, (_, arm) in enumerate(FILES):
+                      j = len(DIRECTORIES) + i
+                      if self.absent[j]:
+                          require(arm in (1, 2) and self.arm_absent[arm], "ROLE_ABSENT")
+                          rows.append(f"FLITZ_MANAGED_STOCK_ROLE ordinal={i} arm={arm} state=ABSENT")
+                      else:
+                          m = self.marks[j]
+                          require(m is not None, "ROLE_MARK")
+                          rows.append(f"FLITZ_MANAGED_STOCK_ROLE ordinal={i} arm={arm} state=PRESENT bytes={m[6]} mode={stat.S_IMODE(m[2]):04o} heldNamedRepeat=YES")
+                  require(len(rows) == len(FILES), "ROLE_COUNT")
+                  return rows
+
+
+          def main():
+              owner = None
+              rows = None
+              pure_line = None
+              reason = "OPERATION"
+              try:
+                  pure_line = pure()
+                  context()
+                  owner = Owners()
+                  rows = owner.observe()
+                  reason = "METADATA_OBSERVED"
+              except Hold as exc:
+                  reason = exc.code
+              except BaseException:
+                  reason = "OPERATION"
+              finally:
+                  phase = owner.phase if owner is not None else "context"
+                  ordinal = owner.ordinal if owner is not None else -1
+                  if owner is not None:
+                      try:
+                          owner.close()
+                      except BaseException:
+                          reason = "CLOSE_UNKNOWN"
+                          rows = None
+                          phase = owner.phase
+                          ordinal = owner.ordinal
+              if (owner is not None and rows is not None and not owner.unknown
+                      and owner.raw_returned == owner.opened == owner.closed and
+                      owner.iterator_returned == owner.iterator_managed_terminal == 2 and reason == "METADATA_OBSERVED"):
+                  print(pure_line)
+                  for row in rows:
+                      print(row)
+                  print(f"FLITZ_MANAGED_STOCK_METADATA_OBSERVED dirsPlanned=32 rolesPlanned=58 opened={owner.opened} knownClosed={owner.closed} absent={sum(owner.absent)} bytes={owner.total} ref12Absent={int(owner.arm_absent[1])} ref16Absent={int(owner.arm_absent[2])} hostfxr=11.0.1-nominal metadataRepeat=2 iteratorManagedTerminal=2 iteratorNativeClose=UNASSESSED body=NO compiler=NO loader=NO rights=UNASSESSED")
+                  phase = "receipt"
+                  ordinal = -1
+              opened = owner.opened if owner is not None else 0
+              closed = owner.closed if owner is not None else 0
+              unknown = int(owner.unknown) if owner is not None else 0
+              raw_returned = owner.raw_returned if owner is not None else 0
+              iterator_returned = owner.iterator_returned if owner is not None else 0
+              iterator_terminal = owner.iterator_managed_terminal if owner is not None else 0
+              print(f"FLITZ_MANAGED_STOCK HOLD phase={phase} ordinal={ordinal} predicate={reason} rawReturned={raw_returned} opened={opened} knownClosed={closed} iteratorReturned={iterator_returned} iteratorManagedTerminal={iterator_terminal} iteratorNativeClose=UNASSESSED unknown={unknown} body=NO compiler=NO loader=NO successor=NO")
+              return 78
+
+
+          if __name__ == "__main__":
+              raise SystemExit(main())
