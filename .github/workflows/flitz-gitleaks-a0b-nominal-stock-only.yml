@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '4d2ad447c25f216b4d07a6051e585c38502e1b61' &&
+      github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -789,7 +789,7 @@ jobs:
 
                 class CacheObservation(_FrozenRecord):
                     # Selected paths stay inside private source-to-holder join.
-                    __slots__ = ("rows", "selected", "generator_sha256", "hwcap_count", "raw_sha256", "excluded_generic_libc6")
+                    __slots__ = ("rows", "selected", "generator_sha256", "hwcap_count", "raw_sha256", "excluded_generic_libc6", "excluded_libc32")
 
                     rows: int
                     selected: tuple[Candidate, ...]
@@ -797,6 +797,7 @@ jobs:
                     hwcap_count: int
                     raw_sha256: str
                     excluded_generic_libc6: int
+                    excluded_libc32: int
 
                     def __init__(
                         self,
@@ -806,6 +807,7 @@ jobs:
                         hwcap_count: int,
                         raw_sha256: str,
                         excluded_generic_libc6: int,
+                        excluded_libc32: int,
                     ):
                         if hasattr(self, "rows"):
                             raise AttributeError("record already initialized")
@@ -815,6 +817,7 @@ jobs:
                         object.__setattr__(self, "hwcap_count", hwcap_count)
                         object.__setattr__(self, "raw_sha256", raw_sha256)
                         object.__setattr__(self, "excluded_generic_libc6", excluded_generic_libc6)
+                        object.__setattr__(self, "excluded_libc32", excluded_libc32)
 
                     def __eq__(self, other):
                         if type(other) is not type(self):
@@ -826,6 +829,7 @@ jobs:
                             self.hwcap_count,
                             self.raw_sha256,
                             self.excluded_generic_libc6,
+                            self.excluded_libc32,
                         ) == (
                             other.rows,
                             other.selected,
@@ -833,6 +837,7 @@ jobs:
                             other.hwcap_count,
                             other.raw_sha256,
                             other.excluded_generic_libc6,
+                            other.excluded_libc32,
                         )
 
                     def __hash__(self):
@@ -844,6 +849,7 @@ jobs:
                                 self.hwcap_count,
                                 self.raw_sha256,
                                 self.excluded_generic_libc6,
+                                self.excluded_libc32,
                             )
                         )
 
@@ -947,6 +953,7 @@ jobs:
 
                     chosen = []
                     excluded_generic_libc6 = 0
+                    excluded_libc32 = 0
                     labels = {ROLE_NAMES[role]: role for role in requested}
                     selected_keys = set()
                     for i in range(count):
@@ -983,6 +990,14 @@ jobs:
                             need(ordinal < len(caps) and caps[ordinal] in HWCAPS, "CACHE_SELECTED_HWCAP")
                             suffix = b"glibc-hwcaps/" + caps[ordinal] + b"/" + name
                             cap = caps[ordinal].decode("ascii")
+                        # The only added lexical exclusion is the measured generic LIBC
+                        # row. It is not a loader candidate. The actual caller must join
+                        # its separate fixed-path held ELF32 proof before using the closure.
+                        if generic_libc6 and cap == "BASE" and path == b"/usr/lib32/libc.so.6":
+                            need(name == b"libc.so.6" and excluded_generic_libc6 == 0, "CACHE_GENERIC_LIBC6_DUPLICATE")
+                            excluded_generic_libc6 += 1
+                            excluded_libc32 += 1
+                            continue
                         matches = [i for i, root in enumerate(ROOT_DIRS) if path == root + suffix]
                         if len(matches) != 1:
                             raise Refusal(cache_path_reason(path, suffix, generic_libc6, len(matches)))
@@ -1004,7 +1019,7 @@ jobs:
                             "CACHE_GENERIC_LIBC6_WITHOUT_X64_BASE",
                         )
                     return CacheObservation(
-                        count, tuple(chosen), generation, len(caps), hashlib.sha256(raw).hexdigest(), excluded_generic_libc6
+                        count, tuple(chosen), generation, len(caps), hashlib.sha256(raw).hexdigest(), excluded_generic_libc6, excluded_libc32
                     )
 
                 def report_geometry(row):
@@ -1057,6 +1072,7 @@ jobs:
                     def __hash__(self):
                         # The existing dict field remains a borrowed, shallow-frozen value.
                         # Like the previous record, hashing a dict-valued geometry raises TypeError.
+          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
                         return hash((self.role, self.origin, self.cap, self.geometry))
 
                 def nominal_closure(roots, libraries):
@@ -1076,7 +1092,6 @@ jobs:
                         )
                         for target in ("GLIBC_LOADER", *ROOT_NEEDED[role]):
                             edges.append((role, "ROOT", "BASE", target))
-          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
                             queue.append(target)
                     need(type(libraries) is tuple and 1 <= len(libraries) <= 128, "CLOSURE_ROSTER")
                     roles = {}
@@ -1285,6 +1300,7 @@ jobs:
                 "rootOwner": True,
             }
             USRLIB = Path("/usr/lib/x86_64-linux-gnu")
+            EXCLUDED_LIBC32 = Path("/usr/lib32/libc.so.6")
             LIB_ALIAS = Path("/lib")
             STATUS = Path("/var/lib/dpkg/status")
             PACKAGE_LISTS = (
@@ -1448,10 +1464,17 @@ jobs:
                         repeat_parents(parents)
                         return prior
                     need(ident not in self.by_identity and len(self.owned) < HOLD_CAP and self.total + stamp[6] <= TOTAL_CAP)
-                    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
-                    need(fd >= 3 and fd not in self.owned)
+                    # Reserve the owner slot before acquiring; an unassociated or aliased
+                    # result remains unknown and is never closed as a new owner.
+                    self.retire.append(None)
+                    try:
+                        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                    except OSError:
+                        self.retire.pop()
+                        raise
+                    need(type(fd) is int and fd >= 3 and fd not in self.owned)
+                    self.retire[-1] = fd
                     self.owned.add(fd)
-                    self.retire.append(fd)
                     need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
                     digest = file_digest(fd, path, stamp, self.deadline)
                     if expected is not None:
@@ -1517,6 +1540,41 @@ jobs:
                     _a9(self.owned)
 
 
+            def excluded_libc32_header(header, extent):
+                """Fixed inert ELF32 identity, never an executable or loader observation."""
+                need(type(header) is bytes and len(header) == 52 and type(extent) is int and 52 <= extent <= 64 * MIB)
+                need(header[:7] == b"\x7fELF\x01\x01\x01")
+                kind, machine, version, _, phoff, _, _, ehsize, phsize, phcount, _, _, _ = struct.unpack_from(
+                    "<HHIIIIIHHHHHH", header, 16
+                )
+                need(
+                    kind == 3
+                    and machine == 3
+                    and version == 1
+                    and ehsize == 52
+                    and phsize == 32
+                    and 1 <= phcount <= 128
+                    and 52 <= phoff <= extent
+                    and phcount * 32 <= extent - phoff
+                )
+                return {"class": "ELF32", "byteOrder": "LITTLE", "type": "DYN", "machine": "EM_386", "programHeaders": phcount}
+
+
+            def excluded_libc32_geometry(holder, row):
+                fd, path, stamp = row["fd"], row["path"], row["stamp"]
+                need(
+                    row["role"] == "EXCLUDED_LIBC32"
+                    and path == EXCLUDED_LIBC32
+                    and holder.by_path.get(path) is row
+                    and mark(os.fstat(fd)) == stamp == mark(path.lstat())
+                )
+                result = excluded_libc32_header(read_exact(fd, 52, 0, stamp[6], holder.deadline), stamp[6])
+          FLITZ_GITLEAKS_A0B_SOURCE_4: |2
+                repeat_parents(row["parents"])
+                need(mark(os.fstat(fd)) == stamp == mark(path.lstat()) and path.resolve(strict=True) == path)
+                return result
+
+
             def exact_usr_alias():
                 need(
                     dir_ok(Path("/").lstat(), Path("/"))
@@ -1573,7 +1631,6 @@ jobs:
 
 
             def package_listing(role, first, second):
-          FLITZ_GITLEAKS_A0B_SOURCE_4: |2
                 parents = parent_rows(first)
                 need(first.parent == second.parent and first != second)
                 seen = []
@@ -1670,6 +1727,8 @@ jobs:
                     queue.extend(geometry["needed"])
                 visited = set()
                 observations = []
+                excluded_row = None
+                excluded_geometry = None
                 queued = len(queue)
                 while queue:
                     need(time.monotonic() < holder.deadline and queued <= 256)
@@ -1690,6 +1749,17 @@ jobs:
                             and any(item.hwcap == "BASE" for item in observation.selected)
                         )
                         observations.append((role, observation))
+                        need(type(observation.excluded_libc32) is int and observation.excluded_libc32 in (0, 1))
+                        if observation.excluded_libc32:
+                            PH = "excluded-libc32"
+                            need(
+                                role == "LIBC"
+                                and observation.excluded_generic_libc6 == 1
+                                and excluded_row is None
+                                and any(item.role == "LIBC" and item.hwcap == "BASE" for item in observation.selected)
+                            )
+                            excluded_row = holder.hold("EXCLUDED_LIBC32", EXCLUDED_LIBC32, 64 * MIB)
+                            excluded_geometry = excluded_libc32_geometry(holder, excluded_row)
                         selected = []
                         for item in observation.selected:
                             need(len(variants) < 128)
@@ -1732,6 +1802,9 @@ jobs:
                 )
                 for role, observation in observations:
                     need(cache_parser(cache_raw, (role,)) == observation)
+                need(sum(observation.excluded_libc32 for _, observation in observations) == int(excluded_row is not None))
+                if excluded_row is not None:
+                    need(excluded_libc32_geometry(holder, excluded_row) == excluded_geometry)
                 for proof, row, listed, relation in package_proofs:
                     role = proof[0]
                     _, first, second = next(item for item in PACKAGE_LISTS if item[0] == role)
@@ -1751,6 +1824,8 @@ jobs:
                         need(candidate_target(item, candidate_type, role_names, usr_alias) == proof)
                 need(closure_parser(tuple(roots), tuple(variants)) == closure)
                 holder.repeat()
+                if excluded_row is not None:
+                    need(excluded_libc32_geometry(holder, excluded_row) == excluded_geometry)
                 need(
                     snapshot(holder.deadline) == stock
                     and alias_metadata() == aliases
@@ -1773,6 +1848,11 @@ jobs:
                     ],
                     "cache": {"bytes": cache_row["stamp"][6], "sha256": cache_row["digest"]},
                     "excludedGenericLibc6": sum(observation.excluded_generic_libc6 for _, observation in observations),
+                    "excludedLibc32": (
+                        {"bytes": excluded_row["stamp"][6], "sha256": excluded_row["digest"], "nominal": excluded_geometry}
+                        if excluded_row is not None
+                        else None
+                    ),
                     "packages": packages,
                     "packageStatus": {"bytes": status_row["stamp"][6], "sha256": status_row["digest"]},
                     "packageLists": [relation for _, _, _, relation in package_proofs],
@@ -1870,6 +1950,9 @@ jobs:
                 finally:
                     close = True
                     for fd in reversed(retire):
+                        if fd is None:
+                            close = False
+                            continue
                         owned.discard(fd)
                         try:
                             os.close(fd)
@@ -1931,7 +2014,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-gitleaks-a0b-nominal-stock-only.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 4d2ad447c25f216b4d07a6051e585c38502e1b61 ]] || hold provider
+          "$EXPECTED_PARENT" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1974,10 +2057,10 @@ jobs:
           readonly FLITZ_GITLEAKS_A0B_SOURCE_1 FLITZ_GITLEAKS_A0B_SOURCE_2 FLITZ_GITLEAKS_A0B_SOURCE_3 FLITZ_GITLEAKS_A0B_SOURCE_4
           actor_digest(){
           piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 19498 5c3bbcd0fc53b336e5169444daa57155b9c5ab436cdf9a46310c8ed807535433
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 19492 1b735c44efe9b071ac30316e393cda5e927ce71254015273a3824a1cd73d27ee
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 19500 64e465d71dd604b8bf693e537f429b8febdf9093bd848c3b220662ff8a6747d5
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_4" 13413 6853bb4961fb0be53bedfdc5064e472d24d1be146c89538e8a9d9fd8a6d4d0c7
-          piece_digest "$actor" 71903 4baded9ce5d935250f979dc109d3afa18ff595241e7bf6bb1388e92b8d3e05d5
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 19468 3c852b6be60434d5bd6db476f9beed83478c53e05cfa34fcfaf9e7fc46460d0b
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 19493 5a99b4e761ca97f247965398783fd7a96d76ee4bf89f2c6bb933dc9ef58bce88
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_4" 17297 ab3b637865b75e9d244b5b5d9383cf3dad3f4149f16d476598eb349483da533b
+          piece_digest "$actor" 75756 842587216f16e8c41628c67908495bbed392c98820e7f15c1859b1947423ea28
           }
           actor="$FLITZ_GITLEAKS_A0B_SOURCE_1$FLITZ_GITLEAKS_A0B_SOURCE_2$FLITZ_GITLEAKS_A0B_SOURCE_3$FLITZ_GITLEAKS_A0B_SOURCE_4"
           readonly actor
