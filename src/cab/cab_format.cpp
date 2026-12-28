@@ -180,6 +180,9 @@ CabHeader read_cab_header(std::ifstream& input, std::uint64_t archive_size) {
     }
     if ((result.flags & kCabFlagReservePresent) != 0U) {
         std::array<unsigned char, 4U> reserve{};
+        if (reserve.size() > result.cb_cabinet - kCabFixedHeaderBytes) {
+            throw ArchiveError("CAB reserve-size descriptor extends past cabinet boundary");
+        }
         read_exact(input, reinterpret_cast<char*>(reserve.data()), reserve.size(), "CAB reserve sizes");
         result.header_reserve_bytes = read_le16(reserve.data());
         result.folder_reserve_bytes = reserve[2];
@@ -310,6 +313,9 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
     auto file_offset = static_cast<std::uint64_t>(header.coff_files);
     for (std::uint16_t index = 0; index < header.file_count; ++index) {
         invoke_archive_checkpoint(checkpoint);
+        if (file_offset > archive_limit || kCabFileRecordBytes > archive_limit - file_offset) {
+            throw ArchiveError("CAB file record extends past cabinet boundary");
+        }
         std::array<unsigned char, kCabFileRecordBytes> file{};
         read_exact(input, reinterpret_cast<char*>(file.data()), file.size(), "CAB file record");
         const auto file_size = read_le32(file.data());
