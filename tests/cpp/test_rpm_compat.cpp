@@ -751,6 +751,53 @@ TEST_CASE(rpm_header_boundary_mutations_preserve_destination) {
     require_rpm_rejected_without_publication(archive, root / "unknown", "unrecognized RPM payload compression");
 }
 
+// Purpose: Refuse malformed explicit payload tag types rather than interpreting either tag as absent.
+// Inputs: The fixed independent Gzip RPM, with one known scalar tag type changed at a time.
+// Outputs: Inspect, verify and extraction reject both type mismatches without touching caller data.
+TEST_CASE(rpm_rejects_non_string_payload_tags_before_publication) {
+    const auto root = test_temp_dir("rpm-payload-tag-types");
+    const auto payload = root / "payload.gz";
+    const auto archive = root / "package.rpm";
+    write_rpm_bytes(payload, kIndependentRpmGzip);
+    write_rpm_fixture(archive, payload, "gzip");
+    const auto original = read_binary_file(archive);
+    // Empty signature ends at 112; two package index records begin at 128 and 144.
+    REQUIRE_EQ(original.size(), 170U + kIndependentRpmGzip.size());
+    const auto require_refusal = [](const auto& operation) {
+        bool rejected = false;
+        try {
+            operation();
+        } catch (const flitzzip::Error& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).find("payload string tag has invalid type") !=
+                         std::string_view::npos);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    for (const std::size_t offset : {135U, 151U}) {
+        auto wrong = original;
+        REQUIRE_EQ(wrong.at(offset), kRpmTypeString);
+        wrong.at(offset) = 4U;  // RPM_INT32_TYPE is not a scalar string.
+        write_rpm_bytes(archive, wrong);
+        require_refusal([&] { (void)flitzzip::inspect_rpm(archive, flitzzip::ArchivePathEncoding::Utf8); });
+        require_refusal([&] { (void)flitzzip::verify_rpm(archive, flitzzip::ArchivePathEncoding::Utf8); });
+        require_rpm_rejected_without_publication(archive, root / std::to_string(offset),
+                                                 "payload string tag has invalid type");
+    }
+
+    // An actually absent pair still permits the preexisting payload-magic fallback.
+    std::vector<unsigned char> untagged(original.begin(), original.begin() + 112);
+    const auto empty_header = make_rpm_header({});
+    untagged.insert(untagged.end(), empty_header.begin(), empty_header.end());
+    untagged.insert(untagged.end(), kIndependentRpmGzip.begin(), kIndependentRpmGzip.end());
+    write_rpm_bytes(archive, untagged);
+    REQUIRE_EQ(flitzzip::scan_rpm_payload(archive).compression, flitzzip::RpmPayloadCompression::Gzip);
+    REQUIRE_EQ(flitzzip::inspect_rpm(archive, flitzzip::ArchivePathEncoding::Utf8).members.size(), 1U);
+    REQUIRE_EQ(flitzzip::verify_rpm(archive, flitzzip::ArchivePathEncoding::Utf8).entries, 1U);
+    REQUIRE_EQ(flitzzip::extract_rpm(archive, root / "untagged", false).entries, 1U);
+    REQUIRE_EQ(read_text_file(root / "untagged" / "alpha.txt"), "rpm");
+}
+
 namespace {
 struct RpmPreparationFixture {
     std::filesystem::path archive;

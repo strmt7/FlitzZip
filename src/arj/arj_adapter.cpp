@@ -101,29 +101,102 @@ std::uint64_t checked_add_arj_bytes(std::uint64_t lhs, std::uint64_t rhs, const 
     return lhs + rhs;
 }
 
-// Purpose: Read an exact byte count from an ARJ stream.
-// Inputs: `input` is the archive stream, `buffer` receives bytes, and `label` names the region.
-// Outputs: Fills the buffer or throws when the archive is truncated.
-void read_exact(std::istream& input, char* buffer, std::size_t size, const char* label) {
-    input.read(buffer, static_cast<std::streamsize>(size));
-    if (input.gcount() != static_cast<std::streamsize>(size)) {
-        throw ArchiveError(std::string(label) + " is truncated");
+// One synchronous ARJ pass borrows the caller's already admitted source.
+// The Windows cursor commits only after an exact bounded read; each pass
+// starts at offset zero, with no secondary pathname stream. Non-Windows
+// keeps its original ifstream behavior and diagnostics.
+class ArjInput final {
+  public:
+    explicit ArjInput(const PinnedSourceFile& source)
+#ifdef _WIN32
+        : source_(source) {
+        try {
+            source_.require_held_source_current();
+        } catch (const SecurityError&) {
+            throw ArchiveError("cannot open ARJ archive: " + path_diagnostic_utf8(source_.path()));
+        }
+#else
+        : input_(source.path(), std::ios::binary) {
+        if (!input_) {
+            throw ArchiveError("cannot open ARJ archive: " + path_diagnostic_utf8(source.path()));
+        }
+#endif
     }
-}
 
-// Purpose: Seek to an absolute ARJ archive offset after range validation.
-// Inputs: `input` is seekable, `offset` is the absolute byte offset, and `label` names diagnostics.
-// Outputs: Repositions the stream or throws on an unrepresentable or failed seek.
-void seek_arj_offset(std::ifstream& input, std::uint64_t offset, const char* label) {
-    if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
-        throw ArchiveError(std::string(label) + " offset is too large to seek safely");
+    ArjInput(const ArjInput&) = delete;
+    ArjInput& operator=(const ArjInput&) = delete;
+
+    void read_exact(char* buffer, std::size_t size, const char* label) {
+#ifdef _WIN32
+        static_assert(kArjIoBufferBytes <= 65536U);
+        if (failed_ || cursor_ > source_.size() || size > kArjIoBufferBytes || size > source_.size() - cursor_) {
+            failed_ = true;
+            throw ArchiveError(std::string(label) + " is truncated");
+        }
+        if (size == 0U) {
+            return;
+        }
+        try {
+            const auto count = source_.exact_read_at(cursor_, std::span(reinterpret_cast<std::uint8_t*>(buffer), size));
+            if (count != size) {
+                throw SecurityError("held ARJ exact read failed");
+            }
+        } catch (const SecurityError&) {
+            failed_ = true;
+            throw ArchiveError(std::string(label) + " is truncated");
+        }
+        cursor_ += size;
+#else
+        input_.read(buffer, static_cast<std::streamsize>(size));
+        if (input_.gcount() != static_cast<std::streamsize>(size)) {
+            throw ArchiveError(std::string(label) + " is truncated");
+        }
+#endif
     }
-    input.clear();
-    input.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
-    if (!input) {
-        throw ArchiveError(std::string("failed to seek ") + label);
+
+    void seek(std::uint64_t offset, const char* label) {
+        if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
+            throw ArchiveError(std::string(label) + " offset is too large to seek safely");
+        }
+#ifdef _WIN32
+        if (failed_ || offset > source_.size()) {
+            failed_ = true;
+            throw ArchiveError(std::string("failed to seek ") + label);
+        }
+        cursor_ = offset;
+#else
+        input_.clear();
+        input_.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+        if (!input_) {
+            throw ArchiveError(std::string("failed to seek ") + label);
+        }
+#endif
     }
-}
+
+    [[nodiscard]] std::uint64_t position(const char* label) {
+#ifdef _WIN32
+        if (failed_) {
+            throw ArchiveError(std::string("failed to read ARJ ") + label + " offset");
+        }
+        return cursor_;
+#else
+        const auto pos = input_.tellg();
+        if (pos == std::istream::pos_type(-1)) {
+            throw ArchiveError(std::string("failed to read ARJ ") + label + " offset");
+        }
+        return static_cast<std::uint64_t>(pos);
+#endif
+    }
+
+  private:
+#ifdef _WIN32
+    const PinnedSourceFile& source_;
+    std::uint64_t cursor_ = 0;
+    bool failed_ = false;
+#else
+    std::ifstream input_;
+#endif
+};
 
 // Purpose: Validate that a declared ARJ payload range is inside the archive file.
 // Inputs: `payload_offset` is the absolute payload start, `payload_size` is the declared compressed size, and
@@ -166,12 +239,12 @@ std::string normalize_arj_entry_path(std::string raw_path) {
 // Inputs: `input` is positioned at the first extended-header size field.
 // Outputs: Leaves the stream after the terminating zero-size extended header; throws on malformed CRC or oversized
 // metadata.
-void skip_arj_extended_headers(std::ifstream& input, const ProgressCheckpoint& checkpoint) {
+void skip_arj_extended_headers(ArjInput& input, const ProgressCheckpoint& checkpoint) {
     std::uint64_t total_extended_bytes = 0;
     while (true) {
         invoke_archive_checkpoint(checkpoint);
         std::array<unsigned char, 2U> size_bytes{};
-        read_exact(input, reinterpret_cast<char*>(size_bytes.data()), size_bytes.size(), "ARJ extended header size");
+        input.read_exact(reinterpret_cast<char*>(size_bytes.data()), size_bytes.size(), "ARJ extended header size");
         const auto size = read_le16(size_bytes.data());
         if (size == 0U) {
             return;
@@ -182,9 +255,9 @@ void skip_arj_extended_headers(std::ifstream& input, const ProgressCheckpoint& c
             throw ArchiveError("ARJ extended headers exceed FlitzZip resource limits");
         }
         std::vector<unsigned char> bytes(size);
-        read_exact(input, reinterpret_cast<char*>(bytes.data()), bytes.size(), "ARJ extended header");
+        input.read_exact(reinterpret_cast<char*>(bytes.data()), bytes.size(), "ARJ extended header");
         std::array<unsigned char, 4U> crc_bytes{};
-        read_exact(input, reinterpret_cast<char*>(crc_bytes.data()), crc_bytes.size(), "ARJ extended header CRC");
+        input.read_exact(reinterpret_cast<char*>(crc_bytes.data()), crc_bytes.size(), "ARJ extended header CRC");
         if (read_le32(crc_bytes.data()) != crc32_unsigned(bytes)) {
             throw ArchiveError("ARJ extended header CRC mismatch");
         }
@@ -194,18 +267,14 @@ void skip_arj_extended_headers(std::ifstream& input, const ProgressCheckpoint& c
 // Purpose: Parse one ARJ basic header and verify its header CRC.
 // Inputs: `input` is positioned at an ARJ header id and `archive_size` bounds metadata reads.
 // Outputs: Returns decoded header metadata or an end marker; leaves the stream after extended-header metadata.
-ArjHeader read_arj_header(std::ifstream& input, std::uint64_t archive_size, const ProgressCheckpoint& checkpoint) {
-    const auto header_start_pos = input.tellg();
-    if (header_start_pos == std::istream::pos_type(-1)) {
-        throw ArchiveError("failed to read ARJ header offset");
-    }
-    const auto header_start = static_cast<std::uint64_t>(header_start_pos);
+ArjHeader read_arj_header(ArjInput& input, std::uint64_t archive_size, const ProgressCheckpoint& checkpoint) {
+    const auto header_start = input.position("header");
     if (checked_add_arj_bytes(header_start, 4U, "ARJ header offset overflow") > archive_size) {
         throw ArchiveError("ARJ header extends past the end of the archive");
     }
 
     std::array<unsigned char, 4U> prefix{};
-    read_exact(input, reinterpret_cast<char*>(prefix.data()), prefix.size(), "ARJ header prefix");
+    input.read_exact(reinterpret_cast<char*>(prefix.data()), prefix.size(), "ARJ header prefix");
     if (!std::equal(kArjHeaderId.begin(), kArjHeaderId.end(), prefix.begin())) {
         throw ArchiveError("malformed ARJ header id");
     }
@@ -224,9 +293,9 @@ ArjHeader read_arj_header(std::ifstream& input, std::uint64_t archive_size, cons
     }
 
     std::vector<unsigned char> header(header_size);
-    read_exact(input, reinterpret_cast<char*>(header.data()), header.size(), "ARJ basic header");
+    input.read_exact(reinterpret_cast<char*>(header.data()), header.size(), "ARJ basic header");
     std::array<unsigned char, 4U> crc_bytes{};
-    read_exact(input, reinterpret_cast<char*>(crc_bytes.data()), crc_bytes.size(), "ARJ basic header CRC");
+    input.read_exact(reinterpret_cast<char*>(crc_bytes.data()), crc_bytes.size(), "ARJ basic header CRC");
     if (read_le32(crc_bytes.data()) != crc32_unsigned(header)) {
         throw ArchiveError("ARJ basic header CRC mismatch");
     }
@@ -268,13 +337,10 @@ void reject_unsupported_arj_flags(const ArjHeader& header) {
 // Purpose: Validate a stored ARJ payload before destination writes.
 // Inputs: `input` is positioned at the payload, `header` supplies size/CRC metadata, and `archive_size` bounds reads.
 // Outputs: Leaves `input` after the payload and throws if the stored data does not match metadata.
-void validate_stored_payload(std::ifstream& input, const ArjHeader& header, std::uint64_t archive_size,
+void validate_stored_payload(ArjInput& input, const ArjHeader& header, std::uint64_t archive_size,
                              const ProgressCheckpoint& checkpoint) {
-    const auto payload_pos = input.tellg();
-    if (payload_pos == std::istream::pos_type(-1)) {
-        throw ArchiveError("failed to read ARJ payload offset");
-    }
-    validate_payload_extent(static_cast<std::uint64_t>(payload_pos), header.compressed_size, archive_size);
+    const auto payload_pos = input.position("payload");
+    validate_payload_extent(payload_pos, header.compressed_size, archive_size);
     if (header.compressed_size != header.original_size) {
         throw ArchiveError("stored ARJ entry has mismatched compressed and original sizes");
     }
@@ -285,7 +351,7 @@ void validate_stored_payload(std::ifstream& input, const ArjHeader& header, std:
     while (remaining > 0U) {
         invoke_archive_checkpoint(checkpoint);
         const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-        read_exact(input, reinterpret_cast<char*>(buffer.data()), chunk, "ARJ stored payload");
+        input.read_exact(reinterpret_cast<char*>(buffer.data()), chunk, "ARJ stored payload");
         crc = crc32_unsigned(std::span<const unsigned char>(buffer.data(), chunk), crc);
         remaining -= chunk;
     }
@@ -298,7 +364,7 @@ void validate_stored_payload(std::ifstream& input, const ArjHeader& header, std:
 // Inputs: `input` is positioned at payload data, `header` is decoded untrusted metadata, `archive_size` bounds payload
 // extents, and `validation_entries` receives path-validation records. Outputs: Returns metadata for a supported file or
 // directory entry; throws on unsupported types, methods, paths, or payload CRC mismatch.
-ArjEntryMetadata scan_arj_entry(std::ifstream& input, const ArjHeader& header, std::uint64_t archive_size,
+ArjEntryMetadata scan_arj_entry(ArjInput& input, const ArjHeader& header, std::uint64_t archive_size,
                                 std::vector<ArchivePathValidationEntry>& validation_entries,
                                 const ProgressCheckpoint& checkpoint) {
     reject_unsupported_arj_flags(header);
@@ -310,10 +376,7 @@ ArjEntryMetadata scan_arj_entry(std::ifstream& input, const ArjHeader& header, s
     const bool directory = header.file_type == kArjFileDirectory;
     validation_entries.push_back(ArchivePathValidationEntry{.path = normalized, .directory = directory});
 
-    const auto payload_pos = input.tellg();
-    if (payload_pos == std::istream::pos_type(-1)) {
-        throw ArchiveError("failed to read ARJ payload offset");
-    }
+    const auto payload_pos = input.position("payload");
     if (directory) {
         if (header.compressed_size != 0U || header.original_size != 0U) {
             throw ArchiveError("ARJ directory entry unexpectedly contains payload bytes");
@@ -326,7 +389,7 @@ ArjEntryMetadata scan_arj_entry(std::ifstream& input, const ArjHeader& header, s
     }
     return ArjEntryMetadata{
         .path = normalized,
-        .payload_offset = static_cast<std::uint64_t>(payload_pos),
+        .payload_offset = payload_pos,
         .size = header.original_size,
         .crc = header.data_crc,
         .directory = directory,
@@ -341,12 +404,8 @@ ArjEntryMetadata scan_arj_entry(std::ifstream& input, const ArjHeader& header, s
 // duplicates, or corrupt stored data.
 ArjScanResult scan_arj(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
     invoke_archive_checkpoint(checkpoint);
-    const auto& archive_path = source.path();
     const auto archive_size = source.size();
-    std::ifstream input(archive_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open ARJ archive: " + path_diagnostic_utf8(archive_path));
-    }
+    ArjInput input(source);
     const auto main_header = read_arj_header(input, archive_size, checkpoint);
     if (main_header.end_marker || main_header.file_type != kArjFileComment) {
         throw ArchiveError("ARJ archive is missing the main header");
@@ -384,9 +443,9 @@ ArjScanResult scan_arj(const PinnedSourceFile& source, const ProgressCheckpoint&
 // `overwrite` controls replacement. Outputs: Writes and atomically publishes the file, or throws without leaving a
 // final partial output. Caller-owned progress/observer remain live and may interrupt between bounded windows
 // or before publication; successful payload bytes advance progress exactly once.
-void extract_arj_file_payload(std::ifstream& input, const ArjEntryMetadata& entry, const std::filesystem::path& target,
+void extract_arj_file_payload(ArjInput& input, const ArjEntryMetadata& entry, const std::filesystem::path& target,
                               bool overwrite, ProgressState& progress, const ProgressCallback& progress_callback) {
-    seek_arj_offset(input, entry.payload_offset, "ARJ payload");
+    input.seek(entry.payload_offset, "ARJ payload");
     auto temporary_target = reserve_file_publish_target(target);
     try {
         std::ofstream output(temporary_target.file, std::ios::binary);
@@ -399,7 +458,7 @@ void extract_arj_file_payload(std::ifstream& input, const ArjEntryMetadata& entr
         while (remaining > 0U) {
             publish_progress(progress, progress_callback);
             const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            read_exact(input, reinterpret_cast<char*>(buffer.data()), chunk, "ARJ file payload");
+            input.read_exact(reinterpret_cast<char*>(buffer.data()), chunk, "ARJ file payload");
             output.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(chunk));
             if (!output) {
                 throw ArchiveError("failed to write temporary extracted file: " + path_diagnostic_utf8(target));
@@ -456,7 +515,6 @@ OperationStats extract_arj_in_context(const std::filesystem::path& requested_arc
         throw ArchiveError("ARJ restore requires its active extraction staging directory");
     }
     const auto archive_source = pin_source_file(requested_archive);
-    const auto& archive_path = archive_source.path();
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto scanned = scan_arj(archive_source, validation_checkpoint);
@@ -464,10 +522,7 @@ OperationStats extract_arj_in_context(const std::filesystem::path& requested_arc
                                                            validation_checkpoint);
     create_verified_directories(destination.directory);
 
-    std::ifstream input(archive_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open ARJ archive: " + path_diagnostic_utf8(archive_path));
-    }
+    ArjInput input(archive_source);
 
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());

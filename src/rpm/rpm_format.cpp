@@ -188,9 +188,11 @@ RpmHeaderScan read_rpm_header(std::ifstream& input, std::uint64_t archive_size, 
         if (offset > store.size()) {
             throw ArchiveError(std::string("RPM ") + label + " header entry offset is outside the store");
         }
-        if (!collect_payload_tags || type != kRpmTypeString ||
-            (tag != kRpmTagPayloadFormat && tag != kRpmTagPayloadCompressor)) {
+        if (!collect_payload_tags || (tag != kRpmTagPayloadFormat && tag != kRpmTagPayloadCompressor)) {
             continue;
+        }
+        if (type != kRpmTypeString) {
+            throw ArchiveError(std::string("RPM ") + label + " payload string tag has invalid type");
         }
         if (count != 1U) {
             throw ArchiveError(std::string("RPM ") + label + " payload string tag has invalid cardinality");

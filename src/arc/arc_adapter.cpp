@@ -85,29 +85,102 @@ std::uint64_t checked_add_arc_bytes(std::uint64_t lhs, std::uint64_t rhs, const 
     return lhs + rhs;
 }
 
-// Purpose: Read an exact byte count from an ARC stream.
-// Inputs: `input` is the archive stream, `buffer` receives bytes, and `label` names the region.
-// Outputs: Fills the buffer or throws when the archive is truncated.
-void read_exact(std::istream& input, char* buffer, std::size_t size, const char* label) {
-    input.read(buffer, static_cast<std::streamsize>(size));
-    if (input.gcount() != static_cast<std::streamsize>(size)) {
-        throw ArchiveError(std::string(label) + " is truncated");
+// One synchronous ARC pass borrows the caller's already admitted source.
+// The Windows cursor commits only after an exact bounded read; each pass
+// starts at offset zero, with no secondary pathname stream. Non-Windows
+// keeps its original ifstream behavior and diagnostics.
+class ArcInput final {
+  public:
+    explicit ArcInput(const PinnedSourceFile& source)
+#ifdef _WIN32
+        : source_(source) {
+        try {
+            source_.require_held_source_current();
+        } catch (const SecurityError&) {
+            throw ArchiveError("cannot open ARC archive: " + path_diagnostic_utf8(source_.path()));
+        }
+#else
+        : input_(source.path(), std::ios::binary) {
+        if (!input_) {
+            throw ArchiveError("cannot open ARC archive: " + path_diagnostic_utf8(source.path()));
+        }
+#endif
     }
-}
 
-// Purpose: Seek to an absolute ARC archive offset after range validation.
-// Inputs: `input` is seekable, `offset` is the absolute byte offset, and `label` names diagnostics.
-// Outputs: Repositions the stream or throws on an unrepresentable or failed seek.
-void seek_arc_offset(std::ifstream& input, std::uint64_t offset, const char* label) {
-    if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
-        throw ArchiveError(std::string(label) + " offset is too large to seek safely");
+    ArcInput(const ArcInput&) = delete;
+    ArcInput& operator=(const ArcInput&) = delete;
+
+    void read_exact(char* buffer, std::size_t size, const char* label) {
+#ifdef _WIN32
+        static_assert(kArcIoBufferBytes <= 65536U);
+        if (failed_ || cursor_ > source_.size() || size > kArcIoBufferBytes || size > source_.size() - cursor_) {
+            failed_ = true;
+            throw ArchiveError(std::string(label) + " is truncated");
+        }
+        if (size == 0U) {
+            return;
+        }
+        try {
+            const auto count = source_.exact_read_at(cursor_, std::span(reinterpret_cast<std::uint8_t*>(buffer), size));
+            if (count != size) {
+                throw SecurityError("held ARC exact read failed");
+            }
+        } catch (const SecurityError&) {
+            failed_ = true;
+            throw ArchiveError(std::string(label) + " is truncated");
+        }
+        cursor_ += size;
+#else
+        input_.read(buffer, static_cast<std::streamsize>(size));
+        if (input_.gcount() != static_cast<std::streamsize>(size)) {
+            throw ArchiveError(std::string(label) + " is truncated");
+        }
+#endif
     }
-    input.clear();
-    input.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
-    if (!input) {
-        throw ArchiveError(std::string("failed to seek ") + label);
+
+    void seek(std::uint64_t offset, const char* label) {
+        if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
+            throw ArchiveError(std::string(label) + " offset is too large to seek safely");
+        }
+#ifdef _WIN32
+        if (failed_ || offset > source_.size()) {
+            failed_ = true;
+            throw ArchiveError(std::string("failed to seek ") + label);
+        }
+        cursor_ = offset;
+#else
+        input_.clear();
+        input_.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+        if (!input_) {
+            throw ArchiveError(std::string("failed to seek ") + label);
+        }
+#endif
     }
-}
+
+    [[nodiscard]] std::uint64_t position(const char* label) {
+#ifdef _WIN32
+        if (failed_) {
+            throw ArchiveError(std::string("failed to read ARC ") + label + " offset");
+        }
+        return cursor_;
+#else
+        const auto pos = input_.tellg();
+        if (pos == std::istream::pos_type(-1)) {
+            throw ArchiveError(std::string("failed to read ARC ") + label + " offset");
+        }
+        return static_cast<std::uint64_t>(pos);
+#endif
+    }
+
+  private:
+#ifdef _WIN32
+    const PinnedSourceFile& source_;
+    std::uint64_t cursor_ = 0;
+    bool failed_ = false;
+#else
+    std::ifstream input_;
+#endif
+};
 
 // Purpose: Validate that a declared ARC payload range is inside the archive file.
 // Inputs: `payload_offset` is the absolute payload start, `payload_size` is the declared compressed size, and
@@ -156,12 +229,8 @@ std::string read_arc_name(std::span<const unsigned char, kArcNameBytes> name_byt
 // Purpose: Parse one ARC file header.
 // Inputs: `input` is positioned at an ARC header marker and `archive_size` bounds metadata reads.
 // Outputs: Returns decoded header metadata or an end marker; leaves the stream positioned at payload data.
-ArcHeader read_arc_header(std::ifstream& input, std::uint64_t archive_size) {
-    const auto header_start_pos = input.tellg();
-    if (header_start_pos == std::istream::pos_type(-1)) {
-        throw ArchiveError("failed to read ARC header offset");
-    }
-    const auto header_start = static_cast<std::uint64_t>(header_start_pos);
+ArcHeader read_arc_header(ArcInput& input, std::uint64_t archive_size) {
+    const auto header_start = input.position("header");
     if (header_start == archive_size) {
         throw ArchiveError("ARC archive is missing the end marker");
     }
@@ -170,7 +239,7 @@ ArcHeader read_arc_header(std::ifstream& input, std::uint64_t archive_size) {
     }
 
     std::array<unsigned char, 2U> prefix{};
-    read_exact(input, reinterpret_cast<char*>(prefix.data()), prefix.size(), "ARC header prefix");
+    input.read_exact(reinterpret_cast<char*>(prefix.data()), prefix.size(), "ARC header prefix");
     if (prefix[0] != kArcHeaderMarker) {
         throw ArchiveError("malformed ARC header marker");
     }
@@ -191,7 +260,7 @@ ArcHeader read_arc_header(std::ifstream& input, std::uint64_t archive_size) {
 
     std::array<unsigned char, kArcNewHeaderBytes - 2U> rest{};
     const auto rest_size = method == kArcMethodUnpackedOld ? kArcOldHeaderBytes - 2U : kArcNewHeaderBytes - 2U;
-    read_exact(input, reinterpret_cast<char*>(rest.data()), rest_size, "ARC entry header");
+    input.read_exact(reinterpret_cast<char*>(rest.data()), rest_size, "ARC entry header");
     const auto compressed_size = read_le32(rest.data() + 13U);
     const auto original_size = method == kArcMethodUnpackedOld ? compressed_size : read_le32(rest.data() + 23U);
 
@@ -210,13 +279,10 @@ ArcHeader read_arc_header(std::ifstream& input, std::uint64_t archive_size) {
 // Purpose: Validate an unpacked ARC payload before destination writes.
 // Inputs: `input` is positioned at payload data, `header` supplies size/CRC metadata, and `archive_size` bounds reads.
 // Outputs: Leaves `input` after the payload and throws if the data does not match metadata.
-void validate_unpacked_payload(std::ifstream& input, const ArcHeader& header, std::uint64_t archive_size,
+void validate_unpacked_payload(ArcInput& input, const ArcHeader& header, std::uint64_t archive_size,
                                const ProgressCheckpoint& checkpoint) {
-    const auto payload_pos = input.tellg();
-    if (payload_pos == std::istream::pos_type(-1)) {
-        throw ArchiveError("failed to read ARC payload offset");
-    }
-    validate_payload_extent(static_cast<std::uint64_t>(payload_pos), header.compressed_size, archive_size);
+    const auto payload_pos = input.position("payload");
+    validate_payload_extent(payload_pos, header.compressed_size, archive_size);
     if (header.compressed_size != header.original_size) {
         throw ArchiveError("unpacked ARC entry has mismatched compressed and original sizes");
     }
@@ -227,7 +293,7 @@ void validate_unpacked_payload(std::ifstream& input, const ArcHeader& header, st
     while (remaining > 0U) {
         invoke_archive_checkpoint(checkpoint);
         const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-        read_exact(input, reinterpret_cast<char*>(buffer.data()), chunk, "ARC unpacked payload");
+        input.read_exact(reinterpret_cast<char*>(buffer.data()), chunk, "ARC unpacked payload");
         crc = crc16_arc(std::span<const unsigned char>(buffer.data(), chunk), crc);
         remaining -= chunk;
     }
@@ -242,12 +308,8 @@ void validate_unpacked_payload(std::ifstream& input, const ArcHeader& header, st
 // duplicates, or corrupt stored data.
 ArcScanResult scan_arc(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
     invoke_archive_checkpoint(checkpoint);
-    const auto& archive_path = source.path();
     const auto archive_size = source.size();
-    std::ifstream input(archive_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open ARC archive: " + path_diagnostic_utf8(archive_path));
-    }
+    ArcInput input(source);
 
     ArcScanResult result;
     std::vector<ArchivePathValidationEntry> validation_entries;
@@ -263,10 +325,7 @@ ArcScanResult scan_arc(const PinnedSourceFile& source, const ProgressCheckpoint&
         if (header.method != kArcMethodUnpackedOld && header.method != kArcMethodUnpackedNew) {
             throw ArchiveError("compressed ARC methods are not supported by this FlitzZip build");
         }
-        const auto payload_pos = input.tellg();
-        if (payload_pos == std::istream::pos_type(-1)) {
-            throw ArchiveError("failed to read ARC payload offset");
-        }
+        const auto payload_pos = input.position("payload");
         validate_unpacked_payload(input, header, archive_size, checkpoint);
         result.total_file_bytes =
             checked_add_arc_bytes(result.total_file_bytes, header.original_size, "ARC extracted byte count overflows");
@@ -276,18 +335,15 @@ ArcScanResult scan_arc(const PinnedSourceFile& source, const ProgressCheckpoint&
         validation_entries.push_back(ArchivePathValidationEntry{.path = header.name, .directory = false});
         result.entries.push_back(ArcEntryMetadata{
             .path = header.name,
-            .payload_offset = static_cast<std::uint64_t>(payload_pos),
+            .payload_offset = payload_pos,
             .size = header.original_size,
             .crc = header.crc,
             .modified = header.modified,
         });
     }
 
-    const auto end_pos = input.tellg();
-    if (end_pos == std::istream::pos_type(-1)) {
-        throw ArchiveError("failed to read ARC end marker offset");
-    }
-    if (static_cast<std::uint64_t>(end_pos) != archive_size) {
+    const auto end_pos = input.position("end marker");
+    if (end_pos != archive_size) {
         throw ArchiveError("ARC archive contains trailing data after the end marker");
     }
     invoke_archive_checkpoint(checkpoint);
@@ -300,9 +356,9 @@ ArcScanResult scan_arc(const PinnedSourceFile& source, const ProgressCheckpoint&
 // `overwrite` controls replacement. Outputs: Writes and atomically publishes the file, or throws without leaving a
 // final partial output. Caller-owned progress/observer remain live and may interrupt between bounded windows
 // or before publication; successful payload bytes advance progress exactly once.
-void extract_arc_file_payload(std::ifstream& input, const ArcEntryMetadata& entry, const std::filesystem::path& target,
+void extract_arc_file_payload(ArcInput& input, const ArcEntryMetadata& entry, const std::filesystem::path& target,
                               bool overwrite, ProgressState& progress, const ProgressCallback& progress_callback) {
-    seek_arc_offset(input, entry.payload_offset, "ARC payload");
+    input.seek(entry.payload_offset, "ARC payload");
     auto temporary_target = reserve_file_publish_target(target);
     try {
         std::ofstream output(temporary_target.file, std::ios::binary);
@@ -315,7 +371,7 @@ void extract_arc_file_payload(std::ifstream& input, const ArcEntryMetadata& entr
         while (remaining > 0U) {
             publish_progress(progress, progress_callback);
             const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            read_exact(input, reinterpret_cast<char*>(buffer.data()), chunk, "ARC file payload");
+            input.read_exact(reinterpret_cast<char*>(buffer.data()), chunk, "ARC file payload");
             output.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(chunk));
             if (!output) {
                 throw ArchiveError("failed to write temporary extracted file: " + path_diagnostic_utf8(target));
@@ -362,16 +418,12 @@ OperationStats extract_arc(const std::filesystem::path& requested_archive, const
                            bool overwrite, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
-    const auto& archive_path = archive_source.path();
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto scanned = scan_arc(archive_source, validation_checkpoint);
     create_verified_directories(destination);
 
-    std::ifstream input(archive_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open ARC archive: " + path_diagnostic_utf8(archive_path));
-    }
+    ArcInput input(archive_source);
 
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());

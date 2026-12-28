@@ -1048,6 +1048,9 @@ std::uint64_t inflate_xar_range(std::ifstream& input, std::uint64_t start, std::
         if (status != MZ_OK && status != MZ_STREAM_END) {
             throw failure("decoder rejected the stream");
         }
+        if (stream.avail_in > available || stream.avail_out > output_buffer.size()) {
+            throw failure("decoder returned an invalid buffer cursor");
+        }
         const auto produced = output_buffer.size() - stream.avail_out;
         if (produced == 0U && stream.avail_in == available && status != MZ_STREAM_END) {
             throw failure("decoder made no progress");

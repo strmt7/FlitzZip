@@ -32,6 +32,7 @@ namespace {
 constexpr std::size_t kLzipHeaderBytes = 6U;
 constexpr std::size_t kLzipTrailerBytes = 20U;
 constexpr std::size_t kLzipInputBufferBytes = 64U * 1024U;
+static_assert(kLzipInputBufferBytes <= 65536U);
 constexpr std::size_t kLzipOutputBufferBytes = 64U * 1024U;
 constexpr std::uint64_t kMaxLzipDictionaryBytes = 512ULL * 1024ULL * 1024ULL;
 constexpr std::uint64_t kMaxLzipDecoderAllocationBytes = kMaxLzipDictionaryBytes + 16ULL * 1024ULL * 1024ULL;
@@ -188,11 +189,16 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
     // Inputs: archive_path is the untrusted regular lzip source path.
     // Outputs: Pins its identity through reader destruction and initializes the get area, or rejects unsafe input.
     explicit Buffer(const std::filesystem::path& archive_path)
-        : source_(pin_source_file(archive_path)), input_(source_.path(), std::ios::binary),
+        : source_(pin_source_file(archive_path)),
+#ifndef _WIN32
+          input_(source_.path(), std::ios::binary),
+#endif
           archive_size_(source_.size()) {
+#ifndef _WIN32
         if (!input_) {
             throw ArchiveError("cannot open lzip stream: " + path_diagnostic_utf8(archive_path));
         }
+#endif
         setg(reinterpret_cast<char*>(output_buffer_.data()), reinterpret_cast<char*>(output_buffer_.data()),
              reinterpret_cast<char*>(output_buffer_.data()));
     }
@@ -249,6 +255,27 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
         if (source_finished_) {
             return false;
         }
+#ifdef _WIN32
+        // The captured extent defines clean compressed EOF. Commit a refill
+        // only after the same held source returns the complete bounded chunk.
+        if (source_fetched_ == archive_size_) {
+            source_finished_ = true;
+            return false;
+        }
+        const auto count =
+            static_cast<std::size_t>(std::min<std::uint64_t>(input_buffer_.size(), archive_size_ - source_fetched_));
+        try {
+            (void)source_.exact_read_at(source_fetched_, std::span<std::uint8_t>(input_buffer_.data(), count));
+        } catch (const SecurityError&) {
+            // fill_output retains this existing public error for all retries.
+            throw ArchiveError("failed to read lzip stream");
+        }
+        source_fetched_ += count;
+        input_position_ = 0;
+        input_size_ = count;
+        source_finished_ = source_fetched_ == archive_size_;
+        return true;
+#else
         input_.read(reinterpret_cast<char*>(input_buffer_.data()), static_cast<std::streamsize>(input_buffer_.size()));
         const auto bytes_read = static_cast<std::size_t>(input_.gcount());
         if (input_.bad()) {
@@ -260,6 +287,7 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
             source_finished_ = true;
         }
         return input_size_ > 0U;
+#endif
     }
 
     // Purpose: Read exact member-scoped bytes from buffered input.
@@ -411,7 +439,11 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
     }
 
     PinnedSourceFile source_;
+#ifdef _WIN32
+    std::uint64_t source_fetched_ = 0;
+#else
     std::ifstream input_;
+#endif
     std::exception_ptr failure_;
     std::uint64_t archive_size_ = 0;
     std::uint64_t output_bytes_ = 0;

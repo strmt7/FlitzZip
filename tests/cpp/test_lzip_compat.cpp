@@ -9,6 +9,7 @@
 #include "core/archive_format.hpp"
 #include "core/result.hpp"
 #include "core/path_text.hpp"
+#include "core/windows_handle.hpp"
 #include "lzip/lzip_adapter.hpp"
 #include "lzip/lzip_stream.hpp"
 #include "tar/tar_adapter.hpp"
@@ -175,6 +176,88 @@ TEST_CASE(lzip_interleaved_streams_allow_sequential_thread_handoff) {
     }
     std::filesystem::remove_all(root);
 }
+
+#ifdef _WIN32
+// An exact compressed-window member boundary cannot conceal a denied second
+// held refill as clean EOF, a retriable error, or a new pathname stream.
+TEST_CASE(lzip_native_second_held_refill_failure_is_terminal) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("lzip-native-held-refill")};
+    const auto path = cleanup.path / "two-windows.lz";
+    constexpr std::size_t boundary = 65536U;
+    constexpr std::size_t small_members = 817U;
+    constexpr std::size_t large_members = 5U;
+    static_assert(small_members * kSingleFileLzipFixture.size() + large_members * kWindowTransferLzipFixture.size() ==
+                  boundary);
+    std::vector<unsigned char> wire;
+    std::string expected;
+    for (std::size_t index = 0; index < small_members; ++index) {
+        wire.insert(wire.end(), kSingleFileLzipFixture.begin(), kSingleFileLzipFixture.end());
+        expected.append(kSingleFileLzipPayload);
+    }
+    const auto large_payload = flitzzip_test::decoded_transfer_fixture_payload();
+    for (std::size_t index = 0; index < large_members; ++index) {
+        wire.insert(wire.end(), kWindowTransferLzipFixture.begin(), kWindowTransferLzipFixture.end());
+        expected.append(large_payload);
+    }
+    REQUIRE_EQ(wire.size(), boundary);
+    REQUIRE_EQ(expected.size(), 1018256U);
+    wire.insert(wire.end(), kSingleFileLzipFixture.begin(), kSingleFileLzipFixture.end());
+    write_binary_file(path, wire);
+
+    {
+        flitzzip::LzipInputStream input(path);
+        std::string prefix(expected.size(), '\0');
+        input.read(prefix.data(), static_cast<std::streamsize>(prefix.size()));
+        REQUIRE_EQ(prefix, expected);
+        REQUIRE_TRUE(input.good());
+        REQUIRE_EQ(input.output_bytes(), expected.size());
+
+        // The test owns a distinct compatible read handle. Closing the owner
+        // releases the lock even if an assertion fails during the refusal.
+        const flitzzip::windows_detail::HandleOwner blocker(
+            CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        REQUIRE_TRUE(blocker && blocker.get() != INVALID_HANDLE_VALUE);
+        OVERLAPPED position{};
+        position.Offset = static_cast<DWORD>(boundary);
+        REQUIRE_TRUE(LockFileEx(blocker.get(), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1U, 0,
+                                &position) != FALSE);
+        const auto require_refusal = [&](auto&& operation) {
+            bool refused = false;
+            try {
+                operation();
+            } catch (const flitzzip::ArchiveError& error) {
+                REQUIRE_EQ(std::string_view(error.what()), std::string_view("failed to read lzip stream"));
+                refused = true;
+            }
+            REQUIRE_TRUE(refused);
+            REQUIRE_EQ(input.output_bytes(), expected.size());
+        };
+        require_refusal([&] { (void)input.get(); });
+        REQUIRE_TRUE(UnlockFileEx(blocker.get(), 0, 1U, 0, &position) != FALSE);
+        input.clear();
+        require_refusal([&] { (void)input.get(); });
+        input.clear();
+        require_refusal([&] { input.finish(); });
+    }
+    {
+        const flitzzip::windows_detail::HandleOwner probe(
+            CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        REQUIRE_TRUE(probe && probe.get() != INVALID_HANDLE_VALUE);
+    }
+    REQUIRE_EQ(read_text_file(path), std::string(reinterpret_cast<const char*>(wire.data()), wire.size()));
+    {
+        flitzzip::LzipInputStream fresh(path);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(fresh), {}), expected + kSingleFileLzipPayload);
+        fresh.finish();
+        REQUIRE_EQ(fresh.output_bytes(), expected.size() + sizeof(kSingleFileLzipPayload) - 1U);
+        REQUIRE_EQ(fresh.input_bytes(), wire.size());
+    }
+    const flitzzip::windows_detail::HandleOwner probe(
+        CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+    REQUIRE_TRUE(probe && probe.get() != INVALID_HANDLE_VALUE);
+}
+#endif
 
 // Purpose: Report the actual missing lzip source instead of masking it with an ANSI conversion failure.
 // Inputs: A nonexistent archive path containing supplementary Unicode characters.

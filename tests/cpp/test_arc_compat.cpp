@@ -9,6 +9,7 @@
 #include "core/archive_operations.hpp"
 #include "core/file_publish.hpp"
 #include "core/result.hpp"
+#include "core/windows_handle.hpp"
 
 #include <array>
 #include <chrono>
@@ -266,6 +267,74 @@ TEST_CASE(archive_source_session_arc) {
     write_binary_file(archive, make_arc_archive({ArcFixtureEntry{.name = "payload", .payload = {'a', 'r', 'c'}}}));
     flitzzip_test::require_archive_source_session(archive, root, "payload", "arc", &flitzzip::extract_arc);
 }
+
+#ifdef _WIN32
+// Deny the second extraction read on the already admitted source after a
+// successful validation pass and one complete staged plaintext window.
+TEST_CASE(arc_held_second_pass_read_refusal_preserves_existing_output) {
+    const auto root = test_temp_dir("arc-held-second-pass-refusal");
+    const auto archive = root / "payload.arc";
+    const auto destination = root / "out";
+    const auto target = destination / "payload";
+    constexpr std::size_t window = 65536U;
+    constexpr std::size_t header = 29U;  // method 2 fixture header
+    std::vector<unsigned char> payload(2U * window + 31U);
+    for (std::size_t i = 0; i < payload.size(); ++i) {
+        payload[i] = static_cast<unsigned char>((i * 29U + i / 251U) & 0xFFU);
+    }
+    const auto wire = make_arc_archive({ArcFixtureEntry{.name = "payload", .payload = payload}});
+    REQUIRE_EQ(wire.size(), header + payload.size() + 2U);
+    write_binary_file(archive, wire);
+    std::filesystem::create_directories(destination);
+    write_text_file(target, "previous destination");
+
+    flitzzip::windows_detail::HandleOwner blocker;
+    OVERLAPPED position{};
+    position.Offset = static_cast<DWORD>(header + window + 3U);
+    bool locked = false;
+    bool refused = false;
+    try {
+        (void)flitzzip::extract_arc(archive, destination, true, [&](const auto& snapshot) {
+            if (!locked && snapshot.total_entries == 1U && snapshot.completed_entries == 0U &&
+                snapshot.processed_bytes == window && snapshot.total_bytes == payload.size()) {
+                blocker.reset(CreateFileW(archive.c_str(), GENERIC_READ,
+                                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                          OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+                REQUIRE_TRUE(blocker && blocker.get() != INVALID_HANDLE_VALUE);
+                locked = LockFileEx(blocker.get(), LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1U, 0,
+                                    &position) != FALSE;
+                REQUIRE_TRUE(locked);
+            }
+        });
+    } catch (const flitzzip::ArchiveError& error) {
+        refused = std::string_view(error.what()) == "ARC file payload is truncated";
+    }
+    REQUIRE_TRUE(locked && refused);
+    REQUIRE_TRUE(UnlockFileEx(blocker.get(), 0, 1U, 0, &position) != FALSE);
+    blocker.reset();
+    REQUIRE_EQ(read_text_file(target), std::string("previous destination"));
+    REQUIRE_EQ(count_regular_files(destination), 1U);
+    REQUIRE_EQ(read_text_file(archive), std::string(reinterpret_cast<const char*>(wire.data()), wire.size()));
+    {
+        const flitzzip::windows_detail::HandleOwner probe(
+            CreateFileW(archive.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        REQUIRE_TRUE(probe && probe.get() != INVALID_HANDLE_VALUE);
+    }
+    const auto stats = flitzzip::extract_arc(archive, destination, true);
+    REQUIRE_EQ(stats.input_bytes, wire.size());
+    REQUIRE_EQ(stats.output_bytes, payload.size());
+    REQUIRE_EQ(stats.entries, 1U);
+    REQUIRE_EQ(read_text_file(target), std::string(reinterpret_cast<const char*>(payload.data()), payload.size()));
+    REQUIRE_EQ(count_regular_files(destination), 1U);
+    REQUIRE_EQ(read_text_file(archive), std::string(reinterpret_cast<const char*>(wire.data()), wire.size()));
+    {
+        const flitzzip::windows_detail::HandleOwner probe(
+            CreateFileW(archive.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr));
+        REQUIRE_TRUE(probe && probe.get() != INVALID_HANDLE_VALUE);
+    }
+    std::filesystem::remove_all(root);
+}
+#endif
 
 // Purpose: Exercise ARC framing boundaries before payload parsing or destination publication.
 // Inputs: Empty, partial, mis-marked, truncated, size-inconsistent, nameless, extent-invalid, and trailing fixtures.
