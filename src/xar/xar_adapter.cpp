@@ -102,6 +102,7 @@ struct XarFileContext {
     std::string type;
     bool has_name = false;
     bool has_type = false;
+    bool has_data = false;
     bool in_data = false;
     bool has_offset = false;
     bool has_size = false;
@@ -859,7 +860,12 @@ void open_xar_toc_tag(std::string_view tag, const std::string& name, bool self_c
         if (state.file_stack.empty()) {
             throw ArchiveError("XAR TOC opens data outside a file entry");
         }
-        state.file_stack.back().in_data = !self_closing;
+        auto& current = state.file_stack.back();
+        if (current.has_data) {
+            throw ArchiveError("XAR file entry contains duplicate data metadata");
+        }
+        current.has_data = true;
+        current.in_data = !self_closing;
     } else if ((name == "archived-checksum" || name == "extracted-checksum" || name == "unarchived-checksum") &&
                !state.tag_stack.empty() && state.tag_stack.back() == "data") {
         open_xar_member_checksum(tag, name == "archived-checksum", self_closing, state);

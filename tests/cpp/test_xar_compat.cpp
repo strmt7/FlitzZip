@@ -325,6 +325,34 @@ TEST_CASE(xar_data_fields_are_unique_and_range_checked) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Refuse more than one payload container for the same file before any destination write.
+// Inputs: Split, empty and duplicate data containers, plus one valid stored byte.
+// Outputs: Ambiguous containers reject; one complete container still extracts exactly the declared byte.
+TEST_CASE(xar_data_container_is_unique_before_extraction) {
+    const auto root = test_temp_dir("xar-data-container");
+    const std::string file = "<file><name>payload</name><type>file</type>";
+    const std::string complete = "<data><length>1</length><offset>0</offset><size>1</size></data>";
+    const std::array<std::string, 5> ambiguous{
+        "<data><offset>0</offset></data><data><length>1</length><size>1</size></data>",
+        "<data><length>1</length></data><data><offset>0</offset><size>1</size></data>",
+        "<data/>" + complete,
+        complete + "<data/>",
+        complete + complete,
+    };
+    for (const auto& data : ambiguous) {
+        require_xar_metadata_rejected(root / "input.xar", root / "output",
+                                      "<xar><toc>" + file + data + "</file></toc></xar>", "duplicate data metadata");
+    }
+    const auto valid = root / "valid.xar";
+    const auto destination = root / "valid-output";
+    const std::array<unsigned char, 1> heap{'z'};
+    write_xar_fixture(valid, "<xar><toc>" + file + complete + "</file></toc></xar>", heap);
+    REQUIRE_EQ(flitzzip::verify_xar(valid).output_bytes, 1U);
+    REQUIRE_EQ(flitzzip::extract_xar(valid, destination, false).output_bytes, 1U);
+    REQUIRE_EQ(read_text_file(destination / "payload"), std::string("z"));
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Reject structurally invalid TOCs before exposing any of their entries.
 // Inputs: Truncated/mismatched tags, misplaced data, invalid file nesting and missing/duplicate identity metadata.
 // Outputs: Every invalid tree fails without changing existing destination bytes.
