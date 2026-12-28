@@ -195,7 +195,13 @@ function Select-FlitzZipCppLintFile {
                 'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
                 'clean_product_create/flzip_raw_create_contract.cpp',
                 'clean_product_create/flzip_raw_create_native_shape.hpp',
-                'clean_product_create/flzip_raw_create_native_shape_contract.cpp')
+                'clean_product_create/flzip_raw_create_native_shape_contract.cpp',
+                'clean_product_create/flzip_raw_create_win32_records.hpp',
+                'clean_product_create/flzip_raw_create_win32_records_contract.cpp',
+                'clean_product_create/flzip_raw_create_win32_owner_policy.hpp',
+                'clean_product_create/flzip_raw_create_win32_owner_policy_contract.cpp',
+                'clean_product_create/flzip_raw_create_win32_transport.hpp',
+                'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp')
         } | Sort-Object -Unique)
 }
 
@@ -319,7 +325,13 @@ try {
                 "clean_product_create/flzip_raw_create.hpp", "clean_product_create/flzip_raw_create.cpp",
                 "clean_product_create/flzip_raw_create_contract.cpp",
                 "clean_product_create/flzip_raw_create_native_shape.hpp",
-                "clean_product_create/flzip_raw_create_native_shape_contract.cpp")) + $changedFiles
+                "clean_product_create/flzip_raw_create_native_shape_contract.cpp",
+                "clean_product_create/flzip_raw_create_win32_records.hpp",
+                "clean_product_create/flzip_raw_create_win32_records_contract.cpp",
+                "clean_product_create/flzip_raw_create_win32_owner_policy.hpp",
+                "clean_product_create/flzip_raw_create_win32_owner_policy_contract.cpp",
+                "clean_product_create/flzip_raw_create_win32_transport.hpp",
+                "clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp")) + $changedFiles
             Select-FlitzZipCppLintFile -Path $allCppFiles
         } else {
             Select-FlitzZipCppLintFile -Path $changedFiles

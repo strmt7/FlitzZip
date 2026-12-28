@@ -179,6 +179,12 @@ class Fake final : public n::Transport {
     [[nodiscard]] std::size_t after_unknown() const noexcept {
         return after_unknown_;
     }
+    [[nodiscard]] bool marked() const noexcept {
+        return delete_marked_;
+    }
+    [[nodiscard]] std::size_t postmark_other() const noexcept {
+        return postmark_other_;
+    }
     [[nodiscard]] std::span<const Trace> trace() const noexcept {
         return std::span(trace_).first(calls_);
     }
@@ -243,6 +249,10 @@ class Fake final : public n::Transport {
         nodes_[foreign_node_].live = true;
     }
     [[nodiscard]] bool stop_requested() noexcept override {
+        if (delete_marked_) {
+            ++postmark_other_;
+            return true;
+        }
         ++polls_;
         return stop_ != 0U && polls_ == stop_;
     }
@@ -373,7 +383,7 @@ class Fake final : public n::Transport {
         if (f == Fault::refused || lookup(parent) != destination_ || i != stage_node_ || leaf != temp ||
             !nodes_[i].live || nodes_[i].name != leaf)
             return Outcome::known_refused;
-        nodes_[i].live = false;
+        delete_marked_ = true;
         return Outcome::known_ok;
     }
     [[nodiscard]] Outcome close(n::Handle h) noexcept override {
@@ -386,6 +396,10 @@ class Fake final : public n::Transport {
         for (auto& owner : owners_)
             if (owner.live && owner.token == h) {
                 owner.live = false;
+                if (delete_marked_ && i == stage_node_) {
+                    nodes_[i].live = false;
+                    delete_marked_ = false;
+                }
                 if (mutate_after_close_ && i < source_nodes_end_ && nodes_[i].kind == Kind::regular &&
                     !nodes_[i].body.empty()) {
                     nodes_[i].body[0] ^= raw::Byte{1};
@@ -411,7 +425,8 @@ class Fake final : public n::Transport {
     std::uint64_t next_id_{10U}, next_handle_{1000U};
     std::size_t calls_{}, polls_{}, after_unknown_{}, cut_{}, second_cut_{}, stop_{};
     Fault fault_{Fault::none}, second_fault_{Fault::none};
-    bool unknown_seen_{}, mutate_after_close_{};
+    bool unknown_seen_{}, mutate_after_close_{}, delete_marked_{};
+    std::size_t postmark_other_{};
     [[nodiscard]] c::Identity next_id(std::uint64_t v) noexcept {
         return {v, 0U, next_id_++};
     }
@@ -439,6 +454,11 @@ class Fake final : public n::Transport {
             return Fault::unknown;
         }
         trace_[calls_++] = {op, i, at, amount};
+        if (delete_marked_ && (op != Op::close || i != stage_node_)) {
+            ++postmark_other_;
+            unknown_seen_ = true;
+            return Fault::unknown;
+        }
         const auto f = calls_ == cut_ ? fault_ : (calls_ == second_cut_ ? second_fault_ : Fault::none);
         if (f == Fault::unknown)
             unknown_seen_ = true;
@@ -633,6 +653,63 @@ void admission(Counts& counts) {
         a.extent = 65536U;
     refused(ll, fl.dirs(), fl.source(), fl.destination());
 }
+void direct_marked(Counts& counts) {
+    for (const bool misuse : {false, true}) {
+        const auto specs = singleton();
+        auto f = std::make_unique<Fake>(specs);
+        auto p = std::make_unique<n::Plan>();
+        require(p->admit(f->files(), f->dirs(), f->source(), f->destination(), Fake::temp, Fake::final_name),
+                "direct marked plan");
+        auto b = std::make_unique<n::Backend>(*f, *p);
+        const auto* file = p->file(0U);
+        require(file != nullptr, "direct marked source");
+        c::SourceRecord record{};
+        const auto path = file->path.view();
+        std::copy(path.begin(), path.end(), record.path.begin());
+        record.path_size = path.size();
+        record.extent = file->extent;
+        record.offset = file->offset;
+        record.identity = file->identity;
+        c::Owner source_owner{};
+        require(b->open_source(f->source(), record, source_owner) == Outcome::known_ok, "direct marked open");
+        std::vector<raw::Byte> body(file->extent);
+        const auto read = b->read_source(source_owner, raw::Output(body));
+        require(read.outcome == Outcome::known_ok && read.eof && read.count == body.size() &&
+                    b->verify_source(source_owner, raw::View(body)) == Outcome::known_ok &&
+                    b->close_source(source_owner) == Outcome::known_ok,
+                "direct marked source verified");
+        c::Owner stage_owner{};
+        require(b->begin_staging(f->destination(), Fake::final_name, stage_owner) == Outcome::known_ok &&
+                    b->erase_staging(f->destination(), stage_owner) == Outcome::known_ok && f->marked() &&
+                    f->staging_live(),
+                "direct mark known, not yet closed");
+        const auto calls = f->calls();
+        const auto polls = f->polls();
+        require(b->stop_requested() && f->polls() == polls && f->calls() == calls && f->postmark_other() == 0U,
+                "marked stop never reaches transport");
+        const std::array<raw::Byte, 1U> invalid{{raw::Byte{1}}};
+        require(b->write_once(stage_owner, invalid).outcome == Outcome::known_refused &&
+                    b->flush(stage_owner) == Outcome::known_refused &&
+                    b->verify_staging(stage_owner, invalid) == Outcome::known_refused &&
+                    b->prepublish(f->destination(), stage_owner, Fake::final_name, invalid) == Outcome::known_refused &&
+                    f->calls() == calls && f->postmark_other() == 0U,
+                "marked staging operations blocked");
+        if (misuse) {
+            require(b->publish_no_replace(f->destination(), stage_owner, Fake::final_name).outcome ==
+                            Outcome::unknown &&
+                        b->unknown() && b->close_staging(stage_owner) == Outcome::unknown && f->calls() == calls &&
+                        f->marked() && f->staging_live() && f->live_owners() == 1U,
+                    "invalid marked publication unknown, no implicit close");
+        } else {
+            require(b->close_staging(stage_owner) == Outcome::known_ok && f->calls() == calls + 1U &&
+                        f->trace()[calls].op == Op::close && !f->marked() && !f->staging_live() &&
+                        b->verify_absent(f->destination(), stage_owner) == Outcome::known_ok &&
+                        f->postmark_other() == 0U && f->live_owners() == 0U,
+                    "mark immediately close then parent absence");
+        }
+        ++counts.directed;
+    }
+}
 void faults(Counts& counts) {
     const auto specs = pair_specs();
     auto baseline = std::make_unique<Fake>(specs);
@@ -720,7 +797,8 @@ void faults(Counts& counts) {
         const auto rollback_trace = f->trace();
         const auto erase = first_op(rollback_trace, Op::erase);
         const auto retire = first_op(rollback_trace, Op::close, 5U);
-        require(erase < retire, "rollback ordering");
+        require(retire == erase + 1U && !f->marked() && f->postmark_other() == 0U,
+                "known mark immediately followed by one close");
         for (std::size_t cut = erase - 3U; cut <= rollback_trace.size(); ++cut) {
             for (auto fault : {Fault::refused, Fault::unknown}) {
                 auto k = std::make_unique<Fake>(specs);
@@ -728,8 +806,11 @@ void faults(Counts& counts) {
                 k->second_fault(cut, fault);
                 const auto q = invoke(*k);
                 require(q.result != Status::committed && !k->final_ours() && k->foreign_live() &&
-                            k->foreign_unchanged() && k->after_unknown() == 0U,
+                            k->foreign_unchanged() && k->after_unknown() == 0U && k->postmark_other() == 0U,
                         "rollback cut");
+                if (cut == retire)
+                    require(q.backend->unknown() && k->marked() && k->staging_live() && k->live_owners() == 1U,
+                            "uncertain marked close retains owner without another operation");
                 ++counts.rollback;
             }
         }
@@ -855,6 +936,7 @@ void faults(Counts& counts) {
                 maxfail->foreign_live() && maxfail->foreign_unchanged() && !maxfail->staging_live() &&
                 maxfail->source_unchanged(max),
             "maximum known rollback");
+    require(maxfail->postmark_other() == 0U && !maxfail->marked(), "maximum mark close only");
     counts.max_rollback = maxfail->calls();
 }
 }  // namespace
@@ -863,8 +945,10 @@ int main() {
     positives(c);
     admission(c);
     faults(c);
+    direct_marked(c);
     std::cout << "ZIP_CLEAN_CREATE_NATIVE_SHAPE PASS positive=8 admission=" << c.admission
               << " unknownCuts=" << c.unknown << " refusedCuts=" << c.refused << " stopCuts=" << c.stop
               << " rollbackCuts=" << c.rollback << " directed=" << c.directed << " maxSuccess=" << c.max_ok
-              << " maxRollback=" << c.max_rollback << " slots=513 prefixes=448 namedBody=4301512 native=0 legacy=0\n";
+              << " maxRollback=" << c.max_rollback
+              << " markCloseOnly=2 slots=513 prefixes=448 namedBody=4301512 native=0 legacy=0\n";
 }

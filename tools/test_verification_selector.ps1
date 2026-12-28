@@ -135,7 +135,13 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product/README.md', 'clean_product_create/CMakeLists.txt', 'clean_product_create/README.md',
         'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
         'clean_product_create/flzip_raw_create_contract.cpp', 'clean_product_create/flzip_raw_create_native_shape.hpp',
-        'clean_product_create/flzip_raw_create_native_shape_contract.cpp')) {
+        'clean_product_create/flzip_raw_create_native_shape_contract.cpp',
+        'clean_product_create/flzip_raw_create_win32_records.hpp',
+        'clean_product_create/flzip_raw_create_win32_records_contract.cpp',
+        'clean_product_create/flzip_raw_create_win32_owner_policy.hpp',
+        'clean_product_create/flzip_raw_create_win32_owner_policy_contract.cpp',
+        'clean_product_create/flzip_raw_create_win32_transport.hpp',
+        'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp')) {
     $cleanPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanPath)
     Assert-Selector (-not $cleanPlan.scope.requiresClassificationReview -and
         $cleanPlan.scope.touchesCleanRawSeed -and $cleanPlan.scope.touchesLintSurface -and
@@ -185,7 +191,15 @@ foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_ra
         'clean_product/Flzip_raw_extract_win32_hosted_parent.hpp',
         'Clean_Product/flzip_raw_extract_win32_hosted_fixture.cpp', 'clean_product_create/foreign.hpp',
         'Clean_Product_Create/flzip_raw_create.cpp', 'clean_product_create/Flzip_raw_create_contract.cpp',
-        'clean_product_create/Flzip_raw_create_native_shape.hpp', 'clean_product_create/flzip_raw_create_native_shape_contract.Cpp')) {
+        'clean_product_create/Flzip_raw_create_native_shape.hpp', 'clean_product_create/flzip_raw_create_native_shape_contract.Cpp',
+        'Clean_Product_Create/flzip_raw_create_win32_records.hpp',
+        'clean_product_create/Flzip_raw_create_win32_records_contract.cpp',
+        'Clean_Product_Create/flzip_raw_create_win32_owner_policy.hpp',
+        'clean_product_create/Flzip_raw_create_win32_owner_policy_contract.cpp',
+        'Clean_Product_Create/flzip_raw_create_win32_transport.hpp',
+        'clean_product_create/Flzip_raw_create_win32_transport_compile_contract.cpp',
+        'clean_product_create/flzip_raw_create_win32_transport_contract.cpp',
+        'clean_product_create/flzip_raw_create_win32_records.cpp')) {
     $unknownClean = Get-FlitzZipVerificationScope -ChangedPath @($foreignClean)
     Assert-Selector ($unknownClean.requiresClassificationReview -and
         $foreignClean -cin $unknownClean.unknownPaths -and -not $unknownClean.touchesCleanRawSeed) "Unreviewed clean source stays HOLD: $foreignClean"

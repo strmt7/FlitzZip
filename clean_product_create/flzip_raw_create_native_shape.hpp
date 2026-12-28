@@ -70,6 +70,8 @@ class Transport {
     [[nodiscard]] virtual Count write_once(Handle, raw::View) noexcept = 0;
     [[nodiscard]] virtual Outcome flush(Handle) noexcept = 0;
     [[nodiscard]] virtual Outcome rename_no_replace(Handle, Handle, std::string_view, std::string_view) noexcept = 0;
+    // Known erase marks this exact held staging object for deletion. The
+    // only subsequent operation on it is one close; observe is not permitted.
     [[nodiscard]] virtual Outcome erase(Handle, Handle, std::string_view) noexcept = 0;
     [[nodiscard]] virtual Outcome close(Handle) noexcept = 0;
 };
@@ -330,7 +332,7 @@ class Backend final : public clean_raw_v1_create::Backend {
         return n;
     }
     [[nodiscard]] bool stop_requested() noexcept override {
-        return !admitted() || unknown_ || t_.stop_requested();
+        return !admitted() || unknown_ || (erased_ && stage_.life == SlotLife::held) || t_.stop_requested();
     }
 
     [[nodiscard]] Outcome open_source(const Parent& parent, const SourceRecord& record,
@@ -628,9 +630,12 @@ class Backend final : public clean_raw_v1_create::Backend {
         return r;
     }
     [[nodiscard]] Outcome close_staging(const Owner& owner) noexcept override {
-        if (!stage_owner(owner) || (published_ ? !final_verified_ : !erased_))
+        if (!retained_stage_owner(owner) || (published_ ? !final_verified_ : !erased_))
             return poison();
-        return retire(stage_) ? Outcome::known_ok : Outcome::unknown;
+        // A known delete mark consumes the premark identity/name evidence.
+        // Never query or use the marked handle again before its one close.
+        const bool closed = published_ ? retire(stage_) : close_retained(stage_);
+        return closed ? Outcome::known_ok : Outcome::unknown;
     }
     [[nodiscard]] Outcome verify_absent(const Parent& parent, const Owner& owner) noexcept override {
         if (unknown_)
@@ -759,12 +764,22 @@ class Backend final : public clean_raw_v1_create::Backend {
         return file != nullptr && o.identity == file->identity && o.token == detail::logical_token(i) &&
                chains_[i].count != 0U && chains_[i].slots[chains_[i].count - 1U].life == SlotLife::held;
     }
-    [[nodiscard]] bool stage_owner(const Owner& o) const noexcept {
+    [[nodiscard]] bool retained_stage_owner(const Owner& o) const noexcept {
         return admitted() && !unknown_ && stage_.life == SlotLife::held && o.identity == stage_.identity &&
                o.token == detail::logical_token(raw::max_members);
     }
+    [[nodiscard]] bool stage_owner(const Owner& o) const noexcept {
+        return !erased_ && retained_stage_owner(o);
+    }
     [[nodiscard]] bool retire(NativeSlot& s) noexcept {
         if (unknown_ || s.life != SlotLife::held || !identity_observe(s)) {
+            static_cast<void>(poison());
+            return false;
+        }
+        return close_retained(s);
+    }
+    [[nodiscard]] bool close_retained(NativeSlot& s) noexcept {
+        if (unknown_ || s.life != SlotLife::held) {
             static_cast<void>(poison());
             return false;
         }

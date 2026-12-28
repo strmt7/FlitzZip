@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 # Independent original development contract only. The existing clean product
-# graph and legacy application root remain untouched. No native provider.
+# graph and legacy application root remain untouched. No native target.
 if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR OR
    NOT CMAKE_CURRENT_BINARY_DIR STREQUAL CMAKE_BINARY_DIR)
   message(FATAL_ERROR "Clean archive-create contracts must be top level")
@@ -43,11 +43,23 @@ add_executable(flitzzip_clean_create_native_shape_contract
   flzip_raw_create_native_shape_contract.cpp flzip_raw_create_native_shape.hpp)
 target_link_libraries(flitzzip_clean_create_native_shape_contract PRIVATE
   flitzzip_clean_create_controller)
+add_executable(flitzzip_clean_create_win32_records_contract
+  flzip_raw_create_win32_records_contract.cpp flzip_raw_create_win32_records.hpp)
+target_link_libraries(flitzzip_clean_create_win32_records_contract PRIVATE
+  flitzzip_clean_create_raw_multi)
+add_executable(flitzzip_clean_create_win32_owner_policy_contract
+  flzip_raw_create_win32_owner_policy_contract.cpp flzip_raw_create_win32_owner_policy.hpp)
+target_link_libraries(flitzzip_clean_create_win32_owner_policy_contract PRIVATE
+  flitzzip_clean_create_raw_multi)
+# The Windows transport source and compile-only contract remain inert here.
+# A separately admitted Windows /c-only recipe is required.
 foreach(target IN ITEMS
     flitzzip_clean_create_raw_multi
     flitzzip_clean_create_controller
     flitzzip_clean_create_contract
-    flitzzip_clean_create_native_shape_contract)
+    flitzzip_clean_create_native_shape_contract
+    flitzzip_clean_create_win32_records_contract
+    flitzzip_clean_create_win32_owner_policy_contract)
   set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
   if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
     target_compile_options(${target} PRIVATE
@@ -60,3 +72,7 @@ add_test(NAME clean_archive_create_contract
   COMMAND flitzzip_clean_create_contract)
 add_test(NAME clean_archive_create_native_shape_contract
   COMMAND flitzzip_clean_create_native_shape_contract)
+add_test(NAME clean_archive_create_win32_records_contract
+  COMMAND flitzzip_clean_create_win32_records_contract)
+add_test(NAME clean_archive_create_win32_owner_policy_contract
+  COMMAND flitzzip_clean_create_win32_owner_policy_contract)
