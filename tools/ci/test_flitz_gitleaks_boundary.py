@@ -151,10 +151,22 @@ class GitleaksBoundaryTests(unittest.TestCase):
         )
         self.assertIn("type=bind,src=" + plan.stage + ",dst=/private-report,bind-recursive=disabled", args)
         for flag in (
-            "--pull=never", "--network=none", "--read-only", "--cap-drop=ALL",
-            "--security-opt=no-new-privileges", "--log-driver=none", "--memory=1g", "--memory-swap=1g",
-            "--ignore-gitleaks-allow", "--redact=100", "--exit-code=1", "--report-format=json",
-            "--max-target-megabytes=0", "--max-decode-depth=5", "--max-archive-depth=0", "--timeout=600",
+            "--pull=never",
+            "--network=none",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--log-driver=none",
+            "--memory=1g",
+            "--memory-swap=1g",
+            "--ignore-gitleaks-allow",
+            "--redact=100",
+            "--exit-code=1",
+            "--report-format=json",
+            "--max-target-megabytes=0",
+            "--max-decode-depth=5",
+            "--max-archive-depth=0",
+            "--timeout=600",
         ):
             self.assertIn(flag, args)
         self.assertIn("--report-path=/private-report/gitleaks-dir.json", args)
@@ -175,7 +187,7 @@ class GitleaksBoundaryTests(unittest.TestCase):
             replace(plan, uid=True),
             replace(plan, stage="/tmp/foreign"),
             replace(plan, config_identity=(True, policy.DEFAULT_CONFIG_PIN[1])),
-            replace(plan, create_argv=plan.create_argv+("--privileged",)),
+            replace(plan, create_argv=plan.create_argv + ("--privileged",)),
             replace(plan, authority="ACTUAL"),
         ):
             self.assertFalse(policy.intent_ok(bad))
@@ -190,8 +202,10 @@ class GitleaksBoundaryTests(unittest.TestCase):
         plan = candidate()
         raw = encoded([finding(plan.scope), finding(plan.scope)])
         result = policy.receipt(plan, proof(plan, 1), raw)
-        self.assertEqual((result["state"], result["reason"], result["reportedCount"], result["gateRc"]),
-                         ("HOLD_FINDINGS", "FINDINGS", 2, 1))
+        self.assertEqual(
+            (result["state"], result["reason"], result["reportedCount"], result["gateRc"]),
+            ("HOLD_FINDINGS", "FINDINGS", 2, 1),
+        )
         self.assertEqual(result["coverage"], "UNASSESSED")
         self.assertEqual(result["authority"], "NONE_REPORT_ONLY")
         self.assertFalse(result["rawExport"])
@@ -204,15 +218,19 @@ class GitleaksBoundaryTests(unittest.TestCase):
         plan = candidate()
         for raw in (b"[]", b"null"):
             result = policy.receipt(plan, proof(plan, 0), raw)
-            self.assertEqual((result["state"], result["reportedCount"], result["gateRc"]),
-                             ("REPORT_OBSERVED_CLEAR", 0, 0))
+            self.assertEqual(
+                (result["state"], result["reportedCount"], result["gateRc"]), ("REPORT_OBSERVED_CLEAR", 0, 0)
+            )
             contradiction = policy.receipt(plan, proof(plan, 1), raw)
-            self.assertEqual((contradiction["reason"], contradiction["reportedCount"], contradiction["gateRc"]),
-                             ("RESULT_CONTRADICTION", None, 1))
+            self.assertEqual(
+                (contradiction["reason"], contradiction["reportedCount"], contradiction["gateRc"]),
+                ("RESULT_CONTRADICTION", None, 1),
+            )
         raw = encoded([finding(plan.scope)])
         result = policy.receipt(plan, proof(plan, 0), raw)
-        self.assertEqual((result["reason"], result["reportedCount"], result["gateRc"]),
-                         ("RESULT_CONTRADICTION", None, 78))
+        self.assertEqual(
+            (result["reason"], result["reportedCount"], result["gateRc"]), ("RESULT_CONTRADICTION", None, 78)
+        )
         with patch.object(policy, "report_count", side_effect=AssertionError) as count:
             result = policy.receipt(plan, proof(plan, 2), raw)
             self.assertEqual((result["reason"], result["reportedCount"], result["gateRc"]), ("SCANNER_EXIT", None, 2))
@@ -227,8 +245,10 @@ class GitleaksBoundaryTests(unittest.TestCase):
                 for bad in (False, 1, None):
                     with self.subTest(field=field, bad=bad):
                         row = policy.receipt(plan, replace(good, **{field: bad}), b"[]")
-                        self.assertEqual((row["state"], row["reason"], row["gateRc"], row["reportedCount"]),
-                                         ("HOLD", "PROOF", 78, None))
+                        self.assertEqual(
+                            (row["state"], row["reason"], row["gateRc"], row["reportedCount"]),
+                            ("HOLD", "PROOF", 78, None),
+                        )
             for bad in (None, True, -1, 256):
                 row = policy.receipt(plan, replace(good, scanner_rc=bad), b"[]")
                 self.assertEqual((row["scannerRc"], row["gateRc"], row["reason"]), (None, 78, "PROOF"))
@@ -250,7 +270,7 @@ class GitleaksBoundaryTests(unittest.TestCase):
         value = scope()
         for raw, reason in (
             (b"", "REPORT_EXTENT"),
-            (b"["*13+b"]"*13, "REPORT_DEPTH"),
+            (b"[" * 13 + b"]" * 13, "REPORT_DEPTH"),
             (b'[{"Secret":"REDACTED","Secret":"REDACTED"}]', "REPORT_SHAPE"),
             (b"{}", "REPORT_SHAPE"),
             (b"[NaN]", "REPORT_SHAPE"),
@@ -258,33 +278,42 @@ class GitleaksBoundaryTests(unittest.TestCase):
         ):
             self.assert_hold(lambda raw=raw: policy.report_count(value, raw), reason)
         with patch.object(policy, "MAX_REPORT", 8):
-            self.assert_hold(lambda: policy.report_count(value, b"[]"+b" "*7), "REPORT_EXTENT")
+            self.assert_hold(lambda: policy.report_count(value, b"[]" + b" " * 7), "REPORT_EXTENT")
         with patch.object(policy, "MAX_FINDINGS", 1):
             self.assert_hold(
                 lambda: policy.report_count(value, encoded([finding(value), finding(value)])), "REPORT_SHAPE"
             )
         for field, bad in (
-            ("StartLine", True), ("EndLine", -1), ("Entropy", True), ("Entropy", 101),
-            ("Tags", [True]), ("Link", False), ("Fragment", []), ("Other", FIXTURE),
+            ("StartLine", True),
+            ("EndLine", -1),
+            ("Entropy", True),
+            ("Entropy", 101),
+            ("Tags", [True]),
+            ("Link", False),
+            ("Fragment", []),
+            ("Other", FIXTURE),
         ):
             data = finding(value)
             data[field] = bad
             self.assert_hold(lambda data=data: policy.report_count(value, encoded([data])), "REPORT_SHAPE")
 
     def test_exact_native_width_per_lane(self):
-        for repo,native in (("strmt7/FlitzFS","sha1"),("strmt7/FlitzRAM","sha256")):
-            git = scope(repo,lane="git",native=native)
-            directory = scope(repo,lane="dir",native=native)
+        for repo, native in (("strmt7/FlitzFS", "sha1"), ("strmt7/FlitzRAM", "sha256")):
+            git = scope(repo, lane="git", native=native)
+            directory = scope(repo, lane="dir", native=native)
             self.assertEqual(policy.report_count(git, encoded([finding(git)])), 1)
             self.assertEqual(policy.report_count(directory, encoded([finding(directory)])), 1)
             for value, bad in (
-                (git, ""), (git, "0" * policy.NATIVE_WIDTH[native]),
-                (git, "a" * (policy.NATIVE_WIDTH[native] - 1)), (directory, "a" * 40),
+                (git, ""),
+                (git, "0" * policy.NATIVE_WIDTH[native]),
+                (git, "a" * (policy.NATIVE_WIDTH[native] - 1)),
+                (directory, "a" * 40),
             ):
                 data = finding(value)
                 data["Commit"] = bad
-                self.assert_hold(lambda value=value, data=data: policy.report_count(value, encoded([data])),
-                                 "NATIVE_WIDTH")
+                self.assert_hold(
+                    lambda value=value, data=data: policy.report_count(value, encoded([data])), "NATIVE_WIDTH"
+                )
 
     def test_optional_private_fields_never_exported(self):
         plan = candidate()
