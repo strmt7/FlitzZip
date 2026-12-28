@@ -27,7 +27,7 @@ SOURCE_NAME = "source.py"
 TRACKED_CHILD_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_child.py")
 TRACKED_PARENT_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_parent.py")
 INVENTORY_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_inventory.py")
-INVENTORY_PIN = (31331, "2a58c563fd299b3bf2a828716e1e3710d4494c776a8e93d93cd74a9db69c45d0")
+INVENTORY_PIN = (31884, "f02233b6c03f007f3fa0f30bec01d26f7ed1e2a2570aa62fc12b8f818d7683db")
 INVENTORY_STOCK_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_stock.py")
 INVENTORY_STOCK_PIN = (11932, "c58e06c1f4af71914a7b3c27bde94b6c5ed5d27ec1626aec8d958de280ab0211")
 STRUCT_FILE = Path("/usr/lib/python3.14/struct.py")
@@ -687,6 +687,39 @@ def repeat_inventory(owned, proof, deadline):
     )
 
 
+def extra_diagnostic(fields, ordinal, completed, failed):
+    need(type(fields) is tuple and len(fields) == 3)
+    central, kind, count = fields
+    need(
+        type(central) is bool
+        and type(kind) is int
+        and 0 <= kind <= 65535
+        and kind not in (0x5455, 0x7875)
+        and type(count) is int
+        and 0 <= count <= 4092
+        and type(ordinal) is int
+        and 0 <= ordinal < 70
+        and type(completed) is int
+        and ordinal == completed
+        and failed is True
+    )
+    if count == 0:
+        size_class = "ZERO"
+    elif count <= 16:
+        size_class = "SMALL"
+    elif count <= 256:
+        size_class = "MEDIUM"
+    else:
+        size_class = "LARGE"
+    return {
+        "ordinal": ordinal,
+        "header": "CENTRAL" if central else "LOCAL",
+        "headerId": kind,
+        "declaredExtent": count,
+        "extentClass": size_class,
+    }
+
+
 def inspect_inventory_fd(proof, role, fd, stamp, deadline):
     gate, _rows, _bindings, namespace, lane, _stock = proof
     need(
@@ -711,6 +744,13 @@ def inspect_inventory_fd(proof, role, fd, stamp, deadline):
     try:
         lane.observe_next(read_at, role, deadline)
     except BaseException as error:
+        if type(error) is namespace["ExtraHold"]:
+            try:
+                need(type(error.args) is tuple and error.args == ("EXTRA_UNQUALIFIED",))
+                diagnostic = extra_diagnostic(error.fields, lane.entered, len(lane.rows), lane.failed)
+            except (Hold, AttributeError, TypeError):
+                raise InventoryHold("INVENTORY_UNKNOWN") from None
+            raise InventoryHold("EXTRA_UNQUALIFIED", diagnostic) from None
         if type(error) is namespace["Hold"] and len(error.args) == 1 and error.args[0] in _stock["INVENTORY_REASONS"]:
             raise InventoryHold(error.args[0]) from None
         raise InventoryHold("INVENTORY_UNKNOWN") from None
@@ -2094,6 +2134,84 @@ def child_projection(stdout, stderr, direct_result, public):
     return row
 
 
+def public_custody_only(projection, transport, source_repeat, stock_repeat, known_close):
+    if (
+        type(projection) is not dict
+        or set(projection) != BODY_FIELDS
+        or type(projection.get("state")) is not str
+        or projection["state"] != "OBSERVED_PRIVATE_PUBLIC_WHEEL_CUSTODY_ONLY"
+        or type(transport) is not dict
+        or transport.get("knownClose") is not True
+        or transport.get("retired") is not True
+        or transport.get("dualEOF") is not True
+        or transport.get("inputComplete") is not True
+        or transport.get("created") is not True
+        or type(transport.get("cause")) is not str
+        or transport["cause"] != "NATURAL"
+        or type(transport.get("rc")) is not int
+        or transport["rc"] != 0
+        or source_repeat is not True
+        or stock_repeat is not True
+        or type(known_close) is not bool
+        or projection["stock_repeat"] is not True
+        or projection["network_attempted"] is not True
+        or projection["socket_close_known"] is not True
+        or projection["custody_close_known"] is not True
+        or type(projection["metadata_gets"]) is not int
+        or projection["metadata_gets"] != 0
+        or type(projection["local_semgrep_gets"]) is not int
+        or projection["local_semgrep_gets"] != 0
+        or not all(projection[key] is False for key in ("supplier_execution", "installer", "successor"))
+    ):
+        return None
+    custody = projection["custody"]
+    if (
+        type(custody) is not dict
+        or set(custody)
+        != {
+            "state",
+            "count",
+            "bytes",
+            "roster_sha256",
+            "knownLocalClose",
+            "coldRepeat",
+            "supplierExecution",
+            "installer",
+            "distribution",
+            "successor",
+        }
+        or type(custody["state"]) is not str
+        or custody["state"] != "PUBLIC_WHEEL_CUSTODY_ONLY"
+        or type(custody["count"]) is not int
+        or custody["count"] != 68
+        or type(custody["bytes"]) is not int
+        or custody["bytes"] != PUBLIC_BYTES
+        or type(custody["roster_sha256"]) is not str
+        or custody["roster_sha256"] != PUBLIC_ROSTER_SHA
+        or custody["knownLocalClose"] is not True
+        or custody["coldRepeat"] is not True
+        or not all(custody[key] is False for key in ("supplierExecution", "installer", "distribution", "successor"))
+    ):
+        return None
+    # The complete child_projection has already admitted the exact full child
+    # receipt. Retain its finite custody observation separately from inventory.
+    return {
+        "state": "PUBLIC_WHEEL_CUSTODY_ONLY",
+        "count": custody["count"],
+        "bytes": custody["bytes"],
+        "knownChildClose": True,
+        "knownDirectClose": True,
+        "knownParentClose": known_close,
+        "networkAttempted": True,
+        "metadataGets": 0,
+        "localSemgrepGets": 0,
+        "supplierExecute": "NO",
+        "installer": "NO",
+        "rights": "UNASSESSED",
+        "successor": "NO",
+    }
+
+
 def main(witness=None):
     phase = "startup"
     owned = [None] * 9
@@ -2104,6 +2222,7 @@ def main(witness=None):
     inventory_receipt = None
     inventory_repeat = False
     inventory_reason = None
+    inventory_diagnostic = None
     transport = None
     projection = None
     source_repeat = False
@@ -2162,6 +2281,22 @@ def main(witness=None):
             phase = "child-hold"
     except InventoryHold as error:
         inventory_reason = error.args[0]
+        if inventory_reason == "EXTRA_UNQUALIFIED" and len(error.args) == 2:
+            candidate = error.args[1]
+            try:
+                exact(candidate, {"ordinal", "header", "headerId", "declaredExtent", "extentClass"})
+                need(type(candidate["header"]) is str and candidate["header"] in ("CENTRAL", "LOCAL"))
+                lane = inventory[4]
+                checked = extra_diagnostic(
+                    (candidate["header"] == "CENTRAL", candidate["headerId"], candidate["declaredExtent"]),
+                    lane.entered,
+                    len(lane.rows),
+                    lane.failed,
+                )
+                need(type(candidate["ordinal"]) is int and type(candidate["extentClass"]) is str and checked == candidate)
+                inventory_diagnostic = checked
+            except (Hold, AttributeError, IndexError, TypeError):
+                inventory_reason = "INVENTORY_UNKNOWN"
     except CloseHold:
         known_close = False
     except (Hold, OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError):
@@ -2212,6 +2347,7 @@ def main(witness=None):
         and transport is not None
         and transport["knownClose"] is True
     )
+    public_custody = public_custody_only(projection, transport, source_repeat, stock_repeat, known_close)
     if not ok and projection is not None and projection["state"] != "HOLD":
         projection = {"state": "HOLD", "reason": "PARENT_HOLD", "successor": False}
     inventory_summary = None
@@ -2236,6 +2372,8 @@ def main(witness=None):
         "inventoryRepeat": inventory_repeat,
         "inventory": inventory_summary,
         "inventoryReason": inventory_reason,
+        "inventoryDiagnostic": inventory_diagnostic,
+        "publicCustody": public_custody,
         "trackedDiagnostic": tracked_diagnostic,
         "stockScope": "PROTECTED_PARENT_CP_STRUCT_ZLIB_CHILD_EXACT_BASE_AND_EXTENDED_STOCK",
         "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER",

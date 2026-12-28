@@ -475,6 +475,20 @@ class WheelInventoryTests(unittest.TestCase):
         self.assertEqual(inspect(raw_zip(rows))["members"], 5)
         rows[0]["cextra"] = struct.pack("<HH", 0x7075, 0)
         self.assert_hold(rows, "EXTRA_UNQUALIFIED")
+        with self.assertRaisesRegex(inventory.ExtraHold, "^EXTRA_UNQUALIFIED$") as caught:
+            inspect(raw_zip(rows))
+        self.assertEqual(caught.exception.args, ("EXTRA_UNQUALIFIED",))
+        self.assertEqual(caught.exception.fields, (True, 0x7075, 0))
+        rows[0]["cextra"] = b""
+        rows[0]["lextra"] = struct.pack("<HH", 0x000A, 4) + b"\x00" * 4
+        with self.assertRaisesRegex(inventory.ExtraHold, "^EXTRA_UNQUALIFIED$") as caught:
+            inspect(raw_zip(rows))
+        self.assertEqual(caught.exception.fields, (False, 0x000A, 4))
+        rows[0]["lextra"] = struct.pack("<HH", 0x000A, 5) + b"\x00" * 4
+        with self.assertRaisesRegex(inventory.Hold, "^EXTRA$") as caught:
+            inspect(raw_zip(rows))
+        self.assertIs(type(caught.exception), inventory.Hold)
+        self.assertFalse(hasattr(caught.exception, "fields"))
 
     def test_same_borrowed_archive_repeat_eof_and_short_read(self):
         raw = raw_zip(fixture_rows())

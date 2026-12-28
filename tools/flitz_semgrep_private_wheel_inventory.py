@@ -66,6 +66,23 @@ class Hold(ValueError):
     """Finite structural refusal; never contains a wheel path or body."""
 
 
+class ExtraHold(Hold):
+    """Unknown bounded extra header; never retains its bytes or member name."""
+
+    def __init__(self, central, kind, count):
+        if (
+            type(central) is not bool
+            or type(kind) is not int
+            or not 0 <= kind <= 65535
+            or kind in (0x5455, 0x7875)
+            or type(count) is not int
+            or not 0 <= count <= MAX_EXTRA - 4
+        ):
+            raise Hold("EXTRA") from None
+        super().__init__("EXTRA_UNQUALIFIED")
+        self.fields = (central, kind, count)
+
+
 def need(ok, reason):
     if not ok:
         raise Hold(reason)
@@ -192,7 +209,7 @@ def extras(raw, central):
                 second < len(body) and 1 <= body[second] <= 8 and second + 1 + body[second] == len(body), "EXTRA_OWNER"
             )
         else:
-            raise Hold("EXTRA_UNQUALIFIED")
+            raise ExtraHold(central, kind, count)
     need(at == len(raw), "EXTRA")
 
 
