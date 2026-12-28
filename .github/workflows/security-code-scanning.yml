@@ -504,8 +504,8 @@ jobs:
         with:
           sarif_file: semgrep-results.sarif
           category: semgrep
-      # Dormant no-network inert source census and stock21 presence after exact existing evidence.
-      - name: Observe exact installed packaging source and fixed stock21 presence
+      # Dormant no-network inert source census, stock21 presence and fixed stock5 source identity after exact existing evidence.
+      - name: Observe exact installed packaging source and fixed stock21/stock5 identity
         id: packaging_source_census
         if: >-
           always() && !cancelled() &&
@@ -528,7 +528,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'babc5e2897705f36cf9c16740c4996a55b3a5bb1' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha
         timeout-minutes: 8
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1136,6 +1136,9 @@ jobs:
             PACKAGING_PHASE = False
             PACKAGING_STOCK_SEALED = False
             PACKAGING_PERMIT = None
+            STOCK5_PHASE = False
+            STOCK5_PERMIT = None
+            STOCK5_OWNERS = None
 
 
             def audit(event, args):
@@ -1145,6 +1148,16 @@ jobs:
                     need(type(event) is str and type(args) is tuple, "AUDIT")
                     if PACKAGING_STOCK_SEALED and event in {"import", "compile", "exec", "marshal.loads", "marshal.load"}:
                         raise Hold("AUDIT")
+                    if STOCK5_PHASE:
+                        need(STOCK5_PERMIT is not None, "AUDIT")
+                        if event == "open":
+                            STOCK5_PERMIT.verify(event, args)
+                            return
+                        if event.startswith(("socket.", "http.client.", "ctypes.", "subprocess.", "os.")) or event in {
+                            "import", "compile", "exec", "marshal.loads", "marshal.load", "sys.addaudithook",
+                        }:
+                            raise Hold("AUDIT")
+                        return
                     if PACKAGING_PHASE:
                         need(PACKAGING_PERMIT is not None, "AUDIT")
                         if event == "flitz.packaging263.reader.audit_probe":
@@ -1370,8 +1383,12 @@ jobs:
 
 
             # Fixed private stock presence model; no new module imports.
-            STOCK21_SOURCE = "\"\"\"Fixed stock21 presence/origin model for the packaging 26.3 source route.\n\nNo imports of stock roles, module discovery, filesystem access, execution, or\nsupplier loading. The caller separately establishes the exact current BASE92\nsame-held stock observation, registry identity and direct process boundary.\n\"\"\"\n\n# Existing qualified stock modules supplied by the containing observer.\n\nSTOCK = (\n    \"__future__\", \"abc\", \"ast\", \"collections\", \"collections.abc\", \"contextlib\",\n    \"dataclasses\", \"enum\", \"functools\", \"importlib.machinery\", \"logging\", \"operator\",\n    \"os\", \"platform\", \"re\", \"struct\", \"subprocess\", \"sys\", \"sysconfig\", \"typing\", \"warnings\",\n)\nBASE_PIN = (92, 25101676, \"9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560\")\nPYTHON = \"/usr/bin/python3.14\"\nPYTHON_PIN = (7468968, \"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd\")\nEXTRA = frozenset((\"/etc/ssl/certs/ca-certificates.crt\", \"/etc/ld.so.cache\", \"/etc/ssl/openssl.cnf\"))\nEMPTY = frozenset((\"/usr/lib/python3.14/urllib/__init__.py\",\n                   \"/usr/lib/python3.14/compression/__init__.py\",\n                   \"/usr/lib/python3.14/compression/_common/__init__.py\"))\nLIB = \"/usr/lib/python3.14/\"\nNATIVE = LIB + \"lib-dynload/\"\nHEX = \"0123456789abcdef\"\nACCEPTED = frozenset((\"BUILTIN\", \"FROZEN\", \"SOURCE\", \"NATIVE\"))\nREFUSALS = frozenset((\"MISSING\", \"MODULE\", \"SPEC\", \"ORIGIN\", \"FILE\", \"BASE_ROLE\", \"ORIGIN_CLASS\"))\n\n\nclass Hold(ValueError):\n    \"\"\"Fixed stock observation refusal with no private paths or bodies.\"\"\"\n\n\ndef need(ok, reason=\"STOCK21_SHAPE\"):\n    if ok is not True:\n        raise Hold(reason)\n\n\ndef sha(value):\n    return type(value) is str and len(value) == 64 and all(ch in HEX for ch in value)\n\n\ndef integer(value, high=(1 << 64) - 1):\n    return type(value) is int and 0 <= value <= high\n\n\ndef stock_path(path):\n    return (\n        type(path) is str and 0 < len(path) <= 512 and path.isascii()\n        and all(32 <= ord(ch) <= 126 for ch in path)\n        and (path.startswith(\"/usr/\") or path in EXTRA)\n        and all(part not in (\"\", \".\", \"..\") for part in path[1:].split(\"/\"))\n    )\n\n\ndef role_shape(path, row):\n    return (\n        type(row) is tuple and len(row) == 2 and type(row[0]) is tuple and len(row[0]) == 9\n        and all(integer(value) for value in row[0]) and sha(row[1])\n        and row[0][0] > 0 and row[0][1] > 0\n        and row[0][2] & 0o170000 == 0o100000 and not row[0][2] & 0o7022\n        and row[0][3] == row[0][4] == 0 and row[0][5] == 1\n        and integer(row[0][6], 64 * 1024**2)\n        and (row[0][6] > 0 or path in EMPTY)\n    )\n\n\ndef base_identity(base_roles):\n    need(type(base_roles) is dict and 1 <= len(base_roles) <= 256, \"STOCK21_BASE_SHAPE\")\n    need(all(stock_path(path) and role_shape(path, row) for path, row in base_roles.items()), \"STOCK21_BASE_SHAPE\")\n    total = sum(row[0][6] for row in base_roles.values())\n    need(0 < total <= 192 * 1024**2, \"STOCK21_BASE_SHAPE\")\n    content = {path: (row[0][6], row[1]) for path, row in base_roles.items()}\n    raw = json.dumps(content, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=True).encode(\"ascii\") + b\"\\n\"\n    return len(content), total, hashlib.sha256(raw).hexdigest()\n\n\ndef same_registry(baseline, registry):\n    return (\n        type(baseline) is dict and type(registry) is dict\n        and 1 <= len(baseline) == len(registry) <= 4096\n        and all(type(key) is str and 0 < len(key) <= 256 for key in baseline)\n        and all(type(key) is str and 0 < len(key) <= 256 for key in registry)\n        and all(key in registry and registry[key] is module for key, module in baseline.items())\n        and not any(key == \"packaging\" or key.startswith(\"packaging.\") for key in baseline)\n    )\n\n\ndef fixed_module_class(name, baseline, base_roles, spec_type):\n    # All actual identities and the stock byte role map are admitted only by\n    # the separate caller. We do not resolve, open, import or execute a role.\n    need(type(name) is str and name in STOCK and type(spec_type) is type)\n    if name not in baseline:\n        return \"MISSING\"\n    module = baseline[name]\n    if type(module) is not ModuleType:\n        return \"MODULE\"\n    namespace = module.__dict__\n    if not (type(namespace) is dict and len(namespace) <= 4096\n            and all(type(key) is str for key in namespace)\n            and type(namespace.get(\"__name__\")) is str and namespace[\"__name__\"] == name):\n        return \"MODULE\"\n    spec = namespace.get(\"__spec__\")\n    if type(spec) is not spec_type:\n        return \"SPEC\"\n    spec_namespace = spec.__dict__\n    if not (type(spec_namespace) is dict and len(spec_namespace) <= 128\n            and all(type(key) is str for key in spec_namespace)\n            and type(spec_namespace.get(\"name\")) is str and spec_namespace[\"name\"] == name):\n        return \"SPEC\"\n    origin = spec_namespace.get(\"origin\")\n    if type(origin) is not str or not 0 < len(origin) <= 512:\n        return \"ORIGIN\"\n    if origin in (\"built-in\", \"frozen\"):\n        row = base_roles.get(PYTHON)\n        if not role_shape(PYTHON, row) or (row[0][6], row[1]) != PYTHON_PIN:\n            return \"BASE_ROLE\"\n        return \"BUILTIN\" if origin == \"built-in\" else \"FROZEN\"\n    if not stock_path(origin):\n        return \"ORIGIN\"\n    if type(namespace.get(\"__file__\")) is not str or namespace[\"__file__\"] != origin:\n        return \"FILE\"\n    if origin not in base_roles:\n        return \"BASE_ROLE\"\n    if origin.startswith(NATIVE) and origin.endswith(\".so\"):\n        return \"NATIVE\"\n    if origin.startswith(LIB) and origin.endswith(\".py\"):\n        return \"SOURCE\"\n    return \"ORIGIN_CLASS\"\n\n\ndef _classify(base_roles, baseline, registry, spec_type):\n    \"\"\"Inert classification only; production must use observe_fixed.\"\"\"\n    need(type(spec_type) is type and same_registry(baseline, registry), \"STOCK21_REGISTRY\")\n    # Validate primitive map geometry even when used with synthetic fixtures.\n    base_identity(base_roles)\n    classes = [fixed_module_class(name, baseline, base_roles, spec_type) for name in STOCK]\n    need(len(classes) == 21 and all(type(value) is str and value in ACCEPTED | REFUSALS for value in classes))\n    need(same_registry(baseline, registry), \"STOCK21_REGISTRY\")\n    count = sum(value in ACCEPTED for value in classes)\n    return {\n        \"state\": \"STOCK21_COMPLETE\" if count == 21 else \"HOLD\",\n        \"roles\": 21,\n        \"qualified\": count,\n        \"classes\": classes,\n        \"successor\": False,\n        \"supplierImport\": False,\n        \"stockImport\": False,\n    }\n\n\ndef observe_fixed(base_roles, baseline, registry, spec_type):\n    \"\"\"Repeat exact measured BASE92 before the fixed module presence observation.\"\"\"\n    need(base_identity(base_roles) == BASE_PIN, \"STOCK21_BASE_IDENTITY\")\n    result = _classify(base_roles, baseline, registry, spec_type)\n    need(base_identity(base_roles) == BASE_PIN, \"STOCK21_BASE_IDENTITY\")\n    return result\n"
-            STOCK21_PIN = (6882, "4072750581e5d37c7335e6a2e5b6ec019e18e31a2a1a6fc37e25f6839629f43d")
+          FLITZ_PACKAGING_CHILD_04: |2
+            STOCK21_SOURCE = "\"\"\"Fixed stock21 presence/origin model for the packaging 26.3 source route.\n\nNo imports of stock roles, module discovery, filesystem access, execution, or\nsupplier loading. The caller separately establishes the exact current BASE92\nsame-held stock observation, registry identity and direct process boundary.\n\"\"\"\n\n# Existing qualified stock modules supplied by the containing observer.\n\nSTOCK = (\n    \"__future__\", \"abc\", \"ast\", \"collections\", \"collections.abc\", \"contextlib\",\n    \"dataclasses\", \"enum\", \"functools\", \"importlib.machinery\", \"logging\", \"operator\",\n    \"os\", \"platform\", \"re\", \"struct\", \"subprocess\", \"sys\", \"sysconfig\", \"typing\", \"warnings\",\n)\nBASE_PIN = (92, 25101676, \"9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560\")\nPYTHON = \"/usr/bin/python3.14\"\nPYTHON_PIN = (7468968, \"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd\")\nEXTRA = frozenset((\"/etc/ssl/certs/ca-certificates.crt\", \"/etc/ld.so.cache\", \"/etc/ssl/openssl.cnf\"))\nEMPTY = frozenset((\"/usr/lib/python3.14/urllib/__init__.py\",\n                   \"/usr/lib/python3.14/compression/__init__.py\",\n                   \"/usr/lib/python3.14/compression/_common/__init__.py\"))\nLIB = \"/usr/lib/python3.14/\"\nNATIVE = LIB + \"lib-dynload/\"\nHEX = \"0123456789abcdef\"\nALIAS_SPEC = \"_collections_abc\"\nALIAS_ORIGIN = LIB + \"_collections_abc.py\"\nALIAS_PIN = (32089, \"50beebb1f309d83fd3af45f0e4c98c9dbfe0edd2f40edc8dc79e5cf0072cfbea\")\nMISSING5 = (\n    (\"/usr/lib/python3.14/__future__.py\", 5218, \"981d4c398849f9ebcab72300d9c1fe288fd6d7f28957b3b3fa3a493a5836d95c\"),\n    (\"/usr/lib/python3.14/logging/__init__.py\", 83833, \"60682a2e00512c56fe9de436034fbe7a882891964145a8e0b438bb2e6b55cd98\"),\n    (\"/usr/lib/python3.14/platform.py\", 49128, \"240eba74565cd0dc4f99f182f7afc32bbea0593016ddb34165b529b5bcb6be0a\"),\n    (\"/usr/lib/python3.14/subprocess.py\", 90732, \"6628ffdd65c093a6c08cae01ffe82877d3ced515aac9e7be0cff16512c30a7d9\"),\n    (\"/usr/lib/python3.14/warnings.py\", 1966, \"142225786de63c593f1c9abdacf5b4fc0b05dd847f6bed0ebb4b4aa2d4d93b02\"),\n)\nMISSING5_AUTHORITY = frozenset((\"baseRepeat\", \"registryRepeat\", \"protectedParents\", \"sameHeldReadRepeat\",\n                                 \"knownClose\", \"fdRosterRepeat\", \"auditOk\"))\nACCEPTED = frozenset((\"BUILTIN\", \"FROZEN\", \"SOURCE\", \"NATIVE\"))\nREFUSALS = frozenset((\"MISSING\", \"MODULE\", \"SPEC\", \"ORIGIN\", \"FILE\", \"BASE_ROLE\", \"ORIGIN_CLASS\"))\n\n\nclass Hold(ValueError):\n    \"\"\"Fixed stock observation refusal with no private paths or bodies.\"\"\"\n\n\ndef need(ok, reason=\"STOCK21_SHAPE\"):\n    if ok is not True:\n        raise Hold(reason)\n\n\ndef sha(value):\n    return type(value) is str and len(value) == 64 and all(ch in HEX for ch in value)\n\n\ndef integer(value, high=(1 << 64) - 1):\n    return type(value) is int and 0 <= value <= high\n\n\ndef stock_path(path):\n    return (\n        type(path) is str and 0 < len(path) <= 512 and path.isascii()\n        and all(32 <= ord(ch) <= 126 for ch in path)\n        and (path.startswith(\"/usr/\") or path in EXTRA)\n        and all(part not in (\"\", \".\", \"..\") for part in path[1:].split(\"/\"))\n    )\n\n\ndef role_shape(path, row):\n    return (\n        type(row) is tuple and len(row) == 2 and type(row[0]) is tuple and len(row[0]) == 9\n        and all(integer(value) for value in row[0]) and sha(row[1])\n        and row[0][0] > 0 and row[0][1] > 0\n        and row[0][2] & 0o170000 == 0o100000 and not row[0][2] & 0o7022\n        and row[0][3] == row[0][4] == 0 and row[0][5] == 1\n        and integer(row[0][6], 64 * 1024**2)\n        and (row[0][6] > 0 or path in EMPTY)\n    )\n\n\ndef base_identity(base_roles):\n    need(type(base_roles) is dict and 1 <= len(base_roles) <= 256, \"STOCK21_BASE_SHAPE\")\n    need(all(stock_path(path) and role_shape(path, row) for path, row in base_roles.items()), \"STOCK21_BASE_SHAPE\")\n    total = sum(row[0][6] for row in base_roles.values())\n    need(0 < total <= 192 * 1024**2, \"STOCK21_BASE_SHAPE\")\n    content = {path: (row[0][6], row[1]) for path, row in base_roles.items()}\n    raw = json.dumps(content, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=True).encode(\"ascii\") + b\"\\n\"\n    return len(content), total, hashlib.sha256(raw).hexdigest()\n\n\ndef same_registry(baseline, registry):\n    return (\n        type(baseline) is dict and type(registry) is dict\n        and 1 <= len(baseline) == len(registry) <= 4096\n        and all(type(key) is str and 0 < len(key) <= 256 for key in baseline)\n        and all(type(key) is str and 0 < len(key) <= 256 for key in registry)\n        and all(key in registry and registry[key] is module for key, module in baseline.items())\n        and not any(key == \"packaging\" or key.startswith(\"packaging.\") for key in baseline)\n    )\n\n\ndef exact_spec_name(name, module, baseline):\n    if name != \"collections.abc\":\n        return name\n    # CPython v3.14.4 Lib/collections/__init__.py registers the exact\n    # _collections_abc module under both keys and binds both attributes.\n    if baseline.get(ALIAS_SPEC) is not module:\n        return None\n    collections_module = baseline.get(\"collections\")\n    if type(collections_module) is not ModuleType:\n        return None\n    namespace = collections_module.__dict__\n    if not (type(namespace) is dict and len(namespace) <= 4096\n            and all(type(key) is str for key in namespace)\n            and type(namespace.get(\"__name__\")) is str and namespace[\"__name__\"] == \"collections\"\n            and namespace.get(ALIAS_SPEC) is module and namespace.get(\"abc\") is module):\n        return None\n    return ALIAS_SPEC\n\n\ndef fixed_module_class(name, baseline, base_roles, spec_type):\n    # All actual identities and the stock byte role map are admitted only by\n    # the separate caller. We do not resolve, open, import or execute a role.\n    need(type(name) is str and name in STOCK and type(spec_type) is type)\n    if name not in baseline:\n        return \"MISSING\"\n    module = baseline[name]\n    if type(module) is not ModuleType:\n        return \"MODULE\"\n    namespace = module.__dict__\n    if not (type(namespace) is dict and len(namespace) <= 4096\n            and all(type(key) is str for key in namespace)\n            and type(namespace.get(\"__name__\")) is str and namespace[\"__name__\"] == name):\n        return \"MODULE\"\n    expected_name = exact_spec_name(name, module, baseline)\n    if expected_name is None:\n        return \"SPEC\"\n    spec = namespace.get(\"__spec__\")\n    if type(spec) is not spec_type:\n        return \"SPEC\"\n    spec_namespace = spec.__dict__\n    if not (type(spec_namespace) is dict and len(spec_namespace) <= 128\n            and all(type(key) is str for key in spec_namespace)\n            and type(spec_namespace.get(\"name\")) is str and spec_namespace[\"name\"] == expected_name):\n        return \"SPEC\"\n    origin = spec_namespace.get(\"origin\")\n    if type(origin) is not str or not 0 < len(origin) <= 512:\n        return \"ORIGIN\"\n    if name == \"collections.abc\" and origin not in (\"frozen\", ALIAS_ORIGIN):\n        return \"ORIGIN\"\n    if origin in (\"built-in\", \"frozen\"):\n        row = base_roles.get(PYTHON)\n        if not role_shape(PYTHON, row) or (row[0][6], row[1]) != PYTHON_PIN:\n            return \"BASE_ROLE\"\n        return \"BUILTIN\" if origin == \"built-in\" else \"FROZEN\"\n    if not stock_path(origin):\n        return \"ORIGIN\"\n    if type(namespace.get(\"__file__\")) is not str or namespace[\"__file__\"] != origin:\n        return \"FILE\"\n    if origin not in base_roles:\n        return \"BASE_ROLE\"\n    if name == \"collections.abc\":\n        row = base_roles[origin]\n        if not role_shape(origin, row) or (row[0][6], row[1]) != ALIAS_PIN:\n            return \"BASE_ROLE\"\n    if origin.startswith(NATIVE) and origin.endswith(\".so\"):\n        return \"NATIVE\"\n    if origin.startswith(LIB) and origin.endswith(\".py\"):\n        return \"SOURCE\"\n    return \"ORIGIN_CLASS\"\n\n\ndef _classify(base_roles, baseline, registry, spec_type):\n    \"\"\"Inert classification only; production must use observe_fixed.\"\"\"\n    need(type(spec_type) is type and same_registry(baseline, registry), \"STOCK21_REGISTRY\")\n    # Validate primitive map geometry even when used with synthetic fixtures.\n    base_identity(base_roles)\n    classes = [fixed_module_class(name, baseline, base_roles, spec_type) for name in STOCK]\n    need(len(classes) == 21 and all(type(value) is str and value in ACCEPTED | REFUSALS for value in classes))\n    need(same_registry(baseline, registry), \"STOCK21_REGISTRY\")\n    count = sum(value in ACCEPTED for value in classes)\n    return {\n        \"state\": \"STOCK21_COMPLETE\" if count == 21 else \"HOLD\",\n        \"roles\": 21,\n        \"qualified\": count,\n        \"classes\": classes,\n        \"successor\": False,\n        \"supplierImport\": False,\n        \"stockImport\": False,\n    }\n\n\ndef observe_fixed(base_roles, baseline, registry, spec_type):\n    \"\"\"Repeat exact measured BASE92 before the fixed module presence observation.\"\"\"\n    need(base_identity(base_roles) == BASE_PIN, \"STOCK21_BASE_IDENTITY\")\n    result = _classify(base_roles, baseline, registry, spec_type)\n    need(base_identity(base_roles) == BASE_PIN, \"STOCK21_BASE_IDENTITY\")\n    return result\n\n\ndef compare_missing5(rows, owner):\n    # This is a projection over separately held, repeated stock file metadata.\n    # It never opens/loads/imports a file and cannot establish owner authority.\n    need(type(owner) is dict and all(type(key) is str for key in owner)\n         and set(owner) == MISSING5_AUTHORITY\n         and all(value is True for value in owner.values()), \"STOCK5_OWNER\")\n    need(type(rows) is tuple and len(rows) == len(MISSING5), \"STOCK5_ROSTER\")\n    classes = []\n    identities = set()\n    observed = 0\n    for row, (path, size, digest) in zip(rows, MISSING5, strict=True):\n        need(type(row) is tuple and len(row) == 2 and type(row[0]) is str and row[0] == path\n             and role_shape(path, row[1]), \"STOCK5_ROSTER\")\n        mark, actual = row[1]\n        identity = mark[:2]\n        need(identity not in identities, \"STOCK5_ALIAS\")\n        identities.add(identity)\n        observed += mark[6]\n        need(observed <= 5 * 1024**2, \"STOCK5_TOTAL\")\n        classes.append(\"EXTENT\" if mark[6] != size else \"DIGEST\" if actual != digest else \"MATCH\")\n    matched = classes.count(\"MATCH\")\n    return {\"state\": \"STOCK5_SOURCE_IDENTITY_ONLY\" if matched == 5 else \"HOLD\",\n            \"roles\": 5, \"matched\": matched, \"classes\": classes,\n            \"knownClose\": True, \"stockImport\": False, \"supplierImport\": False,\n            \"successor\": False}\n"
+            STOCK21_PIN = (10430, "ca4b3912cd21c247c778d1dc9a779422e8a0f3ed63bfb2d7838907f4995a097c")
+          FLITZ_PACKAGING_CHILD_05: |2
+            STOCK5_READER_SOURCE = "\"\"\"Fixed stock5 source-only held reader; no import, loader, or successor authority.\n\nProduction caller supplies exact qualified stock operations and previously\nadmitted BASE92 and registry, signal, hook and FD repeat. No caller path or\ndiscovery. Synthetic controls supply mock operations only.\n\"\"\"\n\nPATHS = (\n    \"/usr/lib/python3.14/__future__.py\",\n    \"/usr/lib/python3.14/logging/__init__.py\",\n    \"/usr/lib/python3.14/platform.py\",\n    \"/usr/lib/python3.14/subprocess.py\",\n    \"/usr/lib/python3.14/warnings.py\",\n)\nCAP = 1024**2\nTOTAL = 5 * CAP\nOPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC\n\n\nclass Hold(ValueError):\n    \"\"\"Finite stock5 reader refusal.\"\"\"\n\n\ndef need(ok, reason=\"SHAPE\"):\n    if ok is not True:\n        raise Hold(reason)\n\n\ndef file_mark(s):\n    return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink, s.st_size,\n            s.st_ctime_ns, s.st_mtime_ns)\n\n\ndef mark_ok(mark):\n    return (type(mark) is tuple and len(mark) == 9\n            and all(type(value) is int and value >= 0 for value in mark)\n            and mark[0] > 0 and mark[1] > 0 and stat.S_ISREG(mark[2])\n            and not mark[2] & 0o7022 and mark[3] == mark[4] == 0 and mark[5] == 1\n            and 0 < mark[6] <= CAP)\n\n\nclass Permit:\n    \"\"\"One exact path/open per fixed role and no unarmed event.\"\"\"\n    def __init__(self):\n        self.armed = None\n        self.hit = False\n        self.bad = False\n        self.count = 0\n\n    def arm(self, path, flags):\n        if not (self.armed is None and not self.hit and not self.bad\n                and type(self.count) is int and 0 <= self.count < len(PATHS)\n                and type(path) is str and path == PATHS[self.count]\n                and type(flags) is int and flags == OPEN_FLAGS):\n            self.bad = True\n            raise Hold(\"PERMIT\")\n        self.armed = (path, flags)\n\n    def verify(self, event, args):\n        if not (type(event) is str and event == \"open\" and self.armed is not None\n                and not self.hit and not self.bad and type(args) is tuple and len(args) == 3\n                and type(args[0]) is str and args[0] == self.armed[0]\n                and args[1] is None and type(args[2]) is int and args[2] == self.armed[1]):\n            self.bad = True\n            raise Hold(\"PERMIT\")\n        self.hit = True\n        self.count += 1\n\n    def finish(self):\n        if self.bad or self.armed is None or not self.hit:\n            self.bad = True\n            raise Hold(\"PERMIT\")\n        self.armed = None\n        self.hit = False\n\n\nclass Owners:\n    \"\"\"Reserve null before acquisition; ambiguity sticks, retire known once.\"\"\"\n    def __init__(self, open_call, close_call, fstat_call):\n        self.open_call = open_call\n        self.close_call = close_call\n        self.fstat_call = fstat_call\n        self.slots = []\n        self.known = True\n        self.retired = False\n        self.retire_attempted = False\n\n    def take(self, path, permit):\n        need(self.known is True and self.retired is False and self.retire_attempted is False\n             and len(self.slots) < len(PATHS)\n             and type(permit) is Permit, \"OWNER\")\n        permit.arm(path, OPEN_FLAGS)\n        self.slots.append(None)\n        self.known = False\n        try:\n            fd = self.open_call(path, OPEN_FLAGS)\n        except BaseException:\n            raise Hold(\"OPEN_UNKNOWN\") from None\n        if type(fd) is not int or fd < 3 or fd in self.slots:\n            raise Hold(\"OPEN_UNKNOWN\")\n        self.slots[-1] = fd\n        permit.finish()\n        self.known = True\n        return fd\n\n    def retire(self):\n        # The caller retains the graph after a close attempt. An uncertain\n        # acquisition or close may alias another owner; never guess or pop.\n        need(self.retired is False and self.retire_attempted is False, \"OWNER\")\n        self.retire_attempted = True\n        if self.known is not True:\n            return False\n        while self.slots:\n            fd = self.slots[-1]\n            self.known = False\n            if type(fd) is not int or fd < 3:\n                return False\n            try:\n                self.close_call(fd)\n            except BaseException:\n                return False\n            try:\n                self.fstat_call(fd)\n            except OSError as error:\n                if type(error.errno) is not int or error.errno != errno.EBADF:\n                    return False\n            except BaseException:\n                return False\n            else:\n                return False\n            self.slots.pop()\n            self.known = True\n        self.retired = True\n        return True\n\n\ndef digest_one(fd, mark, pread_call):\n    need(type(fd) is int and fd >= 3 and mark_ok(mark), \"MARK\")\n    offset = 0\n    digest = hashlib.sha256()\n    while offset < mark[6]:\n        wanted = min(65536, mark[6] - offset)\n        body = pread_call(fd, wanted, offset)\n        need(type(body) is bytes and 0 < len(body) <= wanted, \"READ\")\n        digest.update(body)\n        offset += len(body)\n    tail = pread_call(fd, 1, offset)\n    need(type(tail) is bytes and tail == b\"\" and offset == mark[6], \"EOF\")\n    return digest.hexdigest()\n\n\ndef same_mark(actual, expected):\n    return mark_ok(actual) and actual == expected\n\n\ndef read_fixed(preflight, pread_call, named_mark, inheritable, permit, owners, base_identities):\n    \"\"\"Exact five simultaneously held roles; no authority for supplied operations.\n    The caller retains the exact Owners graph and fixed callbacks, including on\n    HOLD. Projection only after known reverse close and named repeat.\n    \"\"\"\n    need(type(owners) is Owners and type(owners.slots) is list and not owners.slots\n         and owners.known is True and owners.retired is False and owners.retire_attempted is False, \"OWNER\")\n    need(type(permit) is Permit and not permit.bad and permit.count == 0 and permit.armed is None\n         and not permit.hit and type(base_identities) is frozenset\n         and 1 <= len(base_identities) <= 256\n         and all(type(identity) is tuple and len(identity) == 2\n                 and all(type(value) is int and value > 0 for value in identity)\n                 for identity in base_identities), \"SHAPE\")\n    rows = []\n    held = []\n    identities = set(base_identities)\n    ordinal = -1\n    reason = \"COMPLETE\"\n    total = 0\n    try:\n        # All pathname/parent checks use the fixed list before any open.\n        marks = tuple(preflight(path) for path in PATHS)\n        need(all(mark_ok(mark) for mark in marks), \"MARK\")\n        for ordinal, (path, expected) in enumerate(zip(PATHS, marks, strict=True)):\n            need(expected[:2] not in identities, \"ALIAS\")\n            identities.add(expected[:2])\n            total += expected[6]\n            need(total <= TOTAL, \"TOTAL\")\n            fd = owners.take(path, permit)\n            need(inheritable(fd) is False and same_mark(file_mark(owners.fstat_call(fd)), expected), \"MARK\")\n            digest = digest_one(fd, expected, pread_call)\n            need(digest_one(fd, expected, pread_call) == digest\n                 and same_mark(file_mark(owners.fstat_call(fd)), expected) and same_mark(named_mark(path), expected), \"REPEAT\")\n            held.append((path, fd, expected, digest))\n            rows.append((path, (expected, digest)))\n        need(permit.count == len(PATHS) and not permit.bad and permit.armed is None\n             and not permit.hit, \"PERMIT\")\n        for path, fd, expected, digest in held:\n            need(same_mark(file_mark(owners.fstat_call(fd)), expected) and same_mark(named_mark(path), expected)\n                 and digest_one(fd, expected, pread_call) == digest\n                 and same_mark(file_mark(owners.fstat_call(fd)), expected), \"REPEAT\")\n    except Hold as error:\n        reason = error.args[0] if (type(error) is Hold and len(error.args) == 1\n                                  and type(error.args[0]) is str\n                                  and error.args[0] in (\"SHAPE\", \"PERMIT\", \"OWNER\", \"OPEN_UNKNOWN\", \"MARK\",\n                                                        \"READ\", \"EOF\", \"REPEAT\", \"ALIAS\", \"TOTAL\")) else \"UNEXPECTED\"\n    except BaseException:\n        reason = \"UNEXPECTED\"\n    known = owners.retire()\n    if not known:\n        reason = \"CLOSE_UNKNOWN\"\n    elif reason == \"COMPLETE\":\n        try:\n            need(all(same_mark(named_mark(path), mark) for path, _fd, mark, _digest in held), \"REPEAT\")\n        except BaseException:\n            reason = \"REPEAT\"\n    if reason != \"COMPLETE\":\n        need(reason in (\"SHAPE\", \"PERMIT\", \"OWNER\", \"OPEN_UNKNOWN\", \"MARK\", \"READ\", \"EOF\",\n                        \"REPEAT\", \"ALIAS\", \"TOTAL\", \"UNEXPECTED\", \"CLOSE_UNKNOWN\"), \"SHAPE\")\n        return None, {\"state\": \"HOLD\", \"reason\": reason, \"ordinal\": ordinal, \"knownClose\": known}\n    return tuple(rows), {\"state\": \"STOCK5_HELD_SOURCE_ONLY\", \"roles\": 5, \"openEvents\": permit.count,\n                         \"knownClose\": True, \"namedHeldRepeat\": True, \"bytes\": total}\n"
+            STOCK5_READER_PIN = (8950, "d621c20c1eae5b1d6158b5af13d2359d9ea10f91204935ea57b95f0b91543ae1")
 
             def prepare_definitions(source, expected, name):
                 need(type(source) is str and type(expected) is tuple, "PACKAGING_SOURCE")
@@ -1391,6 +1408,15 @@ jobs:
                 return namespace
 
 
+            def prepare_stock5_reader():
+                raw = STOCK5_READER_SOURCE.encode("utf-8", "strict")
+                need(pair(raw) == STOCK5_READER_PIN, "PACKAGING_SOURCE")
+                namespace = {"__name__": "_flitz_stock5_reader", "os": os, "stat": stat,
+                             "errno": errno, "hashlib": hashlib}
+                exec(compile(raw, "_flitz_stock5_reader", "exec", dont_inherit=True, optimize=0), namespace)
+                return namespace
+
+
             def stock21_observation(model, base_roles, baseline_modules):
                 try:
                     row = model["observe_fixed"](base_roles, baseline_modules, sys.modules, machinery.ModuleSpec)
@@ -1403,11 +1429,95 @@ jobs:
                 return {**row, "reason": "COMPLETE" if row["state"] == "STOCK21_COMPLETE" else "ROLE_INCOMPLETE"}
 
 
+            STOCK5_READER_REASONS = frozenset(("SHAPE", "PERMIT", "OWNER", "OPEN_UNKNOWN", "MARK", "READ", "EOF",
+                                               "REPEAT", "ALIAS", "TOTAL", "UNEXPECTED", "CLOSE_UNKNOWN",
+                                               "PREFLIGHT", "PARENT_REPEAT", "AUDIT"))
+
+
+            def stock5_hold(reason, ordinal, known):
+                need(type(reason) is str and reason in STOCK5_READER_REASONS and type(ordinal) is int
+                     and -1 <= ordinal < 5 and type(known) is bool
+                     and (known is False) == (reason == "CLOSE_UNKNOWN"), "PACKAGING_LOCAL")
+                return {"state": "HOLD", "reason": reason, "ordinal": ordinal, "knownClose": known}
+
+
+            def stock5_path_mark(name, fixed_paths, reader):
+                # No arbitrary path or import discovery. The caller uses the exact fixed
+                # five-path list outside the open-only audit phase for parent preflight.
+                need(type(name) is str and name in fixed_paths, "PACKAGING_LOCAL")
+                path = pathlib.Path(name)
+                need(path.is_absolute() and path.resolve(strict=True) == path, "PACKAGING_LOCAL")
+                protected_dir(path.parent)
+                mark = reader["file_mark"](os.lstat(name))
+                need(reader["mark_ok"](mark), "PACKAGING_LOCAL")
+                return mark
+
+
+            def stock5_read_observation(model, reader, base_roles):
+                global STOCK5_PHASE, STOCK5_PERMIT, STOCK5_OWNERS
+                fixed_paths = reader["PATHS"]
+                need(type(fixed_paths) is tuple and len(fixed_paths) == 5
+                     and all(type(name) is str for name in fixed_paths)
+                     and fixed_paths == tuple(row[0] for row in model["MISSING5"])
+                     and all(name not in base_roles for name in fixed_paths)
+                     and STOCK5_PHASE is False and STOCK5_PERMIT is None and STOCK5_OWNERS is None,
+                     "PACKAGING_LOCAL")
+                try:
+                    initial = {name: stock5_path_mark(name, fixed_paths, reader) for name in fixed_paths}
+                    need(not AUDIT_STICKY, "AUDIT")
+                except BaseException:
+                    return None, stock5_hold("PREFLIGHT" if not AUDIT_STICKY else "AUDIT", -1, True), False
+                STOCK5_PERMIT = reader["Permit"]()
+                # Retain this exact graph globally until direct child retirement, even
+                # when acquisition or close cannot be established. Never retry.
+                STOCK5_OWNERS = reader["Owners"](os.open, os.close, os.fstat)
+                identities = frozenset(row[0][:2] for row in base_roles.values())
+                STOCK5_PHASE = True
+                try:
+                    rows, local = reader["read_fixed"](
+                        lambda name: initial[name], os.pread,
+                        lambda name: reader["file_mark"](os.lstat(name)),
+                        os.get_inheritable, STOCK5_PERMIT, STOCK5_OWNERS, identities,
+                    )
+                finally:
+                    if STOCK5_OWNERS.known is True and STOCK5_OWNERS.retired is True:
+                        STOCK5_PHASE = False
+                need(type(local) is dict and all(type(key) is str for key in local)
+                     and type(local.get("knownClose")) is bool, "PACKAGING_LOCAL")
+                if rows is None:
+                    need(set(local) == {"state", "reason", "ordinal", "knownClose"}
+                         and type(local["state"]) is str and local["state"] == "HOLD"
+                         and type(local["reason"]) is str and local["reason"] in STOCK5_READER_REASONS
+                         and type(local["ordinal"]) is int and -1 <= local["ordinal"] < 5, "PACKAGING_LOCAL")
+                if local["knownClose"] is not True:
+                    need(rows is None and STOCK5_OWNERS.known is False and STOCK5_PHASE is True, "PACKAGING_LOCAL")
+                    return None, stock5_hold("CLOSE_UNKNOWN", local["ordinal"], False), False
+                need(STOCK5_PHASE is False and STOCK5_OWNERS.retired is True and not STOCK5_OWNERS.slots, "PACKAGING_LOCAL")
+                if AUDIT_STICKY:
+                    return None, stock5_hold("AUDIT", -1, True), False
+                if rows is None:
+                    return None, stock5_hold(local["reason"], local["ordinal"], True), False
+                need(type(rows) is tuple and len(rows) == 5 and all(type(row) is tuple and len(row) == 2
+                     and type(row[0]) is str and type(row[1]) is tuple and len(row[1]) == 2
+                     and reader["mark_ok"](row[1][0]) and type(row[1][1]) is str for row in rows), "PACKAGING_LOCAL")
+                need(set(local) == {"state", "roles", "openEvents", "knownClose", "namedHeldRepeat", "bytes"}
+                     and type(local["state"]) is str and local["state"] == "STOCK5_HELD_SOURCE_ONLY"
+                     and type(local["roles"]) is int and local["roles"] == 5
+                     and type(local["openEvents"]) is int and local["openEvents"] == 5
+                     and local["knownClose"] is local["namedHeldRepeat"] is True
+                     and type(local["bytes"]) is int and local["bytes"] == sum(row[1][0][6] for row in rows), "PACKAGING_LOCAL")
+                try:
+                    repeat = {name: stock5_path_mark(name, fixed_paths, reader) for name in fixed_paths}
+                    need(repeat == initial and not AUDIT_STICKY, "PACKAGING_LOCAL")
+                except BaseException:
+                    return None, stock5_hold("PARENT_REPEAT" if not AUDIT_STICKY else "AUDIT", -1, True), False
+                return rows, local, True
+
+
             def signal_observation():
                 # Built-in signal support only; no new filesystem source/native role.
                 module = sys.modules.get("_signal")
                 need(
-          FLITZ_PACKAGING_CHILD_04: |2
                     type(module) is types.ModuleType and module.__spec__.origin == "built-in"
                     and type(module.getsignal) is types.BuiltinFunctionType
                     and type(module.valid_signals) is types.BuiltinFunctionType,
@@ -1442,6 +1552,7 @@ jobs:
                     and type(local["bytes"]) is int and local["bytes"] == 247230
                     and type(local["openEvents"]) is int and local["openEvents"] == 28
                     and local["knownClose"] is True and local["namedHeldRepeat"] is True
+          FLITZ_PACKAGING_CHILD_06: |2
                     and audit_ok is stock_ok is signal_ok is fd_ok is True,
                     "PACKAGING_LOCAL",
                 )
@@ -1486,6 +1597,7 @@ jobs:
                 reader = prepare_definitions(READER_SOURCE, READER_PIN, "_flitz_fixed_packaging_reader")
                 census = prepare_definitions(CENSUS_SOURCE, CENSUS_PIN, "_flitz_fixed_packaging_census")
                 stock21 = prepare_stock21()
+                stock5_reader = prepare_stock5_reader()
                 stock, base_roles, ca, _tags = stock_main()
                 PACKAGING_STOCK_SEALED = True
                 PHASE = "stock-before"
@@ -1577,7 +1689,40 @@ jobs:
                 need(pair(READER_SOURCE.encode("utf-8")) == READER_PIN and pair(CENSUS_SOURCE.encode("utf-8")) == CENSUS_PIN
                      and pair(STOCK21_SOURCE.encode("utf-8")) == STOCK21_PIN, "PACKAGING_SOURCE")
                 need(projected["state"] == "SOURCE_IDENTITY_ONLY", "PACKAGING_LOCAL")
-                return finish_receipt({**projected, "state": "SOURCE_IDENTITY_AND_STOCK21_ONLY", "stock21": observed},
+                PHASE = "stock5"
+                rows, local, parent_repeat = stock5_read_observation(stock21, stock5_reader, base_roles)
+                # A missing/ambiguous descriptor acquisition or close cannot admit any
+                # later named/FD/stock check. The child terminal receipt is finite only.
+                if local["knownClose"] is not True:
+                    return finish_receipt({**projected, "state": "SOURCE_IDENTITY_AND_STOCK5_ONLY",
+                                           "sourceIdentityKnownClose": True, "knownClose": False,
+                                           "stock21": observed, "stock5": local}, False, reader_entered)
+                if AUDIT_STICKY:
+                    return finish_receipt({**projected, "state": "SOURCE_IDENTITY_AND_STOCK5_ONLY",
+                                           "sourceIdentityKnownClose": True, "knownClose": True,
+                                           "stock21": observed, "stock5": stock5_hold("AUDIT", -1, True)}, False, reader_entered)
+                fd_roster({0, 1, 2})
+                need(signal_observation() == baseline_signals, "PACKAGING_SIGNAL")
+                boundary_repeat()
+                repeat, total = stock_closure()
+                need(repeat == base_roles and total == stock["stock_bytes"] and not AUDIT_STICKY, "PACKAGING_STOCK_REPEAT")
+                need(set(sys.modules) == set(baseline_modules)
+                     and all(sys.modules[name] is value for name, value in baseline_modules.items())
+                     and identity_roster() == baseline_hooks and cache_matches(baseline_cache), "PACKAGING_MODULES")
+                need(signal_observation() == baseline_signals and not AUDIT_STICKY, "PACKAGING_SIGNAL")
+                fd_roster({0, 1, 2})
+                need(pair(STOCK21_SOURCE.encode("utf-8")) == STOCK21_PIN
+                     and pair(STOCK5_READER_SOURCE.encode("utf-8")) == STOCK5_READER_PIN, "PACKAGING_SOURCE")
+                if rows is None:
+                    selected = local
+                else:
+                    need(parent_repeat is True and local["knownClose"] is True, "PACKAGING_LOCAL")
+                    selected = stock21["compare_missing5"](rows, {
+                        "baseRepeat": True, "registryRepeat": True, "protectedParents": True,
+                        "sameHeldReadRepeat": True, "knownClose": True, "fdRosterRepeat": True, "auditOk": True,
+                    })
+                return finish_receipt({**projected, "state": "SOURCE_IDENTITY_AND_STOCK5_ONLY",
+                                       "sourceIdentityKnownClose": True, "stock21": observed, "stock5": selected},
                                       True, reader_entered)
 
 
@@ -1594,12 +1739,14 @@ jobs:
                         if error.args[0] in REFUSALS | PACKAGING_HOLD_REASONS | BASE_HOLD_REASONS:
                             reason = error.args[0]
                     row = finish_receipt({"state": "HOLD", "reason": reason, "ordinal": -1, "knownClose": False},
-                                         False, PHASE in ("reader", "source-repeat", "compare", "stock21"))
+                                         False, PHASE in ("reader", "source-repeat", "compare", "stock21", "stock5"))
                 body = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
-                need(type(body) is str and body.isascii() and len(body) <= 1024, "PACKAGING_LOCAL")
+                need(type(body) is str and body.isascii() and len(body) <= 1536, "PACKAGING_LOCAL")
                 print(PACKAGING_OUTPUT + body, flush=True)
-                return 0 if (row["state"] == "SOURCE_IDENTITY_AND_STOCK21_ONLY"
-                             and row["stock21"]["state"] == "STOCK21_COMPLETE") else 78
+                return 0 if (row["state"] == "SOURCE_IDENTITY_AND_STOCK5_ONLY"
+                             and row["knownClose"] is row["stockRepeat"] is True
+                             and row["stock21"]["state"] == "STOCK21_COMPLETE"
+                             and row["stock5"]["state"] == "STOCK5_SOURCE_IDENTITY_ONLY") else 78
 
 
             if __name__ == "__main__":
@@ -1625,7 +1772,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (71752, "25b63b695f54a972e292d7d03fc0f7a4a2f9e7f8208bcd2a5e54ec8dd80db4dd")
+            SOURCE_PIN = (92996, "b1d6db97454092cd0eb8da508bbd765127bbdb6c25470858fd4d40a9ed0eea7d")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-packaging263-source-[A-Za-z0-9]{8}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2188,7 +2335,7 @@ jobs:
             STOCK21_EXCEPTION = frozenset(("STOCK21_SHAPE", "STOCK21_BASE_SHAPE", "STOCK21_BASE_IDENTITY", "STOCK21_REGISTRY"))
 
 
-            def stock21_receipt(row, rc):
+            def stock21_receipt(row):
                 exact(row, {"state", "roles", "qualified", "classes", "reason",
                             "successor", "supplierImport", "stockImport"})
                 need(type(row["state"]) is str and type(row["reason"]) is str
@@ -2199,14 +2346,44 @@ jobs:
                      and row["successor"] is row["supplierImport"] is row["stockImport"] is False)
                 if not row["classes"]:
                     need(row["state"] == "HOLD" and row["reason"] in STOCK21_EXCEPTION
-                         and row["qualified"] == 0 and rc == 78)
+                         and row["qualified"] == 0)
                 else:
                     count = sum(value in STOCK21_ACCEPTED for value in row["classes"])
                     need(row["qualified"] == count)
                     if count == 21:
-                        need(row["state"] == "STOCK21_COMPLETE" and row["reason"] == "COMPLETE" and rc == 0)
+                        need(row["state"] == "STOCK21_COMPLETE" and row["reason"] == "COMPLETE")
                     else:
-                        need(row["state"] == "HOLD" and row["reason"] == "ROLE_INCOMPLETE" and rc == 78)
+                        need(row["state"] == "HOLD" and row["reason"] == "ROLE_INCOMPLETE")
+
+
+            STOCK5_READER_REASONS = frozenset(("SHAPE", "PERMIT", "OWNER", "OPEN_UNKNOWN", "MARK", "READ", "EOF",
+                                               "REPEAT", "ALIAS", "TOTAL", "UNEXPECTED", "CLOSE_UNKNOWN",
+                                               "PREFLIGHT", "PARENT_REPEAT", "AUDIT"))
+            STOCK5_CLASSES = frozenset(("MATCH", "EXTENT", "DIGEST"))
+
+
+            def stock5_receipt(row, rc):
+                need(type(row) is dict and all(type(key) is str for key in row)
+                     and type(row.get("state")) is str and type(row.get("knownClose")) is bool)
+                if set(row) == {"state", "reason", "ordinal", "knownClose"}:
+                    need(row["state"] == "HOLD" and rc == 78 and type(row["reason"]) is str
+                         and row["reason"] in STOCK5_READER_REASONS and type(row["ordinal"]) is int
+                         and -1 <= row["ordinal"] < 5
+                         and (row["knownClose"] is False) == (row["reason"] == "CLOSE_UNKNOWN"))
+                    return
+                exact(row, {"state", "roles", "matched", "classes", "knownClose",
+                            "stockImport", "supplierImport", "successor"})
+                need(type(row["roles"]) is int and row["roles"] == 5 and type(row["matched"]) is int
+                     and 0 <= row["matched"] <= 5 and type(row["classes"]) is list and len(row["classes"]) == 5
+                     and all(type(value) is str and value in STOCK5_CLASSES for value in row["classes"])
+                     and row["knownClose"] is True
+                     and row["stockImport"] is row["supplierImport"] is row["successor"] is False)
+                count = row["classes"].count("MATCH")
+                need(row["matched"] == count)
+                if count == 5:
+                    need(row["state"] == "STOCK5_SOURCE_IDENTITY_ONLY" and rc in (0, 78))
+                else:
+                    need(row["state"] == "HOLD" and rc == 78)
 
 
             def child_receipt(stdout, stderr, transport):
@@ -2225,18 +2402,25 @@ jobs:
                     and stdout.startswith(PREFIX) and stdout.count(b"\n") == 1 and stdout.endswith(b"\n")
                 )
                 raw = stdout[len(PREFIX):-1]
-                need(0 < len(raw) <= 1024 and raw.isascii())
+                need(0 < len(raw) <= 1536 and raw.isascii())
                 row = json.loads(raw, object_pairs_hook=strict_pairs, parse_constant=reject_constant)
                 need(type(row) is dict and type(row.get("state")) is str)
                 need(all(row.get(key) is False for key in ("network", "supplierImport", "supplierExecution",
                                                           "acquisition", "installation", "successor")))
                 need(type(row.get("stockRepeat")) is bool and type(row.get("readerEntered")) is bool)
-                if row["state"] == "SOURCE_IDENTITY_AND_STOCK21_ONLY":
+                if row["state"] == "SOURCE_IDENTITY_AND_STOCK5_ONLY":
                     exact(row, COMMON | {"state", "sourceRoles", "termsRoles", "matched", "bytes", "knownClose",
-                                         "distribution", "loaderAuthority", "stock21"})
-                    stock21_receipt(row["stock21"], transport["rc"])
+                                         "sourceIdentityKnownClose", "distribution", "loaderAuthority", "stock21", "stock5"})
+                    stock21_receipt(row["stock21"])
+                    stock5_receipt(row["stock5"], transport["rc"])
                     need(
-                        row["knownClose"] is row["stockRepeat"] is row["readerEntered"] is True
+                        type(row["knownClose"]) is bool and row["knownClose"] is row["stock5"]["knownClose"]
+                        and row["sourceIdentityKnownClose"] is row["readerEntered"] is True
+                        and (row["knownClose"] is True or row["stockRepeat"] is False)
+                        and (row["stockRepeat"] is True or transport["rc"] == 78)
+                        and (transport["rc"] == 0) == (row["stock21"]["state"] == "STOCK21_COMPLETE"
+                                                        and row["stock5"]["state"] == "STOCK5_SOURCE_IDENTITY_ONLY"
+                                                        and row["knownClose"] is row["stockRepeat"] is True)
                         and all(type(row[key]) is int and row[key] == expected for key, expected in {
                             "sourceRoles": 13, "termsRoles": 3, "matched": 16, "bytes": 247230,
                         }.items())
@@ -2371,12 +2555,18 @@ jobs:
                             and known_close and not PARENT_AUDIT_BAD and PARENT_DIRECT_COUNT == 1)
                 if not complete:
                     projection = None
-                ok = (complete and projection["state"] == "SOURCE_IDENTITY_AND_STOCK21_ONLY"
-                      and projection["stock21"]["state"] == "STOCK21_COMPLETE")
+                ok = (complete and projection["state"] == "SOURCE_IDENTITY_AND_STOCK5_ONLY"
+                      and projection["knownClose"] is projection["stockRepeat"] is True
+                      and projection["stock21"]["state"] == "STOCK21_COMPLETE"
+                      and projection["stock5"]["state"] == "STOCK5_SOURCE_IDENTITY_ONLY")
+                parent_close = known_close and (transport is None or transport["knownClose"] is True)
+                child_close = projection is not None and projection["knownClose"] is True
+                child_repeat = projection is not None and projection["stockRepeat"] is True
                 row = {
-                    "state": "SOURCE_IDENTITY_AND_STOCK21_ONLY" if ok else "HOLD",
+                    "state": "SOURCE_IDENTITY_AND_STOCK5_ONLY" if ok else "HOLD",
                     "phase": phase, "sourceRepeat": source_repeat, "stockRepeat": stock_repeat,
-                    "knownClose": known_close and (transport is None or transport["knownClose"] is True),
+                    "knownClose": parent_close and child_close, "parentKnownClose": parent_close,
+                    "childKnownClose": child_close, "childStockRepeat": child_repeat,
                     "directRetired": transport is not None and transport["retired"] is True,
                     "directCount": PARENT_DIRECT_COUNT, "auditOk": PARENT_AUDIT_PROBE and not PARENT_AUDIT_BAD,
                     "observation": projection, "network": False, "supplierImport": False, "supplierExecution": False,
@@ -2407,7 +2597,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == babc5e2897705f36cf9c16740c4996a55b3a5bb1 &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2451,20 +2641,22 @@ jobs:
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
 
-          readonly FLITZ_PACKAGING_CHILD_00 FLITZ_PACKAGING_CHILD_01 FLITZ_PACKAGING_CHILD_02 FLITZ_PACKAGING_CHILD_03 FLITZ_PACKAGING_CHILD_04 FLITZ_PACKAGING_PARENT_00 FLITZ_PACKAGING_PARENT_01
-          child="$FLITZ_PACKAGING_CHILD_00$FLITZ_PACKAGING_CHILD_01$FLITZ_PACKAGING_CHILD_02$FLITZ_PACKAGING_CHILD_03$FLITZ_PACKAGING_CHILD_04"
+          readonly FLITZ_PACKAGING_CHILD_00 FLITZ_PACKAGING_CHILD_01 FLITZ_PACKAGING_CHILD_02 FLITZ_PACKAGING_CHILD_03 FLITZ_PACKAGING_CHILD_04 FLITZ_PACKAGING_CHILD_05 FLITZ_PACKAGING_CHILD_06 FLITZ_PACKAGING_PARENT_00 FLITZ_PACKAGING_PARENT_01
+          child="$FLITZ_PACKAGING_CHILD_00$FLITZ_PACKAGING_CHILD_01$FLITZ_PACKAGING_CHILD_02$FLITZ_PACKAGING_CHILD_03$FLITZ_PACKAGING_CHILD_04$FLITZ_PACKAGING_CHILD_05$FLITZ_PACKAGING_CHILD_06"
           parent="$FLITZ_PACKAGING_PARENT_00$FLITZ_PACKAGING_PARENT_01"
           readonly child parent
           source_digests(){
           piece_digest "$FLITZ_PACKAGING_CHILD_00" 17997 c20c653d5e0f0ee61e2750f532649d043506106311eb90c243f2d27a68d7cc0e
-          piece_digest "$FLITZ_PACKAGING_CHILD_01" 12618 579bd417924197ba8555b30d1095ab7ef14dc0a573176e75fbb8cefce64469c4
+          piece_digest "$FLITZ_PACKAGING_CHILD_01" 13140 75b88383edf76de0963c97cd309351085e310104443522dc0657d35422b51a7c
           piece_digest "$FLITZ_PACKAGING_CHILD_02" 13125 f47579ba4ac97ff0d8ff97439ce6bc150239e3fcdc7001bfeed138bc0c9723df
-          piece_digest "$FLITZ_PACKAGING_CHILD_03" 17987 c455fc5202b25e7c0f84a65878f8c1c40603341f987df98d368cab5b876ad75b
-          piece_digest "$FLITZ_PACKAGING_CHILD_04" 10025 858c804a762df22670be012291dae0695f472e8c6a34ea54d224e3ae4642c7f6
-          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17952 63e211b973558ded8c4ffa6ecc9e1c5e3af435ee2f9c60d1ba8f60bd38e5c2ae
-          piece_digest "$FLITZ_PACKAGING_PARENT_01" 13318 1bdce41c88bb9aa3f75597b25923a6c24286256ff4c5fcafbb150ce78de67edd
-          piece_digest "$child" 71752 25b63b695f54a972e292d7d03fc0f7a4a2f9e7f8208bcd2a5e54ec8dd80db4dd
-          piece_digest "$parent" 31270 bb30aba586cd9301dc38333e7af285253ce7b104a8a63fce1b6d5c3c2d62df4c
+          piece_digest "$FLITZ_PACKAGING_CHILD_03" 8944 bf0fed9c373ff05f41961adf266ff32b7875eca99fa1191caf0e5603c2dbc240
+          piece_digest "$FLITZ_PACKAGING_CHILD_04" 11090 421fda7edbdd1f0a9a4fa209d7cabebb6140c08c66cf60c1d1a8f0b8f34117d2
+          piece_digest "$FLITZ_PACKAGING_CHILD_05" 17986 d0d6767c38d5e9670c5fe2bb5879f9af251439d85cdb58679970b69503f1528a
+          piece_digest "$FLITZ_PACKAGING_CHILD_06" 10714 748fbc837f1efdc68000aff6926f3d11c9b3644e0f18c1304a61a5f1f51c1412
+          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17952 37e4149d0bc671856533d00e6c093dc92a0383e1e112c2b09fdfee85e96967ae
+          piece_digest "$FLITZ_PACKAGING_PARENT_01" 16007 dc7b7038e07062e51b8608804dddff59e3b1dc879cb16ca624b37693b6b2ae95
+          piece_digest "$child" 92996 b1d6db97454092cd0eb8da508bbd765127bbdb6c25470858fd4d40a9ed0eea7d
+          piece_digest "$parent" 33959 7ed308f671297912edf58259b0affb014fa105c52bff4297ac328bdfd3eedba5
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2590,9 +2782,9 @@ jobs:
           local owner mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r owner mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 71752 ]] || hold private-source
+          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 92996 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 25b63b695f54a972e292d7d03fc0f7a4a2f9e7f8208bcd2a5e54ec8dd80db4dd ]] || hold private-source
+          [[ "$digest" == b1d6db97454092cd0eb8da508bbd765127bbdb6c25470858fd4d40a9ed0eea7d ]] || hold private-source
           }
           stage_source
           rc=0
@@ -2602,7 +2794,7 @@ jobs:
           shell_maps
           stage_source
           case "$rc" in
-            0) builtin printf '%s\n' 'FLITZ_PACKAGING263_SOURCE_CENSUS_SHELL SOURCE_IDENTITY_AND_STOCK21_ONLY successor=NO'; exit 0 ;;
+            0) builtin printf '%s\n' 'FLITZ_PACKAGING263_SOURCE_CENSUS_SHELL SOURCE_IDENTITY_AND_STOCK21_STOCK5_ONLY successor=NO'; exit 0 ;;
             78) hold direct-hold ;;
             *) hold direct-unknown ;;
           esac

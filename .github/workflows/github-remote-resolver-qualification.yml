@@ -245,7 +245,7 @@ jobs:
           # Outputs: Returns owner/repo or throws without exposing rejected remote text.
           function Resolve-GitHubRepository {
               param([string]$Repository, [Parameter(Mandatory = $true)][string]$RepositoryRoot)
-          
+
               # Use absolute anchors so a trailing newline cannot become part of a remote or override.
               $slugPattern = '\A(?<owner>[A-Za-z0-9_.-]+)/(?<repo>[A-Za-z0-9_.-]+)\z'
               if (-not [string]::IsNullOrWhiteSpace($Repository)) {
@@ -256,7 +256,7 @@ jobs:
                   }
                   return $Repository
               }
-          
+
               $remote = (git -C $RepositoryRoot config --get remote.origin.url)
               if ($LASTEXITCODE -ne 0) {
                   throw 'Cannot resolve GitHub repository because reading remote.origin.url failed.'
@@ -264,7 +264,7 @@ jobs:
               if ($null -eq $remote -or ($remote -is [string] -and [string]::IsNullOrWhiteSpace($remote))) {
                   throw 'Cannot resolve GitHub repository because remote.origin.url is unset.'
               }
-          
+
               # Admit only a complete explicit transport prefix. No arbitrary HTTPS userinfo,
               # SSH user, port, query, fragment, or URL normalization can introduce a slug.
               if ($remote -is [string]) {
