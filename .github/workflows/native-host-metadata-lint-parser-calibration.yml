@@ -1,4 +1,4 @@
-name: native-host-metadata-parser-entry-diagnostic
+name: native-host-metadata-lint-parser-calibration
 
 on:
   push:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   calibrate:
-    name: Observe fixed entry metadata only
+    name: Parse fixed source revisions with stock parser
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -30,11 +30,11 @@ jobs:
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha &&
       github.event.after == github.sha &&
-      github.event.before == 'bd742b9eaa52407d457b76757279a02596ae5acf'
+      github.event.before == '3a267c3bdf2bfd5f1ad38e1311241a45f15f4640'
     runs-on: windows-2025
     timeout-minutes: 5
     steps:
-      - name: Observe fixed entry metadata only (no source or parser)
+      - name: Parse only exact original source revisions with stock parser
         if: >-
           github.event_name == 'push' &&
           github.ref == 'refs/heads/main' &&
@@ -49,7 +49,7 @@ jobs:
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
           github.event.after == github.sha &&
-          github.event.before == 'bd742b9eaa52407d457b76757279a02596ae5acf'
+          github.event.before == '3a267c3bdf2bfd5f1ad38e1311241a45f15f4640'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         env:
           FLITZ_CAL_BEFORE: ${{ github.event.before }}
@@ -59,7 +59,7 @@ jobs:
           FLITZ_CAL_DELETED: ${{ toJSON(github.event.deleted) }}
           FLITZ_CAL_PRIVATE: ${{ toJSON(github.event.repository.private) }}
           FLITZ_CAL_TRIGGERING: ${{ github.triggering_actor }}
-          FLITZ_CAL_EXPECTED_BEFORE: 'bd742b9eaa52407d457b76757279a02596ae5acf'
+          FLITZ_CAL_EXPECTED_BEFORE: '3a267c3bdf2bfd5f1ad38e1311241a45f15f4640'
           FLITZ_CAL_SOURCE_B64: |2-
             IyBPcmlnaW5hbCBmaXJzdC1wYXJ0eSBob3N0ZWQgV2luZG93cyBtZXRhZGF0YSBpbnRha2Ugb25seS4KW0NtZGxldEJpbmRpbmcoKV0KcGFyYW0oKQpTZXQtU3RyaWN0TW9kZSAtVmVyc2lvbiBMYXRlc3QKJEVycm9yQWN0aW9uUHJlZmVyZW5jZSA9ICdTdG9wJwokUHJvZ3Jlc3NQcmVmZXJlbmNlID0gJ1NpbGVudGx5Q29udGludWUnCiRXYXJuaW5nUHJlZmVyZW5jZSA9ICdTdG9wJwokc2NyaXB0OlN0YWdlID0gJ2VudHJ5JwokUG9saWN5Qnl0ZXMgPSAzODAwCiRQb2xpY3lDaGVja291dEJ5dGVzID0gMzkxMgokUG9saWN5Q2hlY2tvdXRTaGEgPSAnMUVCOUI5RkQyRjA1NzFENzUwNEFGQTFDNTgzNzk5ODMxOEM1RUQwRUQzNDNBMTBCNkFFQTgwNDk3RURGNTA1OScKJFBvbGljeVNoYSA9ICczODNGOEJBNjlENTVGMDFGRUFENTk0QUEzMkVGNzlCMDE2QUMyODUyMTEwNDk1RTFBRjRBMTQ2NTVDMDQ2MTg0JwoKZnVuY3Rpb24gQXNzZXJ0LUNvbmRpdGlvbihbYm9vbF0kQ29uZGl0aW9uKSB7CiAgICBpZiAoISRDb25kaXRpb24pIHsgdGhyb3cgW0ludmFsaWRPcGVyYXRpb25FeGNlcHRpb25dOjpuZXcoJ2ZpeGVkIG1ldGFkYXRhIHNjb3BlIEhPTEQnKSB9Cn0KZnVuY3Rpb24gQXNzZXJ0LVBsYWluVGV4dChbb2JqZWN0XSRWYWx1ZSwgW2ludF0kTGltaXQpIHsKICAgIEFzc2VydC1Db25kaXRpb24gKCRWYWx1ZSAtaXMgW3N0cmluZ10gLWFuZCAkVmFsdWUuTGVuZ3RoIC1ndCAwIC1hbmQgJFZhbHVlLkxlbmd0aCAtbGUgJExpbWl0KQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJFZhbHVlIC1jbm90bWF0Y2ggJ1teXHgyMC1ceDdFXScpCn0KZnVuY3Rpb24gQXNzZXJ0LVBsYWluUGF0aChbc3RyaW5nXSRQYXRoKSB7CiAgICBBc3NlcnQtQ29uZGl0aW9uIChbSU8uUGF0aF06OklzUGF0aEZ1bGx5UXVhbGlmaWVkKCRQYXRoKSkKICAgIEFzc2VydC1Db25kaXRpb24gKFtJTy5QYXRoXTo6R2V0RnVsbFBhdGgoJFBhdGgpIC1jZXEgJFBhdGgpCiAgICAkbmVzdGVkID0gW0lPLkRpcmVjdG9yeV06OkdldFBhcmVudCgkUGF0aCkKICAgIHdoaWxlICgkbnVsbCAtbmUgJG5lc3RlZCkgewogICAgICAgICRhID0gW0lPLkZpbGVdOjpHZXRBdHRyaWJ1dGVzKCRuZXN0ZWQuRnVsbE5hbWUpCiAgICAgICAgQXNzZXJ0LUNvbmRpdGlvbiAoKCRhIC1iYW5kIFtJTy5GaWxlQXR0cmlidXRlc106OkRpcmVjdG9yeSkgLW5lIDApCiAgICAgICAgQXNzZXJ0LUNvbmRpdGlvbiAoKCRhIC1iYW5kIFtJTy5GaWxlQXR0cmlidXRlc106OlJlcGFyc2VQb2ludCkgLWVxIDApCiAgICAgICAgJG5lc3RlZCA9ICRuZXN0ZWQuUGFyZW50CiAgICB9CiAgICAkYSA9IFtJTy5GaWxlXTo6R2V0QXR0cmlidXRlcygkUGF0aCkKICAgIEFzc2VydC1Db25kaXRpb24gKCgkYSAtYmFuZCBbSU8uRmlsZUF0dHJpYnV0ZXNdOjpSZXBhcnNlUG9pbnQpIC1lcSAwKQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoKCRhIC1iYW5kIFtJTy5GaWxlQXR0cmlidXRlc106OkRpcmVjdG9yeSkgLWVxIDApCn0KZnVuY3Rpb24gR2V0LVN0YWJsZUZpbGVIYXNoKFtzdHJpbmddJFBhdGgsIFtsb25nXSRNYXhpbXVtLCBbbG9uZ10kRXhhY3QgPSAtMSkgewogICAgQXNzZXJ0LVBsYWluUGF0aCAkUGF0aAogICAgJGluZm8gPSBbSU8uRmlsZUluZm9dOjpuZXcoJFBhdGgpCiAgICAkc3RhbXAgPSAkaW5mby5MYXN0V3JpdGVUaW1lVXRjLlRpY2tzCiAgICAkZXh0ZW50ID0gJGluZm8uTGVuZ3RoCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkZXh0ZW50IC1nZSAwIC1hbmQgJGV4dGVudCAtbGUgJE1heGltdW0pCiAgICBpZiAoJEV4YWN0IC1nZSAwKSB7IEFzc2VydC1Db25kaXRpb24gKCRleHRlbnQgLWVxICRFeGFjdCkgfQogICAgJHN0cmVhbSA9IFtJTy5GaWxlU3RyZWFtXTo6bmV3KCRQYXRoLFtJTy5GaWxlTW9kZV06Ok9wZW4sW0lPLkZpbGVBY2Nlc3NdOjpSZWFkLFtJTy5GaWxlU2hhcmVdOjpSZWFkKQogICAgdHJ5IHsKICAgICAgICBBc3NlcnQtQ29uZGl0aW9uICgkc3RyZWFtLkxlbmd0aCAtZXEgJGV4dGVudCkKICAgICAgICAkZGlnZXN0ID0gW0NvbnZlcnRdOjpUb0hleFN0cmluZyhbU2VjdXJpdHkuQ3J5cHRvZ3JhcGh5LlNIQTI1Nl06Okhhc2hEYXRhKCRzdHJlYW0pKQogICAgICAgIEFzc2VydC1Db25kaXRpb24gKCRzdHJlYW0uUG9zaXRpb24gLWVxICRleHRlbnQgLWFuZCAkc3RyZWFtLlJlYWRCeXRlKCkgLWVxIC0xKQogICAgICAgIEFzc2VydC1Db25kaXRpb24gKCRzdHJlYW0uTGVuZ3RoIC1lcSAkZXh0ZW50KQogICAgfSBmaW5hbGx5IHsgJHN0cmVhbS5EaXNwb3NlKCkgfQogICAgQXNzZXJ0LVBsYWluUGF0aCAkUGF0aAogICAgJGFmdGVyID0gW0lPLkZpbGVJbmZvXTo6bmV3KCRQYXRoKQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJGFmdGVyLkxlbmd0aCAtZXEgJGV4dGVudCAtYW5kICRhZnRlci5MYXN0V3JpdGVUaW1lVXRjLlRpY2tzIC1lcSAkc3RhbXApCiAgICBbb3JkZXJlZF1AeyBieXRlcz0kZXh0ZW50OyBzaGEyNTY9JGRpZ2VzdDsgc3RhbXA9JHN0YW1wIH0KfQpmdW5jdGlvbiBHZXQtQWNsT2JzZXJ2YXRpb24oW3N0cmluZ10kUGF0aCkgewogICAgIyBNZXRhZGF0YSBmcm9tIHRoZXNlIGZpeGVkIGdyb3VwIEFDRXMgY2Fubm90IGVzdGFibGlzaCBlZmZlY3RpdmUKICAgICMgYWNjZXNzLiBEbyBub3Qgb3V0cHV0IHJhdyBwcmluY2lwYWxzIG9yIGluZmVyIHByb3RlY3Rpb24uCiAgICAkYWNsID0gTWljcm9zb2Z0LlBvd2VyU2hlbGwuU2VjdXJpdHlcR2V0LUFjbCAtTGl0ZXJhbFBhdGggJFBhdGgKICAgICRydWxlcyA9IEAoJGFjbC5HZXRBY2Nlc3NSdWxlcygkdHJ1ZSwkdHJ1ZSxbU2VjdXJpdHkuUHJpbmNpcGFsLlNlY3VyaXR5SWRlbnRpZmllcl0pKQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJHJ1bGVzLkNvdW50IC1sZSAyNTYpCiAgICAkbWFzayA9IFtpbnQ2NF0oCiAgICAgICAgW1NlY3VyaXR5LkFjY2Vzc0NvbnRyb2wuRmlsZVN5c3RlbVJpZ2h0c106OldyaXRlRGF0YSAtYm9yCiAgICAgICAgW1NlY3VyaXR5LkFjY2Vzc0NvbnRyb2wuRmlsZVN5c3RlbVJpZ2h0c106OkFwcGVuZERhdGEgLWJvcgogICAgICAgIFtTZWN1cml0eS5BY2Nlc3NDb250cm9sLkZpbGVTeXN0ZW1SaWdodHNdOjpXcml0ZUV4dGVuZGVkQXR0cmlidXRlcyAtYm9yCiAgICAgICAgW1NlY3VyaXR5LkFjY2Vzc0NvbnRyb2wuRmlsZVN5c3RlbVJpZ2h0c106OldyaXRlQXR0cmlidXRlcyAtYm9yCiAgICAgICAgW1NlY3VyaXR5LkFjY2Vzc0NvbnRyb2wuRmlsZVN5c3RlbVJpZ2h0c106OkRlbGV0ZSAtYm9yCiAgICAgICAgW1NlY3VyaXR5LkFjY2Vzc0NvbnRyb2wuRmlsZVN5c3RlbVJpZ2h0c106OkNoYW5nZVBlcm1pc3Npb25zIC1ib3IKICAgICAgICBbU2VjdXJpdHkuQWNjZXNzQ29udHJvbC5GaWxlU3lzdGVtUmlnaHRzXTo6VGFrZU93bmVyc2hpcAogICAgKQogICAgJHdyaXRlcyA9IDAKICAgIGZvcmVhY2ggKCRyIGluICRydWxlcykgewogICAgICAgIGlmICgkci5JZGVudGl0eVJlZmVyZW5jZS5WYWx1ZSAtY2luIEAoJ1MtMS0xLTAnLCdTLTEtNS0xMScsJ1MtMS01LTMyLTU0NScpIC1hbmQKICAgICAgICAgICAgJHIuQWNjZXNzQ29udHJvbFR5cGUgLWVxIFtTZWN1cml0eS5BY2Nlc3NDb250cm9sLkFjY2Vzc0NvbnRyb2xUeXBlXTo6QWxsb3cgLWFuZAogICAgICAgICAgICAoKFtpbnQ2NF0kci5GaWxlU3lzdGVtUmlnaHRzIC1iYW5kICRtYXNrKSAtbmUgMCkpIHsgJHdyaXRlcysrIH0KICAgIH0KICAgIFtvcmRlcmVkXUB7IG9ic2VydmVkPSR0cnVlOyBydWxlQ291bnQ9JHJ1bGVzLkNvdW50OyB0aHJlZUdyb3VwQWxsb3dXcml0ZUNvdW50PSR3cml0ZXM7CiAgICAgICAgICAgICAgICBlZmZlY3RpdmVBY2Nlc3M9J1VOQVNTRVNTRUQnIH0KfQpmdW5jdGlvbiBHZXQtRml4ZWRSb2xlKFtzdHJpbmddJFJvbGUsW3N0cmluZ10kUGF0aCxbYm9vbF0kR2V0VmVyc2lvbikgewogICAgQXNzZXJ0LVBsYWluVGV4dCAkUm9sZSA2NAogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJFBhdGguU3RhcnRzV2l0aCgnQzpcJyxbU3RyaW5nQ29tcGFyaXNvbl06Ok9yZGluYWxJZ25vcmVDYXNlKSkKICAgIHRyeSB7ICRhID0gW0lPLkZpbGVdOjpHZXRBdHRyaWJ1dGVzKCRQYXRoKSB9CiAgICBjYXRjaCBbSU8uRmlsZU5vdEZvdW5kRXhjZXB0aW9uXSB7CiAgICAgICAgcmV0dXJuIFtvcmRlcmVkXUB7IHJvbGU9JFJvbGU7IHN0YXRlPSdBQlNFTlRfTEVBRic7IG5hdGl2ZVF1YWxpZmllZD0kZmFsc2UgfQogICAgfQogICAgY2F0Y2ggW0lPLkRpcmVjdG9yeU5vdEZvdW5kRXhjZXB0aW9uXSB7CiAgICAgICAgcmV0dXJuIFtvcmRlcmVkXUB7IHJvbGU9JFJvbGU7IHN0YXRlPSdBQlNFTlRfQU5DRVNUT1InOyBuYXRpdmVRdWFsaWZpZWQ9JGZhbHNlIH0KICAgIH0KICAgIEFzc2VydC1Db25kaXRpb24gKCgkYSAtYmFuZCBbSU8uRmlsZUF0dHJpYnV0ZXNdOjpEaXJlY3RvcnkpIC1lcSAwKQogICAgJG9uZSA9IEdldC1TdGFibGVGaWxlSGFzaCAkUGF0aCAoMTI4TUIpCiAgICAkYWNsID0gR2V0LUFjbE9ic2VydmF0aW9uICRQYXRoCiAgICAjIEF1dGhlbnRpY29kZSBjaGFpbi9yZXZvY2F0aW9uL0FJQSB0cmFuc3BvcnQgaXMgbm90IHlldCBhZG1pdHRlZCBpbgogICAgIyB0aGlzIGhvc3RlZCBtZXRhZGF0YS1vbmx5IGNvaG9ydC4gRG8gbm90IHF1ZXJ5IG9yIGRpc2FibGUgaXQgaGVyZS4KICAgICRzaWcgPSBpZiAoJEdldFZlcnNpb24pIHsKICAgICAgICBbb3JkZXJlZF1AeyBzdGF0dXM9J1VOQVNTRVNTRURfQ0hBSU5fVFJBTlNQT1JUX05PVF9BUFBST1ZFRCcgfQogICAgfSBlbHNlIHsgW29yZGVyZWRdQHsgc3RhdHVzPSdOT1RfQVBQTElDQUJMRScgfSB9CiAgICAkdmVyc2lvbiA9IGlmICgkR2V0VmVyc2lvbikgeyBbRGlhZ25vc3RpY3MuRmlsZVZlcnNpb25JbmZvXTo6R2V0VmVyc2lvbkluZm8oJFBhdGgpLkZpbGVWZXJzaW9uIH0gZWxzZSB7ICRudWxsIH0KICAgIGlmIChbc3RyaW5nXTo6SXNOdWxsT3JFbXB0eSgkdmVyc2lvbikpIHsgJHZlcnNpb24gPSAkbnVsbCB9CiAgICBlbHNlIHsgQXNzZXJ0LVBsYWluVGV4dCAkdmVyc2lvbiA5NiB9CiAgICAkdHdvID0gR2V0LVN0YWJsZUZpbGVIYXNoICRQYXRoICgxMjhNQikgJG9uZS5ieXRlcwogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJHR3by5zaGEyNTYgLWNlcSAkb25lLnNoYTI1NiAtYW5kICR0d28uc3RhbXAgLWVxICRvbmUuc3RhbXApCiAgICBbb3JkZXJlZF1AeyByb2xlPSRSb2xlOyBzdGF0ZT0nT0JTRVJWRURfRklMRSc7IGJ5dGVzPSRvbmUuYnl0ZXM7IHNoYTI1Nj0kb25lLnNoYTI1NjsKICAgICAgc2lnbmF0dXJlPSRzaWc7IHZlcnNpb249JHZlcnNpb247IGFjbD0kYWNsOyBuYXRpdmVRdWFsaWZpZWQ9JGZhbHNlIH0KfQpmdW5jdGlvbiBHZXQtTGl2ZU9ic2VydmVyKFtzdHJpbmddJFJvbGUsW3N0cmluZ10kUGF0aCkgewogICAgJHIgPSBHZXQtRml4ZWRSb2xlICRSb2xlICRQYXRoICR0cnVlCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkci5zdGF0ZSAtY2VxICdPQlNFUlZFRF9GSUxFJykKICAgIEFzc2VydC1Db25kaXRpb24gKCRyLnNpZ25hdHVyZS5zdGF0dXMgLWNlcSAnVU5BU1NFU1NFRF9DSEFJTl9UUkFOU1BPUlRfTk9UX0FQUFJPVkVEJykKICAgIHJldHVybiAkcgp9CnRyeSB7CiAgICBBc3NlcnQtQ29uZGl0aW9uICgkYXJncy5Db3VudCAtZXEgMCkKICAgIEFzc2VydC1Db25kaXRpb24gKFtFbnZpcm9ubWVudF06OklzNjRCaXRQcm9jZXNzIC1hbmQgJElzV2luZG93cykKICAgIEFzc2VydC1Db25kaXRpb24gKFtSdW50aW1lLkludGVyb3BTZXJ2aWNlcy5SdW50aW1lSW5mb3JtYXRpb25dOjpQcm9jZXNzQXJjaGl0ZWN0dXJlIC1lcSBbUnVudGltZS5JbnRlcm9wU2VydmljZXMuQXJjaGl0ZWN0dXJlXTo6WDY0KQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJGVudjpHSVRIVUJfUkVQT1NJVE9SWSAtY2VxICdzdHJtdDcvRmxpdHpaaXAnIC1hbmQgJGVudjpHSVRIVUJfRVZFTlRfTkFNRSAtY2VxICd3b3JrZmxvd19kaXNwYXRjaCcpCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkZW52OkZMSVRaX1BVQkxJQ19SRVBPU0lUT1JZIC1jZXEgJ3RydWUnIC1hbmQgJGVudjpHSVRIVUJfUlVOX0FUVEVNUFQgLWNlcSAnMScpCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkZW52OkdJVEhVQl9SRUYgLWNlcSAncmVmcy9oZWFkcy9tYWluJyAtYW5kICRlbnY6R0lUSFVCX1NIQSAtY21hdGNoICdeWzAtOWEtZl17NDB9JCcpCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkZW52OkdJVEhVQl9XT1JLRkxPV19TSEEgLWNlcSAkZW52OkdJVEhVQl9TSEEpCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkZW52OlJVTk5FUl9FTlZJUk9OTUVOVCAtY2VxICdnaXRodWItaG9zdGVkJykKICAgIEFzc2VydC1Db25kaXRpb24gKCRlbnY6UlVOTkVSX09TIC1jZXEgJ1dpbmRvd3MnIC1hbmQgJGVudjpSVU5ORVJfQVJDSCAtY2VxICdYNjQnKQogICAgQXNzZXJ0LVBsYWluVGV4dCAkZW52OkltYWdlT1MgNjQKICAgIEFzc2VydC1QbGFpblRleHQgJGVudjpJbWFnZVZlcnNpb24gNjQKICAgIEFzc2VydC1Db25kaXRpb24gKCRlbnY6SW1hZ2VPUyAtY21hdGNoICdeW0EtWmEtejAtOV8uLV0rJCcgLWFuZCAkZW52OkltYWdlVmVyc2lvbiAtY21hdGNoICdeW0EtWmEtejAtOV8uLV0rJCcpCiAgICAkc2NyaXB0OlN0YWdlID0gJ2NvbnRyb2xsZXItcG9saWN5JwogICAgJHBvbGljeSA9IFtJTy5QYXRoXTo6Q29tYmluZSgkUFNTY3JpcHRSb290LCdsem1hLXNldmVuLWNhbmRpZGF0ZS1wb2xpY3kuanNvbicpCiAgICAkcCA9IEdldC1TdGFibGVGaWxlSGFzaCAkcG9saWN5IDY1NTM2ICRQb2xpY3lDaGVja291dEJ5dGVzCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkcC5zaGEyNTYgLWNlcSAkUG9saWN5Q2hlY2tvdXRTaGEpCiAgICAkcGYgPSBbSU8uRmlsZVN0cmVhbV06Om5ldygkcG9saWN5LFtJTy5GaWxlTW9kZV06Ok9wZW4sW0lPLkZpbGVBY2Nlc3NdOjpSZWFkLFtJTy5GaWxlU2hhcmVdOjpSZWFkKQogICAgdHJ5IHsKICAgICAgICBBc3NlcnQtQ29uZGl0aW9uICgkcGYuTGVuZ3RoIC1lcSAkUG9saWN5Q2hlY2tvdXRCeXRlcykKICAgICAgICAkYm9keSA9IFtieXRlW11dOjpuZXcoJFBvbGljeUNoZWNrb3V0Qnl0ZXMpCiAgICAgICAgJHBmLlJlYWRFeGFjdGx5KCRib2R5LDAsJGJvZHkuTGVuZ3RoKQogICAgICAgIEFzc2VydC1Db25kaXRpb24gKCRwZi5SZWFkQnl0ZSgpIC1lcSAtMSkKICAgICAgICBBc3NlcnQtQ29uZGl0aW9uIChbQ29udmVydF06OlRvSGV4U3RyaW5nKFtTZWN1cml0eS5DcnlwdG9ncmFwaHkuU0hBMjU2XTo6SGFzaERhdGEoJGJvZHkpKSAtY2VxICRQb2xpY3lDaGVja291dFNoYSkKICAgIH0gZmluYWxseSB7ICRwZi5EaXNwb3NlKCkgfQogICAgJGVuY29kaW5nID0gW1RleHQuVVRGOEVuY29kaW5nXTo6bmV3KCRmYWxzZSwkdHJ1ZSkKICAgICRjaGVja291dFRleHQgPSAkZW5jb2RpbmcuR2V0U3RyaW5nKCRib2R5KQogICAgJGxmID0gW3N0cmluZ11bY2hhcl0xMAogICAgJGNybGYgPSBbc3RyaW5nXVtjaGFyXTEzICsgJGxmCiAgICAkY2Fub25pY2FsID0gJGNoZWNrb3V0VGV4dC5SZXBsYWNlKCRjcmxmLCRsZikKICAgIEFzc2VydC1Db25kaXRpb24gKCRjYW5vbmljYWwuUmVwbGFjZSgkbGYsJGNybGYpIC1jZXEgJGNoZWNrb3V0VGV4dCkKICAgICRjYW5vbmljYWxCeXRlcyA9ICRlbmNvZGluZy5HZXRCeXRlcygkY2Fub25pY2FsKQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJGNhbm9uaWNhbEJ5dGVzLkxlbmd0aCAtZXEgJFBvbGljeUJ5dGVzKQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoW0NvbnZlcnRdOjpUb0hleFN0cmluZyhbU2VjdXJpdHkuQ3J5cHRvZ3JhcGh5LlNIQTI1Nl06Okhhc2hEYXRhKCRjYW5vbmljYWxCeXRlcykpIC1jZXEgJFBvbGljeVNoYSkKICAgICRqID0gJGNhbm9uaWNhbCB8IENvbnZlcnRGcm9tLUpzb24gLUFzSGFzaHRhYmxlCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkai5zY2hlbWEgLWNlcSAnZmxpdHotbmF0aXZlLWNhbmRpZGF0ZS1wb2xpY3kvMScgLWFuZCAkai5zY29wZSAtY2VxICdMWk1BX09XTkVEX1NUUkVBTVNfUjJfNycpCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkai5yZXBvc2l0b3J5IC1jZXEgJ3N0cm10Ny9GbGl0elppcCcgLWFuZCAkai5vYmplY3RGb3JtYXQgLWNlcSAnc2hhMScpCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkai5jaGFuZ2VzLkNvdW50IC1lcSA3KQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJGouZ3VhcmQucGhhc2UgLWNlcSAnV0lORE9XU19IT1NUX01FVEFEQVRBX09OTFknKQogICAgZm9yZWFjaCAoJGsgaW4gQCgnY2FuZGlkYXRlT2JqZWN0Q3JlYXRpb24nLCdjYW5kaWRhdGVGZXRjaCcsJ25hdGl2ZVRvb2xFeGVjdXRpb24nLCduYXRpdmVBY3RvclF1YWxpZmllZCcsCiAgICAgICAgICAgICAgICAgICAgICAnb3JkaW5hcnlUcmFuc3BvcnRRdWFsaWZpZWQnLCdjb21wbGV0ZURlc2NlbmRhbnRTdXBlcnZpc2lvbicsJ25hdGl2ZUZpeHR1cmVRdWFsaWZpZWQnLAogICAgICAgICAgICAgICAgICAgICAgJ2Z1bGxQcm9kdWN0UXVhbGlmaWVkJywncHVibGljQXJ0aWZhY3RVcGxvYWQnKSkgewogICAgICAgIEFzc2VydC1Db25kaXRpb24gKCRqLmd1YXJkWyRrXSAtaXMgW2Jvb2xdIC1hbmQgISRqLmd1YXJkWyRrXSkKICAgIH0KICAgICRzY3JpcHQ6U3RhZ2UgPSAnbGl2ZS1vYnNlcnZlcicKICAgICRzZWxmID0gW0RpYWdub3N0aWNzLlByb2Nlc3NdOjpHZXRDdXJyZW50UHJvY2VzcygpCiAgICB0cnkgeyAkaW1hZ2U9JHNlbGYuTWFpbk1vZHVsZS5GaWxlTmFtZSB9IGZpbmFsbHkgeyAkc2VsZi5EaXNwb3NlKCkgfQogICAgJHNtYSA9IFtTeXN0ZW0uTWFuYWdlbWVudC5BdXRvbWF0aW9uLlBTT2JqZWN0XS5Bc3NlbWJseS5Mb2NhdGlvbgogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJGltYWdlIC1pcyBbc3RyaW5nXSAtYW5kICRzbWEgLWlzIFtzdHJpbmddKQogICAgQXNzZXJ0LUNvbmRpdGlvbiAoJGltYWdlIC1pZXEgJ0M6XFByb2dyYW0gRmlsZXNcUG93ZXJTaGVsbFw3XHB3c2guZXhlJykKICAgIEFzc2VydC1Db25kaXRpb24gKCRzbWEgLWllcSAnQzpcUHJvZ3JhbSBGaWxlc1xQb3dlclNoZWxsXDdcU3lzdGVtLk1hbmFnZW1lbnQuQXV0b21hdGlvbi5kbGwnKQogICAgIyBFeGFjdCBjdXJyZW50IHByb2Nlc3MgaW1hZ2UgYW5kIGxvYWRlZCBhc3NlbWJseSBsb2NhdGlvbiBtZXRhZGF0YSBvbmx5LgogICAgIyBUaGlzIGlzIG5vdCBhIHNpZ25lci1jaGFpbiBvciBsb2FkZWQgaW1hZ2UgcGFnZSBpZGVudGl0eSBhdHRlc3RhdGlvbi4KICAgICRsaXZlID0gQCgoR2V0LUxpdmVPYnNlcnZlciAnYWN0dWFsX2xvYWRlZF9wd3NoJyAkaW1hZ2UpLCAoR2V0LUxpdmVPYnNlcnZlciAnYWN0dWFsX2xvYWRlZF9TTUEnICRzbWEpKQogICAgJHNjcmlwdDpTdGFnZSA9ICdmaXhlZC1yb2xlLW1ldGFkYXRhJwogICAgJGdpdCA9ICdDOlxQcm9ncmFtIEZpbGVzXEdpdCcKICAgICR2cyA9ICdDOlxQcm9ncmFtIEZpbGVzXE1pY3Jvc29mdCBWaXN1YWwgU3R1ZGlvXDE4XEVudGVycHJpc2UnCiAgICAkc2RrID0gJ0M6XFByb2dyYW0gRmlsZXMgKHg4NilcV2luZG93cyBLaXRzXDEwJwogICAgJGNtID0gJ0M6XFByb2dyYW0gRmlsZXNcQ01ha2VcYmluJwogICAgJG1zdmMgPSBbSU8uUGF0aF06OkNvbWJpbmUoJHZzLCdWQ1xUb29sc1xNU1ZDXDE0LjUyLjM3MDI1XGJpblxIb3N0eDY0XHg2NCcpCiAgICAkdmNiaW4gPSBbSU8uUGF0aF06OkNvbWJpbmUoJHZzLCdDb21tb243XElERVxDb21tb25FeHRlbnNpb25zXE1pY3Jvc29mdFxDTWFrZVxDTWFrZVxiaW4nKQogICAgJGZpeGVkID0gW29yZGVyZWRdQHsKICAgICAgICBnaXRfY21kPUAoIiRnaXRcY21kXGdpdC5leGUiLCR0cnVlKQogICAgICAgIGdpdF91Y3J0PUAoIiRnaXRcdWNydDY0XGJpblxnaXQuZXhlIiwkdHJ1ZSkKICAgICAgICBnaXRfdWNydF9odHRwcz1AKCIkZ2l0XHVjcnQ2NFxsaWJleGVjXGdpdC1jb3JlXGdpdC1yZW1vdGUtaHR0cHMuZXhlIiwkdHJ1ZSkKICAgICAgICBnaXRfdWNydF9odHRwc19iaW49QCgiJGdpdFx1Y3J0NjRcYmluXGdpdC1yZW1vdGUtaHR0cHMuZXhlIiwkdHJ1ZSkKICAgICAgICBnaXRfbWluZ3c9QCgiJGdpdFxtaW5ndzY0XGJpblxnaXQuZXhlIiwkdHJ1ZSkKICAgICAgICBnaXRfbWluZ3dfaHR0cHM9QCgiJGdpdFxtaW5ndzY0XGxpYmV4ZWNcZ2l0LWNvcmVcZ2l0LXJlbW90ZS1odHRwcy5leGUiLCR0cnVlKQogICAgICAgIGdpdF9taW5nd19odHRwc19iaW49QCgiJGdpdFxtaW5ndzY0XGJpblxnaXQtcmVtb3RlLWh0dHBzLmV4ZSIsJHRydWUpCiAgICAgICAgZ2l0X2NhPUAoIiRnaXRcbWluZ3c2NFxldGNcc3NsXGNlcnRzXGNhLWJ1bmRsZS5jcnQiLCRmYWxzZSkKICAgICAgICBnaXRfdWNydF9jYT1AKCIkZ2l0XHVjcnQ2NFxldGNcc3NsXGNlcnRzXGNhLWJ1bmRsZS5jcnQiLCRmYWxzZSkKICAgICAgICBjbWRfc3lzdGVtPUAoJ0M6XFdpbmRvd3NcU3lzdGVtMzJcY21kLmV4ZScsJHRydWUpCiAgICAgICAgY2w9QCgiJG1zdmNcY2wuZXhlIiwkdHJ1ZSkKICAgICAgICBsaW5rPUAoIiRtc3ZjXGxpbmsuZXhlIiwkdHJ1ZSkKICAgICAgICBjMT1AKCIkbXN2Y1xjMS5kbGwiLCR0cnVlKQogICAgICAgIGMxeHg9QCgiJG1zdmNcYzF4eC5kbGwiLCR0cnVlKQogICAgICAgIGMyPUAoIiRtc3ZjXGMyLmRsbCIsJHRydWUpCiAgICAgICAgbXNwZGJjb3JlPUAoIiRtc3ZjXG1zcGRiY29yZS5kbGwiLCR0cnVlKQogICAgICAgIG1zcGRic3J2PUAoIiRtc3ZjXG1zcGRic3J2LmV4ZSIsJHRydWUpCiAgICAgICAgbXNidWlsZD1AKCIkdnNcTVNCdWlsZFxDdXJyZW50XEJpblxhbWQ2NFxNU0J1aWxkLmV4ZSIsJHRydWUpCiAgICAgICAgbXNidWlsZF9jb25maWc9QCgiJHZzXE1TQnVpbGRcQ3VycmVudFxCaW5cYW1kNjRcTVNCdWlsZC5leGUuY29uZmlnIiwkZmFsc2UpCiAgICAgICAgdmNfcHJvamVjdF9kZWZhdWx0PUAoIiR2c1xNU0J1aWxkXE1pY3Jvc29mdFxWQ1x2MTcwXE1pY3Jvc29mdC5DcHAuRGVmYXVsdC5wcm9wcyIsJGZhbHNlKQogICAgICAgIHZjX3Byb2plY3RfcHJvcHM9QCgiJHZzXE1TQnVpbGRcTWljcm9zb2Z0XFZDXHYxNzBcTWljcm9zb2Z0LkNwcC5wcm9wcyIsJGZhbHNlKQogICAgICAgIHZjX3Byb2plY3RfdGFyZ2V0cz1AKCIkdnNcTVNCdWlsZFxNaWNyb3NvZnRcVkNcdjE3MFxNaWNyb3NvZnQuQ3BwLnRhcmdldHMiLCRmYWxzZSkKICAgICAgICBzZGsyODAwMF9yYz1AKCIkc2RrXGJpblwxMC4wLjI4MDAwLjBceDY0XHJjLmV4ZSIsJHRydWUpCiAgICAgICAgc2RrMjgwMDBfcmNkbGw9QCgiJHNka1xiaW5cMTAuMC4yODAwMC4wXHg2NFxyY2RsbC5kbGwiLCR0cnVlKQogICAgICAgIHNkazI4MDAwX210PUAoIiRzZGtcYmluXDEwLjAuMjgwMDAuMFx4NjRcbXQuZXhlIiwkdHJ1ZSkKICAgICAgICBzZGsyODAwMF93aW5kb3dzX2g9QCgiJHNka1xJbmNsdWRlXDEwLjAuMjgwMDAuMFx1bVxXaW5kb3dzLmgiLCRmYWxzZSkKICAgICAgICBzZGsyODAwMF9iY3J5cHRfaD1AKCIkc2RrXEluY2x1ZGVcMTAuMC4yODAwMC4wXHNoYXJlZFxiY3J5cHQuaCIsJGZhbHNlKQogICAgICAgIHNkazI2MTAwX3JjPUAoIiRzZGtcYmluXDEwLjAuMjYxMDAuMFx4NjRccmMuZXhlIiwkdHJ1ZSkKICAgICAgICBzZGsyNjEwMF9yY2RsbD1AKCIkc2RrXGJpblwxMC4wLjI2MTAwLjBceDY0XHJjZGxsLmRsbCIsJHRydWUpCiAgICAgICAgc2RrMjYxMDBfbXQ9QCgiJHNka1xiaW5cMTAuMC4yNjEwMC4wXHg2NFxtdC5leGUiLCR0cnVlKQogICAgICAgIHNkazI2MTAwX3dpbmRvd3NfaD1AKCIkc2RrXEluY2x1ZGVcMTAuMC4yNjEwMC4wXHVtXFdpbmRvd3MuaCIsJGZhbHNlKQogICAgICAgIHNkazI2MTAwX2JjcnlwdF9oPUAoIiRzZGtcSW5jbHVkZVwxMC4wLjI2MTAwLjBcc2hhcmVkXGJjcnlwdC5oIiwkZmFsc2UpCiAgICAgICAgY21ha2Vfc3RhbmRhbG9uZT1AKCIkY21cY21ha2UuZXhlIiwkdHJ1ZSkKICAgICAgICBjdGVzdF9zdGFuZGFsb25lPUAoIiRjbVxjdGVzdC5leGUiLCR0cnVlKQogICAgICAgIGNwYWNrX3N0YW5kYWxvbmU9QCgiJGNtXGNwYWNrLmV4ZSIsJHRydWUpCiAgICAgICAgY21ha2VfdnM9QCgiJHZjYmluXGNtYWtlLmV4ZSIsJHRydWUpCiAgICAgICAgY3Rlc3RfdnM9QCgiJHZjYmluXGN0ZXN0LmV4ZSIsJHRydWUpCiAgICAgICAgY3BhY2tfdnM9QCgiJHZjYmluXGNwYWNrLmV4ZSIsJHRydWUpCiAgICB9CiAgICBBc3NlcnQtQ29uZGl0aW9uICgkZml4ZWQuQ291bnQgLWVxIDM4KQogICAgJHJvd3MgPSBbQ29sbGVjdGlvbnMuR2VuZXJpYy5MaXN0W29iamVjdF1dOjpuZXcoKQogICAgZm9yZWFjaCAoJGVudHJ5IGluICRmaXhlZC5HZXRFbnVtZXJhdG9yKCkpIHsKICAgICAgICAkc2NyaXB0OlN0YWdlID0gJ2ZpeGVkLXJvbGUtJyArICRlbnRyeS5LZXkKICAgICAgICAkcm93cy5BZGQoKEdldC1GaXhlZFJvbGUgJGVudHJ5LktleSAkZW50cnkuVmFsdWVbMF0gJGVudHJ5LlZhbHVlWzFdKSkKICAgIH0KICAgICRzY3JpcHQ6U3RhZ2UgPSAncmV0aXJlZC1tZXRhZGF0YScKICAgICRsaXZlQWdhaW4gPSBAKChHZXQtTGl2ZU9ic2VydmVyICdhY3R1YWxfbG9hZGVkX3B3c2gnICRpbWFnZSksIChHZXQtTGl2ZU9ic2VydmVyICdhY3R1YWxfbG9hZGVkX1NNQScgJHNtYSkpCiAgICBBc3NlcnQtQ29uZGl0aW9uICgoJGxpdmUgfCBDb252ZXJ0VG8tSnNvbiAtQ29tcHJlc3MgLURlcHRoIDgpIC1jZXEgKCRsaXZlQWdhaW4gfCBDb252ZXJ0VG8tSnNvbiAtQ29tcHJlc3MgLURlcHRoIDgpKQogICAgJHBvbGljeUFnYWluPUdldC1TdGFibGVGaWxlSGFzaCAkcG9saWN5IDY1NTM2ICRQb2xpY3lDaGVja291dEJ5dGVzCiAgICBBc3NlcnQtQ29uZGl0aW9uICgkcG9saWN5QWdhaW4uc2hhMjU2IC1jZXEgJFBvbGljeUNoZWNrb3V0U2hhIC1hbmQgJHBvbGljeUFnYWluLnN0YW1wIC1lcSAkcC5zdGFtcCkKICAgICRvdXQgPSBbb3JkZXJlZF1AewogICAgICAgIHNjaGVtYT0nZmxpdHotbmF0aXZlLWNhbmRpZGF0ZS1ob3N0LW1ldGFkYXRhLzEnCiAgICAgICAgc3RhdGU9J01FVEFEQVRBX09CU0VSVkVEX05BVElWRV9IRUxEJwogICAgICAgIHNvdXJjZUNvbW1pdD0kZW52OkdJVEhVQl9TSEEKICAgICAgICBpbWFnZU9TPSRlbnY6SW1hZ2VPUwogICAgICAgIGltYWdlVmVyc2lvbj0kZW52OkltYWdlVmVyc2lvbgogICAgICAgIGxpdmVPYnNlcnZlck1ldGFkYXRhPSRsaXZlCiAgICAgICAgb2JzZXJ2ZXJQYXRoQ2xhc3M9J1BST0dSQU1GSUxFU19QT1dFUlNIRUxMN19GSVhFRCcKICAgICAgICBvYnNlcnZlclNpZ25hdHVyZUNoYWluPSdVTkFTU0VTU0VEX0NIQUlOX1RSQU5TUE9SVF9OT1RfQVBQUk9WRUQnCiAgICAgICAgcm9sZU1ldGFkYXRhPSRyb3dzLlRvQXJyYXkoKQogICAgICAgIGZpeGVkUm9sZXM9MzgKICAgICAgICBjYW5kaWRhdGVQb2xpY3lTSEEyNTY9JFBvbGljeVNoYQogICAgICAgIGNhbmRpZGF0ZVBvbGljeUNoZWNrb3V0U0hBMjU2PSRQb2xpY3lDaGVja291dFNoYQogICAgICAgIHBvbGljeUNoYW5nZXM9NwogICAgICAgIGNhbmRpZGF0ZUZldGNoPSRmYWxzZQogICAgICAgIG5hdGl2ZVRvb2xFeGVjdXRpb249JGZhbHNlCiAgICAgICAgZnVsbEFjdG9yUXVhbGlmaWVkPSRmYWxzZQogICAgICAgIHNpZ25hdHVyZUNoYWluUXVhbGlmaWVkPSRmYWxzZQogICAgICAgIHNpZ25hdHVyZUNoYWluVHJhbnNwb3J0UXVhbGlmaWVkPSRmYWxzZQogICAgICAgIHJpZ2h0c1F1YWxpZmllZD0kZmFsc2UKICAgICAgICBzdG9yYWdlQW5jZXN0cnlUcnVzdD0nVU5BU1NFU1NFRCcKICAgICAgICBjb21wbGV0ZVByb2Nlc3NTdXBlcnZpc29yPSdVTkFTU0VTU0VEJwogICAgICAgIHB1YmxpY1Jhd0FydGlmYWN0VXBsb2FkPSRmYWxzZQogICAgfQogICAgIyBGaXhlZCBwdWJsaWMgcm9sZSBtZXRhZGF0YSBvbmx5LiBObyByYXcgaG9zdCBwYXRocywgQUNMIHByaW5jaXBhbHMsCiAgICAjIGNyZWRlbnRpYWxzLCBlbnZpcm9ubWVudCBkdW1wLCB0b29sIGNvbW1hbmQgb3V0cHV0IG9yIGNhbmRpZGF0ZSBieXRlcy4KICAgIFdyaXRlLU91dHB1dCAoJG91dCB8IENvbnZlcnRUby1Kc29uIC1Db21wcmVzcyAtRGVwdGggOSkKICAgIGV4aXQgMAp9IGNhdGNoIHsKICAgIFdyaXRlLU91dHB1dCAoJ0hPTEQgbmF0aXZlX2NhbmRpZGF0ZV9ob3N0X21ldGFkYXRhIHN0YWdlPScrJHNjcmlwdDpTdGFnZSkKICAgIGV4aXQgNzgKfQo=
         run: |
@@ -177,115 +177,6 @@ jobs:
               Assert-CalibrationSource $Text 14112 '3C5736ECC61EDB39223F8BBED8AD5A37AC3425C0B023DC46B6E1F7F845B14308'
               return $Text
           }
-          # Finite entry observation only: the prior strict calibration body is retained
-          # exactly below, but this diagnostic never decodes or parses either source.
-          $script:ParserCalibrationDiagnosticOnly = $true
-          function Get-ParserGateEntryObservation {
-              [string]$version=$PSVersionTable.PSVersion.ToString()
-              [string]$imageText=$env:ImageOS
-              [string]$imageUnderscoreText=$env:IMAGE_OS
-              $versionClass='OTHER';$major=-1;$minor=-1;$patch=-1
-              if ($version -cmatch '\A([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(?:-(preview|rc)\.[0-9]{1,6})?\z') {
-                  $major=[int]$Matches[1];$minor=[int]$Matches[2];$patch=[int]$Matches[3]
-                  $versionClass=if ($Matches.ContainsKey(4) -and $Matches[4] -ne '') {
-                      if ($Matches[4] -ceq 'preview') {'PREVIEW'} else {'RC'}
-                  } else {'STABLE'}
-              }
-              $imageClass=if ($imageText -ceq 'win25') {'WIN25'}
-                  elseif ($imageText -ceq 'win25-vs2026') {'WIN25_VS2026'}
-                  elseif ($imageText.Length -eq 0) {'ABSENT'} else {'OTHER'}
-              $imageUnderscoreClass=if ($imageUnderscoreText -ceq 'win25') {'WIN25'}
-                  elseif ($imageUnderscoreText -ceq 'win25-vs2026') {'WIN25_VS2026'}
-                  elseif ($imageUnderscoreText.Length -eq 0) {'ABSENT'} else {'OTHER'}
-              $gates=[ordered]@{
-                  windows=[bool]$IsWindows
-                  process64=[bool][Environment]::Is64BitProcess
-                  arch_x64=([Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::X64)
-                  ps_core=($PSVersionTable.PSEdition -ceq 'Core')
-                  ps_exact=($version -ceq '7.6.11')
-                  full_language=($ExecutionContext.SessionState.LanguageMode.ToString() -ceq 'FullLanguage')
-                  repository=($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip')
-                  owner=($env:GITHUB_REPOSITORY_OWNER -ceq 'strmt7')
-                  actor=($env:GITHUB_ACTOR -ceq 'strmt7')
-                  triggering=($env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7')
-                  triggering_projected=($env:FLITZ_CAL_TRIGGERING -ceq 'strmt7')
-                  push=($env:GITHUB_EVENT_NAME -ceq 'push')
-                  public_repo=($env:FLITZ_CAL_PRIVATE -ceq 'false')
-                  nonforced=($env:FLITZ_CAL_FORCED -ceq 'false')
-                  not_created=($env:FLITZ_CAL_CREATED -ceq 'false')
-                  not_deleted=($env:FLITZ_CAL_DELETED -ceq 'false')
-                  attempt1=($env:GITHUB_RUN_ATTEMPT -ceq '1')
-                  main=($env:GITHUB_REF -ceq 'refs/heads/main')
-                  head_shape=($env:GITHUB_SHA -cmatch '^[0-9a-f]{40}$')
-                  workflow_same=($env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA)
-                  after_same=($env:FLITZ_CAL_AFTER -ceq $env:GITHUB_SHA)
-                  before_shape=($env:FLITZ_CAL_BEFORE -cmatch '^[0-9a-f]{40}$')
-                  before_expected=($env:FLITZ_CAL_BEFORE -ceq $env:FLITZ_CAL_EXPECTED_BEFORE)
-                  hosted=($env:RUNNER_ENVIRONMENT -ceq 'github-hosted')
-                  runner_windows=($env:RUNNER_OS -ceq 'Windows')
-                  runner_x64=($env:RUNNER_ARCH -ceq 'X64')
-                  image_win25=($imageText -ceq 'win25')
-                  image_version_shape=($env:ImageVersion -cmatch '^[0-9.]{1,64}$')
-                  path_observed=$false
-                  own_image_fixed=$false
-                  own_sma_fixed=$false
-                  image_attrs_known=$false
-                  sma_attrs_known=$false
-                  env_retired=$false
-              }
-              $eventOK=$gates.repository -and $gates.owner -and $gates.actor -and
-                  $gates.triggering -and $gates.triggering_projected -and $gates.push -and
-                  $gates.public_repo -and $gates.nonforced -and $gates.not_created -and $gates.not_deleted -and
-                  $gates.attempt1 -and $gates.main -and
-                  $gates.head_shape -and $gates.workflow_same -and $gates.after_same -and
-                  $gates.before_shape -and $gates.before_expected -and $gates.hosted -and
-                  $gates.runner_windows -and $gates.runner_x64
-              if ($eventOK -and $gates.windows -and $gates.process64 -and $gates.arch_x64 -and $gates.ps_core) {
-                  try {
-                      $self=[Diagnostics.Process]::GetCurrentProcess()
-                      try { $image=$self.MainModule.FileName } finally { $self.Dispose() }
-                      $sma=[System.Management.Automation.PSObject].Assembly.Location
-                      $gates.path_observed=$true
-                      $gates.own_image_fixed=($image -ieq 'C:\Program Files\PowerShell\7\pwsh.exe')
-                      $gates.own_sma_fixed=($sma -ieq 'C:\Program Files\PowerShell\7\System.Management.Automation.dll')
-                      if ($gates.own_image_fixed) {
-                          try { Assert-ParserPath $image; $gates.image_attrs_known=$true }
-                          catch { $gates.image_attrs_known=$false }
-                      }
-                      if ($gates.own_sma_fixed) {
-                          try { Assert-ParserPath $sma; $gates.sma_attrs_known=$true }
-                          catch { $gates.sma_attrs_known=$false }
-                      }
-                  } catch {
-                      $gates.path_observed=$false;$gates.own_image_fixed=$false;$gates.own_sma_fixed=$false
-                      $gates.image_attrs_known=$false;$gates.sma_attrs_known=$false
-                  }
-              }
-              # Process environment retirement only; never obtain or decode the source scalar.
-              try {
-                  foreach ($name in @('FLITZ_CAL_SOURCE_B64','FLITZ_CAL_BEFORE','FLITZ_CAL_AFTER',
-                      'FLITZ_CAL_FORCED','FLITZ_CAL_PRIVATE','FLITZ_CAL_TRIGGERING','FLITZ_CAL_EXPECTED_BEFORE',
-                      'FLITZ_CAL_CREATED','FLITZ_CAL_DELETED')) {
-                      if (Test-Path -LiteralPath ('Env:' + $name)) { Remove-Item -LiteralPath ('Env:' + $name) }
-                      Assert-ParserGate ($null -eq [Environment]::GetEnvironmentVariable($name,'Process'))
-                  }
-                  $gates.env_retired=$true
-              } catch { $gates.env_retired=$false }
-              return [ordered]@{schema=1;state='ENTRY_OBSERVED_HOLD';gates=$gates;
-                  versionClass=$versionClass;major=$major;minor=$minor;patch=$patch;
-                  imageClass=$imageClass;imageUnderscoreClass=$imageUnderscoreClass;
-                  candidateInvoked=$false;parserInvoked=$false;
-                  sourceDecoded=$false;metadataActor=$false;rawPaths=$false}
-          }
-          if ($script:ParserCalibrationDiagnosticOnly) {
-              try {
-                  $entry=Get-ParserGateEntryObservation
-                  Write-Output ('FLITZ_NATIVE_HOST_PARSER_CALIBRATION_ENTRY_DIAG '+($entry | ConvertTo-Json -Compress -Depth 4))
-              } catch {
-                  Write-Output 'HOLD native_host_parser_calibration stage=entry-diagnostic-unknown'
-              }
-              exit 78
-          }
           try {
               Assert-ParserGate ($IsWindows -and [Environment]::Is64BitProcess -and
                   [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::X64)
@@ -296,13 +187,14 @@ jobs:
                   $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:FLITZ_CAL_TRIGGERING -ceq 'strmt7' -and
                   $env:GITHUB_EVENT_NAME -ceq 'push' -and
                   $env:FLITZ_CAL_PRIVATE -ceq 'false' -and $env:FLITZ_CAL_FORCED -ceq 'false' -and
+                  $env:FLITZ_CAL_CREATED -ceq 'false' -and $env:FLITZ_CAL_DELETED -ceq 'false' -and
                   $env:GITHUB_RUN_ATTEMPT -ceq '1' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
                   $env:GITHUB_SHA -cmatch '^[0-9a-f]{40}$' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:FLITZ_CAL_AFTER -ceq $env:GITHUB_SHA -and
                   $env:FLITZ_CAL_BEFORE -cmatch '^[0-9a-f]{40}$' -and
                   $env:FLITZ_CAL_BEFORE -ceq $env:FLITZ_CAL_EXPECTED_BEFORE -and
                   $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
-                  $env:RUNNER_ARCH -ceq 'X64' -and $env:ImageOS -ceq 'win25' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:ImageOS -ceq 'win25-vs2026' -and
                   $env:ImageVersion -cmatch '^[0-9.]{1,64}$')
               $self = [Diagnostics.Process]::GetCurrentProcess()
               try { $image = $self.MainModule.FileName } finally { $self.Dispose() }
@@ -314,7 +206,8 @@ jobs:
               $script:Stage = 'source'
               [string]$packed = $env:FLITZ_CAL_SOURCE_B64
               foreach ($name in @('FLITZ_CAL_SOURCE_B64','FLITZ_CAL_BEFORE','FLITZ_CAL_AFTER',
-                  'FLITZ_CAL_FORCED','FLITZ_CAL_PRIVATE','FLITZ_CAL_TRIGGERING','FLITZ_CAL_EXPECTED_BEFORE')) {
+                  'FLITZ_CAL_FORCED','FLITZ_CAL_CREATED','FLITZ_CAL_DELETED','FLITZ_CAL_PRIVATE',
+                  'FLITZ_CAL_TRIGGERING','FLITZ_CAL_EXPECTED_BEFORE')) {
                   Remove-Item -LiteralPath ('Env:' + $name)
                   Assert-ParserGate ($null -eq [Environment]::GetEnvironmentVariable($name,'Process'))
               }

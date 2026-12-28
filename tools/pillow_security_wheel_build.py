@@ -1719,12 +1719,7 @@ def fribidi_take(owners, name, flags, parent=None):
     )
     need(
         (parent is None and name == "/" and flags == FRIBIDI_DIRECTORY_FLAGS)
-        or (
-            type(parent) is int
-            and parent in owners
-            and name not in ("", ".", "..")
-            and "/" not in name
-        )
+        or (type(parent) is int and parent in owners and name not in ("", ".", "..") and "/" not in name)
     )
     owners.append(None)
     fd = os.open(name, flags) if parent is None else os.open(name, flags, dir_fd=parent)
