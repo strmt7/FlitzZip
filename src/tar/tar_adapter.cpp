@@ -654,7 +654,7 @@ bool consume_tar_extension(std::istream& input, const std::array<char, kTarBlock
 // Outputs: Effective metadata with the wire payload size; consumes every one-entry override.
 TarEntryMetadata resolve_tar_entry(const std::array<char, kTarBlockSize>& header, char typeflag,
                                    TarExtensionState& extensions, ArchivePathEncoding unmarked_encoding) {
-    TarEntryMetadata entry{.encoding = unmarked_encoding};
+    TarEntryMetadata entry{.path = {}, .encoding = unmarked_encoding};
     const auto& path = extensions.local.path ? extensions.local.path : extensions.global.path;
     entry.path = path ? path->bytes : tar_entry_path(header, typeflag);
     if (path && path->pax) {
@@ -664,6 +664,7 @@ TarEntryMetadata resolve_tar_entry(const std::array<char, kTarBlockSize>& header
     // An overridden USTAR field is ignored, including an unrepresentable original value.
     const auto size = extensions.local.size ? extensions.local.size : extensions.global.size;
     entry.size = size ? *size : parse_tar_number(header, 124, 12, "size");
+    entry.wire_size = entry.size;
     entry.directory = typeflag == '5';
     const auto& modified = extensions.local.modified ? extensions.local.modified : extensions.global.modified;
     entry.modified = modified && *modified ? *modified : tar_detail::header_time(std::span(header).subspan<136, 12>());
@@ -716,7 +717,7 @@ detail::TarScanResult detail::scan_tar_stream(std::istream& input, bool seekable
             continue;
         }
         auto entry = resolve_tar_entry(header, typeflag, extensions, unmarked_encoding);
-        const auto size = entry.size;
+        const auto size = entry.wire_size;
         entry.payload_offset = seekable ? bounded_tar_payload_offset(input, size, archive_size) : 0;
         if (typeflag == '0' || typeflag == '5') {
             if (result.entries.size() >= kMaxArchiveEntries) {
@@ -896,11 +897,11 @@ void extract_tar_file_payload(std::istream& input, const TarEntryMetadata& entry
 
 // Purpose: Verify that a second-pass TAR record matches the first validated scan.
 // Inputs: `actual` is metadata read during extraction and `expected` is first-pass validated metadata.
-// Outputs: Returns normally when path, kind, size and selected time match; throws on changed or inconsistent streams.
+// Outputs: Returns normally when path, kind, logical and wire sizes, and selected time match; throws on drift.
 void require_matching_scanned_entry(const TarEntryMetadata& actual, const TarEntryMetadata& expected) {
     if (actual.path != expected.path || actual.encoding != expected.encoding ||
         actual.directory != expected.directory || actual.size != expected.size ||
-        actual.modified != expected.modified) {
+        actual.wire_size != expected.wire_size || actual.modified != expected.modified) {
         throw ArchiveError("TAR stream changed between validation and extraction passes");
     }
 }
@@ -926,7 +927,7 @@ void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanne
             continue;
         }
         auto actual = resolve_tar_entry(header, typeflag, extensions, scanned.unmarked_encoding);
-        const auto size = actual.size;
+        const auto size = actual.wire_size;
         if (typeflag == '0' || typeflag == '5') {
             if (entry_index >= scanned.entries.size()) {
                 throw ArchiveError("TAR stream contains entries not present during validation");

@@ -13,12 +13,14 @@ namespace flitzzip::detail {
 
 // Purpose: Own one validated TAR entry independently of its input stream.
 // Inputs: Decoded path, name encoding, entry kind, bounded payload geometry and optional UTC modification time.
-// Outputs: Describes a regular file or directory without retaining borrowed storage.
+// Outputs: Describes a regular file or directory without retaining borrowed storage. Logical directory size is zero;
+// wire_size independently retains the effective payload size for exact second-pass geometry.
 struct TarEntryMetadata {
     std::string path;
     ArchivePathEncoding encoding = kDefaultTarNameEncoding;
     bool directory = false;
     std::uint64_t size = 0;
+    std::uint64_t wire_size = 0;
     std::uint64_t payload_offset = 0;
     std::optional<ArchiveTimestamp> modified = std::nullopt;
 };

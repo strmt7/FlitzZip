@@ -1647,6 +1647,10 @@ TEST_CASE(tar_stream_extract_directory_payload_does_not_shift_following_file) {
     const auto plan = flitzzip::detail::scan_tar_stream(scan, false);
     REQUIRE_EQ(plan.entries.size(), 2U);
     REQUIRE_EQ(plan.total_file_bytes, 5U);
+    REQUIRE_EQ(plan.entries[0].size, 0U);
+    REQUIRE_EQ(plan.entries[0].wire_size, 3U);
+    REQUIRE_EQ(plan.entries[1].size, 5U);
+    REQUIRE_EQ(plan.entries[1].wire_size, 5U);
     std::istringstream input(wire.str(), std::ios::in | std::ios::binary);
     flitzzip::detail::extract_validated_tar_stream(input, plan, root, false, {});
     {
@@ -1656,6 +1660,58 @@ TEST_CASE(tar_stream_extract_directory_payload_does_not_shift_following_file) {
     }
     REQUIRE_EQ(
         std::distance(std::filesystem::directory_iterator(root / "nested"), std::filesystem::directory_iterator{}), 1);
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Reject a changed effective directory payload extent before any second-pass publication.
+// Inputs: Independently valid streams with identical logical directory/file entries but different wire sizes.
+// Outputs: Exact same-wire restore remains supported; all changed directory sizes reject without publication.
+TEST_CASE(tar_stream_extract_rejects_changed_directory_wire_size) {
+    const auto root = test_temp_dir("tar-directory-wire-drift");
+    const auto make_wire = [](std::string_view directory_payload, bool pax_size = false) {
+        std::ostringstream wire(std::ios::out | std::ios::binary);
+        if (pax_size) {
+            const auto payload = test_pax_record("size", std::to_string(directory_payload.size()));
+            append_tar_fixture_record(wire, make_test_tar_header("PaxHeaders/directory-size", 'x', payload.size()),
+                                      payload);
+        }
+        append_tar_fixture_record(wire, make_test_tar_header("nested/", '5', pax_size ? 3U : directory_payload.size()),
+                                  directory_payload);
+        append_tar_fixture_record(wire, make_test_tar_header("nested/after.txt", '0', 5), "after");
+        return wire.str();
+    };
+    const auto original = make_wire("pad");
+    std::istringstream scan(original, std::ios::in | std::ios::binary);
+    const auto plan = flitzzip::detail::scan_tar_stream(scan, false);
+    REQUIRE_EQ(plan.entries.size(), 2U);
+    REQUIRE_EQ(plan.entries[0].size, 0U);
+    REQUIRE_EQ(plan.entries[0].wire_size, 3U);
+    REQUIRE_EQ(plan.total_file_bytes, 5U);
+
+    const std::vector<std::string> replacements{make_wire("pads"), make_wire(""), make_wire(std::string(513U, 'p')),
+                                                make_wire("pads", true)};
+    for (std::size_t index = 0; index < replacements.size(); ++index) {
+        std::istringstream changed_scan(replacements[index], std::ios::in | std::ios::binary);
+        const auto changed_plan = flitzzip::detail::scan_tar_stream(changed_scan, false);
+        REQUIRE_EQ(changed_plan.entries.size(), plan.entries.size());
+        REQUIRE_EQ(changed_plan.entries[0].path, plan.entries[0].path);
+        REQUIRE_EQ(changed_plan.entries[0].size, 0U);
+        REQUIRE_TRUE(changed_plan.entries[0].wire_size != plan.entries[0].wire_size);
+        REQUIRE_EQ(changed_plan.total_file_bytes, plan.total_file_bytes);
+        std::istringstream changed(replacements[index], std::ios::in | std::ios::binary);
+        const auto destination = root / std::to_string(index);
+        require_tar_rejected_without_publication(destination, [&] {
+            flitzzip::detail::extract_validated_tar_stream(changed, plan, destination, false, {});
+        });
+    }
+    std::istringstream same(make_wire("pad", true), std::ios::in | std::ios::binary);
+    const auto destination = root / "same-wire";
+    std::filesystem::create_directories(destination);
+    flitzzip::detail::extract_validated_tar_stream(same, plan, destination, false, {});
+    std::ifstream restored(destination / "nested" / "after.txt", std::ios::binary);
+    REQUIRE_TRUE(restored.is_open());
+    REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(restored), {}), "after");
+    restored.close();
     std::filesystem::remove_all(root);
 }
 
