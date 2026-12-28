@@ -2088,8 +2088,8 @@ def main(witness=None):
         parents, stage_stamp, stamp, body = source_stage(path, owned, deadline)
         phase = "tracked-source-before"
         tracked = tracked_transport_sources(owned, witness, body, time.monotonic() + 30, tracked_diagnostic)
-        # One diagnostic event only, intentionally stop before inventory or direct child.
-        raise Hold()
+        # The same exact tracked-source predicates must complete before the original plan.
+        need(tracked_diagnostic == {"ordinal": -1, "stage": "COMPLETE"})
         public = parent_public_plan(body)
         phase = "inventory-preflight"
         inventory = prepare_inventory(owned, public, time.monotonic() + 30)
