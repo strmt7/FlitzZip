@@ -1730,3 +1730,7 @@ compile/link or inert import observation would not establish native runtime,
 physical durability, hostile same-token exclusion, Store/WACK eligibility,
 third-party redistribution, installer, signing, product default or release
 authority. No title or commercial distribution entitlement is implied.
+
+### Original fixed clean native compile stock metadata engineering boundary
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in `tools/native_qualification/observe_clean_raw_native_compile_stock.ps1` and the corresponding newly introduced fixed stock-metadata successor step in `.github/workflows/wim-classic-candidate-ci.yml` is designated under the existing Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights. Earlier source, the existing classic WIM engineering step, all independently applicable grants, stock SDK/toolchain binaries, headers, import libraries, standards and their terms remain unchanged. The fixed read-only metadata observation is not compilation, candidate execution, loader authority, a program or Store qualification, commercial permission, tool redistribution or an installation route.

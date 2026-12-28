@@ -74,6 +74,7 @@ jobs:
           lfs: false
           submodules: false
       - name: Test original classic WIM engineering candidate
+        id: classic_wim_exact
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -315,3 +316,135 @@ jobs:
               'multi_security_references_verify=1 cpu=YES')
           Write-Output ("test_executable_sha256=$digest test_executable_bytes=$size " +
                         'engineering_only=YES production_receipt=NO packaging=NO retail=NO install=NO binary_upload=NO')
+      - name: Observe fixed clean compile stock metadata only
+        if: >-
+          success() &&
+          steps.classic_wim_exact.outcome == 'success' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          github.run_attempt == '1' &&
+          github.workflow_sha == github.sha &&
+          github.event.after == github.sha &&
+          github.event.before == '0000000000000000000000000000000000000000'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_CLEAN_NATIVE_TRIGGERING: ${{ github.triggering_actor }}
+          FLITZ_CLEAN_NATIVE_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+          FLITZ_CLEAN_NATIVE_FORCED: ${{ toJSON(github.event.forced) }}
+          FLITZ_CLEAN_NATIVE_CREATED: ${{ toJSON(github.event.created) }}
+          FLITZ_CLEAN_NATIVE_DELETED: ${{ toJSON(github.event.deleted) }}
+          FLITZ_CLEAN_NATIVE_BEFORE: ${{ github.event.before }}
+          FLITZ_CLEAN_NATIVE_AFTER: ${{ github.event.after }}
+          FLITZ_CLEAN_NATIVE_EXPECTED: '0000000000000000000000000000000000000000'
+          FLITZ_CLEAN_NATIVE_WIM_OUTCOME: ${{ steps.classic_wim_exact.outcome }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $WarningPreference='Stop'
+          Set-StrictMode -Version Latest
+          function Assert-CleanStockWrapper([bool]$Condition) {
+              if (!$Condition) {throw 'CLEAN_STOCK_WRAPPER_HOLD'}
+          }
+          function Get-CleanStockWrapperMark([string]$Path) {
+              Assert-CleanStockWrapper ([IO.Path]::IsPathFullyQualified($Path) -and
+                  [IO.Path]::GetFullPath($Path).Equals($Path,[StringComparison]::OrdinalIgnoreCase) -and
+                  $Path.Length-le1024)
+              $d=[IO.Directory]::GetParent($Path);$depth=0
+              while ($null-ne$d) {
+                  Assert-CleanStockWrapper (++$depth-le32)
+                  $attrs=[IO.File]::GetAttributes($d.FullName)
+                  Assert-CleanStockWrapper (($attrs-band[IO.FileAttributes]::Directory)-ne0 -and
+                      ([uint32]$attrs-band0x455e40)-eq0)
+                  $d=$d.Parent
+              }
+              $f=[IO.FileInfo]::new($Path);$f.Refresh()
+              Assert-CleanStockWrapper ($f.Exists -and ($f.Attributes-band[IO.FileAttributes]::Directory)-eq0 -and
+                  ([uint32]$f.Attributes-band0x455e40)-eq0 -and $f.Length-eq18441 -and
+                  $f.FullName.Equals($Path,[StringComparison]::OrdinalIgnoreCase))
+              return ('{0}|{1}|{2}|{3}' -f $f.Length,$f.CreationTimeUtc.Ticks,$f.LastWriteTimeUtc.Ticks,[uint32]$f.Attributes)
+          }
+          function Get-CleanStockWrapperDigest([IO.FileStream]$Stream) {
+              Assert-CleanStockWrapper ($Stream.Length-eq18441)
+              $Stream.Position=0
+              $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Stream)).ToLowerInvariant()
+              Assert-CleanStockWrapper ($Stream.Position-eq18441 -and $Stream.ReadByte()-eq-1 -and
+                  $digest-ceq'c97a36f2c503d9337da6f8648c045534e69777fcf5111cb200a3dde843175284')
+              return $digest
+          }
+          $owner=[ordered]@{stream=$null;handle=$null;unknown=$false;knownClose=$false}
+          $stage='entry';$code=78;$sourceRepeat=$false;$namedAfter=$false
+          try {
+              Assert-CleanStockWrapper ($IsWindows -and [Environment]::Is64BitProcess -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture-eq[Runtime.InteropServices.Architecture]::X64 -and
+                  $PSVersionTable.PSEdition-ceq'Core' -and $PSVersionTable.PSVersion.ToString()-ceq'7.6.11' -and
+                  $ExecutionContext.SessionState.LanguageMode.ToString()-ceq'FullLanguage' -and
+                  $env:GITHUB_REPOSITORY-ceq'strmt7/FlitzZip' -and $env:GITHUB_REPOSITORY_OWNER-ceq'strmt7' -and
+                  $env:GITHUB_ACTOR-ceq'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR-ceq'strmt7' -and
+                  $env:FLITZ_CLEAN_NATIVE_TRIGGERING-ceq'strmt7' -and
+                  $env:GITHUB_EVENT_NAME-ceq'push' -and $env:GITHUB_REF-ceq'refs/heads/main' -and
+                  $env:FLITZ_CLEAN_NATIVE_PRIVATE-ceq'false' -and $env:FLITZ_CLEAN_NATIVE_FORCED-ceq'false' -and
+                  $env:FLITZ_CLEAN_NATIVE_CREATED-ceq'false' -and $env:FLITZ_CLEAN_NATIVE_DELETED-ceq'false' -and
+                  $env:GITHUB_RUN_ATTEMPT-ceq'1' -and $env:GITHUB_SHA-cmatch'\A[0-9a-f]{40}\z' -and
+                  $env:GITHUB_WORKFLOW_SHA-ceq$env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF-ceq'strmt7/FlitzZip/.github/workflows/wim-classic-candidate-ci.yml@refs/heads/main' -and
+                  $env:FLITZ_CLEAN_NATIVE_AFTER-ceq$env:GITHUB_SHA -and
+                  $env:FLITZ_CLEAN_NATIVE_BEFORE-cmatch'\A[0-9a-f]{40}\z' -and
+                  $env:FLITZ_CLEAN_NATIVE_BEFORE-cne'0000000000000000000000000000000000000000' -and
+                  $env:FLITZ_CLEAN_NATIVE_BEFORE-ceq$env:FLITZ_CLEAN_NATIVE_EXPECTED -and
+                  $env:FLITZ_CLEAN_NATIVE_WIM_OUTCOME-ceq'success' -and
+                  $env:RUNNER_ENVIRONMENT-ceq'github-hosted' -and $env:RUNNER_OS-ceq'Windows' -and
+                  $env:RUNNER_ARCH-ceq'X64' -and $env:ImageOS-ceq'win25-vs2026')
+              $repo=$env:GITHUB_WORKSPACE
+              Assert-CleanStockWrapper ($repo-cmatch'\A[A-Z]:\\[A-Za-z0-9._-]+(?:\\[A-Za-z0-9._-]+)*\z' -and $repo.Length-le180)
+              foreach($part in $repo.Substring(3).Split([char]92)){
+                  Assert-CleanStockWrapper ($part-cnotin@('.','..') -and !$part.EndsWith('.',[StringComparison]::Ordinal) -and
+                      ![regex]::IsMatch($part,'\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:[.]|\z)',
+                          ([Text.RegularExpressions.RegexOptions]::IgnoreCase -bor
+                           [Text.RegularExpressions.RegexOptions]::CultureInvariant)))
+              }
+              $actor=$repo+'\tools\native_qualification\observe_clean_raw_native_compile_stock.ps1'
+              $stage='source'
+              $stamp=Get-CleanStockWrapperMark $actor
+              $owner.unknown=$true
+              $owner.stream=[IO.FileStream]::new($actor,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              $owner.handle=$owner.stream.SafeFileHandle
+              Assert-CleanStockWrapper (!$owner.handle.IsClosed -and !$owner.handle.IsInvalid)
+              $owner.unknown=$false
+              $first=Get-CleanStockWrapperDigest $owner.stream
+              $second=Get-CleanStockWrapperDigest $owner.stream
+              Assert-CleanStockWrapper ($first-ceq$second -and (Get-CleanStockWrapperMark $actor)-ceq$stamp)
+              $stage='metadata'
+              & $actor
+              $code=$LASTEXITCODE
+              Assert-CleanStockWrapper ($code-eq78 -and (Get-CleanStockWrapperMark $actor)-ceq$stamp -and
+                  (Get-CleanStockWrapperDigest $owner.stream)-ceq$first)
+              $sourceRepeat=$true
+          } catch {
+              Write-Output ('HOLD clean_native_stock_wrapper stage='+$stage)
+              $code=78
+          } finally {
+              if(!$owner.unknown -and $null-ne$owner.stream){
+                  $owner.unknown=$true
+                  try{
+                      $owner.stream.Dispose()
+                      if($owner.handle.IsClosed){
+                          $owner.stream=$null;$owner.handle=$null;$owner.knownClose=$true;$owner.unknown=$false
+                      }
+                  }catch{}
+              }
+          }
+          if($owner.knownClose){
+              try{$namedAfter=((Get-CleanStockWrapperMark $actor)-ceq$stamp)}catch{$namedAfter=$false}
+          }
+          Write-Output ('FLITZ_CLEAN_NATIVE_STOCK_WRAPPER_TERMINAL known_close='+[int]$owner.knownClose+
+              ' unknown='+[int]$owner.unknown+' source_repeat='+[int]$sourceRepeat+
+              ' postclose_named='+[int]$namedAfter+' configure=0 build=0 candidate=0')
+          exit 78
