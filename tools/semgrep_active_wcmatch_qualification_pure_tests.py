@@ -373,10 +373,14 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
                         self.assertEqual(rows[q.mapped(name)], value)
             for old, new in (
                 (b"Metadata-Version: 2.4", b"Metadata-Version: 2.3"),
-                (b"License-Expression: LGPL-2.1-or-later",
-                 b"License-Expression: LGPL-2.1-or-later" + newline + b"License-File: LICENSE"),
-                (b"License-Expression: LGPL-2.1-or-later",
-                 b"License-Expression: LGPL-2.1-or-later" + newline + b"License: LGPL"),
+                (
+                    b"License-Expression: LGPL-2.1-or-later",
+                    b"License-Expression: LGPL-2.1-or-later" + newline + b"License-File: LICENSE",
+                ),
+                (
+                    b"License-Expression: LGPL-2.1-or-later",
+                    b"License-Expression: LGPL-2.1-or-later" + newline + b"License: LGPL",
+                ),
             ):
                 damaged = dict(files)
                 damaged[meta] = (original.replace(old, new), files[meta][1])

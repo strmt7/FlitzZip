@@ -87,8 +87,8 @@ SOURCE = (
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        27834,
-        "ce5d00d16495a75dfeb1623a98444c3f356e53bf0086a78ac9eb7d55b990fc75",
+        27918,
+        "65193acf1a06bac011690255271f30a2a8fc2a73b47ee1a9cb8b9baf745ba6db",
     ),
     (
         ".github/requirements/semgrep-distribution.json",

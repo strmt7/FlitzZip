@@ -21,8 +21,8 @@ MIB = 1024**2
 PYTHON = Path("/usr/bin/python3.14")
 PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
 BASE = Path("/home/runner/work/_temp")
-SOURCE_PIN = (247352, "3bf4c88ad464a07b29baef983f9c835591fe94e61226ddd5eb50a0d495a2de1f")
-SOURCE_NATIVE = "05bc4e01b18b9f927e36abd0daa2cdbb5ad16db9"
+SOURCE_PIN = (249945, "9c41d2d83557fc36f07135374a346ef30f058a99fd04bbf0505eaa86d1e76066")
+SOURCE_NATIVE = "75dc32b705bd71acc08a3f9eefa0033e35c1f1ba"
 SOURCE_NAME = "source.py"
 TRACKED_CHILD_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_child.py")
 TRACKED_PARENT_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_parent.py")
@@ -1271,7 +1271,42 @@ BODY_REASONS = frozenset(
         "UNEXPECTED",
     }
 )
-HOLD_REASONS |= BODY_REASONS
+BODY_STOCK_DIAGNOSTIC_REASONS = frozenset(
+    {
+        "BODY_STOCK_BASE_COUNT",
+        "BODY_STOCK_BASE_BYTES",
+        "BODY_STOCK_BASE_CONTENT",
+        "BODY_STOCK_PYTHON_BYTES",
+        "BODY_STOCK_PYTHON_DIGEST",
+        "BODY_STOCK_TAG_COUNT",
+        "BODY_STOCK_TAG_DIGEST",
+        "BODY_STOCK_CA_BYTES",
+        "BODY_STOCK_CA_DIGEST",
+        "BODY_STOCK_CA_COUNTS",
+        "BODY_STOCK_OPENSSL",
+        "BODY_STOCK_CA_BODY",
+        "BODY_STOCK_BASE_REPEAT",
+        "BODY_STOCK_BASE_CLOSE",
+        "BODY_STOCK_EXP_REPEAT_ROLES",
+        "BODY_STOCK_EXP_REPEAT_BYTES",
+        "BODY_STOCK_EXP_COUNT",
+        "BODY_STOCK_EXP_BYTES",
+        "BODY_STOCK_EXP_CONTENT",
+        "BODY_STOCK_EXP_BASE_ROLES",
+        "BODY_STOCK_EXP_EXEC_PRESENT",
+        "BODY_STOCK_EXP_EXEC_PIN",
+        "BODY_STOCK_EXP_IDNA",
+        "BODY_STOCK_EXP_OWN_MODULES",
+        "BODY_STOCK_EXP_MODULE_NAMES",
+        "BODY_STOCK_EXP_MODULE_IDENTITY",
+        "BODY_STOCK_EXP_HOOKS",
+        "BODY_STOCK_EXP_CACHE",
+        "BODY_STOCK_EXP_AUDIT",
+        "BODY_STOCK_DIAGNOSTIC_COMPLETE",
+    }
+)
+
+HOLD_REASONS |= BODY_REASONS | BODY_STOCK_DIAGNOSTIC_REASONS
 
 BODY_FIELDS = frozenset(
     {
@@ -1991,7 +2026,7 @@ def child_projection(stdout, stderr, direct_result, public):
             and row["wheel_bytes"] == sum(role[1] for role in public[: row["completed"]])
             and (row["network_attempted"] or row["completed"] == 0)
         )
-        if row["reason"] in META_PREWARM_REASONS:
+        if row["reason"] in META_PREWARM_REASONS | BODY_STOCK_DIAGNOSTIC_REASONS:
             need(
                 row["phase"] == "body-before"
                 and row["ordinal"] == -1
@@ -2060,6 +2095,21 @@ def child_projection(stdout, stderr, direct_result, public):
     return row
 
 
+def stock_diagnostic_projection(stdout, stderr, direct_result, public):
+    # This event has no body/network authority, even after every stock gate passes.
+    need(type(direct_result) is dict and type(direct_result.get("rc")) is int and direct_result["rc"] == 78)
+    row = child_projection(stdout, stderr, direct_result, public)
+    need(
+        row["state"] == "HOLD"
+        and row["network_attempted"] is False
+        and row["completed"] == 0
+        and row["wheel_bytes"] == 0
+        and row["socket_close_known"] is True
+        and row["custody_close_known"] is True
+    )
+    return row
+
+
 def main(witness=None):
     phase = "startup"
     owned = [None] * 9
@@ -2108,7 +2158,7 @@ def main(witness=None):
         stock_repeat = stock_python(time.monotonic() + 30) == stock
         need(stock_repeat)
         phase = "child-receipt"
-        projection = child_projection(stdout, stderr, transport, public)
+        projection = stock_diagnostic_projection(stdout, stderr, transport, public)
         inventory[0]["active"] = True
         phase = "inventory-repeat"
         repeat_inventory(owned, inventory, time.monotonic() + 30)

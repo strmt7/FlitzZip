@@ -3441,6 +3441,42 @@ def begin_custody(module, lane, role):
 # before the first body request, rather than silently broadening authority.
 BODY_EXPECTED_STOCK = (95, 25133059, "31a4f9f60ae20728512eec85b0c17d473ac0b39124c29d5cca803f0ce041ebe1")
 
+BODY_STOCK_DIAGNOSTIC_REASONS = frozenset(
+    {
+        "BODY_STOCK_BASE_COUNT",
+        "BODY_STOCK_BASE_BYTES",
+        "BODY_STOCK_BASE_CONTENT",
+        "BODY_STOCK_PYTHON_BYTES",
+        "BODY_STOCK_PYTHON_DIGEST",
+        "BODY_STOCK_TAG_COUNT",
+        "BODY_STOCK_TAG_DIGEST",
+        "BODY_STOCK_CA_BYTES",
+        "BODY_STOCK_CA_DIGEST",
+        "BODY_STOCK_CA_COUNTS",
+        "BODY_STOCK_OPENSSL",
+        "BODY_STOCK_CA_BODY",
+        "BODY_STOCK_BASE_REPEAT",
+        "BODY_STOCK_BASE_CLOSE",
+        "BODY_STOCK_EXP_REPEAT_ROLES",
+        "BODY_STOCK_EXP_REPEAT_BYTES",
+        "BODY_STOCK_EXP_COUNT",
+        "BODY_STOCK_EXP_BYTES",
+        "BODY_STOCK_EXP_CONTENT",
+        "BODY_STOCK_EXP_BASE_ROLES",
+        "BODY_STOCK_EXP_EXEC_PRESENT",
+        "BODY_STOCK_EXP_EXEC_PIN",
+        "BODY_STOCK_EXP_IDNA",
+        "BODY_STOCK_EXP_OWN_MODULES",
+        "BODY_STOCK_EXP_MODULE_NAMES",
+        "BODY_STOCK_EXP_MODULE_IDENTITY",
+        "BODY_STOCK_EXP_HOOKS",
+        "BODY_STOCK_EXP_CACHE",
+        "BODY_STOCK_EXP_AUDIT",
+        "BODY_STOCK_DIAGNOSTIC_COMPLETE",
+    }
+)
+
+
 BODY_REASONS = frozenset(
     {
         "AUDIT",
@@ -3481,6 +3517,50 @@ BODY_REASONS = frozenset(
     }
 )
 
+BODY_REASONS |= BODY_STOCK_DIAGNOSTIC_REASONS
+
+
+def body_stock_base_diagnostic(stock, ca):
+    base = (stock["stock_roles"], stock["stock_bytes"], stock["stock_content_sha256"])
+    need(base[0] == BASE_STOCK[0], "BODY_STOCK_BASE_COUNT")
+    need(base[1] == BASE_STOCK[1], "BODY_STOCK_BASE_BYTES")
+    need(base[2] == BASE_STOCK[2], "BODY_STOCK_BASE_CONTENT")
+    python = (stock["python_bytes"], stock["python_sha256"])
+    need(python[0] == PYTHON_PIN[0], "BODY_STOCK_PYTHON_BYTES")
+    need(python[1] == PYTHON_PIN[1], "BODY_STOCK_PYTHON_DIGEST")
+    tags = (stock["tags"], stock["tag_sha256"])
+    need(tags[0] == TAGS_PIN[0], "BODY_STOCK_TAG_COUNT")
+    need(tags[1] == TAGS_PIN[1], "BODY_STOCK_TAG_DIGEST")
+    ca_pin = (stock["ca_bytes"], stock["ca_sha256"])
+    need(ca_pin[0] == CA_PIN[0], "BODY_STOCK_CA_BYTES")
+    need(ca_pin[1] == CA_PIN[1], "BODY_STOCK_CA_DIGEST")
+    need(stock["ca_count"] == {"x509": 112, "x509_ca": 112, "crl": 0}, "BODY_STOCK_CA_COUNTS")
+    need(stock["openssl"] == "OpenSSL 3.5.5 27 Jan 2026", "BODY_STOCK_OPENSSL")
+    need(pair(ca) == CA_PIN, "BODY_STOCK_CA_BODY")
+    need(stock["source_and_stock_repeat"] is True, "BODY_STOCK_BASE_REPEAT")
+    need(stock["known_local_close"] is True, "BODY_STOCK_BASE_CLOSE")
+
+
+def body_stock_expanded_diagnostic(
+    first, total, again, again_total, base_roles, idna_binding, owned, module_roster, hooks, cache
+):
+    need(first == again, "BODY_STOCK_EXP_REPEAT_ROLES")
+    need(total == again_total, "BODY_STOCK_EXP_REPEAT_BYTES")
+    expanded = (len(first), total, content_pin(first))
+    need(expanded[0] == BODY_EXPECTED_STOCK[0], "BODY_STOCK_EXP_COUNT")
+    need(expanded[1] == BODY_EXPECTED_STOCK[1], "BODY_STOCK_EXP_BYTES")
+    need(expanded[2] == BODY_EXPECTED_STOCK[2], "BODY_STOCK_EXP_CONTENT")
+    need(all(first.get(path) == role for path, role in base_roles.items()), "BODY_STOCK_EXP_BASE_ROLES")
+    need(EXECUTABLE in first, "BODY_STOCK_EXP_EXEC_PRESENT")
+    need((first[EXECUTABLE][0][6], first[EXECUTABLE][1]) == PYTHON_PIN, "BODY_STOCK_EXP_EXEC_PIN")
+    need(same_builtin_idna_binding(idna_binding), "BODY_STOCK_EXP_IDNA")
+    need(own_modules_match(owned), "BODY_STOCK_EXP_OWN_MODULES")
+    need(set(sys.modules) == set(module_roster), "BODY_STOCK_EXP_MODULE_NAMES")
+    need(all(sys.modules[name] is module for name, module in module_roster.items()), "BODY_STOCK_EXP_MODULE_IDENTITY")
+    need(identity_roster() == hooks, "BODY_STOCK_EXP_HOOKS")
+    need(cache_matches(cache), "BODY_STOCK_EXP_CACHE")
+    need(not AUDIT_STICKY, "BODY_STOCK_EXP_AUDIT")
+
 
 def body_main():
     global PHASE, DEADLINE, BODY_SCOPE, BODY_ORDINAL, BODY_COMPLETED, BODY_BYTES
@@ -3492,18 +3572,7 @@ def body_main():
     try:
         stock, base_roles, ca, tags = stock_main()
         PHASE = "body-before"
-        need(
-            (stock["stock_roles"], stock["stock_bytes"], stock["stock_content_sha256"]) == BASE_STOCK
-            and (stock["python_bytes"], stock["python_sha256"]) == PYTHON_PIN
-            and (stock["tags"], stock["tag_sha256"]) == TAGS_PIN
-            and (stock["ca_bytes"], stock["ca_sha256"]) == CA_PIN
-            and stock["ca_count"] == {"x509": 112, "x509_ca": 112, "crl": 0}
-            and stock["openssl"] == "OpenSSL 3.5.5 27 Jan 2026"
-            and pair(ca) == CA_PIN
-            and stock["source_and_stock_repeat"] is True
-            and stock["known_local_close"] is True,
-            "BODY_STOCK",
-        )
+        body_stock_base_diagnostic(stock, ca)
         owned = load_own_modules()
         replay_module = sys.modules["flitz_semgrep_private_metadata_replay"]
         direct_module = sys.modules["flitz_semgrep_private_wheel_body_direct"]
@@ -3532,23 +3601,12 @@ def body_main():
         module_roster = dict(sys.modules)
         hooks, cache = identity_roster(), stock_cache()
         again, again_total = stock_closure()
-        need(
-            first == again
-            and total == again_total
-            and (len(first), total, content_pin(first)) == BODY_EXPECTED_STOCK
-            and all(first.get(path) == role for path, role in base_roles.items())
-            and EXECUTABLE in first
-            and (first[EXECUTABLE][0][6], first[EXECUTABLE][1]) == PYTHON_PIN
-            and same_builtin_idna_binding(idna_binding)
-            and own_modules_match(owned)
-            and set(sys.modules) == set(module_roster)
-            and all(sys.modules[name] is module for name, module in module_roster.items())
-            and identity_roster() == hooks
-            and cache_matches(cache)
-            and not AUDIT_STICKY,
-            "BODY_STOCK",
+        body_stock_expanded_diagnostic(
+            first, total, again, again_total, base_roles, idna_binding, owned, module_roster, hooks, cache
         )
         fd_roster({0, 1, 2})
+        # Diagnostic-only event: even every original predicate passing is a HOLD.
+        need(False, "BODY_STOCK_DIAGNOSTIC_COMPLETE")
         PHASE = "body-stage"
         need(type(sys.argv) is list and len(sys.argv) == 3 and sys.argv[0] == "-", "BODY_STAGE_PATH")
         stage = BodyStage(body_stage_path(sys.argv[1]), body_mark(sys.argv[2]), custody_module.known_close)
