@@ -152,3 +152,9 @@ research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp text eol=l
 research/common_cpu_block/CMakeLists.txt text eol=lf
 research/common_cpu_block/README.md text eol=lf
 tools/test_shared_common_cpu_block_contract.py text eol=lf
+
+# Original common Store WACK point preflight source (exact LF).
+tools/ci/flitz_store_wack_preflight.py text eol=lf
+tools/ci/test_flitz_store_wack_preflight.py text eol=lf
+tools/ci/flitz_store_wack_metadata.ps1 text eol=lf
+docs/STORE_WACK_READINESS.md text eol=lf
