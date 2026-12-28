@@ -120,20 +120,26 @@ class NativeBuildInputsTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             capture_inputs(self.root)
 
-    # Purpose: Receipt-bind the exact shared header without admitting an entire include tree.
-    def test_exact_store_entitlement_header_input(self):
-        path = self.root / "include/flitz/commerce/store_entitlement_gate.hpp"
-        path.parent.mkdir(parents=True)
-        path.write_bytes(b"// exact shared header fixture\n")
-        foreign = path.parent / "unrelated.hpp"
+    # Purpose: Receipt-bind both exact commerce headers without admitting the entire include tree.
+    def test_exact_store_commerce_header_inputs(self):
+        directory = self.root / "include/flitz/commerce"
+        directory.mkdir(parents=True)
+        paths = (directory / "store_entitlement_gate.hpp", directory / "store_feature_policy.hpp")
+        for path in paths:
+            path.write_bytes(b"// exact shared header fixture\n")
+        foreign = directory / "unrelated.hpp"
         foreign.write_bytes(b"// not a reviewed native input\n")
         first = capture_inputs(self.root)
-        relative = path.relative_to(self.root).as_posix()
-        self.assertIn(relative, first["files"])
         self.assertNotIn(foreign.relative_to(self.root).as_posix(), first["files"])
-        self.assertEqual(first["files"][relative], hashlib.sha256(path.read_bytes()).hexdigest())
-        path.write_bytes(b"// changed shared header fixture\n")
-        self.assertNotEqual(first["inputs_sha256"], capture_inputs(self.root)["inputs_sha256"])
+        for path in paths:
+            with self.subTest(path=path.name):
+                relative = path.relative_to(self.root).as_posix()
+                self.assertIn(relative, first["files"])
+                self.assertEqual(first["files"][relative], hashlib.sha256(path.read_bytes()).hexdigest())
+                path.write_bytes(b"// changed shared header fixture\n")
+                self.assertNotEqual(first["inputs_sha256"], capture_inputs(self.root)["inputs_sha256"])
+                path.write_bytes(b"// exact shared header fixture\n")
+                self.assertEqual(first, capture_inputs(self.root))
 
     # Purpose: Bind the historical application notice without treating all license texts as compiled.
     def test_exact_application_notice_input(self):

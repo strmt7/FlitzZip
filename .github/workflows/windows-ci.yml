@@ -11,6 +11,7 @@ on:
       - cmake/**
       - src/**
       - include/flitz/commerce/store_entitlement_gate.hpp
+      - include/flitz/commerce/store_feature_policy.hpp
       - fuzz/**
       - tests/**
       - third_party/**

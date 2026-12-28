@@ -34,3 +34,30 @@ add_test(NAME flitz_store_entitlement_gate
          COMMAND flitz_store_entitlement_gate_tests)
 set_tests_properties(flitz_store_entitlement_gate
                      PROPERTIES TIMEOUT 20 LABELS correctness)
+
+# Separate original feature-admission policy controls. No Store API, product
+# implementation, install action, customer license or catalog is introduced.
+add_executable(
+  flitz_store_feature_policy_tests
+  "${FLITZ_ENTITLEMENT_ROOT}/tests/store_feature_policy_tests.cpp")
+target_include_directories(
+  flitz_store_feature_policy_tests
+  PRIVATE "${FLITZ_ENTITLEMENT_ROOT}/include/flitz/commerce")
+set_target_properties(
+  flitz_store_feature_policy_tests
+  PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+
+if(MSVC)
+  target_compile_options(flitz_store_feature_policy_tests
+                         PRIVATE /W4 /WX /permissive- /EHsc)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+  target_compile_options(flitz_store_feature_policy_tests
+                         PRIVATE -Wall -Wextra -Wpedantic -Werror)
+else()
+  message(FATAL_ERROR "Feature policy control compiler is not qualified")
+endif()
+
+add_test(NAME flitz_store_feature_policy
+         COMMAND flitz_store_feature_policy_tests)
+set_tests_properties(flitz_store_feature_policy
+                     PROPERTIES TIMEOUT 20 LABELS correctness)
