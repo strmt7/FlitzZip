@@ -28,7 +28,7 @@ jobs:
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha &&
-      github.event.before == '1ea94520d3b28e05e294556c77f7c924fe2e4357'
+      github.event.before == '0000000000000000000000000000000000000000'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     env:
@@ -38,7 +38,7 @@ jobs:
       PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
       PUSH_AFTER: ${{ github.event.after }}
       PUSH_BEFORE: ${{ github.event.before }}
-      EXPECTED_BEFORE: '1ea94520d3b28e05e294556c77f7c924fe2e4357'
+      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
     steps:
       - name: Observe fixed stock names and held metadata without compiler or body
         if: >-
@@ -55,7 +55,7 @@ jobs:
           github.event.after == github.sha &&
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
-          github.event.before == '1ea94520d3b28e05e294556c77f7c924fe2e4357'
+          github.event.before == '0000000000000000000000000000000000000000'
         shell: '/usr/bin/python3 -I -S -B {0}'
         run: |
           """Original fixed Ubuntu stock managed-compiler metadata observer.
@@ -251,6 +251,60 @@ jobs:
           def mark(s):
               return (s.st_dev, s.st_ino, s.st_mode, s.st_nlink, s.st_uid, s.st_gid,
                       s.st_size, s.st_ctime_ns, s.st_mtime_ns)
+
+
+          def privilege_mask(m):
+              # Closed diagnostic only; not admission or an effective access check.
+              require(type(m) is tuple and len(m) == 9
+                      and all(type(x) is int for x in m)
+                      and 0 <= m[2] <= 0o177777, "PRIVILEGE_CLASS_SHAPE")
+              mode = stat.S_IMODE(m[2])
+              return (int(m[4] != 0) | (int(m[5] != 0) << 1)
+                      | (int(bool(mode & 0o4000)) << 2)
+                      | (int(bool(mode & 0o2000)) << 3)
+                      | (int(bool(mode & 0o1000)) << 4)
+                      | (int(bool(mode & 0o20)) << 5)
+                      | (int(bool(mode & 0o2)) << 6))
+
+
+          def privilege_fixture():
+              # Exhaust the exact seven independent primitive causes; the original
+              # valid_mark predicate must still accept only the zero class.
+              good = (5, 6, stat.S_IFDIR | 0o755, 2, 0, 0, 4096, 8, 9)
+              permission_bits = (0o4000, 0o2000, 0o1000, 0o20, 0o2)
+              accepted = 0
+              refused = 0
+              for expected in range(128):
+                  m = list(good)
+                  if expected & 1:
+                      m[4] = 1000
+                  if expected & 2:
+                      m[5] = 1000
+                  for bit, value in enumerate(permission_bits, start=2):
+                      if expected & (1 << bit):
+                          m[2] |= value
+                  m = tuple(m)
+                  require(privilege_mask(m) == expected, "PURE_PRIVILEGE_CLASS")
+                  try:
+                      valid_mark(m, True, 5)
+                  except Hold as exc:
+                      require(expected != 0 and exc.code == "MARK_PRIVILEGE", "PURE_PRIVILEGE_REASON")
+                      refused += 1
+                  else:
+                      require(expected == 0, "PURE_PRIVILEGE_ACCEPTED")
+                      accepted += 1
+              shape_refused = 0
+              for m in (None, good[:-1], (*good[:2], True, *good[3:]),
+                        (*good[:2], 0o200000, *good[3:])):
+                  try:
+                      privilege_mask(m)
+                  except Hold as exc:
+                      require(exc.code == "PRIVILEGE_CLASS_SHAPE", "PURE_PRIVILEGE_SHAPE")
+                      shape_refused += 1
+                  else:
+                      raise Hold("PURE_PRIVILEGE_SHAPE_ACCEPTED")
+              require((accepted, refused, shape_refused) == (1, 127, 4), "PURE_PRIVILEGE_COUNT")
+              return " privilegeClassGood=1 privilegeClassRefused=127 privilegeClassShapeRefused=4"
 
 
           def valid_mark(m, directory, device, executable=False):
@@ -555,7 +609,7 @@ jobs:
                       raise Hold("PURE_PATH_ACCEPTED")
               require(count == 25, "PURE_COUNT")
               return ("FLITZ_MANAGED_STOCK_PURE positive=4 refused=25 dirs=32 roles=58 slots=90 stock=NO "
-                      + ownership_fixture())
+                      + ownership_fixture() + privilege_fixture())
 
 
           def context():
@@ -603,6 +657,7 @@ jobs:
                   self.total = 0
                   self.phase = "stock"
                   self.ordinal = -1
+                  self.privilege_failure = None
                   self.start = time.monotonic()
 
               def time(self):
@@ -640,7 +695,18 @@ jobs:
                       return
                   device = named_before[0] if ordinal == 0 else self.device
                   executable = path == "/usr/share/dotnet/dotnet"
-                  valid_mark(named_before, directory, device, executable)
+                  try:
+                      valid_mark(named_before, directory, device, executable)
+                  except Hold as exc:
+                      # First actual named-before privilege refusal at fixed ordinal2.
+                      # No additional observation, open, acceptance or later role.
+                      if (exc.code == "MARK_PRIVILEGE" and self.phase == "directory"
+                              and ordinal == 2 and path == DIRECTORIES[2][0]
+                              and directory and arm == 0 and not listing
+                              and self.raw_returned == self.opened == 2 and not self.unknown):
+                          self.privilege_failure = privilege_mask(named_before)
+                          require(1 <= self.privilege_failure <= 127, "PRIVILEGE_CLASS_JOIN")
+                      raise
                   parent_fd, name = self.parent(path)
                   flags = os.O_NOFOLLOW | os.O_CLOEXEC
                   if directory:
@@ -814,6 +880,20 @@ jobs:
               raw_returned = owner.raw_returned if owner is not None else 0
               iterator_returned = owner.iterator_returned if owner is not None else 0
               iterator_terminal = owner.iterator_managed_terminal if owner is not None else 0
+              if (owner is not None and reason == "MARK_PRIVILEGE"
+                      and phase == "directory" and ordinal == 2 and not owner.unknown
+                      and owner.raw_returned == owner.opened == owner.closed == 2
+                      and owner.iterator_returned == owner.iterator_managed_terminal == 0
+                      and all(fd is None for fd in owner.fds)
+                      and type(owner.privilege_failure) is int and 1 <= owner.privilege_failure <= 127
+                      and pure_line is not None
+                      and pure_line.endswith(" privilegeClassGood=1 privilegeClassRefused=127 privilegeClassShapeRefused=4")):
+                  mask = owner.privilege_failure
+                  print(f"FLITZ_MANAGED_STOCK_PRIVILEGE_HOLD ordinal=2 pathClass=USR_SHARE_ANCESTOR stage=NAMED_BEFORE mask={mask} "
+                        f"uidRoot={int(not (mask & 1))} gidRoot={int(not (mask & 2))} "
+                        f"setuid={int(bool(mask & 4))} setgid={int(bool(mask & 8))} sticky={int(bool(mask & 16))} "
+                        f"groupWrite={int(bool(mask & 32))} otherWrite={int(bool(mask & 64))} "
+                        "pureClassMasks=128 knownClosed=2 admission=NO body=NO")
               print(f"FLITZ_MANAGED_STOCK HOLD phase={phase} ordinal={ordinal} predicate={reason} rawReturned={raw_returned} opened={opened} knownClosed={closed} iteratorReturned={iterator_returned} iteratorManagedTerminal={iterator_terminal} iteratorNativeClose=UNASSESSED unknown={unknown} body=NO compiler=NO loader=NO successor=NO")
               return 78
 

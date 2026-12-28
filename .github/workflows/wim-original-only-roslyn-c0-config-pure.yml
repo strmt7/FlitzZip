@@ -1,0 +1,621 @@
+name: wim-original-only-roslyn-c0-config-pure
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/wim-original-only-roslyn-c0-config-pure.yml
+
+permissions: {}
+concurrency:
+  group: wim-original-only-roslyn-c0-config-pure
+  cancel-in-progress: false
+
+jobs:
+  pure:
+    name: Exercise fixed Roslyn config and ownership fixtures
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha &&
+      github.event.before == '0000000000000000000000000000000000000000'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 8
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_CREATED: ${{ toJSON(github.event.created) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_AFTER: ${{ github.event.after }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
+    steps:
+      - name: Run synthetic config and retained-array fixtures without stock
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          github.event.after == github.sha &&
+          github.run_attempt == '1' &&
+          github.workflow_sha == github.sha &&
+          github.event.before == '0000000000000000000000000000000000000000'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        run: |
+          # Separate synthetic-only hosted carrier: exact R4b pure definitions and
+          # prior owner/event/image/nominal managed-host guards. No checkout, stock
+          # file, ACL, native ID, compiler, candidate, child or loader operation.
+          Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $script:r4Reason='unexpected'
+          # Original bounded ASCII JSON metadata parser for the fixed PowerShell
+          # runtimeconfig/deps-only route. It does not invoke a JSON package, loader,
+          # compiler, resolver or stock body. Non-ASCII/control string escapes, float
+          # numbers and unrecognized schema are explicit HOLD, not generic JSON support.
+          function Assert-C0R4Json([bool]$Condition,[string]$Reason) {
+              if(!$Condition){$script:r4Reason=$Reason;throw [InvalidOperationException]::new('fixed config JSON HOLD')}
+          }
+          function Move-C0R4Whitespace($State) {
+              while($State.pos-lt$State.text.Length -and
+                  [int][char]$State.text[$State.pos]-cin@(9,10,13,32)){$State.pos+=1}
+          }
+          function Read-C0R4String($State) {
+              Assert-C0R4Json ($State.pos-lt$State.text.Length -and $State.text[$State.pos]-ceq'"') 'string-open'
+              $State.pos+=1
+              $value=[Text.StringBuilder]::new(32)
+              while($State.pos-lt$State.text.Length){
+                  $ch=$State.text[$State.pos];$State.pos+=1
+                  if($ch-ceq'"'){return $value.ToString()}
+                  if($ch-ceq'\'){
+                      Assert-C0R4Json ($State.pos-lt$State.text.Length) 'string-escape'
+                      $esc=$State.text[$State.pos];$State.pos+=1
+                      if($esc-cin@('"','\','/')){$ch=$esc}
+                      elseif($esc-ceq'u'){
+                          Assert-C0R4Json ($State.text.Length-$State.pos-ge4) 'string-escape'
+                          $hex=$State.text.Substring($State.pos,4)
+                          Assert-C0R4Json ($hex-cmatch'\A[0-9A-Fa-f]{4}\z') 'string-escape'
+                          $numeric=[Convert]::ToInt32($hex,16)
+                          Assert-C0R4Json ($numeric-ge32 -and $numeric-le126) 'string-ascii'
+                          $ch=[char]$numeric;$State.pos+=4
+                      }else{Assert-C0R4Json $false 'string-escape'}
+                  }
+                  Assert-C0R4Json ([int][char]$ch-ge32 -and [int][char]$ch-le126 -and
+                      $value.Length-lt4096) 'string-ascii-cap'
+                  $null=$value.Append([char]$ch)
+              }
+              Assert-C0R4Json $false 'string-close'
+          }
+          function Read-C0R4Value($State,[int]$Depth) {
+              Assert-C0R4Json ($Depth-ge0 -and $Depth-le20 -and $State.nodes-lt8192) 'json-cap'
+              $State.nodes+=1
+              Move-C0R4Whitespace $State
+              Assert-C0R4Json ($State.pos-lt$State.text.Length) 'value-missing'
+              $ch=$State.text[$State.pos]
+              if($ch-ceq'{'){
+                  $State.pos+=1
+                  $map=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                  Move-C0R4Whitespace $State
+                  if($State.pos-lt$State.text.Length -and $State.text[$State.pos]-ceq'}'){
+                      $State.pos+=1
+                  }else{
+                      while($true){
+                          Assert-C0R4Json ($map.Count-lt1024) 'object-cap'
+                          $key=Read-C0R4String $State
+                          Assert-C0R4Json ($key-is[string] -and $key.Length-ge1 -and $key.Length-le256 -and
+                              !$map.ContainsKey($key)) 'object-key'
+                          Move-C0R4Whitespace $State
+                          Assert-C0R4Json ($State.pos-lt$State.text.Length -and $State.text[$State.pos]-ceq':') 'object-colon'
+                          $State.pos+=1
+                          $map.Add($key,(Read-C0R4Value $State ($Depth+1)))
+                          Move-C0R4Whitespace $State
+                          Assert-C0R4Json ($State.pos-lt$State.text.Length) 'object-close'
+                          $next=$State.text[$State.pos];$State.pos+=1
+                          if($next-ceq'}'){break}
+                          Assert-C0R4Json ($next-ceq',') 'object-separator'
+                          Move-C0R4Whitespace $State
+                      }
+                  }
+                  return [ordered]@{kind='OBJECT';value=$map}
+              }
+              if($ch-ceq'['){
+                  $State.pos+=1
+                  $items=[Collections.Generic.List[object]]::new()
+                  Move-C0R4Whitespace $State
+                  if($State.pos-lt$State.text.Length -and $State.text[$State.pos]-ceq']'){
+                      $State.pos+=1
+                  }else{
+                      while($true){
+                          Assert-C0R4Json ($items.Count-lt1024) 'array-cap'
+                          $items.Add((Read-C0R4Value $State ($Depth+1)))
+                          Move-C0R4Whitespace $State
+                          Assert-C0R4Json ($State.pos-lt$State.text.Length) 'array-close'
+                          $next=$State.text[$State.pos];$State.pos+=1
+                          if($next-ceq']'){break}
+                          Assert-C0R4Json ($next-ceq',') 'array-separator'
+                      }
+                  }
+                  return [ordered]@{kind='ARRAY';value=$items.ToArray()}
+              }
+              if($ch-ceq'"'){
+                  return [ordered]@{kind='STRING';value=(Read-C0R4String $State)}
+              }
+              foreach($literal in @('true','false','null')){
+                  if($State.text.Length-$State.pos-ge$literal.Length -and
+                      $State.text.Substring($State.pos,$literal.Length)-ceq$literal){
+                      $State.pos+=$literal.Length
+                      return [ordered]@{kind='LITERAL';value=$literal}
+                  }
+              }
+              $start=$State.pos
+              if($ch-ceq'-'){$State.pos+=1}
+              while($State.pos-lt$State.text.Length -and
+                  [int][char]$State.text[$State.pos]-ge48 -and [int][char]$State.text[$State.pos]-le57){
+                  $State.pos+=1
+                  Assert-C0R4Json ($State.pos-$start-le20) 'integer-cap'
+              }
+              $number=$State.text.Substring($start,$State.pos-$start)
+              [long]$numeric=0
+              Assert-C0R4Json ($number-cmatch'\A-?(?:0|[1-9][0-9]{0,18})\z' -and
+                  [long]::TryParse($number,[Globalization.NumberStyles]::AllowLeadingSign,
+                      [Globalization.CultureInfo]::InvariantCulture,[ref]$numeric)) 'integer-shape'
+              return [ordered]@{kind='INTEGER';value=$numeric}
+          }
+          function Read-C0R4Document([byte[]]$Body) {
+              Assert-C0R4Json ($null-ne$Body -and $Body.Length-ge2 -and $Body.Length-le99694) 'body-cap'
+              try{$text=[Text.UTF8Encoding]::new($false,$true).GetString($Body)}
+              catch{Assert-C0R4Json $false 'document-utf8'}
+              Assert-C0R4Json ($text.Length-eq$Body.Length -and
+                  $text-cmatch'\A[\x09\x0A\x0D\x20-\x7E]*\z') 'document-ascii'
+              $state=[ordered]@{text=$text;pos=0;nodes=0}
+              $node=Read-C0R4Value $state 0
+              Move-C0R4Whitespace $state
+              Assert-C0R4Json ($node.kind-ceq'OBJECT' -and $state.pos-eq$text.Length) 'document-root'
+              return [ordered]@{root=$node.value;nodes=$state.nodes}
+          }
+          function Assert-C0R4KeySet($Map,[string[]]$Required,[string[]]$Optional) {
+              Assert-C0R4Json ($Map-is[Collections.Generic.Dictionary[string,object]]) 'schema-object'
+              foreach($key in $Required){Assert-C0R4Json ($Map.ContainsKey($key)) 'schema-required'}
+              foreach($key in $Map.Keys){Assert-C0R4Json ($key-cin$Required -or $key-cin$Optional) 'schema-extra'}
+          }
+          function Get-C0R4Node($Map,[string]$Key,[string]$Kind) {
+              Assert-C0R4Json ($Map.ContainsKey($Key) -and $Map[$Key].kind-ceq$Kind) 'schema-kind'
+              return $Map[$Key]
+          }
+          function Test-C0R4RuntimeConfig($Document) {
+              $rootMap=$Document.root
+              Assert-C0R4KeySet $rootMap @('runtimeOptions') @()
+              $options=(Get-C0R4Node $rootMap 'runtimeOptions' 'OBJECT').value
+              Assert-C0R4KeySet $options @('tfm','includedFrameworks') @('configProperties','rollForward','applyPatches','rollForwardOnNoCandidateFx')
+              Assert-C0R4Json ((Get-C0R4Node $options 'tfm' 'STRING').value-ceq'net10.0') 'runtime-tfm'
+              $frameworks=(Get-C0R4Node $options 'includedFrameworks' 'ARRAY').value
+              Assert-C0R4Json ($frameworks.Count-eq1 -and $frameworks[0].kind-ceq'OBJECT') 'runtime-framework-count'
+              $framework=$frameworks[0].value
+              Assert-C0R4KeySet $framework @('name','version') @()
+              Assert-C0R4Json ((Get-C0R4Node $framework 'name' 'STRING').value-ceq'Microsoft.NETCore.App' -and
+                  (Get-C0R4Node $framework 'version' 'STRING').value-ceq'10.0.16') 'runtime-framework'
+              if($options.ContainsKey('rollForward')){
+                  Assert-C0R4Json ((Get-C0R4Node $options 'rollForward' 'STRING').value-cin@('Disable','LatestPatch','Minor','LatestMinor','Major','LatestMajor')) 'runtime-rollforward'
+              }
+              if($options.ContainsKey('applyPatches')){
+                  Assert-C0R4Json ((Get-C0R4Node $options 'applyPatches' 'LITERAL').value-cin@('true','false')) 'runtime-patches'
+              }
+              if($options.ContainsKey('rollForwardOnNoCandidateFx')){
+                  Assert-C0R4Json ((Get-C0R4Node $options 'rollForwardOnNoCandidateFx' 'INTEGER').value-cin@(0L,1L,2L)) 'runtime-legacy-rollforward'
+              }
+              Assert-C0R4Json (!$options.ContainsKey('rollForward') -or
+                  (!$options.ContainsKey('applyPatches') -and !$options.ContainsKey('rollForwardOnNoCandidateFx'))) 'runtime-rollforward-conflict'
+              $propertyCount=0
+              if($options.ContainsKey('configProperties')){
+                  $properties=(Get-C0R4Node $options 'configProperties' 'OBJECT').value
+                  Assert-C0R4Json ($properties.Count-le32) 'runtime-property-count'
+                  foreach($key in $properties.Keys){
+                      Assert-C0R4Json ($key-cmatch'\A[A-Za-z0-9._-]{1,128}\z' -and
+                          $properties[$key].kind-cin@('STRING','LITERAL','INTEGER')) 'runtime-property-shape'
+                  }
+                  $propertyCount=$properties.Count
+              }
+              return [ordered]@{frameworks=1;properties=$propertyCount;nodes=$Document.nodes}
+          }
+          function Test-C0R4AssetPath([string]$Name) {
+              if($Name.Length-lt1 -or $Name.Length-gt256 -or
+                  $Name-cnotmatch'\A[A-Za-z0-9._+-]{1,128}(?:/[A-Za-z0-9._+-]{1,128}){0,7}\z'){return $false}
+              foreach($part in $Name.Split('/')){
+                  if($part-cin@('.','..') -or $part.EndsWith('.',[StringComparison]::Ordinal) -or
+                      $part-match'\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|\z)'){return $false}
+              }
+              return $true
+          }
+          function Test-C0R4DependencyConfig($Document) {
+              $rootMap=$Document.root
+              Assert-C0R4KeySet $rootMap @('runtimeTarget','targets','libraries') @('compilationOptions','runtimes')
+              $runtimeTarget=(Get-C0R4Node $rootMap 'runtimeTarget' 'OBJECT').value
+              Assert-C0R4KeySet $runtimeTarget @('name','signature') @()
+              Assert-C0R4Json ((Get-C0R4Node $runtimeTarget 'name' 'STRING').value-ceq'.NETCoreApp,Version=v10.0/win-x64' -and
+                  (Get-C0R4Node $runtimeTarget 'signature' 'STRING').value.Length-le128) 'deps-runtime-target'
+              foreach($optional in @('compilationOptions','runtimes')){
+                  if($rootMap.ContainsKey($optional)){$null=Get-C0R4Node $rootMap $optional 'OBJECT'}
+              }
+              $targets=(Get-C0R4Node $rootMap 'targets' 'OBJECT').value
+              Assert-C0R4KeySet $targets @('.NETCoreApp,Version=v10.0/win-x64') @('.NETCoreApp,Version=v10.0')
+              if($targets.ContainsKey('.NETCoreApp,Version=v10.0')){
+                  $null=Get-C0R4Node $targets '.NETCoreApp,Version=v10.0' 'OBJECT'
+              }
+              $selected=(Get-C0R4Node $targets '.NETCoreApp,Version=v10.0/win-x64' 'OBJECT').value
+              $libraries=(Get-C0R4Node $rootMap 'libraries' 'OBJECT').value
+              Assert-C0R4Json ($selected.Count-ge2 -and $selected.Count-le512 -and
+                  $libraries.Count-ge$selected.Count -and $libraries.Count-le512) 'deps-library-cap'
+              $folded=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+              foreach($key in $libraries.Keys){
+                  Assert-C0R4Json ($key-cmatch'\A[A-Za-z0-9._-]{1,128}/[0-9][A-Za-z0-9.-]{0,63}\z' -and
+                      $folded.Add($key) -and $libraries[$key].kind-ceq'OBJECT') 'deps-library-key'
+              }
+              [int]$assets=0;[int]$edges=0
+              foreach($key in $selected.Keys){
+                  Assert-C0R4Json ($libraries.ContainsKey($key) -and $selected[$key].kind-ceq'OBJECT') 'deps-target-library'
+                  $lib=$selected[$key].value
+                  Assert-C0R4KeySet $lib @() @('dependencies','runtime','runtimeTargets','native','resources','compile')
+                  foreach($kind in @('runtime','runtimeTargets','native','resources','compile')){
+                      if(!$lib.ContainsKey($kind)){continue}
+                      $assetMap=(Get-C0R4Node $lib $kind 'OBJECT').value
+                      $assetFolded=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                      foreach($asset in $assetMap.Keys){
+                          Assert-C0R4Json ((Test-C0R4AssetPath $asset) -and $assetFolded.Add($asset) -and
+                              $assetMap[$asset].kind-ceq'OBJECT' -and $assets-lt4096) 'deps-asset-shape'
+                          $assets+=1
+                      }
+                  }
+                  if($lib.ContainsKey('dependencies')){
+                      $deps=(Get-C0R4Node $lib 'dependencies' 'OBJECT').value
+                      $edgeFolded=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                      foreach($name in $deps.Keys){
+                          Assert-C0R4Json ($name-cmatch'\A[A-Za-z0-9._-]{1,128}\z' -and $edgeFolded.Add($name) -and
+                              $deps[$name].kind-ceq'STRING' -and
+                              $deps[$name].value-cmatch'\A[0-9][A-Za-z0-9.-]{0,63}\z' -and
+                              $selected.ContainsKey($name+'/'+$deps[$name].value) -and $edges-lt4096) 'deps-edge'
+                          $edges+=1
+                      }
+                  }
+              }
+              $fixed=@(
+                  @{package='Microsoft.CodeAnalysis.Common/5.0.0';asset='lib/net9.0/Microsoft.CodeAnalysis.dll'},
+                  @{package='Microsoft.CodeAnalysis.CSharp/5.0.0';asset='lib/net9.0/Microsoft.CodeAnalysis.CSharp.dll'}
+              )
+              foreach($entry in $fixed){
+                  $package=(Get-C0R4Node $selected $entry.package 'OBJECT').value
+                  $runtime=(Get-C0R4Node $package 'runtime' 'OBJECT').value
+                  Assert-C0R4Json ($runtime.ContainsKey($entry.asset)) 'deps-roslyn-asset'
+              }
+              return [ordered]@{packages=$selected.Count;libraries=$libraries.Count;assets=$assets;edges=$edges;
+                  roslyn=2;nodes=$Document.nodes}
+          }
+
+          function Invoke-C0R4ConfigFixture {
+              $runtime='{"runtimeOptions":{"tfm":"net10.0","includedFrameworks":[{"name":"Microsoft.NETCore.App","version":"10.0.16"}],"configProperties":{"Example.Flag":true,"Example.Integer":1}}}'
+              $deps='{"runtimeTarget":{"name":".NETCoreApp,Version=v10.0/win-x64","signature":""},"targets":{".NETCoreApp,Version=v10.0/win-x64":{"Microsoft.CodeAnalysis.Common/5.0.0":{"runtime":{"lib/net9.0/Microsoft.CodeAnalysis.dll":{}}},"Microsoft.CodeAnalysis.CSharp/5.0.0":{"dependencies":{"Microsoft.CodeAnalysis.Common":"5.0.0"},"runtime":{"lib/net9.0/Microsoft.CodeAnalysis.CSharp.dll":{}}}}},"libraries":{"Microsoft.CodeAnalysis.Common/5.0.0":{},"Microsoft.CodeAnalysis.CSharp/5.0.0":{}}}'
+              $r=Test-C0R4RuntimeConfig (Read-C0R4Document ([Text.Encoding]::ASCII.GetBytes($runtime)))
+              $d=Test-C0R4DependencyConfig (Read-C0R4Document ([Text.Encoding]::ASCII.GetBytes($deps)))
+              Assert-C0R4Json ($r.frameworks-eq1 -and $r.properties-eq2 -and $d.packages-eq2 -and
+                  $d.libraries-eq2 -and $d.assets-eq2 -and $d.edges-eq1 -and $d.roslyn-eq2) 'pure-config-positive'
+              $largeGroup='['+[string]::Join(',',([string[]](@('0')*1024)))+']'
+              $cases=@(
+                  @{text='{"x":1,"x":2}';reason='object-key';kind='parse'},
+                  @{text='{"x":1,"\u0078":2}';reason='object-key';kind='parse'},
+                  @{text='{"x":01}';reason='integer-shape';kind='parse'},
+                  @{text='{"x":1,}';reason='string-open';kind='parse'},
+                  @{text='{"x":[1,]}';reason='integer-shape';kind='parse'},
+                  @{text='{"x":"\u0080"}';reason='string-ascii';kind='parse'},
+                  @{text='{"x":"\n"}';reason='string-escape';kind='parse'},
+                  @{text='{"x":1}x';reason='document-root';kind='parse'},
+                  @{text=$runtime.Replace('10.0.16','10.0.15');reason='runtime-framework';kind='runtime'},
+                  @{text=$runtime.Replace('includedFrameworks','frameworks');reason='schema-required';kind='runtime'},
+                  @{text=$deps.Replace('lib/net9.0/Microsoft.CodeAnalysis.dll','../Microsoft.CodeAnalysis.dll');reason='deps-asset-shape';kind='deps'},
+                  @{text=$deps.Replace('lib/net9.0/Microsoft.CodeAnalysis.dll','lib/net9.0/Microsoft.CodeAnalysis.dll.');reason='deps-asset-shape';kind='deps'},
+                  @{text=$deps.Replace('lib/net9.0/Microsoft.CodeAnalysis.dll','lib/net9.0/CON.dll');reason='deps-asset-shape';kind='deps'},
+                  @{text=$deps.Replace('"lib/net9.0/Microsoft.CodeAnalysis.dll":{}','"lib/net9.0/Microsoft.CodeAnalysis.dll":{},"lib/net9.0/microsoft.codeanalysis.dll":{}');reason='deps-asset-shape';kind='deps'},
+                  @{text=$deps.Replace('"Microsoft.CodeAnalysis.Common":"5.0.0"','"Microsoft.CodeAnalysis.Common":"5.0.0","microsoft.codeanalysis.common":"5.0.0"');reason='deps-edge';kind='deps'},
+                  @{text=$deps.Replace('"Microsoft.CodeAnalysis.Common":"5.0.0"','"Microsoft.CodeAnalysis.Common":"5.0.1"');reason='deps-edge';kind='deps'},
+                  @{text=('{"x":'+ ('['*21)+'0'+(']'*21)+'}');reason='json-cap';kind='parse'},
+                  @{text=('{"x":['+([string]::Join(',',([string[]](@('0')*1025))))+']}');reason='array-cap';kind='parse'},
+                  @{text=('{"x":"'+('a'*4097)+'"}');reason='string-ascii-cap';kind='parse'},
+                  @{text=('{"'+('k'*257)+'":0}');reason='object-key';kind='parse'},
+                  @{text=('{"x":['+[string]::Join(',',([string[]](@($largeGroup)*9)))+']}');reason='json-cap';kind='parse'}
+              )
+              $refused=0
+              foreach($case in $cases){
+                  $script:r4Reason='unexpected'
+                  $matched=$false
+                  try{
+                      $document=Read-C0R4Document ([Text.Encoding]::ASCII.GetBytes($case.text))
+                      if($case.kind-ceq'runtime'){$null=Test-C0R4RuntimeConfig $document}
+                      elseif($case.kind-ceq'deps'){$null=Test-C0R4DependencyConfig $document}
+                  }catch{$matched=$script:r4Reason-ceq$case.reason}
+                  Assert-C0R4Json $matched 'pure-config-refusal'
+                  $refused+=1
+              }
+              Assert-C0R4Json ($refused-eq21) 'pure-config-count'
+              return 'FLITZ_ROSLYN_C0_R4_CONFIG_PURE positive=2 refused=21 stock=NO body=NO compiler=NO loader=NO'
+          }
+          # Exact six fixed auxiliary slots: first body, second body, EOF probe,
+          # ACL body, ACL digest, and final config digest. The owner initializes once
+          # (object[6], all null); it never reinitializes or continues after unknown.
+          function Assert-C0R4ArraySlots {
+              if($null-eq$script:r4Arrays -or $script:r4Arrays.GetType()-ne[object[]] -or
+                  $script:r4Arrays.Length-ne6){
+                  $script:r4Unknown=$true
+                  Assert-C0R4Json $false 'config-array-slots'
+              }
+          }
+          function Test-C0R4ArraysEmpty {
+              Assert-C0R4ArraySlots
+              foreach($slot in $script:r4Arrays){if($null-ne$slot){return $false}}
+              return $true
+          }
+          function Assert-C0R4OwnerEmpty {
+              Assert-C0R4Json (!$script:r4Unknown -and $null-eq$script:r4RetainedStream -and
+                  $null-eq$script:r4RetainedHandle -and (Test-C0R4ArraysEmpty)) 'config-owner-retained'
+          }
+          function Assert-C0R4VacantArraySlot([int]$Slot) {
+              Assert-C0R4ArraySlots
+              Assert-C0R4Json (!$script:r4Unknown -and $Slot-ge0 -and $Slot-lt6 -and
+                  $null-eq$script:r4Arrays[$Slot]) 'config-array-vacant'
+          }
+          function Complete-C0R4ArrayAcquisition([int]$Slot,[int]$Minimum,[int]$Maximum) {
+              Assert-C0R4ArraySlots
+              Assert-C0R4Json ($script:r4Unknown -and $Slot-ge0 -and $Slot-lt6 -and
+                  $Minimum-ge1 -and $Maximum-ge$Minimum -and $Maximum-le99694 -and
+                  $script:r4Arrays[$Slot]-is[byte[]] -and
+                  $script:r4Arrays[$Slot].Length-ge$Minimum -and
+                  $script:r4Arrays[$Slot].Length-le$Maximum) 'config-array-acquisition'
+              $script:r4Unknown=$false
+          }
+          function Clear-C0R4ArrayValue([byte[]]$Bytes) {
+              $index=$script:r4MockCalls
+              $script:r4MockCalls+=1
+              if($index-eq$script:r4MockCut -and $script:r4MockMode-ceq'BEFORE'){
+                  $script:r4Reason='mock-clear-before'
+                  throw [InvalidOperationException]::new('synthetic clear before effect')
+              }
+              [Array]::Clear($Bytes,0,$Bytes.Length)
+              if($index-eq$script:r4MockCut -and $script:r4MockMode-ceq'AFTER'){
+                  $script:r4Reason='mock-clear-after'
+                  throw [InvalidOperationException]::new('synthetic clear after effect')
+              }
+          }
+          function Clear-C0R4ArraySlot([int]$Slot) {
+              Assert-C0R4ArraySlots
+              Assert-C0R4Json (!$script:r4Unknown -and $Slot-ge0 -and $Slot-lt6) 'config-array-retire-entry'
+              if($null-eq$script:r4Arrays[$Slot]){return}
+              $script:r4Unknown=$true
+              Assert-C0R4Json ($script:r4Arrays[$Slot]-is[byte[]] -and
+                  $script:r4Arrays[$Slot].Length-ge1 -and $script:r4Arrays[$Slot].Length-le99694) 'config-array-retire-shape'
+              Clear-C0R4ArrayValue $script:r4Arrays[$Slot]
+              $script:r4Arrays[$Slot]=$null
+              $script:r4Unknown=$false
+          }
+          function Clear-C0R4ArraySlots {
+              Assert-C0R4ArraySlots
+              Assert-C0R4Json (!$script:r4Unknown) 'config-array-retire-entry'
+              for([int]$slot=0;$slot-lt6;++$slot){Clear-C0R4ArraySlot $slot}
+              Assert-C0R4Json (Test-C0R4ArraysEmpty) 'config-array-retire-terminal'
+          }
+          # Synthetic only. The production six-slot ownership helpers are exact,
+          # with the one Clear-C0R4ArrayValue leaf replaced by a fixed fault model.
+          # Reset happens only between independent invented cases, never in the actor.
+          function Initialize-C0R4MockOwner([int]$Cut,[string]$Mode) {
+              $script:r4Unknown=$false
+              $script:r4RetainedStream=$null
+              $script:r4RetainedHandle=$null
+              $script:r4Arrays=[object[]]::new(6)
+              $script:r4MockCalls=0
+              $script:r4MockCut=$Cut
+              $script:r4MockMode=$Mode
+              Assert-C0R4OwnerEmpty
+          }
+          function Add-C0R4MockArray([int]$Slot) {
+              Assert-C0R4VacantArraySlot $Slot
+              $script:r4Unknown=$true
+              $script:r4Arrays[$Slot]=[byte[]]::new(2)
+              Complete-C0R4ArrayAcquisition $Slot 2 2
+              $script:r4Arrays[$Slot][0]=[byte]($Slot+1)
+              $script:r4Arrays[$Slot][1]=200
+          }
+          function Assert-C0R4MockRefusal([scriptblock]$Action,[string]$Reason) {
+              $script:r4Reason='unexpected'
+              $matched=$false
+              try{$null=& $Action}catch{$matched=$script:r4Reason-ceq$Reason}
+              Assert-C0R4Json $matched 'pure-owner-refusal'
+          }
+          function Invoke-C0R4OwnerFixture {
+              Initialize-C0R4MockOwner -1 'NONE'
+              $references=[object[]]::new(6)
+              for([int]$slot=0;$slot-lt6;++$slot){
+                  Add-C0R4MockArray $slot
+                  $references[$slot]=$script:r4Arrays[$slot]
+              }
+              Clear-C0R4ArraySlots
+              Assert-C0R4OwnerEmpty
+              Assert-C0R4Json ($script:r4MockCalls-eq6) 'pure-owner-known-count'
+              foreach($reference in $references){
+                  Assert-C0R4Json ($reference[0]-eq0 -and $reference[1]-eq0) 'pure-owner-known-clear'
+              }
+              Initialize-C0R4MockOwner -1 'NONE'
+              Add-C0R4MockArray 1
+              Add-C0R4MockArray 4
+              Clear-C0R4ArraySlots
+              Assert-C0R4OwnerEmpty
+              Assert-C0R4Json ($script:r4MockCalls-eq2) 'pure-owner-partial'
+              [int]$clearFault=0;[int]$successorRefused=0;[int]$entryRefused=0
+              foreach($mode in @('BEFORE','AFTER')){
+                  for([int]$cut=0;$cut-lt6;++$cut){
+                      Initialize-C0R4MockOwner $cut $mode
+                      $streamMarker=[object]::new();$handleMarker=[object]::new()
+                      $script:r4RetainedStream=$streamMarker;$script:r4RetainedHandle=$handleMarker
+                      $references=[object[]]::new(6)
+                      for([int]$slot=0;$slot-lt6;++$slot){
+                          Add-C0R4MockArray $slot
+                          $references[$slot]=$script:r4Arrays[$slot]
+                      }
+                      $reason=if($mode-ceq'BEFORE'){'mock-clear-before'}else{'mock-clear-after'}
+                      Assert-C0R4MockRefusal {Clear-C0R4ArraySlots} $reason
+                      Assert-C0R4Json ($script:r4Unknown -and $script:r4MockCalls-eq($cut+1) -and
+                          [object]::ReferenceEquals($streamMarker,$script:r4RetainedStream) -and
+                          [object]::ReferenceEquals($handleMarker,$script:r4RetainedHandle)) 'pure-owner-sticky'
+                      for([int]$slot=0;$slot-lt6;++$slot){
+                          if($slot-lt$cut){
+                              Assert-C0R4Json ($null-eq$script:r4Arrays[$slot] -and
+                                  $references[$slot][0]-eq0 -and $references[$slot][1]-eq0) 'pure-owner-prior'
+                          }else{
+                              Assert-C0R4Json ([object]::ReferenceEquals($references[$slot],$script:r4Arrays[$slot])) 'pure-owner-retained'
+                              $effect=($slot-eq$cut -and $mode-ceq'AFTER')
+                              $first=if($effect){0}else{$slot+1}
+                              $second=if($effect){0}else{200}
+                              Assert-C0R4Json ($references[$slot][0]-eq$first -and
+                                  $references[$slot][1]-eq$second) 'pure-owner-effects'
+                          }
+                      }
+                      Assert-C0R4MockRefusal {Assert-C0R4OwnerEmpty} 'config-owner-retained'
+                      Assert-C0R4MockRefusal {Assert-C0R4VacantArraySlot 0} 'config-array-vacant'
+                      Assert-C0R4MockRefusal {Clear-C0R4ArraySlots} 'config-array-retire-entry'
+                      Assert-C0R4Json ($script:r4Unknown -and $script:r4MockCalls-eq($cut+1)) 'pure-owner-no-retry'
+                      $successorRefused+=3;$clearFault+=1
+                  }
+              }
+              foreach($kind in @('STREAM','HANDLE','ARRAY')){
+                  Initialize-C0R4MockOwner -1 'NONE'
+                  if($kind-ceq'STREAM'){$script:r4RetainedStream=[object]::new()}
+                  elseif($kind-ceq'HANDLE'){$script:r4RetainedHandle=[object]::new()}
+                  else{Add-C0R4MockArray 0}
+                  Assert-C0R4MockRefusal {Assert-C0R4OwnerEmpty} 'config-owner-retained'
+                  Assert-C0R4Json (!$script:r4Unknown -and $script:r4MockCalls-eq0) 'pure-owner-entry-no-effect'
+                  $entryRefused+=1
+              }
+              [int]$acquisitionFault=0
+              foreach($kind in @('TYPE','EXTENT')){
+                  Initialize-C0R4MockOwner -1 'NONE'
+                  Assert-C0R4VacantArraySlot 0
+                  $script:r4Unknown=$true
+                  if($kind-ceq'TYPE'){$script:r4Arrays[0]=[object]::new()}
+                  else{$script:r4Arrays[0]=[byte[]]::new(3)}
+                  $raw=$script:r4Arrays[0]
+                  Assert-C0R4MockRefusal {Complete-C0R4ArrayAcquisition 0 2 2} 'config-array-acquisition'
+                  Assert-C0R4MockRefusal {Clear-C0R4ArraySlots} 'config-array-retire-entry'
+                  Assert-C0R4Json ($script:r4Unknown -and $script:r4MockCalls-eq0 -and
+                      [object]::ReferenceEquals($raw,$script:r4Arrays[0])) 'pure-owner-acquire-retained'
+                  $acquisitionFault+=1;$successorRefused+=1
+              }
+              Initialize-C0R4MockOwner -1 'NONE'
+              $raw=[object]::new();$script:r4Arrays[0]=$raw
+              Assert-C0R4MockRefusal {Clear-C0R4ArraySlot 0} 'config-array-retire-shape'
+              Assert-C0R4MockRefusal {Clear-C0R4ArraySlot 1} 'config-array-retire-entry'
+              Assert-C0R4Json ($script:r4Unknown -and $script:r4MockCalls-eq0 -and
+                  [object]::ReferenceEquals($raw,$script:r4Arrays[0])) 'pure-owner-shape-retained'
+              $successorRefused+=1
+              Initialize-C0R4MockOwner -1 'NONE'
+              $raw=[object[]]::new(5);$script:r4Arrays=$raw
+              $streamMarker=[object]::new();$script:r4RetainedStream=$streamMarker
+              Assert-C0R4MockRefusal {Clear-C0R4ArraySlots} 'config-array-slots'
+              Assert-C0R4MockRefusal {Assert-C0R4OwnerEmpty} 'config-owner-retained'
+              Assert-C0R4Json ($script:r4Unknown -and $script:r4MockCalls-eq0 -and
+                  [object]::ReferenceEquals($raw,$script:r4Arrays) -and
+                  [object]::ReferenceEquals($streamMarker,$script:r4RetainedStream)) 'pure-owner-roster-retained'
+              $successorRefused+=1
+              Assert-C0R4Json ($clearFault-eq12 -and $successorRefused-eq40 -and
+                  $entryRefused-eq3 -and $acquisitionFault-eq2) 'pure-owner-count'
+              return 'FLITZ_ROSLYN_C0_R4_OWNER_PURE positive=2 clearFault=12 successorRefused=40 entryRefused=3 acquisitionFault=2 retireShapeFault=1 rosterFault=1 stock=NO body=NO compiler=NO loader=NO'
+          }
+          $WarningPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $priorAutoloadVariable=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingPreference')
+          $hadPriorAutoload=$null-ne$priorAutoloadVariable
+          $priorAutoloadValue=if($hadPriorAutoload){$priorAutoloadVariable.Value}else{$null}
+          $PSModuleAutoLoadingPreference='None'
+          $phase='context'
+          $script:predicate='operation-refused'
+          $root='C:\Program Files\PowerShell\7'
+          $clock=[Diagnostics.Stopwatch]::StartNew()
+          $complete=$false
+          $configResult=$null
+          $ownerResult=$null
+          function Assert-C0Predicate([bool]$Condition,[string]$Reason) {
+              if(!$Condition){
+                  $script:predicate=$Reason
+                  throw [InvalidOperationException]::new('fixed protected compiler metadata HOLD')
+              }
+          }
+          function Assert-C0Time {
+              Assert-C0Predicate ($clock.ElapsedMilliseconds-le120000) 'deadline'
+          }
+          try {
+              Assert-C0Predicate ($IsWindows -and $PSVersionTable.PSEdition -ceq 'Core' -and [Environment]::Is64BitProcess -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::X64 -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
+                  $env:GITHUB_REPOSITORY_OWNER -ceq 'strmt7' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
+                  $env:PUSH_CREATED -ceq 'false' -and $env:PUSH_DELETED -ceq 'false' -and
+                  $env:PUSH_BEFORE -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:PUSH_BEFORE -ceq $env:EXPECTED_BEFORE -and
+                  $env:EXPECTED_BEFORE -cne '0000000000000000000000000000000000000000' -and
+                  $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:GITHUB_WORKFLOW_REF -ceq
+                  ('strmt7/FlitzZip/.github/workflows/'+
+                      'wim-original-only-roslyn-c0-config-pure.yml@refs/heads/main')) 'owner-main-context'
+              $phase='image'
+              Assert-C0Predicate ($env:ImageVersion -ceq '20261213.340.1' -and $env:ImageOS -ceq 'win25-vs2026' -and
+                  [Environment]::OSVersion.Version.Build -eq 26100) 'fixed-image'
+              $phase='host'
+              Assert-C0Predicate ($PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  [string]::Equals($PSHOME,$root,[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([Environment]::ProcessPath,$root+'\pwsh.exe',[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([System.Management.Automation.PSObject].Assembly.Location,
+                      $root+'\System.Management.Automation.dll',[StringComparison]::OrdinalIgnoreCase)) 'nominal-host-path'
+              $phase='runtime'
+              Assert-C0Predicate ([Environment]::Version.Major-eq10 -and [Environment]::Version.Minor-eq0 -and
+                  [Environment]::Version.Build-eq16 -and [Environment]::Version.Revision-eq-1) 'term-runtime'
+              $phase='config'
+              Assert-C0Time
+              $configResult=Invoke-C0R4ConfigFixture
+              Assert-C0Predicate ($configResult-ceq'FLITZ_ROSLYN_C0_R4_CONFIG_PURE positive=2 refused=21 stock=NO body=NO compiler=NO loader=NO') 'pure-config-result'
+              $phase='owner'
+              Assert-C0Time
+              $ownerResult=Invoke-C0R4OwnerFixture
+              Assert-C0Predicate ($ownerResult-ceq'FLITZ_ROSLYN_C0_R4_OWNER_PURE positive=2 clearFault=12 successorRefused=40 entryRefused=3 acquisitionFault=2 retireShapeFault=1 rosterFault=1 stock=NO body=NO compiler=NO loader=NO') 'pure-owner-result'
+              Assert-C0Time
+              $complete=$true
+          }catch{
+              $complete=$false
+          }finally{
+              try{
+                  if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
+                  else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}
+              }catch{
+                  $phase='restore'
+                  $complete=$false
+              }
+          }
+          if(!$complete){
+              [Console]::WriteLine('FLITZ_ROSLYN_C0_R4_SYNTHETIC HOLD phase='+$phase+' stock=NO body=NO compiler=NO loader=NO')
+              exit 78
+          }
+          [Console]::WriteLine($configResult)
+          [Console]::WriteLine($ownerResult)
+          [Console]::WriteLine('FLITZ_ROSLYN_C0_R4_SYNTHETIC PASS source=PURE host=NOMINAL stock=NO body=NO compiler=NO loader=NO')

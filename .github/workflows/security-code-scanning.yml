@@ -223,21 +223,30 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           # GitHub's standard ubuntu-26.04 x64 image is GA; Actionlint
           # 1.7.12 predates the label. Admit that one documented label
-          # only for the exact reviewed workflow. All other YAML uses
+          # only for the two exact reviewed workflows. All other YAML uses
           # the unchanged normal checker and all its diagnostics.
           known_label_path='.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml'
+          known_managed_label_path='.github/workflows/clean-managed-csc-stock-metadata.yml'
+          admit_label_body() {
+            local path=$1 native=$2 extent=$3 strong=$4 label_body
+            [[ -f "$path" && ! -L "$path" ]] &&
+              [[ "$(git ls-files --stage -- "$path")" == \
+                 "100644 $native 0"$'\t'"$path" ]] &&
+              [[ "$(wc -c < "$path")" == "$extent" ]] &&
+              label_body=$(sha256sum -- "$path") &&
+              [[ "${label_body%% *}" == "$strong" ]]
+          }
           label_admitted=false
-          if [[ "$GITHUB_REPOSITORY" == strmt7/FlitzZip && -f "$known_label_path" &&
-                ! -L "$known_label_path" && ! -e .github/actionlint.yml &&
-                ! -L .github/actionlint.yml && ! -e .github/actionlint.yaml &&
-                ! -L .github/actionlint.yaml ]] &&
-             [[ "$(git ls-files --stage -- "$known_label_path")" == \
-                "100644 4afadf1f1c4de79f31e43c3531c067f44fc54fd6 0"$'\t'"$known_label_path" ]] &&
-             [[ "$(wc -c < "$known_label_path")" == 59306 ]]; then
-            label_body=$(sha256sum -- "$known_label_path")
-            if [[ "${label_body%% *}" == fc4b7fae0f6befbc0b973db1322dccbcfdce99491a8924565a75f32fc85ecf57 ]]; then
-              label_admitted=true
-            fi
+          if [[ "$GITHUB_REPOSITORY" == strmt7/FlitzZip &&
+                ! -e .github/actionlint.yml && ! -L .github/actionlint.yml &&
+                ! -e .github/actionlint.yaml && ! -L .github/actionlint.yaml ]] &&
+             admit_label_body "$known_label_path" \
+               4afadf1f1c4de79f31e43c3531c067f44fc54fd6 59306 \
+               fc4b7fae0f6befbc0b973db1322dccbcfdce99491a8924565a75f32fc85ecf57 &&
+             admit_label_body "$known_managed_label_path" \
+               0992f80a8c53e5bf15e92ae279c67eba9e11ce61 49510 \
+               c9dd396b82f805bcc9f1ec7d130f69c3aa574639aa8e509d451a9f93d50caa60; then
+            label_admitted=true
           fi
           if [[ "$label_admitted" != true ]]; then
             # A changed/absent target or repository config is never
@@ -286,17 +295,22 @@ jobs:
           cmp -s -- "$scratch/tracked-yaml" "$scratch/working-yaml" || exit 78
 
           split_lint_roster() {
-            local name
+            local name seen_clang=0 seen_managed=0
             ordinary_files=()
             label_files=()
             for name in "${files[@]}"; do
               if [[ "$name" == "$known_label_path" ]]; then
+                (( seen_clang += 1 ))
+                label_files+=("$name")
+              elif [[ "$name" == "$known_managed_label_path" ]]; then
+                (( seen_managed += 1 ))
                 label_files+=("$name")
               else
                 ordinary_files+=("$name")
               fi
             done
-            (( ${#label_files[@]} == 1 && ${#ordinary_files[@]} > 0 &&
+            (( seen_clang == 1 && seen_managed == 1 &&
+               ${#label_files[@]} == 2 && ${#ordinary_files[@]} > 0 &&
                ${#label_files[@]} + ${#ordinary_files[@]} == ${#files[@]} ))
           }
           fold_lint_status() {
@@ -315,7 +329,7 @@ jobs:
             -- "${ordinary_files[@]}" || ordinary_rc=$?
           "$HOME/go/bin/actionlint" -color -config-file "$scratch/label.yml" \
             -- "${label_files[@]}" || label_rc=$?
-          printf 'actionlint_official_label_extension=ubuntu-26.04 ordinary=%s label=1 ordinary_exit=%s label_exit=%s\n' \
+          printf 'actionlint_official_label_extension=ubuntu-26.04 ordinary=%s label=2 ordinary_exit=%s label_exit=%s\n' \
             "${#ordinary_files[@]}" "$ordinary_rc" "$label_rc"
           fold_lint_status "$ordinary_rc" "$label_rc"
       - name: Run zizmor
