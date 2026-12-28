@@ -3472,7 +3472,6 @@ BODY_STOCK_DIAGNOSTIC_REASONS = frozenset(
         "BODY_STOCK_EXP_HOOKS",
         "BODY_STOCK_EXP_CACHE",
         "BODY_STOCK_EXP_AUDIT",
-        "BODY_STOCK_DIAGNOSTIC_COMPLETE",
     }
 )
 
@@ -3605,8 +3604,6 @@ def body_main():
             first, total, again, again_total, base_roles, idna_binding, owned, module_roster, hooks, cache
         )
         fd_roster({0, 1, 2})
-        # Diagnostic-only event: even every original predicate passing is a HOLD.
-        need(False, "BODY_STOCK_DIAGNOSTIC_COMPLETE")
         PHASE = "body-stage"
         need(type(sys.argv) is list and len(sys.argv) == 3 and sys.argv[0] == "-", "BODY_STAGE_PATH")
         stage = BodyStage(body_stage_path(sys.argv[1]), body_mark(sys.argv[2]), custody_module.known_close)

@@ -1539,7 +1539,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '14d28be92954d56dec98d3d7459d1941637094f2' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         working-directory: /
@@ -1606,9 +1606,9 @@ jobs:
             SOURCE_NAME = "source.py"
             SOURCE_ROLES = (
                 (REPO / "tools/flitz_semgrep_private_wheel_body_child.py",
-                 (249945, "9c41d2d83557fc36f07135374a346ef30f058a99fd04bbf0505eaa86d1e76066"), "75dc32b705bd71acc08a3f9eefa0033e35c1f1ba"),
+                 (249767, "d0f2b3df4aa4d3861d834e4bc3c48c32ee07d45f504e884a303006c243b2d2ca"), "ff15d67c431e759853232b83fe9988ab93f53df9"),
                 (REPO / "tools/flitz_semgrep_private_wheel_body_parent.py",
-                 (84227, "729a57f6827f6ab4f9488117426fddb31e5e64c3cc23dce64234da5c50f16f44"), "9af72e63b5ec937a8b8aaf9a94464032480c02c3"),
+                 (84185, "1995fcdd1c48a5e9ecb7d6e6e767910a0d7fec690605ad5d2592330b844526b0"), "5a120ac47e443d69e7331575b596912ea67df053"),
             )
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
             DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2080,7 +2080,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 14d28be92954d56dec98d3d7459d1941637094f2 &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2127,9 +2127,9 @@ jobs:
           carrier="$FLITZ_WHEEL_TRACKED_CARRIER_00$FLITZ_WHEEL_TRACKED_CARRIER_01"
           readonly carrier
           source_digests(){
-          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_00" 11093 107d22557af8b83af170f39c531a5af0ac0e931773e5351147e4faab3a20b67b
+          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_00" 11093 e836fd8805667e82c759a4559164cdb0df78fcbbe15af1ae2c6949b28d39d518
           piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_01" 8908 1cbede6b19e47cd0ad00d6b78c05a198e48e03b6c4a4ccfb0ec6ffac1aca6450
-          piece_digest "$carrier" 20001 177ed3564c59e8f89ba9fe006c7cabbd3b8b6419ca4dfd7b7dd29fb80ee2a85f
+          piece_digest "$carrier" 20001 ee456fea77c2f1de3e93999e453009c6901119aeb7f386da6b15fac8a31187ae
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2182,14 +2182,14 @@ jobs:
           }
           verify_tracked(){
           local path extent digest actual owner mode links
-          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_child.py"; extent=249945; digest=9c41d2d83557fc36f07135374a346ef30f058a99fd04bbf0505eaa86d1e76066
+          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_child.py"; extent=249767; digest=d0f2b3df4aa4d3861d834e4bc3c48c32ee07d45f504e884a303006c243b2d2ca
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
           (( (8#$mode & 8#7022) == 0 )) || hold tracked-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold tracked-source
           [[ "$actual" == "$digest" ]] || hold tracked-source
-          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_parent.py"; extent=84227; digest=729a57f6827f6ab4f9488117426fddb31e5e64c3cc23dce64234da5c50f16f44
+          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_parent.py"; extent=84185; digest=1995fcdd1c48a5e9ecb7d6e6e767910a0d7fec690605ad5d2592330b844526b0
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
@@ -2235,9 +2235,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 249945 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 249767 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 9c41d2d83557fc36f07135374a346ef30f058a99fd04bbf0505eaa86d1e76066 ]] || hold private-source
+          [[ "$digest" == d0f2b3df4aa4d3861d834e4bc3c48c32ee07d45f504e884a303006c243b2d2ca ]] || hold private-source
           }
           rc=0
           builtin printf '%s' "$carrier" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - "$stage" "$mirror" "$STAGE" "$MARK" || rc=$?

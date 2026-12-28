@@ -21,8 +21,8 @@ MIB = 1024**2
 PYTHON = Path("/usr/bin/python3.14")
 PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
 BASE = Path("/home/runner/work/_temp")
-SOURCE_PIN = (249945, "9c41d2d83557fc36f07135374a346ef30f058a99fd04bbf0505eaa86d1e76066")
-SOURCE_NATIVE = "75dc32b705bd71acc08a3f9eefa0033e35c1f1ba"
+SOURCE_PIN = (249767, "d0f2b3df4aa4d3861d834e4bc3c48c32ee07d45f504e884a303006c243b2d2ca")
+SOURCE_NATIVE = "ff15d67c431e759853232b83fe9988ab93f53df9"
 SOURCE_NAME = "source.py"
 TRACKED_CHILD_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_child.py")
 TRACKED_PARENT_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_parent.py")
@@ -1302,7 +1302,6 @@ BODY_STOCK_DIAGNOSTIC_REASONS = frozenset(
         "BODY_STOCK_EXP_HOOKS",
         "BODY_STOCK_EXP_CACHE",
         "BODY_STOCK_EXP_AUDIT",
-        "BODY_STOCK_DIAGNOSTIC_COMPLETE",
     }
 )
 
