@@ -517,7 +517,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '7ccf04057dcd6405164ff6a56174600277507166' &&
+          github.event.before == '3968ec45495faff49940a290458272cf347a3338' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -552,7 +552,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 7ccf04057dcd6405164ff6a56174600277507166 &&
+             "${EXPECTED_PARENT:-}" == 3968ec45495faff49940a290458272cf347a3338 &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -794,7 +794,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '7ccf04057dcd6405164ff6a56174600277507166' &&
+          github.event.before == '3968ec45495faff49940a290458272cf347a3338' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -1241,7 +1241,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 7ccf04057dcd6405164ff6a56174600277507166 &&
+             "${EXPECTED_PARENT:-}" == 3968ec45495faff49940a290458272cf347a3338 &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -1349,7 +1349,7 @@ jobs:
             local digest
             [[ "${#FLITZ_R3_PARENT_SOURCE}" == 23783 ]] || hold parent-extent
             read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_PARENT_SOURCE" | /usr/bin/gnusha256sum) || hold parent-digest
-            [[ "$digest" == 2f317ecded686c19fd16e011f2cdae5506b789c692fd2f9df9dad9fb85b5e670 ]] || hold parent-digest
+            [[ "$digest" == 1745ab66c0c619db5f498568a9ce5408deb0ae990c6aa64a3e7ed954c0dd81a9 ]] || hold parent-digest
           }
           verify_parent_literal
           readonly FLITZ_R3_PARENT_SOURCE
@@ -1374,7 +1374,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '7ccf04057dcd6405164ff6a56174600277507166' &&
+          github.event.before == '3968ec45495faff49940a290458272cf347a3338' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -1411,7 +1411,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 7ccf04057dcd6405164ff6a56174600277507166 &&
+             "${EXPECTED_PARENT:-}" == 3968ec45495faff49940a290458272cf347a3338 &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -1539,7 +1539,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '7ccf04057dcd6405164ff6a56174600277507166' &&
+          github.event.before == '3968ec45495faff49940a290458272cf347a3338' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         working-directory: /
@@ -2080,7 +2080,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 7ccf04057dcd6405164ff6a56174600277507166 &&
+          "$EXPECTED_PARENT" == 3968ec45495faff49940a290458272cf347a3338 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
