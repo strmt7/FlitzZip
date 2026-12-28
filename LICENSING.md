@@ -1486,3 +1486,19 @@ Relocated earlier original expression retains its existing grants. Third-party d
 ### Private exact Windows NLS ambient tracking relation
 
 Only newly authored, copyrightable first-party expression owned by Efstratios Mitridis in the fixed ambient NLS receipt and selected tracker-row relation in `tools/native_qualification/original_store_classic_zstd_source_receipt.ps1`, its pure controls and corresponding private actor bindings is governed by the existing Flitz original-owner terms. Previously licensed observer, digest and source receipt expression, source history, third-party notices and grants, Microsoft NLS data and factual metadata remain unchanged. The fixed nominal data row is not a semantic linker input or loader dependency, and establishes no native file identity, effective ACL, commercial title, supplier redistribution, package, signing, Store approval, retail or fee authority.
+
+### Shared Gitleaks count-only policy source boundary (2026-12-27)
+
+Only newly introduced copyrightable original Flitz-authored expression in
+`tools/ci/flitz_gitleaks_boundary.py`,
+`tools/ci/test_flitz_gitleaks_boundary.py`, and, where newly added,
+`.github/gitleaks.toml`, together with the new fixed synthetic-only step in
+`.github/workflows/flitz-security-coverage-receipt.yml`, is covered by the
+current Flitz noncommercial source boundary to the extent its copyright is
+held by Flitz. Existing grants and historical material remain unchanged. The existing
+FlitzZip public-checksum policy is retained byte-for-byte; neither that policy
+nor any third-party source, notice, identifier or integrity fact is relicensed.
+Gitleaks' MIT-licensed source and the selected image's separate components,
+terms and provenance remain independent. This source-only policy and synthetic
+test boundary grants no supplier acquisition, execution, redistribution,
+commercial title or complete scan coverage.
