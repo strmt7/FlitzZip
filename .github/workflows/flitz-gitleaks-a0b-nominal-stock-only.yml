@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == 'cec7d3095fb61a5de3a6446d996cf6116c3cc31a' &&
+      github.event.before == 'f1298e03f760159e263eef73c622d18747c2a3a6' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -2014,7 +2014,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-gitleaks-a0b-nominal-stock-only.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == cec7d3095fb61a5de3a6446d996cf6116c3cc31a ]] || hold provider
+          "$EXPECTED_PARENT" == f1298e03f760159e263eef73c622d18747c2a3a6 ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
