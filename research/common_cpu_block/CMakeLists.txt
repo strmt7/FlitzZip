@@ -218,7 +218,8 @@ function(block_compile_profile name)
     INTERPROCEDURAL_OPTIMIZATION FALSE)
   if(FLITZ_COMMON_CPU_BLOCK_CODEC_V1_MSVC_DEV)
     set_target_properties(${name} PROPERTIES MSVC_RUNTIME_LIBRARY
-      MultiThreadedDLL)
+      MultiThreadedDLL
+    )
     target_compile_options(${name} PRIVATE /W4 /WX /permissive- /Zc:__cplusplus
         /Zc:preprocessor /EHsc /utf-8 /O2 /GL- /nologo
         /sourceDependencies "${BINARY_DIR}/${name}.deps.json")

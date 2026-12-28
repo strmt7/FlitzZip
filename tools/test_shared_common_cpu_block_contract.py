@@ -17,9 +17,9 @@ from types import SimpleNamespace
 REPO = Path(__file__).absolute().parents[1]
 ROLES = {
     "research/common_cpu_block/CMakeLists.txt": (
-        16592,
-        "3620ce39f8a8664073165cf2850fa6d3cd6aa7bb375979380a85016d2ddc31b9",
-        "0b02411e4e35407be994684488c698d673e6e85d6c79d2a955babf934365cf0a",
+        16597,
+        "16a7dfa9fb812b27cc612aab73bada1b3130e259b350542205776642c3be1ee9",
+        "8f19ebb11ae4b4f41594bc93f696e1b2a0983ab1ec464c733630d5bd0f102c74",
     ),
     "research/common_cpu_block/README.md": (
         3246,
