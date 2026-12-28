@@ -1,4 +1,4 @@
-name: wim-original-only-roslyn-c0-full-chain-metadata
+name: wim-original-only-roslyn-c0-fixed-stock-roster-metadata
 
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   observe:
-    name: Observe fixed Roslyn ACL chain metadata only
+    name: Observe fixed Roslyn stock roster metadata only
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -28,7 +28,7 @@ jobs:
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha &&
-      github.event.before == '77ff16d1bacc4581afe0974c1b4f421afc4d4530'
+      github.event.before == '0000000000000000000000000000000000000000'
     runs-on: windows-2025-vs2026
     timeout-minutes: 8
     env:
@@ -38,9 +38,9 @@ jobs:
       PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
       PUSH_AFTER: ${{ github.event.after }}
       PUSH_BEFORE: ${{ github.event.before }}
-      EXPECTED_BEFORE: '77ff16d1bacc4581afe0974c1b4f421afc4d4530'
+      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
     steps:
-      - name: Observe fixed Roslyn ACL chain without stock body or compiler
+      - name: Observe fixed Roslyn roster without stock body or compiler
         if: >-
           github.event_name == 'push' &&
           github.ref == 'refs/heads/main' &&
@@ -55,7 +55,7 @@ jobs:
           github.event.after == github.sha &&
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
-          github.event.before == '77ff16d1bacc4581afe0974c1b4f421afc4d4530'
+          github.event.before == '0000000000000000000000000000000000000000'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         run: |
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
@@ -69,8 +69,7 @@ jobs:
           $phase='context'
           $script:predicate='operation-refused'
           $ordinal=-1
-          $script:chainRows=[object[]]::new(5)
-          $script:chainPass=-1
+          $depthNow=-1
           $script:chainOutput=$null
           $script:chainComplete=$false
           $result=$null
@@ -112,180 +111,166 @@ jobs:
           # Closed blocked-allow classification only. The original raw allow
           # predicate remains a diagnostic classification, never compile admission.
           # No SID/path/descriptor or stock-body bytes are emitted.
-          function Get-C0DiagnosticFields([string]$Sid,[int]$Flags,[long]$Mask,
-              [int]$Depth,[bool]$Directory,[int]$Ace) {
-              Assert-C0Predicate ($Sid.Length -ge 5 -and $Sid.Length -le 184 -and
-                  $Sid -cmatch '\AS-1-[0-9]+(?:-[0-9]+){1,15}\z' -and
-                  $Flags -ge 0 -and $Flags -le 255 -and $Mask -gt 0 -and
-                  ($Mask -band 0x500d0156L) -eq $Mask -and
-                  (($Directory -and $Depth -ge 0 -and $Depth -lt 4) -or (!$Directory -and $Depth -eq 4)) -and
-                  $Ace -ge 0 -and $Ace -lt 128) 'diagnostic-shape'
-              $class=if($Sid -ceq 'S-1-3-0'){'CREATOR_OWNER'}
-                  elseif($Sid -ceq 'S-1-3-1'){'CREATOR_GROUP'}
-                  elseif($Sid -ceq 'S-1-3-4'){'OWNER_RIGHTS'}
-                  elseif($Sid -ceq 'S-1-1-0'){'EVERYONE'}
-                  elseif($Sid -ceq 'S-1-5-11'){'AUTHENTICATED_USERS'}
-                  elseif($Sid -ceq 'S-1-5-32-545'){'BUILTIN_USERS'}
-                  elseif($Sid -ceq 'S-1-5-32-546'){'BUILTIN_GUESTS'}
-                  elseif($Sid -ceq 'S-1-15-2-1'){'ALL_APPLICATION_PACKAGES'}
-                  else{'OTHER'}
-              return [ordered]@{
-                  depth=$Depth;directory=[int]$Directory;ace=$Ace;class=$class;mask=$Mask
-                  objectInherit=[int](($Flags -band 1) -ne 0)
-                  containerInherit=[int](($Flags -band 2) -ne 0)
-                  noPropagate=[int](($Flags -band 4) -ne 0)
-                  inheritOnly=[int](($Flags -band 8) -ne 0)
-                  inherited=[int](($Flags -band 16) -ne 0)
-                  otherFlags=[int](($Flags -band 224) -ne 0)
+          # Pure raw-mask/profile classification for existing fixed named metadata only.
+          # No AccessCheck, token or physical writer authority, no ACL changes.
+          function Get-C0R2AceClass([int]$Depth,[bool]$Directory,[int]$Ordinal,[string]$SidClass,
+              [bool]$Allow,[int]$Flags,[long]$Mask,[int]$Ace) {
+              $shape=($Directory -and (($Ordinal-eq-1 -and $Depth-ge0 -and $Depth-lt4) -or
+                  ($Ordinal-eq-2 -and $Depth-eq4))) -or (!$Directory -and $Ordinal-ge0 -and $Ordinal-lt47 -and
+                  (($Ordinal-lt29 -and $Depth-eq4) -or ($Ordinal-ge29 -and $Depth-eq5)))
+              Assert-C0Predicate ($shape -and $Ace-ge0 -and $Ace-lt128 -and
+                  $Flags-ge0 -and $Flags-le255 -and ($Flags-band224)-eq0 -and
+                  $Mask-gt0L -and $Mask-le4294967295L -and
+                  ($Mask-band0xf01f01ffL)-eq$Mask -and
+                  $SidClass-cin@('SYSTEM','ADMINISTRATORS','TRUSTED_INSTALLER','AUTHENTICATED_USERS','CREATOR_OWNER','OTHER')) 'raw-mask-flags'
+              if(!$Allow){return 'DENY'}
+              if($SidClass-cin@('SYSTEM','ADMINISTRATORS','TRUSTED_INSTALLER')){return 'TRUSTED'}
+              $blocked=$Mask-band0x500d0156L
+              if($blocked-eq0L){return 'READ_ONLY'}
+              # Exact measured existing-name profile only. Do not equate root 0x4
+              # (add a new directory) to permission to delete or replace its child.
+              if($Directory -and $Ordinal-eq-1 -and $Depth-eq0 -and $SidClass-ceq'AUTHENTICATED_USERS'){
+                  if($Ace-eq0 -and $Flags-eq11 -and $blocked-eq0x40010000L){return 'ROOT_AU_IO'}
+                  if($Ace-eq1 -and $Flags-eq0 -and $blocked-eq4L){return 'ROOT_AU_ADD_DIR'}
               }
+              if($Directory -and $Ordinal-eq-1 -and $SidClass-ceq'CREATOR_OWNER' -and $blocked-eq0x10000000L){
+                  if($Depth-eq1 -and $Ace-eq0 -and $Flags-eq11){return 'PF_CREATOR_IO'}
+                  if($Depth-in@(2,3) -and $Ace-eq8 -and $Flags-eq27){return 'DESC_CREATOR_IO'}
+              }
+              # The unobserved ref directory is separately classified. This only
+              # permits reading its named metadata; never infers an effective grant
+              # or permits a body or successor. At most one such inherit-only row.
+              if($Directory -and $Ordinal-eq-2 -and $Depth-eq4 -and $SidClass-ceq'CREATOR_OWNER' -and
+                  $Flags-eq27 -and $blocked-eq0x10000000L){return 'REF_CREATOR_IO'}
+              Assert-C0Predicate $false 'raw-existing-name-write-profile'
           }
-          function Format-C0Diagnostic($Fields) {
-              $culture=[Globalization.CultureInfo]::InvariantCulture
-              $line='FLITZ_ROSLYN_C0_DIAG depth='+$Fields.depth.ToString($culture)+
-                  ' directory='+$Fields.directory.ToString($culture)+' ace='+$Fields.ace.ToString($culture)+
-                  ' class='+$Fields.class+' writeMask='+$Fields.mask.ToString('x8',$culture)+
-                  ' objectInherit='+$Fields.objectInherit+' containerInherit='+$Fields.containerInherit+
-                  ' noPropagate='+$Fields.noPropagate+' inheritOnly='+$Fields.inheritOnly+
-                  ' inherited='+$Fields.inherited+' otherFlags='+$Fields.otherFlags+
-                  ' body=NO compiler=NO loader=NO successor=NO'
-              Assert-C0Predicate ($line.Length -le 320 -and $line -cmatch '\A[ -~]+\z') 'diagnostic-format'
-              return $line
+          function Get-C0R2Profile([int]$Depth,[bool]$Directory,[int]$Ordinal,[string]$OwnerClass,
+              [bool]$Protected,[int]$RawCount,[string[]]$Blocked) {
+              Assert-C0Predicate ($OwnerClass-cin@('SYSTEM','ADMINISTRATORS','TRUSTED_INSTALLER') -and
+                  $RawCount-ge1 -and $RawCount-le128 -and $null-ne$Blocked -and $Blocked.Count-le$RawCount) 'profile-shape'
+              if($Directory -and $Ordinal-eq-1){
+                  switch($Depth){
+                      0 {
+                          Assert-C0Predicate ($OwnerClass-ceq'TRUSTED_INSTALLER' -and !$Protected -and $RawCount-eq6 -and
+                              $Blocked.Count-eq2 -and $Blocked[0]-ceq'ROOT_AU_IO' -and $Blocked[1]-ceq'ROOT_AU_ADD_DIR') 'root-profile'
+                          return 'ROOT_EXISTING_NAME_RAW'
+                      }
+                      1 {
+                          Assert-C0Predicate ($OwnerClass-ceq'TRUSTED_INSTALLER' -and $Protected -and $RawCount-eq13 -and
+                              $Blocked.Count-eq1 -and $Blocked[0]-ceq'PF_CREATOR_IO') 'program-files-profile'
+                          return 'PROGRAM_FILES_PROTECTED_RAW'
+                      }
+                      2 {
+                          Assert-C0Predicate ($OwnerClass-ceq'SYSTEM' -and !$Protected -and $RawCount-eq13 -and
+                              $Blocked.Count-eq1 -and $Blocked[0]-ceq'DESC_CREATOR_IO') 'stock-ancestor-profile'
+                          return 'STOCK_ANCESTOR_IO_RAW'
+                      }
+                      3 {
+                          Assert-C0Predicate ($OwnerClass-ceq'SYSTEM' -and !$Protected -and $RawCount-eq13 -and
+                              $Blocked.Count-eq1 -and $Blocked[0]-ceq'DESC_CREATOR_IO') 'stock-ancestor-profile'
+                          return 'STOCK_ANCESTOR_IO_RAW'
+                      }
+                      default { Assert-C0Predicate $false 'profile-kind' }
+                  }
+              }
+              if($Directory -and $Ordinal-eq-2 -and $Depth-eq4){
+                  Assert-C0Predicate ($Blocked.Count-eq0 -or ($Blocked.Count-eq1 -and $Blocked[0]-ceq'REF_CREATOR_IO')) 'reference-dir-profile'
+                  return 'REF_DIRECTORY_METADATA_ONLY'
+              }
+              Assert-C0Predicate (!$Directory -and $Ordinal-ge0 -and $Ordinal-lt47 -and
+                  (($Ordinal-lt29 -and $Depth-eq4) -or ($Ordinal-ge29 -and $Depth-eq5)) -and
+                  $Blocked.Count-eq0) 'leaf-profile'
+              if($Ordinal-eq0){
+                  Assert-C0Predicate ($OwnerClass-ceq'SYSTEM' -and !$Protected -and $RawCount-eq5) 'observed-pwsh-leaf-profile'
+              }
+              return 'LEAF_METADATA_ONLY'
           }
-          function Format-C0ChainSummary([int]$Depth,[bool]$Directory,[string]$OwnerClass,
-              [bool]$Protected,[int]$RawCount,[int]$Blocked,[int]$InheritOnly,[int]$LocalAllow,[int]$OtherFlags) {
-              Assert-C0Predicate ((($Directory -and $Depth -ge 0 -and $Depth -lt 4) -or
-                  (!$Directory -and $Depth -eq 4)) -and
-                  $OwnerClass -cin @('SYSTEM','ADMINISTRATORS','TRUSTED_INSTALLER') -and
-                  $RawCount -ge 1 -and $RawCount -le 128 -and $Blocked -ge 0 -and $Blocked -le $RawCount -and
-                  $InheritOnly -ge 0 -and $InheritOnly -le $Blocked -and $LocalAllow -ge 0 -and
-                  $LocalAllow -le $Blocked -and ($InheritOnly+$LocalAllow) -eq $Blocked -and
-                  $OtherFlags -ge 0 -and $OtherFlags -le $Blocked) 'diagnostic-chain-shape'
-              $line='FLITZ_ROSLYN_C0_CHAIN depth='+(Format-C0Number $Depth)+
-                  ' directory='+[int]$Directory+' owner='+$OwnerClass+' protected='+[int]$Protected+
-                  ' rawAce='+(Format-C0Number $RawCount)+' blockedAllow='+(Format-C0Number $Blocked)+
-                  ' inheritOnly='+(Format-C0Number $InheritOnly)+' localAllow='+(Format-C0Number $LocalAllow)+
-                  ' blockedOtherFlags='+(Format-C0Number $OtherFlags)+' namedRepeat=2 effectiveAccess=NO'+
-                  ' body=NO compiler=NO loader=NO successor=NO'
-              Assert-C0Predicate ($line.Length -le 320 -and $line -cmatch '\A[ -~]+\z') 'diagnostic-chain-format'
-              return $line
+          function Get-C0R2SidClass([string]$Sid) {
+              Assert-C0Predicate ($Sid.Length-ge5 -and $Sid.Length-le184 -and
+                  $Sid-cmatch'\AS-1-[0-9]+(?:-[0-9]+){1,15}\z') 'raw-sid-shape'
+              if($Sid-ceq$trusted[0]){return 'SYSTEM'}
+              if($Sid-ceq$trusted[1]){return 'ADMINISTRATORS'}
+              if($Sid-ceq$trusted[2]){return 'TRUSTED_INSTALLER'}
+              if($Sid-ceq'S-1-5-11'){return 'AUTHENTICATED_USERS'}
+              if($Sid-ceq'S-1-3-0'){return 'CREATOR_OWNER'}
+              return 'OTHER'
           }
-          function Get-C0Mark([string]$path,[bool]$directory,[int]$depth) {
+          function Get-C0R2Mark([string]$Path,[bool]$Directory,[int]$Depth,[int]$Role) {
               Assert-C0Time
-              Assert-C0Predicate (Test-C0Attribute ([int][IO.File]::GetAttributes($path)) $directory) 'ordinary-prestamp'
-              $item=if($directory){[IO.DirectoryInfo]::new($path)}else{[IO.FileInfo]::new($path)}
-              $before=Get-C0Stamp $item $path $directory
+              Assert-C0Predicate (Test-C0Attribute ([int][IO.File]::GetAttributes($Path)) $Directory) 'ordinary-prestamp'
+              $item=if($Directory){[IO.DirectoryInfo]::new($Path)}else{[IO.FileInfo]::new($Path)}
+              $before=Get-C0Stamp $item $Path $Directory
+              Assert-C0Predicate ([string]::Equals($item.FullName,$Path,[StringComparison]::Ordinal)) 'fixed-named-spelling'
               $acl=[IO.FileSystemAclExtensions]::GetAccessControl($item,$sec)
               $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
-              $ownerClass=if($owner -ceq $trusted[0]){'SYSTEM'}elseif($owner -ceq $trusted[1]){'ADMINISTRATORS'}
-                  elseif($owner -ceq $trusted[2]){'TRUSTED_INSTALLER'}else{'UNTRUSTED_OWNER'}
-              Assert-C0Predicate ($ownerClass -cne 'UNTRUSTED_OWNER') 'protected-owner'
+              $ownerClass=Get-C0R2SidClass $owner
+              Assert-C0Predicate ($ownerClass-cin@('SYSTEM','ADMINISTRATORS','TRUSTED_INSTALLER')) 'protected-owner'
               $aclBody=$acl.GetSecurityDescriptorBinaryForm()
-              Assert-C0Predicate ($aclBody.Length -gt 0 -and $aclBody.Length -le 65536) 'acl-extent'
+              Assert-C0Predicate ($aclBody.Length-ge1 -and $aclBody.Length-le65536) 'acl-extent'
               $raw=[Security.AccessControl.RawSecurityDescriptor]::new($aclBody,0)
-              Assert-C0Predicate ($null -ne $raw.Owner -and $raw.Owner.Value -ceq $owner -and
-                  ($raw.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclPresent) -ne 0 -and
-                  $null -ne $raw.DiscretionaryAcl -and $raw.DiscretionaryAcl.Count -gt 0 -and
-                  $raw.DiscretionaryAcl.Count -le 128) 'present-bounded-dacl'
-              # Raw ACEs, not projected token access. Count every blocked raw Allow.
-              # The inherit-only flag affects local applicability, not descendant safety.
-              $aceOrdinal=0
-              $blocked=0
-              $inheritOnly=0
-              $localAllow=0
-              $otherFlags=0
-              $firstInherit=''
-              $firstLocal=''
+              Assert-C0Predicate ($null-ne$raw.Owner -and $raw.Owner.Value-ceq$owner -and
+                  $null-ne$raw.Group -and
+                  ($raw.ControlFlags-band[Security.AccessControl.ControlFlags]::DiscretionaryAclPresent)-ne0 -and
+                  $null-ne$raw.DiscretionaryAcl -and $raw.DiscretionaryAcl.Count-ge1 -and
+                  $raw.DiscretionaryAcl.Count-le128) 'present-bounded-dacl'
+              $protected=[bool]$acl.AreAccessRulesProtected
+              Assert-C0Predicate ($protected-eq(($raw.ControlFlags-band[Security.AccessControl.ControlFlags]::DiscretionaryAclProtected)-ne0)) 'protected-bit-join'
+              $blocked=[Collections.Generic.List[string]]::new(5)
+              $ordinalAce=0
               foreach($ace in $raw.DiscretionaryAcl){
-                  Assert-C0Predicate ($ace -is [Security.AccessControl.CommonAce] -and !$ace.IsCallback -and
-                      $null -ne $ace.SecurityIdentifier -and $ace.AceQualifier -in @(
+                  Assert-C0Predicate ($ace-is[Security.AccessControl.CommonAce] -and !$ace.IsCallback -and
+                      $null-ne$ace.SecurityIdentifier -and $ace.AceQualifier-in@(
                           [Security.AccessControl.AceQualifier]::AccessAllowed,
                           [Security.AccessControl.AceQualifier]::AccessDenied)) 'classified-raw-ace'
-                  $allowed=($ace.AceQualifier -ne [Security.AccessControl.AceQualifier]::AccessAllowed -or
-                      $ace.SecurityIdentifier.Value -cin $trusted -or
-                      ([long]$ace.AccessMask -band 0x500d0156L) -eq 0)
-                  if(!$allowed){
-                      $fields=Get-C0DiagnosticFields $ace.SecurityIdentifier.Value ([int]$ace.AceFlags) `
-                          ([long]$ace.AccessMask -band 0x500d0156L) $depth $directory $aceOrdinal
-                      ++$blocked
-                      $otherFlags+=[int]$fields.otherFlags
-                      if($fields.inheritOnly -eq 1){
-                          ++$inheritOnly
-                          if($firstInherit -ceq ''){$firstInherit=Format-C0Diagnostic $fields}
-                      }else{
-                          ++$localAllow
-                          if($firstLocal -ceq ''){$firstLocal=Format-C0Diagnostic $fields}
-                      }
+                  $sidClass=Get-C0R2SidClass $ace.SecurityIdentifier.Value
+                  # Preserve the full unsigned bit pattern; AccessMask is signed Int32.
+                  $mask=[long][BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$ace.AccessMask),0)
+                  $allow=$ace.AceQualifier-eq[Security.AccessControl.AceQualifier]::AccessAllowed
+                  $class=Get-C0R2AceClass $Depth $Directory $Role $sidClass $allow ([int]$ace.AceFlags) $mask $ordinalAce
+                  if($class-cnotin@('DENY','TRUSTED','READ_ONLY')){
+                      Assert-C0Predicate ($blocked.Count-lt2 -and $class-cin@('ROOT_AU_IO','ROOT_AU_ADD_DIR',
+                          'PF_CREATOR_IO','DESC_CREATOR_IO','REF_CREATOR_IO')) 'blocked-roster'
+                      $blocked.Add($class)
                   }
-                  # The unchanged strict raw predicate is only classified here.
-                  # This failure-only actor never grants path or compiler authority.
-                  $aceOrdinal++
+                  ++$ordinalAce
               }
-              Assert-C0Predicate ($aceOrdinal -eq $raw.DiscretionaryAcl.Count -and
-                  (($inheritOnly -eq 0) -eq ($firstInherit -ceq '')) -and
-                  (($localAllow -eq 0) -eq ($firstLocal -ceq ''))) 'diagnostic-chain-first'
+              Assert-C0Predicate ($ordinalAce-eq$raw.DiscretionaryAcl.Count) 'ace-count-join'
+              [string[]]$blockedRows=$blocked.ToArray()
+              $profileClass=Get-C0R2Profile $Depth $Directory $Role $ownerClass $protected $ordinalAce $blockedRows
               $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($aclBody)).ToLowerInvariant()
-              Assert-C0Predicate (Test-C0StampEqual $before (Get-C0Stamp $item $path $directory)) 'acl-stamp-repeat'
+              Assert-C0Predicate (Test-C0StampEqual $before (Get-C0Stamp $item $Path $Directory)) 'acl-stamp-repeat'
               $before.Add('owner',$ownerClass)
               $before.Add('aclSha256',$digest)
-              $before.Add('aclProtected',[bool]$acl.AreAccessRulesProtected)
-              $before.Add('rawAceCount',[int]$raw.DiscretionaryAcl.Count)
-              $before.Add('blocked',$blocked)
-              $before.Add('inheritOnly',$inheritOnly)
-              $before.Add('localAllow',$localAllow)
-              $before.Add('otherFlags',$otherFlags)
-              $before.Add('firstInherit',$firstInherit)
-              $before.Add('firstLocal',$firstLocal)
-              $before.Add('summary',(Format-C0ChainSummary $depth $directory $ownerClass `
-                  ([bool]$acl.AreAccessRulesProtected) ([int]$raw.DiscretionaryAcl.Count) $blocked $inheritOnly $localAllow $otherFlags))
+              $before.Add('aclProtected',$protected)
+              $before.Add('rawAceCount',$ordinalAce)
+              $before.Add('blockedCount',$blocked.Count)
+              $before.Add('blockedWire',[string]::Join('|',$blocked.ToArray()))
+              $before.Add('profile',$profileClass)
               return $before
           }
-          function Test-C0MarkEqual($a,$b) {
-              foreach($key in @('attributes','bytes','creation','modified','owner','aclSha256','aclProtected','rawAceCount',
-                  'blocked','inheritOnly','localAllow','otherFlags','firstInherit','firstLocal','summary')){
-                  if($a[$key] -cne $b[$key]){return $false}
+          function Test-C0R2MarkEqual($A,$B) {
+              foreach($key in @('attributes','bytes','creation','modified','owner','aclSha256','aclProtected',
+                  'rawAceCount','blockedCount','blockedWire','profile')){
+                  if($A[$key]-cne$B[$key]){return $false}
               }
               return $true
           }
-          function Set-C0ChainRow([int]$Depth,$Value) {
-              Assert-C0Predicate ($Depth -ge 0 -and $Depth -lt 5 -and $null -ne $Value -and
-                  $script:chainRows.Count -eq 5 -and $script:chainPass -in @(0,1)) 'diagnostic-chain-slot'
-              if($script:chainPass -eq 0){
-                  Assert-C0Predicate ($null -eq $script:chainRows[$Depth]) 'diagnostic-chain-duplicate'
-                  $script:chainRows[$Depth]=$Value
-              }else{
-                  Assert-C0Predicate ($null -ne $script:chainRows[$Depth] -and
-                      (Test-C0MarkEqual $script:chainRows[$Depth] $Value)) 'diagnostic-chain-repeat'
-              }
-          }
-          function Get-C0PathClass([string]$path) {
+          function Get-C0R2Presence([string]$Path,[bool]$Directory) {
               Assert-C0Time
-              Assert-C0Predicate ([IO.Path]::IsPathFullyQualified($path) -and [IO.Path]::GetFullPath($path) -ceq $path -and
-                  $path.StartsWith($root+'\',[StringComparison]::Ordinal) -and
-                  $path -ceq ($root+'\pwsh.exe')) 'fixed-role-path'
-              $chain=[Collections.Generic.List[string]]::new()
-              $parent=[IO.Directory]::GetParent($path)
-              while($null -ne $parent) {
-                  Assert-C0Predicate ($chain.Count -lt 16) 'ancestor-depth'
-                  $chain.Add($parent.FullName);$parent=$parent.Parent
-              }
-              Assert-C0Predicate ($chain.Count -eq 4) 'diagnostic-ancestor-count'
-              for($i=$chain.Count-1;$i -ge 0;$i--) {
-                  $p=$chain[$i]
-                  try{$attr=[IO.File]::GetAttributes($p)}
-                  catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
-                  catch [IO.FileNotFoundException]{return 'ABSENT_ANCESTOR'}
-                  Assert-C0Predicate (Test-C0Attribute ([int]$attr) $true) 'ordinary-ancestor'
-                  $depth=$chain.Count-1-$i
-                  $m=Get-C0Mark $p $true $depth
-                  Set-C0ChainRow $depth $m
-              }
-              try{$attr=[IO.File]::GetAttributes($path)}
-              catch [IO.FileNotFoundException]{return 'ABSENT_LEAF'}
+              try{$attr=[IO.File]::GetAttributes($Path)}
               catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
-              Assert-C0Predicate (Test-C0Attribute ([int]$attr) $false) 'ordinary-leaf'
-              $leaf=Get-C0Mark $path $false $chain.Count
-              Set-C0ChainRow $chain.Count $leaf
-              return 'ORDINARY_FILE'
+              catch [IO.FileNotFoundException]{return 'ABSENT_LEAF'}
+              Assert-C0Predicate (Test-C0Attribute ([int]$attr) $Directory) 'ordinary-role-attribute'
+              return 'PRESENT'
+          }
+          function Get-C0R2RolePath($Entry) {
+              Assert-C0Predicate ($Entry.relative-is[string] -and
+                  $Entry.relative-cmatch'\A(?:ref\\)?[A-Za-z0-9._-]+\z' -and
+                  $Entry.relative-cnotmatch'(?:\A|\\)(?:\.|\.\.)\z') 'fixed-role-order'
+              $path=[IO.Path]::Combine($root,$Entry.relative)
+              Assert-C0Predicate ([IO.Path]::IsPathFullyQualified($path) -and [IO.Path]::GetFullPath($path)-ceq$path -and
+                  $path.StartsWith($root+'\',[StringComparison]::Ordinal)) 'fixed-role-path'
+              return $path
           }
           function Format-C0Number([long]$value) {
               return $value.ToString([Globalization.CultureInfo]::InvariantCulture)
@@ -321,49 +306,181 @@ jobs:
               $c=[IO.DriveInfo]::new('C:\')
               Assert-C0Predicate ($c.IsReady -and $c.DriveType -eq [IO.DriveType]::Fixed -and
                   $c.DriveFormat -cin @('NTFS','ReFS')) 'fixed-volume'
-              # Exactly two named metadata views of the fixed four ancestors and leaf.
-              # No stock leaf body is opened, irrespective of diagnostic classification.
-              $phase='path'
-              $ordinal=0
-              for($round=0;$round -lt 2;++$round){
-                  $script:chainPass=$round
-                  $class=Get-C0PathClass ($root+'\pwsh.exe')
-                  Assert-C0Predicate ($class -ceq 'ORDINARY_FILE') 'diagnostic-path-absent'
+              # Only existing fixed named metadata. No file stream or stock body.
+              $phase='roster'
+              $roles=@(
+                  @{ordinal=0;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='pwsh.exe';required=$true},
+                  @{ordinal=1;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='pwsh.dll';required=$true},
+                  @{ordinal=2;kind='CONFIG_METADATA_ONLY';relative='pwsh.deps.json';required=$true},
+                  @{ordinal=3;kind='CONFIG_METADATA_ONLY';relative='pwsh.runtimeconfig.json';required=$true},
+                  @{ordinal=4;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Management.Automation.dll';required=$true},
+                  @{ordinal=5;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='Microsoft.PowerShell.Commands.Utility.dll';required=$true},
+                  @{ordinal=6;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='Microsoft.CodeAnalysis.dll';required=$true},
+                  @{ordinal=7;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='Microsoft.CodeAnalysis.CSharp.dll';required=$true},
+                  @{ordinal=8;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='hostfxr.dll';required=$false},
+                  @{ordinal=9;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='hostpolicy.dll';required=$false},
+                  @{ordinal=10;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='coreclr.dll';required=$false},
+                  @{ordinal=11;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='clrjit.dll';required=$false},
+                  @{ordinal=12;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Private.CoreLib.dll';required=$false},
+                  @{ordinal=13;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Runtime.dll';required=$false},
+                  @{ordinal=14;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Collections.dll';required=$false},
+                  @{ordinal=15;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Collections.Immutable.dll';required=$false},
+                  @{ordinal=16;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Reflection.Metadata.dll';required=$false},
+                  @{ordinal=17;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Memory.dll';required=$false},
+                  @{ordinal=18;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Buffers.dll';required=$false},
+                  @{ordinal=19;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Runtime.CompilerServices.Unsafe.dll';
+                      required=$false},
+                  @{ordinal=20;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Numerics.Vectors.dll';required=$false},
+                  @{ordinal=21;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Text.Encoding.CodePages.dll';required=$false},
+                  @{ordinal=22;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Threading.Tasks.Extensions.dll';required=$false},
+                  @{ordinal=23;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Runtime.InteropServices.dll';required=$false},
+                  @{ordinal=24;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Security.Cryptography.dll';required=$false},
+                  @{ordinal=25;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.IO.FileSystem.dll';required=$false},
+                  @{ordinal=26;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Console.dll';required=$false},
+                  @{ordinal=27;kind='TERMS_METADATA_ONLY';relative='LICENSE.txt';required=$false},
+                  @{ordinal=28;kind='TERMS_METADATA_ONLY';relative='ThirdPartyNotices.txt';required=$false},
+                  @{ordinal=29;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Runtime.dll';required=$false},
+                  @{ordinal=30;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Collections.dll';required=$false},
+                  @{ordinal=31;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Console.dll';required=$false},
+                  @{ordinal=32;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Diagnostics.Tools.dll';required=$false},
+                  @{ordinal=33;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Diagnostics.TraceSource.dll';required=$false},
+                  @{ordinal=34;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Runtime.Extensions.dll';required=$false},
+                  @{ordinal=35;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Runtime.InteropServices.dll';required=$false},
+                  @{ordinal=36;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Memory.dll';required=$false},
+                  @{ordinal=37;kind='REFERENCE_METADATA_ONLY';relative='ref\System.IO.dll';required=$false},
+                  @{ordinal=38;kind='REFERENCE_METADATA_ONLY';relative='ref\System.IO.FileSystem.dll';required=$false},
+                  @{ordinal=39;kind='REFERENCE_METADATA_ONLY';relative='ref\System.IO.FileSystem.Primitives.dll';required=$false},
+                  @{ordinal=40;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Security.Cryptography.dll';required=$false},
+                  @{ordinal=41;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Security.Cryptography.Algorithms.dll';required=$false},
+                  @{ordinal=42;kind='REFERENCE_METADATA_ONLY';relative='ref\Microsoft.Win32.Primitives.dll';required=$false},
+                  @{ordinal=43;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Threading.dll';required=$false},
+                  @{ordinal=44;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Text.Encoding.dll';required=$false},
+                  @{ordinal=45;kind='REFERENCE_METADATA_ONLY';relative='ref\mscorlib.dll';required=$false},
+                  @{ordinal=46;kind='REFERENCE_METADATA_ONLY';relative='ref\netstandard.dll';required=$false}
+              )
+              Assert-C0Predicate ($roles.Count-eq47) 'role-count'
+              $roleNames=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+              $rolePaths=[string[]]::new(47)
+              for($i=0;$i-lt47;++$i){
+                  $entry=$roles[$i]
+                  $ordinal=$i
+                  Assert-C0Predicate ($entry.ordinal-is[int] -and $entry.ordinal-eq$i -and
+                      $entry.required-is[bool] -and $entry.required-eq($i-lt8) -and
+                      $entry.kind-cin@('IMPLEMENTATION_OR_HOST_NOMINAL','CONFIG_METADATA_ONLY',
+                          'TERMS_METADATA_ONLY','REFERENCE_METADATA_ONLY') -and
+                      ($entry.kind-ceq'REFERENCE_METADATA_ONLY')-eq($i-ge29) -and
+                      $entry.relative.StartsWith('ref\',[StringComparison]::Ordinal)-eq($i-ge29) -and
+                      $roleNames.Add($entry.relative)) 'fixed-role-order'
+                  $rolePaths[$i]=Get-C0R2RolePath $entry
               }
-              $lines=[Collections.Generic.List[string]]::new(16)
-              $rawTotal=0
-              $blockedTotal=0
-              $inheritTotal=0
-              $localTotal=0
-              $otherTotal=0
-              for($depth=0;$depth -lt 5;++$depth){
-                  $row=$script:chainRows[$depth]
-                  Assert-C0Predicate ($null -ne $row) 'diagnostic-chain-incomplete'
-                  $lines.Add($row.summary)
-                  if($row.firstInherit -cne ''){$lines.Add($row.firstInherit)}
-                  if($row.firstLocal -cne ''){$lines.Add($row.firstLocal)}
-                  $rawTotal+=[int]$row.rawAceCount
-                  $blockedTotal+=[int]$row.blocked
-                  $inheritTotal+=[int]$row.inheritOnly
-                  $localTotal+=[int]$row.localAllow
-                  $otherTotal+=[int]$row.otherFlags
+              $ancestors=@('C:\','C:\Program Files','C:\Program Files\PowerShell',$root)
+              $refPath=$root+'\ref'
+              $ancestorRows=[object[]]::new(4)
+              $roleRows=[object[]]::new(47)
+              $refState=$null;$refMark=$null
+              [long]$total=0
+              $present=0;$missing=0
+              for($round=0;$round-lt2;++$round){
+                  $phase='ancestor';$ordinal=-1
+                  for($depth=0;$depth-lt4;++$depth){
+                      $depthNow=$depth
+                      $p=$ancestors[$depth]
+                      Assert-C0Predicate ([IO.Path]::IsPathFullyQualified($p) -and [IO.Path]::GetFullPath($p)-ceq$p) 'fixed-ancestor-path'
+                      $m=Get-C0R2Mark $p $true $depth -1
+                      if($round-eq0){$ancestorRows[$depth]=$m}
+                      else{Assert-C0Predicate (Test-C0R2MarkEqual $ancestorRows[$depth] $m) 'ancestor-repeat'}
+                  }
+                  $phase='reference-dir';$ordinal=-2;$depthNow=4
+                  $observed=Get-C0R2Presence $refPath $true
+                  Assert-C0Predicate ($observed-cin@('PRESENT','ABSENT_LEAF','ABSENT_ANCESTOR')) 'reference-dir-state'
+                  $rmark=$null
+                  if($observed-ceq'PRESENT'){$rmark=Get-C0R2Mark $refPath $true 4 -2}
+                  if($round-eq0){$refState=$observed;$refMark=$rmark}
+                  else{
+                      Assert-C0Predicate ($refState-ceq$observed) 'reference-dir-repeat'
+                      if($observed-ceq'PRESENT'){
+                          Assert-C0Predicate (Test-C0R2MarkEqual $refMark $rmark) 'reference-dir-repeat'
+                      }
+                  }
+                  $phase='role-metadata'
+                  for($i=0;$i-lt47;++$i){
+                      $ordinal=$i
+                      $depthNow=if($i-lt29){4}else{5}
+                      $entry=$roles[$i];$path=$rolePaths[$i]
+                      $state=if($i-ge29 -and $refState-cne'PRESENT'){'ABSENT_ANCESTOR'}
+                          else{Get-C0R2Presence $path $false}
+                      Assert-C0Predicate ($state-cin@('PRESENT','ABSENT_LEAF','ABSENT_ANCESTOR') -and
+                          ($state-cne'ABSENT_ANCESTOR' -or ($i-ge29 -and $refState-cne'PRESENT'))) 'role-presence'
+                      $mark=$null
+                      if($state-ceq'PRESENT'){
+                          $mark=Get-C0R2Mark $path $false $depthNow $i
+                          Assert-C0Predicate ($mark.bytes-ge1L -and $mark.bytes-le67108864L) 'metadata-extent'
+                      }else{
+                          Assert-C0Predicate (!$entry.required) 'mandatory-role-absent'
+                      }
+                      if($round-eq0){
+                          if($state-ceq'PRESENT'){
+                              Assert-C0Predicate ($mark.bytes-le268435456L-$total) 'metadata-total'
+                              $total+=[long]$mark.bytes;$present++
+                          }else{$missing++}
+                          $roleRows[$i]=[ordered]@{state=$state;mark=$mark}
+                      }else{
+                          $prior=$roleRows[$i]
+                          Assert-C0Predicate ($null-ne$prior -and $prior.state-ceq$state) 'role-presence-repeat'
+                          if($state-ceq'PRESENT'){
+                              Assert-C0Predicate (Test-C0R2MarkEqual $prior.mark $mark) 'role-mark-repeat'
+                          }
+                      }
+                  }
               }
-              Assert-C0Predicate ($lines.Count -ge 5 -and $lines.Count -le 15 -and
-                  $rawTotal -ge 5 -and $rawTotal -le 640 -and $blockedTotal -ge 0 -and
-                  $blockedTotal -le $rawTotal -and ($inheritTotal+$localTotal) -eq $blockedTotal -and
-                  $otherTotal -ge 0 -and $otherTotal -le $blockedTotal) 'diagnostic-chain-total'
-              $lines.Add('FLITZ_ROSLYN_C0_CHAIN_OBSERVED roles=5 repeats=2 rawAce='+(Format-C0Number $rawTotal)+
-                  ' blockedAllow='+(Format-C0Number $blockedTotal)+' inheritOnly='+(Format-C0Number $inheritTotal)+
-                  ' localAllow='+(Format-C0Number $localTotal)+' blockedOtherFlags='+(Format-C0Number $otherTotal)+
-                  ' namedRepeat=YES effectiveAccess=NO body=NO compiler=NO loader=NO successor=NO')
-              Assert-C0Predicate ($lines.Count -le 16 -and $lines[$lines.Count-1].Length -le 320 -and
-                  $lines[$lines.Count-1] -cmatch '\A[ -~]+\z') 'diagnostic-chain-output'
+              $phase='receipt';$ordinal=-1;$depthNow=-1
+              Assert-C0Time
+              Assert-C0Predicate ($present-ge8 -and $present-le47 -and $missing-ge0 -and $missing-le39 -and
+                  $present+$missing-eq47 -and $total-ge8L -and $total-le268435456L -and
+                  $roleNames.Count-eq47 -and $null-ne$refState) 'metadata-receipt-count'
+              $lines=[Collections.Generic.List[string]]::new(53)
+              for($depth=0;$depth-lt4;++$depth){
+                  $m=$ancestorRows[$depth]
+                  Assert-C0Predicate ($null-ne$m) 'ancestor-receipt'
+                  $lines.Add('FLITZ_ROSLYN_C0_R2_ANCESTOR depth='+(Format-C0Number $depth)+
+                      ' owner='+$m.owner+' protected='+[int]$m.aclProtected+
+                      ' rawAce='+(Format-C0Number $m.rawAceCount)+' blockedAllow='+(Format-C0Number $m.blockedCount)+
+                      ' profile='+$m.profile+' namedRepeat=2 effectiveAccess=NO body=NO')
+              }
+              $refLine='FLITZ_ROSLYN_C0_R2_REFERENCE_DIR state='+$refState
+              if($refState-ceq'PRESENT'){
+                  Assert-C0Predicate ($null-ne$refMark) 'reference-dir-receipt'
+                  $refLine+=' owner='+$refMark.owner+' protected='+[int]$refMark.aclProtected+
+                      ' rawAce='+(Format-C0Number $refMark.rawAceCount)+' blockedAllow='+(Format-C0Number $refMark.blockedCount)
+              }
+              $lines.Add($refLine+' namedRepeat=2 effectiveAccess=NO body=NO')
+              for($i=0;$i-lt47;++$i){
+                  $entry=$roles[$i];$row=$roleRows[$i]
+                  Assert-C0Predicate ($null-ne$row) 'role-receipt'
+                  $line='FLITZ_ROSLYN_C0_R2_ROLE ordinal='+(Format-C0Number $i)+
+                      ' kind='+$entry.kind+' required='+[int]$entry.required+' state='+$row.state
+                  if($row.state-ceq'PRESENT'){
+                      $m=$row.mark
+                      Assert-C0Predicate ($null-ne$m -and $m.profile-ceq'LEAF_METADATA_ONLY' -and
+                          $m.bytes-ge1L -and $m.bytes-le67108864L -and $m.blockedCount-eq0) 'role-receipt'
+                      $line+=' bytes='+(Format-C0Number $m.bytes)+' attributes='+(Format-C0Number $m.attributes)+
+                          ' owner='+$m.owner+' protected='+[int]$m.aclProtected+
+                          ' rawAce='+(Format-C0Number $m.rawAceCount)+' blockedAllow=0'
+                  }
+                  $lines.Add($line+' namedRepeat=2 effectiveAccess=NO body=NO')
+              }
+              $lines.Add('FLITZ_ROSLYN_C0_R2_METADATA_OBSERVED roles=47 mandatory=8 present='+(Format-C0Number $present)+
+                  ' optionalAbsent='+(Format-C0Number $missing)+' bytes='+(Format-C0Number $total)+
+                  ' ancestors=4 namedRepeat=2 fileId=UNASSESSED hardlinks=UNASSESSED effectiveAccess=NO'+
+                  ' signature=UNASSESSED rights=UNASSESSED body=NO compiler=NO loader=NO successor=NO')
+              Assert-C0Predicate ($lines.Count-eq53) 'metadata-output-count'
+              foreach($line in $lines){Assert-C0Predicate ($line.Length-ge1 -and $line.Length-le512 -and $line-cmatch'\A[ -~]+\z') 'metadata-output-line'}
               $script:chainOutput=$lines.ToArray()
               $script:chainComplete=$true
-              Assert-C0Predicate $false 'diagnostic-chain-observed'
+              Assert-C0Predicate $false 'metadata-roster-observed'
           }catch{
               $result='FLITZ_ROSLYN_C0 HOLD phase='+$phase+' ordinal='+(Format-C0Number $ordinal)+
-                  ' predicate='+$script:predicate+' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
+                  ' depth='+(Format-C0Number $depthNow)+' predicate='+$script:predicate+' body=NO compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
           }finally{
               try{
                   if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
@@ -371,12 +488,12 @@ jobs:
               }catch{
                   $script:chainComplete=$false
                   $script:chainOutput=$null
-                  $result='FLITZ_ROSLYN_C0 HOLD phase=restore ordinal=-1 predicate=autoload-restore'+
-                      ' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
+                  $result='FLITZ_ROSLYN_C0 HOLD phase=restore ordinal=-1 depth=-1 predicate=autoload-restore'+
+                      ' body=NO compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
               }
           }
-          if($script:chainComplete -and $script:predicate -ceq 'diagnostic-chain-observed' -and
-              $null -ne $script:chainOutput -and $script:chainOutput.Count -le 16){
+          if($script:chainComplete -and $script:predicate -ceq 'metadata-roster-observed' -and
+              $null -ne $script:chainOutput -and $script:chainOutput.Count -eq 53){
               foreach($line in $script:chainOutput){[Console]::WriteLine($line)}
           }
           [Console]::WriteLine($result)
