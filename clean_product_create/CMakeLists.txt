@@ -44,11 +44,13 @@ add_executable(flitzzip_clean_create_native_shape_contract
 target_link_libraries(flitzzip_clean_create_native_shape_contract PRIVATE
   flitzzip_clean_create_controller)
 add_executable(flitzzip_clean_create_win32_records_contract
-  flzip_raw_create_win32_records_contract.cpp flzip_raw_create_win32_records.hpp)
+  flzip_raw_create_win32_records_contract.cpp
+  flzip_raw_create_win32_records.hpp)
 target_link_libraries(flitzzip_clean_create_win32_records_contract PRIVATE
   flitzzip_clean_create_raw_multi)
 add_executable(flitzzip_clean_create_win32_owner_policy_contract
-  flzip_raw_create_win32_owner_policy_contract.cpp flzip_raw_create_win32_owner_policy.hpp)
+  flzip_raw_create_win32_owner_policy_contract.cpp
+  flzip_raw_create_win32_owner_policy.hpp)
 target_link_libraries(flitzzip_clean_create_win32_owner_policy_contract PRIVATE
   flitzzip_clean_create_raw_multi)
 # The Windows transport source and compile-only contract remain inert here.
