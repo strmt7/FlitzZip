@@ -1,0 +1,273 @@
+{
+  "schema": "flitz.mandatory-development-tools/1",
+  "scope": "Development-only source provenance and mandatory routing intent shared byte-identically across FlitzZip, FlitzFS and FlitzRAM. Not installed software, an execution authorization, a tool receipt, a product dependency or a Store criterion.",
+  "policy": {
+    "mandatoryWhenRelevant": true,
+    "zeroMandatoryFees": true,
+    "preserveExistingTools": true,
+    "externalPaidApi": false,
+    "automaticAcquisition": false,
+    "thirdPartyBinaryRedistribution": false,
+    "productEmbedding": false,
+    "hostConfigurationMutation": false,
+    "credentials": false,
+    "actualQualification": "SEPARATE_EXACT_RECEIPT_REQUIRED",
+    "fallback": "TYPED_HOLD_WITH_INDEPENDENT_PRIMARY_SOURCE_OR_BOUNDED_LOCAL_READ",
+    "securityStore": "PRESERVE_ALL_EXISTING_SCANNERS_AND_STORE_GATES"
+  },
+  "roles": [
+    {
+      "id": "CAVEMAN_TEXT",
+      "purpose": "TECHNICAL_COMPACTION",
+      "version": "5.1.0",
+      "route": "TEXT_ONLY_LOCAL_ADAPTED_RULE",
+      "latestReference": {
+        "repository": "JuliusBrussee/caveman",
+        "tag": "v5.1.0",
+        "commit": "35c0b3066f039a5e49f07faec2585270da15e37f",
+        "files": [
+          {
+            "path": "LICENSE",
+            "bytes": 11358,
+            "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+            "git1": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+            "git256": "81fbaf6d7a24a013d2c8588c428e559917d23403cf3de65ead263df54b05b851"
+          },
+          {
+            "path": "LICENSE-MIT",
+            "bytes": 1071,
+            "sha256": "5eb826cd03151bcc7cce3f80d40e87733237fedfc6c36d6908aca5fd650a0bdb",
+            "git1": "d8c0ee8a752aeb14ee42044c3238e191f7571ac6",
+            "git256": "6845ba169f5bc30254e6277357cabac2b07f6f21e8c87f15fef3b26e43f82c5c"
+          },
+          {
+            "path": "LICENSING.md",
+            "bytes": 3850,
+            "sha256": "a6ba0a54e02dad038d8d03272106565e9ee7dd0549b70b9bea35e61be8c410ae",
+            "git1": "c942a78b5218a087513d246fdd79a54467cbdd9a",
+            "git256": "c4c0e4cfd0f079ecadb74f42055090644a3a6065647eaa85831d48cd2d170e20"
+          },
+          {
+            "path": "NOTICE",
+            "bytes": 2456,
+            "sha256": "14a6f7ba4406a876c904dd2a167cd4f05d348cb3e53af2a3c5164b724ba7c129",
+            "git1": "facca3ea671d88d314156d4db7fbe536694948fa",
+            "git256": "549389daa2ae51d047eea89e5d8649c63a92558745e7494ff7c4ebda19f2f730"
+          },
+          {
+            "path": "skills/caveman/SKILL.md",
+            "bytes": 4678,
+            "sha256": "415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b",
+            "git1": "9a94044529e5ee1576361c891b4a271504518e6f",
+            "git256": "18ea6614bd842c2c7f4e00b56bef17313d99cedd79f9cdd5c6654729ff7dc4b5"
+          }
+        ]
+      },
+      "license": "Apache-2.0 current released first-party source; earlier MIT rights and notices retained, third-party and trademarks separately scoped.",
+      "existing": "Retain existing local adapted prompt-only rule and historical MIT notice. Original shared policy preserves technical facts, safety checks, full source review, user language and communication preference. No hooks, proxy, installer, binary, runtime optimizer or Cloud service.",
+      "state": "SOURCE_REFERENCE_ONLY"
+    },
+    {
+      "id": "COCOINDEX_LOCAL",
+      "purpose": "BROAD_CODE_SEARCH",
+      "version": "0.2.45",
+      "route": "LOCAL_CPU_EXTERNAL_MIRROR",
+      "upstream": {
+        "repository": "cocoindex-io/cocoindex-code",
+        "tag": "v0.2.45",
+        "commit": "732b930dd672e03823d6c7123fab5781051a814a",
+        "files": [
+          {
+            "path": "LICENSE",
+            "bytes": 11343,
+            "sha256": "5e8c0ba20456f84943cba547175e212962117b43ad1b20c877aa983429eb256c",
+            "git1": "748584242d202bb7aa5f3ca53d6a4baef81dc4c1",
+            "git256": "bd6d27b903540ed9ed0c8403f0573aa1ff7eee77ee7fe4013d5500d98c86e6b2"
+          },
+          {
+            "path": "pyproject.toml",
+            "bytes": 3421,
+            "sha256": "4d18cef67eb1cffea2a9c229f678c03533569ecad77b01438159a55345aa75e3",
+            "git1": "204cd989a452507ba2c3d31541779602f79a70f9",
+            "git256": "79e9b06fb6b233be9ef012c9357fc5220c184b54114a0096481bc3ccf5856942"
+          }
+        ]
+      },
+      "releasedArtifacts": [
+        {
+          "name": "cocoindex_code-0.2.45-py3-none-any.whl",
+          "bytes": 103009,
+          "sha256": "f94bd956c70696d34be6f12aad5a9472d25728c17f2894951b52fdc681084285"
+        },
+        {
+          "name": "cocoindex_code-0.2.45.tar.gz",
+          "bytes": 106204,
+          "sha256": "b6f6ad4ab0953fef7a068d7be0c8b2179971fad54a7e8f5c824f1a19bb11286e"
+        }
+      ],
+      "license": "Apache-2.0 first-party source; full dependency/model/redistribution rights not established.",
+      "model": {
+        "identifier": "Snowflake/snowflake-arctic-embed-xs",
+        "provider": "sentence-transformers",
+        "device": "cpu",
+        "revision": "d8c86521100d3556476a063fc2342036d45c106f",
+        "revisionSource": "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/commit/d8c86521100d3556476a063fc2342036d45c106f",
+        "publisherLicense": {
+          "name": "Apache-2.0",
+          "source": "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/blob/d8c86521100d3556476a063fc2342036d45c106f/README.md",
+          "statement": "Publisher states released models may be used commercially without charge; full selected artifact rights, dependent model history and runtime closure remain unassessed."
+        },
+        "publisherWeightPointer": {
+          "path": "model.safetensors",
+          "bytes": 90272656,
+          "sha256": "ee789e0b1d6ecbbd5ce37b474af556cc1a1319cee4417d9e3b11f82e90300706",
+          "xetHash": "79e13893e69f826e4e6548e3cff7a595136bded9d2588c02846e89135919ffa2",
+          "source": "https://huggingface.co/Snowflake/snowflake-arctic-embed-xs/raw/d8c86521100d3556476a063fc2342036d45c106f/model.safetensors",
+          "bodyAcquired": false
+        },
+        "publisherModelShape": {
+          "architecture": "BertModel",
+          "embeddingDimension": 384,
+          "layers": 6,
+          "maxSequenceLength": 512,
+          "pooling": "CLS",
+          "normalize": "L2",
+          "modulePlan": [
+            "Transformer",
+            "1_Pooling",
+            "2_Normalize"
+          ],
+          "sourceScope": "Publisher rendered immutable config/modules/Pooling metadata only; no model execution. Normalize directory absent from displayed tree; current pinned sentence-transformers 6.2.0 source permits missing config default, actual local loader pending."
+        },
+        "publisherMetadataPaths": {
+          "smallRenderedRawExactExtent": [
+            {
+              "path": "config.json",
+              "bytes": 737,
+              "renderedTextSHA256": "d7d071046ab952af96b7abad788db7ab3fc997b465e1b9914ff39707092254ec",
+              "heldBodyVerified": false
+            },
+            {
+              "path": "config_sentence_transformers.json",
+              "bytes": 252,
+              "renderedTextSHA256": "26a4caecbc808973e5b3b3a04484db1389078b0458254e4dd617ff361e2f378a",
+              "heldBodyVerified": false
+            },
+            {
+              "path": "sentence_bert_config.json",
+              "bytes": 107,
+              "renderedTextSHA256": "4dfc17a899f3ea25b5c8e9034a1d0d9ebd96eca0868b015a89d1d748c38e4b2f",
+              "heldBodyVerified": false
+            },
+            {
+              "path": "modules.json",
+              "bytes": 349,
+              "renderedTextSHA256": "84e40c8e006c9b1d6c122e02cba9b02458120b5fb0c87b746c41e0207cf642cf",
+              "heldBodyVerified": false
+            },
+            {
+              "path": "1_Pooling/config.json",
+              "bytes": 296,
+              "renderedTextSHA256": "83eeb6d0c128b377a452f121f8c5a19bbbf9322092a87b856ef782f4ad2326b9",
+              "heldBodyVerified": false
+            },
+            {
+              "path": "special_tokens_map.json",
+              "bytes": 695,
+              "renderedTextSHA256": "5d5b662e421ea9fac075174bb0688ee0d9431699900b90662acd44b2a350503a",
+              "heldBodyVerified": false
+            }
+          ],
+          "otherListed": [
+            "tokenizer_config.json",
+            "tokenizer.json",
+            "vocab.txt"
+          ],
+          "tokenizerConfig": "Publisher rendered BertTokenizer, model_max_length512, special IDs0,100,101,102,103; exact byte extent/native OID unassessed.",
+          "tokenizerBodyPins": "UNASSESSED",
+          "allOtherRequiredClosure": "UNASSESSED"
+        },
+        "bodyPins": "UNASSESSED",
+        "licenseClosure": "UNASSESSED"
+      },
+      "existing": "Use only an independently qualified local CPU external mirror scoped to exact owned Git-visible source. No remote embedding, paid model, API keys, telemetry, cross-repository index, hidden source, or search-result authority. Independently re-read exact source before mutation.",
+      "state": "SOURCE_REFERENCE_ONLY"
+    },
+    {
+      "id": "CRAWL4AI_LOCAL",
+      "purpose": "PUBLIC_WEB_RESEARCH",
+      "version": "0.9.5+flitzzip.portable2",
+      "route": "SELF_HOSTED_PUBLIC_READ_ONLY",
+      "activeReference": {
+        "upstream": {
+          "repository": "unclecode/crawl4ai",
+          "tag": "v0.9.5",
+          "commit": "838869bdda93f25e6d50b3f50ae9577d9b19a586",
+          "files": [
+            {
+              "path": "LICENSE",
+              "bytes": 9998,
+              "sha256": "193fe32704bee15cd74f5153e569cdf830e26445e19798a55daee32da40758aa",
+              "git1": "ade44a7824869fe57a3dfa98ad4b7ffb764c3cb0",
+              "git256": "9aa240bdbc532a360f1826d86bab8ba964103747ca33fb878b3fe9d1c9f11260"
+            },
+            {
+              "path": "pyproject.toml",
+              "bytes": 2510,
+              "sha256": "eb91415ecd274425525ad815fec168c18ecd4524e23e00b45925ff0aa2489663",
+              "git1": "f93d1068015e75d9ae5ba30e51f96b16dfdf237a",
+              "git256": "9c754dd5a704de4e442b1519e0e7ee0a50c78d0cfe2a7af871258dd1b155781f"
+            }
+          ]
+        },
+        "sourceArchive": {
+          "bytes": 577411,
+          "sha256": "84fa6f4970fbb086a68893c9fb18605a93fcd609c72bee6fbb1d2715924afbff"
+        },
+        "sourceBuiltWheel": {
+          "name": "crawl4ai-0.9.5+flitzzip.portable2-py3-none-any.whl",
+          "sha256": "b06716d8a47fb17286f50b3434de38443369ab323dfb9df43cab0bf20cfa3393"
+        },
+        "state": "EXISTING_PIN_NOT_ACTUAL_AUTHORITY"
+      },
+      "prospective": {
+        "upstream": {
+          "repository": "unclecode/crawl4ai",
+          "tag": "v0.9.7",
+          "commit": "2bcbc0d03bbe6c5be99212f5eba4b24e98e83068",
+          "files": [
+            {
+              "path": "LICENSE",
+              "bytes": 9998,
+              "sha256": "193fe32704bee15cd74f5153e569cdf830e26445e19798a55daee32da40758aa",
+              "git1": "ade44a7824869fe57a3dfa98ad4b7ffb764c3cb0",
+              "git256": "9aa240bdbc532a360f1826d86bab8ba964103747ca33fb878b3fe9d1c9f11260"
+            },
+            {
+              "path": "pyproject.toml",
+              "bytes": 2716,
+              "sha256": "b0b1a453942c469a7caee895718d5b0ad1056826e6a7e566f2cf8bb5b5405c39",
+              "git1": "bee42353889cf292a33a0f82693579fed65b420a",
+              "git256": "045b37935c936e36d659e25158130bf36079dddcd7f15715c88cb2e747e8e07d"
+            }
+          ]
+        },
+        "version": "0.9.7+flitzzip.portable3",
+        "sourceArchive": {
+          "bytes": 623274,
+          "sha256": "ed392f4e3295b9f966d1b1e64a6d71b576c40fa2efd25d535c71ef417347714d"
+        },
+        "sourceBuiltWheel": {
+          "name": "crawl4ai-0.9.7+flitzzip.portable3-py3-none-any.whl",
+          "bytes": 2038284,
+          "sha256": "040ad7678365b3703f9ab39fd2b44dd9b7fcfcd22b761a93fad0f30b9e1dfd8e"
+        },
+        "isolatedLockSha256": "6e9c102e2edbc8e83aba1ba761cad7c7c21572ba73ca33313b302965a55a7f64",
+        "state": "INACTIVE_PROSPECTIVE_SOURCE_ONLY"
+      },
+      "license": "Apache-2.0 source and exact notices, attribution and modified portable build separate. No distribution or rights inference from source pins.",
+      "existing": "Only exact locally qualified self-hosted public read-only route with no paid API or external service. Public primary sources, no signed-in/private pages, credentials, proxy or browser security changes. Source and receipt are separate; current active lock remains unchanged until actual candidate isolation and advisories pass. Preserve existing opener/source/license notices and no source-built wheel redistribution.",
+      "state": "SOURCE_REFERENCE_ONLY"
+    }
+  ]
+}
