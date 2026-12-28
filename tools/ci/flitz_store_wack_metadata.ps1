@@ -87,7 +87,7 @@ function Get-WackPeKind([byte[]]$b){
     if($machine-eq43620 -and $magic-eq523){return 'PE32_PLUS_ARM64'}
     return 'PE_OTHER_UNASSESSED'
 }
-function Get-WackRoleMetadata($r){
+function Get-WackRoleObservation($r){
     $before=Get-WackFileMark $r.path
     if(-not $before.present){return [ordered]@{role=$r.role;state='ABSENT_LEAF';bytes=0;sha256='NONE';pe='NONE'}}
     $stream=$null
@@ -169,7 +169,7 @@ try{
     }else{
         for($i=0;$i-lt$roles.Count;$i++){
             Gate ('PRE_ROLE_'+$i);$script:stage='ROLE'
-            $rows.Add((Get-WackRoleMetadata $roles[$i]))
+            $rows.Add((Get-WackRoleObservation $roles[$i]))
         }
     }
     $script:stage='POST_PARENT'
