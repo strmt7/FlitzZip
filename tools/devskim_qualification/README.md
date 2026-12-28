@@ -23,6 +23,7 @@ pinned canonical upstream Git blob. The public profiles stay readable and are
 not hidden from the normal scanner. No blanket review or policy exemption.
 
 Primary evidence:
+
 - [DevSkim exact source](https://github.com/microsoft/DevSkim/tree/ea92e6f3cc1a1482c39afbe2060aba7f77b74c48), including its [source license](https://github.com/microsoft/DevSkim/blob/ea92e6f3cc1a1482c39afbe2060aba7f77b74c48/LICENSE.txt) and [upstream third-party notice](https://github.com/microsoft/DevSkim/blob/ea92e6f3cc1a1482c39afbe2060aba7f77b74c48/NOTICE.txt).
 - [.NET 10.0.16 and SDK 10.0.405 security release](https://github.com/dotnet/core/blob/main/release-notes/10.0/10.0.16/10.0.16.md), [official release metadata](https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json), [official checksum inventory](https://builds.dotnet.microsoft.com/dotnet/checksums/10.0.16-sha.txt), [development licensing](https://dotnet.microsoft.com/en-us/platform/free) and [SDK MIT source notice](https://github.com/dotnet/sdk/blob/v10.0.405/LICENSE.TXT).
 - [SDK v10.0.405 apphost template selection and generation](https://github.com/dotnet/sdk/tree/v10.0.405/src/Cli/dotnet/ShellShim) and [runtime v10.0.16 host writer](https://github.com/dotnet/runtime/tree/v10.0.16/src/installer/managed/Microsoft.NET.HostModel/AppHost). The verifier only computes the expected Linux apphost bytes in memory and compares the genuine SDK-generated shim; it never edits the executable.

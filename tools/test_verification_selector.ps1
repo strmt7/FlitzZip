@@ -64,6 +64,11 @@ function Test-OwnedWorkflowPathFilter {
             if ($Path -cmatch '^([cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT])/') { return $true }
             continue
         }
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[cC][rR][eE][aA][tT][eE]/**'") {
+            if ($Path -cmatch '^([cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[cC][rR][eE][aA][tT][eE])/') { return $true }
+            continue
+        }
         Assert-Selector ($glob -notmatch '[!\[\]?]') "fixture reader supports only owned positive literal/star globs: $Workflow"
         if ($Path -clike $glob) { return $true }
     }
@@ -185,6 +190,11 @@ foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_ra
     Assert-Selector ($unknownClean.requiresClassificationReview -and
         $foreignClean -cin $unknownClean.unknownPaths -and -not $unknownClean.touchesCleanRawSeed) "Unreviewed clean source stays HOLD: $foreignClean"
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreignClean) "Unknown clean source must trigger classification HOLD: $foreignClean"
+}
+foreach ($nonCleanTrigger in @('Clean_Product_Creator/foreign.hpp', 'clean_product_creator/foreign.hpp',
+        'clean_product_create')) {
+    Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $nonCleanTrigger)) `
+        "Case trigger cannot admit a sibling or bare directory: $nonCleanTrigger"
 }
 $cleanExact = 'clean_product/flzip_raw_core.cpp'
 $cleanAlias = 'Clean_Product/flzip_raw_core.cpp'
