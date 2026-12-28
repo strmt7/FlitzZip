@@ -21,8 +21,8 @@ MIB = 1024**2
 PYTHON = Path("/usr/bin/python3.14")
 PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
 BASE = Path("/home/runner/work/_temp")
-SOURCE_PIN = (249767, "d0f2b3df4aa4d3861d834e4bc3c48c32ee07d45f504e884a303006c243b2d2ca")
-SOURCE_NATIVE = "ff15d67c431e759853232b83fe9988ab93f53df9"
+SOURCE_PIN = (254631, "78686f93e2b8ca7497a6403d48f530333a8a177bd3d2f5b8dac7ec746a015d16")
+SOURCE_NATIVE = "dc917cb91ec28e45f56bb4cac0f4b02847d4a4f9"
 SOURCE_NAME = "source.py"
 TRACKED_CHILD_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_child.py")
 TRACKED_PARENT_FILE = Path("/home/runner/work/FlitzZip/FlitzZip/tools/flitz_semgrep_private_wheel_body_parent.py")
@@ -1345,7 +1345,37 @@ BODY_STOCK_DIAGNOSTIC_REASONS = frozenset(
     }
 )
 
-HOLD_REASONS |= BODY_REASONS | BODY_STOCK_DIAGNOSTIC_REASONS
+BODY_BASE_CLASS_LABELS = (
+    "CP_BINARY",
+    "STDLIB_SOURCE_ROOT",
+    "STDLIB_NATIVE_ROOT",
+    "OTHER_USR",
+    "CA",
+    "LOADER_CACHE",
+    "OPENSSL_CONFIG",
+)
+BODY_BASE_CHECK_LABELS = (
+    "BODY_STOCK_BASE_COUNT",
+    "BODY_STOCK_BASE_BYTES",
+    "BODY_STOCK_BASE_CONTENT",
+    "BODY_STOCK_PYTHON_BYTES",
+    "BODY_STOCK_PYTHON_DIGEST",
+    "BODY_STOCK_TAG_COUNT",
+    "BODY_STOCK_TAG_DIGEST",
+    "BODY_STOCK_CA_BYTES",
+    "BODY_STOCK_CA_DIGEST",
+    "BODY_STOCK_CA_COUNTS",
+    "BODY_STOCK_OPENSSL",
+    "BODY_STOCK_CA_BODY",
+    "BODY_STOCK_BASE_REPEAT",
+    "BODY_STOCK_BASE_CLOSE",
+)
+BODY_BASE_DIAGNOSTIC_COMPLETE = "BODY_STOCK_BASE_DIAGNOSTIC_COMPLETE"
+BODY_BASE_DIAGNOSTIC_SHAPE = "BODY_STOCK_BASE_DIAGNOSTIC_SHAPE"
+
+HOLD_REASONS |= (
+    BODY_REASONS | BODY_STOCK_DIAGNOSTIC_REASONS | {BODY_BASE_DIAGNOSTIC_COMPLETE, BODY_BASE_DIAGNOSTIC_SHAPE}
+)
 
 BODY_FIELDS = frozenset(
     {
@@ -2001,6 +2031,53 @@ def parent_public_plan(source):
     return tuple(public)
 
 
+def validate_base_count_diagnostic(value, reason):
+    exact(value, {"roles", "bytes", "classes", "checks"})
+    roles, total = value["roles"], value["bytes"]
+    rows, checks = value["classes"], value["checks"]
+    need(
+        type(roles) is int
+        and 1 <= roles <= 256
+        and type(total) is int
+        and 0 < total <= 192 * 1024**2
+        and type(rows) is list
+        and len(rows) == len(BODY_BASE_CLASS_LABELS)
+        and type(checks) is list
+        and len(checks) == len(BODY_BASE_CHECK_LABELS)
+        and all(type(check) is bool for check in checks)
+        and type(reason) is str,
+    )
+    for row, label in zip(rows, BODY_BASE_CLASS_LABELS, strict=True):
+        need(
+            type(row) is list
+            and len(row) == 3
+            and type(row[0]) is str
+            and row[0] == label
+            and type(row[1]) is int
+            and 0 <= row[1] <= roles
+            and type(row[2]) is int
+            and 0 <= row[2] <= total
+            and (row[1] != 0 or row[2] == 0),
+        )
+    need(
+        all(rows[i][1] == 1 and rows[i][2] > 0 for i in (0, 4, 5, 6))
+        and sum(row[1] for row in rows) == roles
+        and sum(row[2] for row in rows) == total
+        and checks[0] is (roles == 92)
+        and checks[1] is (total == 25101676)
+        and checks[3] is (rows[0][2] == 7468968)
+        and checks[7] is (rows[4][2] == 167431)
+        and checks[12] is True
+        and checks[13] is True,
+    )
+    first = next(
+        (label for label, check in zip(BODY_BASE_CHECK_LABELS, checks, strict=True) if not check),
+        BODY_BASE_DIAGNOSTIC_COMPLETE,
+    )
+    need(reason == first)
+    return value
+
+
 def child_projection(stdout, stderr, direct_result, public):
     need(
         type(public) is tuple
@@ -2030,7 +2107,7 @@ def child_projection(stdout, stderr, direct_result, public):
         and direct_result["knownClose"] is True
         and direct_result["cause"] == "NATURAL"
         and type(direct_result["rc"]) is int
-        and direct_result["rc"] in (0, 78)
+        and direct_result["rc"] == 78
         and type(direct_result["stdoutBytes"]) is int
         and type(direct_result["stderrBytes"]) is int
         and direct_result["stdoutBytes"] == len(stdout)
@@ -2052,7 +2129,12 @@ def child_projection(stdout, stderr, direct_result, public):
         and type(row.get("custody_close_known")) is bool
     )
     if direct_result["rc"] == 78:
-        exact(row, HOLD_FIELDS)
+        reason = row.get("reason")
+        if reason in (*BODY_BASE_CHECK_LABELS, BODY_BASE_DIAGNOSTIC_COMPLETE):
+            exact(row, HOLD_FIELDS | {"baseDiagnostic"})
+            validate_base_count_diagnostic(row["baseDiagnostic"], reason)
+        else:
+            exact(row, HOLD_FIELDS)
         need(
             row["state"] == "HOLD"
             and row["phase"] in HOLD_PHASES
@@ -2065,7 +2147,10 @@ def child_projection(stdout, stderr, direct_result, public):
             and row["wheel_bytes"] == sum(role[1] for role in public[: row["completed"]])
             and (row["network_attempted"] or row["completed"] == 0)
         )
-        if row["reason"] in META_PREWARM_REASONS | BODY_STOCK_DIAGNOSTIC_REASONS:
+        if row["reason"] in META_PREWARM_REASONS | BODY_STOCK_DIAGNOSTIC_REASONS | {
+            BODY_BASE_DIAGNOSTIC_COMPLETE,
+            BODY_BASE_DIAGNOSTIC_SHAPE,
+        }:
             need(
                 row["phase"] == "body-before"
                 and row["ordinal"] == -1
@@ -2350,6 +2435,12 @@ def main(witness=None):
         and transport["knownClose"] is True
     )
     public_custody = public_custody_only(projection, transport, source_repeat, stock_repeat, known_close)
+    if (
+        projection is not None
+        and "baseDiagnostic" in projection
+        and not (phase == "child-hold" and source_repeat and stock_repeat and local_repeat and known_close)
+    ):
+        projection = {key: value for key, value in projection.items() if key != "baseDiagnostic"}
     if not ok and projection is not None and projection["state"] != "HOLD":
         projection = {"state": "HOLD", "reason": "PARENT_HOLD", "successor": False}
     inventory_summary = None
@@ -2381,7 +2472,7 @@ def main(witness=None):
         "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER",
         "inheritedClasses": inherited,
         "child": projection,
-        "networkAuthority": "FIXED_PUBLIC_WHEEL_BODY_ONLY",
+        "networkAuthority": "NO_NETWORK_DIAGNOSTIC_ONLY",
         "metadataGets": 0,
         "localSemgrepGets": 0,
         "supplierExecute": "NO",

@@ -1675,3 +1675,22 @@ The first-party contribution in `.github/workflows/native-host-metadata-lint-par
 ### Original clang-format Windows development stock qualification source
 
 Only the newly authored copyrightable original expression owned by Efstratios Mitridis in `.github/workflows/flitz-clang-format-2318-windows-stock-a.yml` is subject to the applicable owner-original source terms, to the extent those rights are held. Previously authored held-source and bounded watchdog expression retains its prior notices and independently applicable grants. CPython, OpenSSL, installed stock components, clang-format, external package and runtime dependencies, publisher and service terms, factual protocol and package identities, and third-party notices remain separate and unchanged. This dormant development source is limited to fixed stock and spec metadata observation without candidate module execution, supplier access, wheel acquisition, installation, or product linkage. It establishes no distribution, loader, signing, Store approval, fee entitlement, product qualification, commercial customer rights or release authority.
+
+### Fixed SDK private inert materialization evidence
+
+The newly authored original source in
+`.github/workflows/flitz-devskim-hosted-sdk-private-inert-materialization.yml`
+is within the Flitz noncommercial source-license scope only to the extent
+that the applicable copyright owner controls that original expression. This
+does not replace or revoke any earlier grant, claim title to Microsoft or
+other supplier material, or change the separately retained SDK terms and
+notice evidence. The fixed source design is limited to one independently
+qualified publisher archive, a closed same-held pre-writer runtime role
+roster for the exact official release metadata version 10.0.16 only,
+same-held private inert materialization, strict non-executable file modes,
+same-held bounded inert metadata for the five fixed host/runtime ELF64 roles, and
+exact typed custody and repeat evidence. No general ELF,
+symbol, dynamic-loader, or executable admission follows. It does not itself
+authorize acquisition, SDK execution, loader use, installation,
+redistribution, commercial dependency adoption, signing, or Store submission.
+A separate current source, stock, rights, and actual admission is required.

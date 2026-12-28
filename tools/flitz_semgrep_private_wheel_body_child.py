@@ -795,6 +795,7 @@ BODY_BYTES = 0
 NETWORK_ATTEMPTED = False
 SOCKET_CLOSE_KNOWN = True
 CUSTODY_CLOSE_KNOWN = True
+BODY_BASE_DIAGNOSTIC = None
 
 OWN_MODULES = (
     (
@@ -3516,7 +3517,121 @@ BODY_REASONS = frozenset(
     }
 )
 
-BODY_REASONS |= BODY_STOCK_DIAGNOSTIC_REASONS
+BODY_BASE_CLASS_LABELS = (
+    "CP_BINARY",
+    "STDLIB_SOURCE_ROOT",
+    "STDLIB_NATIVE_ROOT",
+    "OTHER_USR",
+    "CA",
+    "LOADER_CACHE",
+    "OPENSSL_CONFIG",
+)
+BODY_BASE_CHECK_LABELS = (
+    "BODY_STOCK_BASE_COUNT",
+    "BODY_STOCK_BASE_BYTES",
+    "BODY_STOCK_BASE_CONTENT",
+    "BODY_STOCK_PYTHON_BYTES",
+    "BODY_STOCK_PYTHON_DIGEST",
+    "BODY_STOCK_TAG_COUNT",
+    "BODY_STOCK_TAG_DIGEST",
+    "BODY_STOCK_CA_BYTES",
+    "BODY_STOCK_CA_DIGEST",
+    "BODY_STOCK_CA_COUNTS",
+    "BODY_STOCK_OPENSSL",
+    "BODY_STOCK_CA_BODY",
+    "BODY_STOCK_BASE_REPEAT",
+    "BODY_STOCK_BASE_CLOSE",
+)
+BODY_BASE_DIAGNOSTIC_COMPLETE = "BODY_STOCK_BASE_DIAGNOSTIC_COMPLETE"
+BODY_BASE_DIAGNOSTIC_SHAPE = "BODY_STOCK_BASE_DIAGNOSTIC_SHAPE"
+
+BODY_REASONS |= BODY_STOCK_DIAGNOSTIC_REASONS | {BODY_BASE_DIAGNOSTIC_COMPLETE, BODY_BASE_DIAGNOSTIC_SHAPE}
+
+
+def body_base_count_diagnostic(stock, base_roles, ca):
+    need(type(stock) is dict and type(base_roles) is dict, BODY_BASE_DIAGNOSTIC_SHAPE)
+    need(
+        type(stock["stock_roles"]) is int
+        and stock["stock_roles"] == len(base_roles)
+        and 1 <= len(base_roles) <= 256
+        and type(stock["stock_bytes"]) is int
+        and 0 < stock["stock_bytes"] <= 192 * 1024**2
+        and stock["source_and_stock_repeat"] is True
+        and stock["known_local_close"] is True
+        and stock["network"] is False
+        and stock["supplier_execution"] is False
+        and stock["successor"] is False
+        and type(ca) is bytes
+        and all(type(stock[key]) is int and stock[key] > 0 for key in ("python_bytes", "tags", "ca_bytes"))
+        and all(
+            type(stock[key]) is str
+            for key in ("stock_content_sha256", "python_sha256", "tag_sha256", "ca_sha256", "openssl")
+        )
+        and type(stock["ca_count"]) is dict
+        and set(stock["ca_count"]) == {"x509", "x509_ca", "crl"}
+        and all(type(value) is int and 0 <= value <= 4096 for value in stock["ca_count"].values()),
+        BODY_BASE_DIAGNOSTIC_SHAPE,
+    )
+    counts = {label: [0, 0] for label in BODY_BASE_CLASS_LABELS}
+    special = {
+        EXECUTABLE: "CP_BINARY",
+        str(CA): "CA",
+        str(CACHE): "LOADER_CACHE",
+        str(CONFIG): "OPENSSL_CONFIG",
+    }
+    for path, row in base_roles.items():
+        need(
+            type(path) is str
+            and type(row) is tuple
+            and len(row) == 2
+            and type(row[0]) is tuple
+            and len(row[0]) == 9
+            and type(row[0][6]) is int
+            and 0 <= row[0][6] <= 64 * 1024**2,
+            BODY_BASE_DIAGNOSTIC_SHAPE,
+        )
+        if path in special:
+            label = special[path]
+        elif path.startswith("/usr/lib/python3.14/lib-dynload/"):
+            label = "STDLIB_NATIVE_ROOT"
+        elif path.startswith("/usr/lib/python3.14/"):
+            label = "STDLIB_SOURCE_ROOT"
+        else:
+            need(path.startswith("/usr/"), BODY_BASE_DIAGNOSTIC_SHAPE)
+            label = "OTHER_USR"
+        counts[label][0] += 1
+        counts[label][1] += row[0][6]
+    need(
+        all(counts[label][0] == 1 and counts[label][1] > 0 for label in special.values())
+        and sum(row[0] for row in counts.values()) == stock["stock_roles"]
+        and sum(row[1] for row in counts.values()) == stock["stock_bytes"]
+        and counts["CP_BINARY"][1] == stock["python_bytes"]
+        and counts["CA"][1] == stock["ca_bytes"],
+        BODY_BASE_DIAGNOSTIC_SHAPE,
+    )
+    checks = [
+        stock["stock_roles"] == BASE_STOCK[0],
+        stock["stock_bytes"] == BASE_STOCK[1],
+        stock["stock_content_sha256"] == BASE_STOCK[2],
+        stock["python_bytes"] == PYTHON_PIN[0],
+        stock["python_sha256"] == PYTHON_PIN[1],
+        stock["tags"] == TAGS_PIN[0],
+        stock["tag_sha256"] == TAGS_PIN[1],
+        stock["ca_bytes"] == CA_PIN[0],
+        stock["ca_sha256"] == CA_PIN[1],
+        stock["ca_count"] == {"x509": 112, "x509_ca": 112, "crl": 0},
+        stock["openssl"] == "OpenSSL 3.5.5 27 Jan 2026",
+        pair(ca) == CA_PIN,
+        stock["source_and_stock_repeat"] is True,
+        stock["known_local_close"] is True,
+    ]
+    need(all(type(value) is bool for value in checks), BODY_BASE_DIAGNOSTIC_SHAPE)
+    return {
+        "roles": stock["stock_roles"],
+        "bytes": stock["stock_bytes"],
+        "classes": [[label, *counts[label]] for label in BODY_BASE_CLASS_LABELS],
+        "checks": checks,
+    }
 
 
 def body_stock_base_diagnostic(stock, ca):
@@ -3563,7 +3678,7 @@ def body_stock_expanded_diagnostic(
 
 def body_main():
     global PHASE, DEADLINE, BODY_SCOPE, BODY_ORDINAL, BODY_COMPLETED, BODY_BYTES
-    global NETWORK_ATTEMPTED, SOCKET_CLOSE_KNOWN, CUSTODY_CLOSE_KNOWN
+    global NETWORK_ATTEMPTED, SOCKET_CLOSE_KNOWN, CUSTODY_CLOSE_KNOWN, BODY_BASE_DIAGNOSTIC
     stage = None
     custody = None
     transport = None
@@ -3571,7 +3686,9 @@ def body_main():
     try:
         stock, base_roles, ca, tags = stock_main()
         PHASE = "body-before"
+        BODY_BASE_DIAGNOSTIC = body_base_count_diagnostic(stock, base_roles, ca)
         body_stock_base_diagnostic(stock, ca)
+        raise Hold(BODY_BASE_DIAGNOSTIC_COMPLETE)
         owned = load_own_modules()
         replay_module = sys.modules["flitz_semgrep_private_metadata_replay"]
         direct_module = sys.modules["flitz_semgrep_private_wheel_body_direct"]
@@ -3826,6 +3943,13 @@ except BaseException as error:
                 "custody_close_known": CUSTODY_CLOSE_KNOWN,
                 "supplier_execution": False,
                 "successor": False,
+                **(
+                    {"baseDiagnostic": BODY_BASE_DIAGNOSTIC}
+                    if PHASE == "body-before"
+                    and BODY_BASE_DIAGNOSTIC is not None
+                    and reason in (*BODY_BASE_CHECK_LABELS, BODY_BASE_DIAGNOSTIC_COMPLETE)
+                    else {}
+                ),
             },
             sort_keys=True,
             separators=(",", ":"),
