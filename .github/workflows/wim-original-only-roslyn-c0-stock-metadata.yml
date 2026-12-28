@@ -1,4 +1,4 @@
-name: wim-original-only-roslyn-c0-first-failure-metadata
+name: wim-original-only-roslyn-c0-full-chain-metadata
 
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   observe:
-    name: Observe first blocked Roslyn ACL metadata only
+    name: Observe fixed Roslyn ACL chain metadata only
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -28,7 +28,7 @@ jobs:
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha &&
-      github.event.before == '5c01e51ce79fc81de2a88c3eeb9e5397bf30c02d'
+      github.event.before == '0000000000000000000000000000000000000000'
     runs-on: windows-2025-vs2026
     timeout-minutes: 8
     env:
@@ -38,9 +38,9 @@ jobs:
       PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
       PUSH_AFTER: ${{ github.event.after }}
       PUSH_BEFORE: ${{ github.event.before }}
-      EXPECTED_BEFORE: '5c01e51ce79fc81de2a88c3eeb9e5397bf30c02d'
+      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
     steps:
-      - name: Observe first fixed Roslyn ACL gate without stock body or compiler
+      - name: Observe fixed Roslyn ACL chain without stock body or compiler
         if: >-
           github.event_name == 'push' &&
           github.ref == 'refs/heads/main' &&
@@ -55,7 +55,7 @@ jobs:
           github.event.after == github.sha &&
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
-          github.event.before == '5c01e51ce79fc81de2a88c3eeb9e5397bf30c02d'
+          github.event.before == '0000000000000000000000000000000000000000'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         run: |
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
@@ -69,8 +69,10 @@ jobs:
           $phase='context'
           $script:predicate='operation-refused'
           $ordinal=-1
-          $dirRows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
-          $script:diagnostic=$null
+          $script:chainRows=[object[]]::new(5)
+          $script:chainPass=-1
+          $script:chainOutput=$null
+          $script:chainComplete=$false
           $result=$null
           $root='C:\Program Files\PowerShell\7'
           $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -107,8 +109,9 @@ jobs:
               }
               return $true
           }
-          # Closed first-failure classification only. The original allow predicate
-          # remains unchanged; no SID/path/descriptor or stock-body bytes are emitted.
+          # Closed blocked-allow classification only. The original raw allow
+          # predicate remains a diagnostic classification, never compile admission.
+          # No SID/path/descriptor or stock-body bytes are emitted.
           function Get-C0DiagnosticFields([string]$Sid,[int]$Flags,[long]$Mask,
               [int]$Depth,[bool]$Directory,[int]$Ace) {
               Assert-C0Predicate ($Sid.Length -ge 5 -and $Sid.Length -le 184 -and
@@ -148,6 +151,24 @@ jobs:
               Assert-C0Predicate ($line.Length -le 320 -and $line -cmatch '\A[ -~]+\z') 'diagnostic-format'
               return $line
           }
+          function Format-C0ChainSummary([int]$Depth,[bool]$Directory,[string]$OwnerClass,
+              [bool]$Protected,[int]$RawCount,[int]$Blocked,[int]$InheritOnly,[int]$LocalAllow,[int]$OtherFlags) {
+              Assert-C0Predicate ((($Directory -and $Depth -ge 0 -and $Depth -lt 4) -or
+                  (!$Directory -and $Depth -eq 4)) -and
+                  $OwnerClass -cin @('SYSTEM','ADMINISTRATORS','TRUSTED_INSTALLER') -and
+                  $RawCount -ge 1 -and $RawCount -le 128 -and $Blocked -ge 0 -and $Blocked -le $RawCount -and
+                  $InheritOnly -ge 0 -and $InheritOnly -le $Blocked -and $LocalAllow -ge 0 -and
+                  $LocalAllow -le $Blocked -and ($InheritOnly+$LocalAllow) -eq $Blocked -and
+                  $OtherFlags -ge 0 -and $OtherFlags -le $Blocked) 'diagnostic-chain-shape'
+              $line='FLITZ_ROSLYN_C0_CHAIN depth='+(Format-C0Number $Depth)+
+                  ' directory='+[int]$Directory+' owner='+$OwnerClass+' protected='+[int]$Protected+
+                  ' rawAce='+(Format-C0Number $RawCount)+' blockedAllow='+(Format-C0Number $Blocked)+
+                  ' inheritOnly='+(Format-C0Number $InheritOnly)+' localAllow='+(Format-C0Number $LocalAllow)+
+                  ' blockedOtherFlags='+(Format-C0Number $OtherFlags)+' namedRepeat=2 effectiveAccess=NO'+
+                  ' body=NO compiler=NO loader=NO successor=NO'
+              Assert-C0Predicate ($line.Length -le 320 -and $line -cmatch '\A[ -~]+\z') 'diagnostic-chain-format'
+              return $line
+          }
           function Get-C0Mark([string]$path,[bool]$directory,[int]$depth) {
               Assert-C0Time
               Assert-C0Predicate (Test-C0Attribute ([int][IO.File]::GetAttributes($path)) $directory) 'ordinary-prestamp'
@@ -165,8 +186,15 @@ jobs:
                   ($raw.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclPresent) -ne 0 -and
                   $null -ne $raw.DiscretionaryAcl -and $raw.DiscretionaryAcl.Count -gt 0 -and
                   $raw.DiscretionaryAcl.Count -le 128) 'present-bounded-dacl'
-              # Raw ACEs, not only projected access rules; no inherited creator exception.
+              # Raw ACEs, not projected token access. Count every blocked raw Allow.
+              # The inherit-only flag affects local applicability, not descendant safety.
               $aceOrdinal=0
+              $blocked=0
+              $inheritOnly=0
+              $localAllow=0
+              $otherFlags=0
+              $firstInherit=''
+              $firstLocal=''
               foreach($ace in $raw.DiscretionaryAcl){
                   Assert-C0Predicate ($ace -is [Security.AccessControl.CommonAce] -and !$ace.IsCallback -and
                       $null -ne $ace.SecurityIdentifier -and $ace.AceQualifier -in @(
@@ -176,26 +204,58 @@ jobs:
                       $ace.SecurityIdentifier.Value -cin $trusted -or
                       ([long]$ace.AccessMask -band 0x500d0156L) -eq 0)
                   if(!$allowed){
-                      Assert-C0Predicate ($null -eq $script:diagnostic) 'diagnostic-one'
-                      $script:diagnostic=Get-C0DiagnosticFields $ace.SecurityIdentifier.Value ([int]$ace.AceFlags) `
+                      $fields=Get-C0DiagnosticFields $ace.SecurityIdentifier.Value ([int]$ace.AceFlags) `
                           ([long]$ace.AccessMask -band 0x500d0156L) $depth $directory $aceOrdinal
+                      ++$blocked
+                      $otherFlags+=[int]$fields.otherFlags
+                      if($fields.inheritOnly -eq 1){
+                          ++$inheritOnly
+                          if($firstInherit -ceq ''){$firstInherit=Format-C0Diagnostic $fields}
+                      }else{
+                          ++$localAllow
+                          if($firstLocal -ceq ''){$firstLocal=Format-C0Diagnostic $fields}
+                      }
                   }
-                  Assert-C0Predicate $allowed 'protected-raw-allow'
+                  # The unchanged strict raw predicate is only classified here.
+                  # This failure-only actor never grants path or compiler authority.
                   $aceOrdinal++
               }
+              Assert-C0Predicate ($aceOrdinal -eq $raw.DiscretionaryAcl.Count -and
+                  (($inheritOnly -eq 0) -eq ($firstInherit -ceq '')) -and
+                  (($localAllow -eq 0) -eq ($firstLocal -ceq ''))) 'diagnostic-chain-first'
               $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($aclBody)).ToLowerInvariant()
               Assert-C0Predicate (Test-C0StampEqual $before (Get-C0Stamp $item $path $directory)) 'acl-stamp-repeat'
               $before.Add('owner',$ownerClass)
               $before.Add('aclSha256',$digest)
               $before.Add('aclProtected',[bool]$acl.AreAccessRulesProtected)
               $before.Add('rawAceCount',[int]$raw.DiscretionaryAcl.Count)
+              $before.Add('blocked',$blocked)
+              $before.Add('inheritOnly',$inheritOnly)
+              $before.Add('localAllow',$localAllow)
+              $before.Add('otherFlags',$otherFlags)
+              $before.Add('firstInherit',$firstInherit)
+              $before.Add('firstLocal',$firstLocal)
+              $before.Add('summary',(Format-C0ChainSummary $depth $directory $ownerClass `
+                  ([bool]$acl.AreAccessRulesProtected) ([int]$raw.DiscretionaryAcl.Count) $blocked $inheritOnly $localAllow $otherFlags))
               return $before
           }
           function Test-C0MarkEqual($a,$b) {
-              foreach($key in @('attributes','bytes','creation','modified','owner','aclSha256','aclProtected','rawAceCount')){
+              foreach($key in @('attributes','bytes','creation','modified','owner','aclSha256','aclProtected','rawAceCount',
+                  'blocked','inheritOnly','localAllow','otherFlags','firstInherit','firstLocal','summary')){
                   if($a[$key] -cne $b[$key]){return $false}
               }
               return $true
+          }
+          function Set-C0ChainRow([int]$Depth,$Value) {
+              Assert-C0Predicate ($Depth -ge 0 -and $Depth -lt 5 -and $null -ne $Value -and
+                  $script:chainRows.Count -eq 5 -and $script:chainPass -in @(0,1)) 'diagnostic-chain-slot'
+              if($script:chainPass -eq 0){
+                  Assert-C0Predicate ($null -eq $script:chainRows[$Depth]) 'diagnostic-chain-duplicate'
+                  $script:chainRows[$Depth]=$Value
+              }else{
+                  Assert-C0Predicate ($null -ne $script:chainRows[$Depth] -and
+                      (Test-C0MarkEqual $script:chainRows[$Depth] $Value)) 'diagnostic-chain-repeat'
+              }
           }
           function Get-C0PathClass([string]$path) {
               Assert-C0Time
@@ -215,15 +275,16 @@ jobs:
                   catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
                   catch [IO.FileNotFoundException]{return 'ABSENT_ANCESTOR'}
                   Assert-C0Predicate (Test-C0Attribute ([int]$attr) $true) 'ordinary-ancestor'
-                  $m=Get-C0Mark $p $true ($chain.Count-1-$i)
-                  if($dirRows.ContainsKey($p)){Assert-C0Predicate (Test-C0MarkEqual $dirRows[$p] $m) 'ancestor-repeat'}
-                  else{Assert-C0Predicate ($dirRows.Count -lt 16) 'ancestor-count';$dirRows.Add($p,$m)}
+                  $depth=$chain.Count-1-$i
+                  $m=Get-C0Mark $p $true $depth
+                  Set-C0ChainRow $depth $m
               }
               try{$attr=[IO.File]::GetAttributes($path)}
               catch [IO.FileNotFoundException]{return 'ABSENT_LEAF'}
               catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
               Assert-C0Predicate (Test-C0Attribute ([int]$attr) $false) 'ordinary-leaf'
-              $null=Get-C0Mark $path $false $chain.Count
+              $leaf=Get-C0Mark $path $false $chain.Count
+              Set-C0ChainRow $chain.Count $leaf
               return 'ORDINARY_FILE'
           }
           function Format-C0Number([long]$value) {
@@ -260,13 +321,46 @@ jobs:
               $c=[IO.DriveInfo]::new('C:\')
               Assert-C0Predicate ($c.IsReady -and $c.DriveType -eq [IO.DriveType]::Fixed -and
                   $c.DriveFormat -cin @('NTFS','ReFS')) 'fixed-volume'
-              # Only the historical first failing role's exact named path and ACL.
-              # No stock leaf body is opened even if the metadata predicates pass.
+              # Exactly two named metadata views of the fixed four ancestors and leaf.
+              # No stock leaf body is opened, irrespective of diagnostic classification.
               $phase='path'
               $ordinal=0
-              $class=Get-C0PathClass ($root+'\pwsh.exe')
-              Assert-C0Predicate ($class -ceq 'ORDINARY_FILE') 'diagnostic-path-absent'
-              Assert-C0Predicate $false 'diagnostic-no-first-failure'
+              for($round=0;$round -lt 2;++$round){
+                  $script:chainPass=$round
+                  $class=Get-C0PathClass ($root+'\pwsh.exe')
+                  Assert-C0Predicate ($class -ceq 'ORDINARY_FILE') 'diagnostic-path-absent'
+              }
+              $lines=[Collections.Generic.List[string]]::new(16)
+              $rawTotal=0
+              $blockedTotal=0
+              $inheritTotal=0
+              $localTotal=0
+              $otherTotal=0
+              for($depth=0;$depth -lt 5;++$depth){
+                  $row=$script:chainRows[$depth]
+                  Assert-C0Predicate ($null -ne $row) 'diagnostic-chain-incomplete'
+                  $lines.Add($row.summary)
+                  if($row.firstInherit -cne ''){$lines.Add($row.firstInherit)}
+                  if($row.firstLocal -cne ''){$lines.Add($row.firstLocal)}
+                  $rawTotal+=[int]$row.rawAceCount
+                  $blockedTotal+=[int]$row.blocked
+                  $inheritTotal+=[int]$row.inheritOnly
+                  $localTotal+=[int]$row.localAllow
+                  $otherTotal+=[int]$row.otherFlags
+              }
+              Assert-C0Predicate ($lines.Count -ge 5 -and $lines.Count -le 15 -and
+                  $rawTotal -ge 5 -and $rawTotal -le 640 -and $blockedTotal -ge 0 -and
+                  $blockedTotal -le $rawTotal -and ($inheritTotal+$localTotal) -eq $blockedTotal -and
+                  $otherTotal -ge 0 -and $otherTotal -le $blockedTotal) 'diagnostic-chain-total'
+              $lines.Add('FLITZ_ROSLYN_C0_CHAIN_OBSERVED roles=5 repeats=2 rawAce='+(Format-C0Number $rawTotal)+
+                  ' blockedAllow='+(Format-C0Number $blockedTotal)+' inheritOnly='+(Format-C0Number $inheritTotal)+
+                  ' localAllow='+(Format-C0Number $localTotal)+' blockedOtherFlags='+(Format-C0Number $otherTotal)+
+                  ' namedRepeat=YES effectiveAccess=NO body=NO compiler=NO loader=NO successor=NO')
+              Assert-C0Predicate ($lines.Count -le 16 -and $lines[$lines.Count-1].Length -le 320 -and
+                  $lines[$lines.Count-1] -cmatch '\A[ -~]+\z') 'diagnostic-chain-output'
+              $script:chainOutput=$lines.ToArray()
+              $script:chainComplete=$true
+              Assert-C0Predicate $false 'diagnostic-chain-observed'
           }catch{
               $result='FLITZ_ROSLYN_C0 HOLD phase='+$phase+' ordinal='+(Format-C0Number $ordinal)+
                   ' predicate='+$script:predicate+' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
@@ -275,15 +369,15 @@ jobs:
                   if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
                   else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}
               }catch{
-                  $script:diagnostic=$null
+                  $script:chainComplete=$false
+                  $script:chainOutput=$null
                   $result='FLITZ_ROSLYN_C0 HOLD phase=restore ordinal=-1 predicate=autoload-restore'+
                       ' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
               }
           }
-          $typed=$null
-          if($null -ne $script:diagnostic -and $script:predicate -ceq 'protected-raw-allow'){
-              try{$typed=Format-C0Diagnostic $script:diagnostic}catch{$typed=$null}
+          if($script:chainComplete -and $script:predicate -ceq 'diagnostic-chain-observed' -and
+              $null -ne $script:chainOutput -and $script:chainOutput.Count -le 16){
+              foreach($line in $script:chainOutput){[Console]::WriteLine($line)}
           }
-          if($null -ne $typed){[Console]::WriteLine($typed)}
           [Console]::WriteLine($result)
           exit 78
