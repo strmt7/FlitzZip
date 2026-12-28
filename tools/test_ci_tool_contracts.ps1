@@ -54,6 +54,13 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         throw "Clean source admitted legacy installer work: $cleanPath"
     }
 }
+foreach ($sharedPath in @('research/common_cpu_block/block_codec_v1.cpp',
+        'research/common_cpu_block/CMakeLists.txt', 'research/common_cpu_block/README.md',
+        'research/decimal_lane/context_rank/cr_jl_types.hpp',
+        'research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp',
+        'tools/test_shared_common_cpu_block_contract.py')) {
+    Assert-CiContractPlan -Path $sharedPath -Required @('shared-common-cpu-block-source-contracts')
+}
 Assert-CiContractPlan -Path 'tools/package.ps1' -Required @('package-runtime-contracts', 'native-ci-contracts')
 Assert-CiContractPlan -Path 'tools/future_native_input.ps1' -Required @('native-ci-contracts')
 Assert-CiContractPlan -Path 'resources/settings/settings-v4.schema.json' -Required @('settings-evolution-contracts')

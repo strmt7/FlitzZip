@@ -86,6 +86,44 @@ if (Test-LintToolchainChange -Path @('docs/release.md', 'tools/crawl4ai_tool.py'
     throw 'Unrelated documentation or component changes must retain targeted lint.'
 }
 
+$sharedCpp = @(
+    'research/common_cpu_block/block_codec_v1.cpp',
+    'research/common_cpu_block/block_codec_v1.hpp',
+    'research/common_cpu_block/block_codec_v1_fast_nomatch.hpp',
+    'research/common_cpu_block/block_codec_v1_fast_nomatch_tests.cpp',
+    'research/common_cpu_block/block_codec_v1_public_consumer.cpp',
+    'research/common_cpu_block/block_codec_v1_test_fixtures.hpp',
+    'research/common_cpu_block/block_codec_v1_tests.cpp',
+    'research/common_cpu_block/block_codec_v1_wire.hpp',
+    'research/decimal_lane/adaptive_context/adaptive_context_frame.hpp',
+    'research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp',
+    'research/decimal_lane/adaptive_context/adaptive_context_reference.hpp',
+    'research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp',
+    'research/decimal_lane/context_rank/context_rank_frame.hpp',
+    'research/decimal_lane/context_rank/context_rank_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/context_rank_oracle.hpp',
+    'research/decimal_lane/context_rank/context_rank_reference.hpp',
+    'research/decimal_lane/context_rank/cr_jl_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_jl_reference.hpp',
+    'research/decimal_lane/context_rank/cr_jl_types.hpp',
+    'research/decimal_lane/context_rank/cr_joint_literal_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_literal_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_reference.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_reference.hpp',
+    'research/decimal_lane/context_rank/cr_joint_tail_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_tail_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_jt_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_jt_reference.hpp',
+    'research/decimal_lane/context_rank/cr_jt_types.hpp',
+    'research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp',
+    'research/private_app_cpu/owned_clean_phrase/owned_v2_sha256.hpp',
+    'research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp')
 $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.cpp',
     'tools/fixtures/hip_coverage_probe.hip.cpp', 'tools/new_native_tool.hpp',
     'include/flitz/commerce/store_entitlement_gate.hpp', 'include/flitz/commerce/store_feature_policy.hpp',
@@ -110,7 +148,7 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'clean_product_create/flzip_raw_create_win32_owner_policy.hpp',
     'clean_product_create/flzip_raw_create_win32_owner_policy_contract.cpp',
     'clean_product_create/flzip_raw_create_win32_transport.hpp',
-    'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp')
+    'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp') + $sharedCpp
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
     'Clean_Product/flzip_raw_core.cpp', 'Clean_Product/flzip_raw_cross_contract.cpp',
@@ -135,7 +173,9 @@ $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party
     'Clean_Product_Create/flzip_raw_create_win32_transport.hpp',
     'clean_product_create/Flzip_raw_create_win32_transport_compile_contract.cpp',
     'clean_product_create/flzip_raw_create_win32_transport_contract.cpp',
-    'clean_product_create/flzip_raw_create_win32_records.cpp', 'clean_product_create/README.md')))
+    'clean_product_create/flzip_raw_create_win32_records.cpp', 'clean_product_create/README.md',
+    'research/common_cpu_block/foreign.hpp', 'Research/common_cpu_block/block_codec_v1.hpp',
+    'research/common_cpu_block/Block_codec_v1.cpp', 'research/common_cpu_block/README.md')))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
 }
@@ -184,7 +224,7 @@ $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.
     'clean_product_create/flzip_raw_create_win32_transport.hpp',
     'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp')
 $allOwnedCpp = @(Select-FlitzZipCppLintFile -Path @(Get-TrackedLintFile -Pathspec $cppSpecs))
-foreach ($cleanPath in $cleanCpp) {
+foreach ($cleanPath in ($cleanCpp + $sharedCpp)) {
     if ($cleanPath -cnotin $cppSpecs -or $cleanPath -cnotin $allOwnedCpp) {
         throw "All-mode C++ lint omitted qualified clean source: $cleanPath"
     }

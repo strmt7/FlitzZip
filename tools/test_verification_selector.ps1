@@ -69,6 +69,11 @@ function Test-OwnedWorkflowPathFilter {
             if ($Path -cmatch '^([cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[cC][rR][eE][aA][tT][eE])/') { return $true }
             continue
         }
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[rR][eE][sS][eE][aA][rR][cC][hH]/**'") {
+            if ($Path -cmatch '^([rR][eE][sS][eE][aA][rR][cC][hH])/') { return $true }
+            continue
+        }
         Assert-Selector ($glob -notmatch '[!\[\]?]') "fixture reader supports only owned positive literal/star globs: $Workflow"
         if ($Path -clike $glob) { return $true }
     }
@@ -210,6 +215,100 @@ foreach ($nonCleanTrigger in @('Clean_Product_Creator/foreign.hpp', 'clean_produ
     Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $nonCleanTrigger)) `
         "Case trigger cannot admit a sibling or bare directory: $nonCleanTrigger"
 }
+# The shared original CPU block source has an exact standalone review boundary.
+$sharedResearch = @(
+    'research/common_cpu_block/CMakeLists.txt',
+    'research/common_cpu_block/README.md',
+    'research/common_cpu_block/block_codec_v1.cpp',
+    'research/common_cpu_block/block_codec_v1.hpp',
+    'research/common_cpu_block/block_codec_v1_fast_nomatch.hpp',
+    'research/common_cpu_block/block_codec_v1_fast_nomatch_tests.cpp',
+    'research/common_cpu_block/block_codec_v1_public_consumer.cpp',
+    'research/common_cpu_block/block_codec_v1_test_fixtures.hpp',
+    'research/common_cpu_block/block_codec_v1_tests.cpp',
+    'research/common_cpu_block/block_codec_v1_wire.hpp',
+    'research/decimal_lane/adaptive_context/adaptive_context_frame.hpp',
+    'research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp',
+    'research/decimal_lane/adaptive_context/adaptive_context_reference.hpp',
+    'research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp',
+    'research/decimal_lane/context_rank/context_rank_frame.hpp',
+    'research/decimal_lane/context_rank/context_rank_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/context_rank_oracle.hpp',
+    'research/decimal_lane/context_rank/context_rank_reference.hpp',
+    'research/decimal_lane/context_rank/cr_jl_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_jl_reference.hpp',
+    'research/decimal_lane/context_rank/cr_jl_types.hpp',
+    'research/decimal_lane/context_rank/cr_joint_literal_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_literal_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_residual_reference.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_joint_schedule_reference.hpp',
+    'research/decimal_lane/context_rank/cr_joint_tail_frame.hpp',
+    'research/decimal_lane/context_rank/cr_joint_tail_frame_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_jt_oracle.hpp',
+    'research/decimal_lane/context_rank/cr_jt_reference.hpp',
+    'research/decimal_lane/context_rank/cr_jt_types.hpp',
+    'research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp',
+    'research/private_app_cpu/owned_clean_phrase/owned_v2_sha256.hpp',
+    'research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp')
+foreach ($sharedPath in $sharedResearch) {
+    $sharedPlan = Get-FlitzZipVerificationPlan -ChangedPath @($sharedPath)
+    Assert-Selector (-not $sharedPlan.scope.requiresClassificationReview -and
+        $sharedPlan.scope.touchesLintSurface -and $sharedPlan.scope.touchesSecurityBoundary) `
+        "Shared research source requires exact lint and security review: $sharedPath"
+    foreach ($id in @('shared-common-cpu-block-source-contracts', 'lint-routing-tests',
+            'verification-selector-self-test', 'ci-tool-contracts-tests')) {
+        Assert-Selector (Test-RequiredCommand -Plan $sharedPlan -Id $id) "Shared source contract missing: $sharedPath/$id"
+    }
+    foreach ($id in @('release-build', 'unit-tests', 'package-smoke', 'gui-smoke', 'ram-benchmark-sweep')) {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $sharedPlan -Id $id)) "Shared research is not product dispatch: $sharedPath/$id"
+    }
+    foreach ($workflow in @('component-contracts', 'security', 'lint')) {
+        Assert-Selector (Test-Workflow -Plan $sharedPlan -Name $workflow) "Shared source workflow missing: $sharedPath/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $sharedPath) `
+        "Shared source must trigger offline contracts: $sharedPath"
+}
+foreach ($foreignShared in @('research/common_cpu_block/foreign.hpp',
+        'Research/common_cpu_block/block_codec_v1.hpp',
+        'research/common_cpu_block/Block_codec_v1.hpp',
+        'research/common_cpu_block/block_codec_v1.hpp.bak',
+        'research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.Hpp')) {
+    $unknownShared = Get-FlitzZipVerificationScope -ChangedPath @($foreignShared)
+    Assert-Selector ($unknownShared.requiresClassificationReview -and
+        $foreignShared -cin $unknownShared.unknownPaths) "Unreviewed research source stays HOLD: $foreignShared"
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreignShared) `
+        "Unreviewed research source still triggers classification: $foreignShared"
+}
+foreach ($outsideShared in @('researcher/foreign.hpp', 'Research_Other/foreign.hpp', 'research')) {
+    Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $outsideShared)) `
+        "Shared research trigger cannot admit a sibling or bare directory: $outsideShared"
+}
+$sharedExact = 'research/common_cpu_block/block_codec_v1.hpp'
+$sharedAlias = 'Research/common_cpu_block/block_codec_v1.hpp'
+foreach ($firstShared in @($sharedExact, $sharedAlias)) {
+    $secondShared = if ($firstShared -ceq $sharedExact) { $sharedAlias } else { $sharedExact }
+    $mixedShared = Get-FlitzZipVerificationScope -ChangedPath @($firstShared, $secondShared)
+    Assert-Selector ($mixedShared.pathCount -eq 2 -and $mixedShared.requiresClassificationReview -and
+        $sharedAlias -cin $mixedShared.unknownPaths) "Mixed exact and case alias stays HOLD: $firstShared"
+    $rejectedShared = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath @($firstShared, $secondShared) | Out-Null }
+    catch {
+        if ($_.Exception.Message -like '*Classify these changed paths*' -and
+            $_.Exception.Message.Contains($sharedAlias)) { $rejectedShared = $true }
+        else { throw }
+    }
+    Assert-Selector $rejectedShared "Mixed research case alias may not select a plan: $firstShared"
+}
+$sharedControlPlan = Get-FlitzZipVerificationPlan -ChangedPath @('tools/test_shared_common_cpu_block_contract.py')
+Assert-Selector (Test-RequiredCommand -Plan $sharedControlPlan -Id 'shared-common-cpu-block-source-contracts') `
+    'Shared source contract changes must select the same offline contract.'
+
 $cleanExact = 'clean_product/flzip_raw_core.cpp'
 $cleanAlias = 'Clean_Product/flzip_raw_core.cpp'
 foreach ($first in @($cleanExact, $cleanAlias)) {
