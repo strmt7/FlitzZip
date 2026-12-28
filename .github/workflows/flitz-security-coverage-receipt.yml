@@ -476,6 +476,308 @@ jobs:
               raise SystemExit(78) from None
           PY
 
+      - name: Verify exact original common Gitleaks current-source controls (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3.12 -I -B -S -u - <<'PY'
+          """Exact current common Gitleaks original-source synthetic controls; no scan authority."""
+          import __future__
+          import ast
+          import contextlib
+          import dataclasses
+          import datetime
+          import errno
+          import hashlib
+          import io
+          import json
+          import math
+          import os
+          from pathlib import Path
+          import re
+          import stat
+          import sys
+          import tomllib
+          import types
+          import unittest
+          from unittest import mock
+
+          ROLES = {
+              "tools/ci/flitz_gitleaks_boundary.py": (16996, "4710376cc3067bb348c64a84db1d06aeb6748d265fb0dcbf0f7bcc2011e71f68", "77ea081821bc91401fc776b7b96a2ee34a37f66e", "e3ff2bf6d5a6f0906c22425eadb78b7205c6b8536a33da97d8e232b6ebc01866"),
+              "tools/ci/test_flitz_gitleaks_boundary.py": (13820, "aaa16e9aa09af1e076277f1a22f45eb6945b14f59daa8b3b958768cebb937c8a", "7485e9c4916d3758dd100cde9409b44420a7e3fe", "acfdb343fc02e54a48c190ae42de66eb8fb9ccc6c8f7f0178a64b723c3d98f7b"),
+          }
+          CONFIGS = {
+              "strmt7/FlitzZip": (824, "763678e8329a5bcbf2fb5db18ac29bf44489e30ce0d3d7cd7fd61e0975df6e5b", "0674229c039161dd215bccf21ec5611fcd19ac9c", "8623335132d409b36101be92a51c9dab69ba041758855a34f47f26886bfd9ada"),
+              "strmt7/FlitzFS": (71, "3f81ad71d0c42b252342804d81fe4c6f58673a7007ea90f138915760a94c9ee7", "60a1272966d3496590024aba8c6de5e399836d45", "fe1277f78a07ad141c65aca01cf29a0797e506d24735f1e1665541a0a4925713"),
+              "strmt7/FlitzRAM": (71, "3f81ad71d0c42b252342804d81fe4c6f58673a7007ea90f138915760a94c9ee7", "60a1272966d3496590024aba8c6de5e399836d45", "fe1277f78a07ad141c65aca01cf29a0797e506d24735f1e1665541a0a4925713"),
+          }
+          EXPECTED = (
+              "GitleaksBoundaryTests.test_all_evidence_gates_exact_before_report",
+              "GitleaksBoundaryTests.test_closed_intent_no_acquisition_or_writable_source",
+              "GitleaksBoundaryTests.test_closed_report_shape_and_bounds",
+              "GitleaksBoundaryTests.test_count_only_no_private_values",
+              "GitleaksBoundaryTests.test_default_no_allowlist_and_zip_existing_pin_only",
+              "GitleaksBoundaryTests.test_exact_native_width_per_lane",
+              "GitleaksBoundaryTests.test_exact_repo_lane_native_geometry",
+              "GitleaksBoundaryTests.test_exact_zero_and_contradictory_scanner_exit",
+              "GitleaksBoundaryTests.test_missing_or_unredacted_report_blocks",
+              "GitleaksBoundaryTests.test_optional_private_fields_never_exported",
+              "GitleaksBoundaryTests.test_scope_and_exact_owner_types",
+              "GitleaksBoundaryTests.test_tampered_or_foreign_intent_is_not_evidence",
+          )
+          MODULE = "tools.ci.flitz_gitleaks_boundary"
+          TEST = "tools.ci.test_flitz_gitleaks_boundary"
+          ROOTS = {
+              "strmt7/FlitzZip": "/home/runner/work/FlitzZip/FlitzZip",
+              "strmt7/FlitzFS": "/home/runner/work/FlitzFS/FlitzFS",
+              "strmt7/FlitzRAM": "/home/runner/work/FlitzRAM/FlitzRAM",
+          }
+          SOURCE_PHASE = False
+          READ_PATHS = frozenset()
+          DENIED = 0
+
+
+          def need(ok):
+              if not ok:
+                  raise ValueError("fixed common Gitleaks current-source pure HOLD")
+
+
+          def stamp(s):
+              return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink,
+                      s.st_size, s.st_ctime_ns, s.st_mtime_ns)
+
+
+          def exact(path, want):
+              need(path.is_absolute() and path.resolve(strict=True) == path and not path.is_symlink())
+              prior = path.lstat()
+              need(stat.S_ISREG(prior.st_mode) and prior.st_nlink == 1 and not prior.st_mode & 0o022
+                   and prior.st_size == want[0])
+
+              def read_bound(fd):
+                  body = bytearray()
+                  limit = want[0] + 1
+                  while len(body) < limit:
+                      part = os.read(fd, min(65536, limit - len(body)))
+                      if not part:
+                          break
+                      body += part
+                  return bytes(body)
+
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+              need(type(fd) is int and fd >= 0)
+              try:
+                  need(stamp(os.fstat(fd)) == stamp(prior))
+                  raw = read_bound(fd)
+                  need(stamp(os.fstat(fd)) == stamp(prior) and os.lseek(fd, 0, os.SEEK_SET) == 0)
+                  repeat = read_bound(fd)
+                  need(raw == repeat and stamp(os.fstat(fd)) == stamp(prior))
+              finally:
+                  # Sole raw descriptor owner; one retirement attempt, no wrapper or retry.
+                  os.close(fd)
+              try:
+                  os.fstat(fd)
+              except OSError as error:
+                  need(error.errno == errno.EBADF)
+              else:
+                  need(False)
+              need(stamp(path.lstat()) == stamp(prior))
+              need((len(raw), hashlib.sha256(raw).hexdigest()) == want[:2])
+              if len(want) == 4:
+                  frame = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+                  need(hashlib.sha1(frame, usedforsecurity=False).hexdigest() == want[2]
+                       and hashlib.sha256(frame).hexdigest() == want[3])
+              return raw, stamp(prior)
+
+          def runtime(repository):
+              py = Path("/usr/bin/python3.12")
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode
+                   and not sys.flags.optimize and sys.version_info[:3] == (3, 12, 3)
+                   and sys.platform == "linux" and os.uname().machine == "x86_64"
+                   and Path("/proc/self/exe").resolve(strict=True) == py and os.geteuid() != 0)
+              _, mark = exact(py, (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"))
+              need(mark[3] == 0 and not os.access(py, os.W_OK))
+              workspace = Path(os.environ["GITHUB_WORKSPACE"])
+              need(workspace == Path(ROOTS[repository]))
+              for root in (workspace, workspace / "tools", workspace / "tools/ci", workspace / ".github"):
+                  need(root.is_absolute() and root.resolve(strict=True) == root and root.is_dir()
+                       and not root.is_symlink() and root.stat().st_uid == os.geteuid())
+              need(not os.path.lexists(workspace / ".gitleaksignore"))
+              return workspace, mark
+
+
+          class Bounded(io.StringIO):
+              def __init__(self):
+                  super().__init__()
+                  self.extent = 0
+
+              def write(self, text):
+                  size = len(text.encode("utf-8"))
+                  need(self.extent + size <= 65536)
+                  self.extent += size
+                  return super().write(text)
+
+
+          def source_tree(raw, is_test):
+              tree = ast.parse(raw.decode("ascii"), filename="<common-gitleaks-own-source>")
+              for node in tree.body:
+                  if isinstance(node, ast.Expr):
+                      need(isinstance(node.value, ast.Constant) and type(node.value.value) is str)
+                  elif isinstance(node, ast.If):
+                      need(is_test and ast.dump(node.test, include_attributes=False) ==
+                           ast.dump(ast.parse('__name__ == "__main__"', mode="eval").body, include_attributes=False)
+                           and not node.orelse)
+                  else:
+                      need(isinstance(node, (ast.Import, ast.ImportFrom, ast.Assign, ast.AnnAssign,
+                                             ast.ClassDef, ast.FunctionDef)))
+              need(not any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                           and node.func.id in {"exec", "eval", "compile", "open"} for node in ast.walk(tree)))
+              return tree
+
+
+          def import_fixed(name, role, tree):
+              need(name not in sys.modules)
+              obj = types.ModuleType(name)
+              obj.__file__ = role
+              obj.__package__ = "tools.ci"
+              sys.modules[name] = obj
+              setattr(sys.modules["tools.ci"], name.rsplit(".", 1)[1], obj)
+              exec(compile(tree, role, "exec", dont_inherit=True, optimize=0), obj.__dict__)
+              return obj
+
+
+          def flatten(suite):
+              if type(suite) is unittest.TestSuite:
+                  for child in suite:
+                      yield from flatten(child)
+              else:
+                  need(isinstance(suite, unittest.TestCase))
+                  yield suite
+
+
+          def read_open_ok(args):
+              # Only the trusted repeat phase can open the same fixed read-only roles.
+              if SOURCE_PHASE or type(args) is not tuple or len(args) != 3:
+                  return False
+              path, mode, flags = args
+              read_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+              return (type(path) is str and path in READ_PATHS and mode is None
+                      and type(flags) is int and flags in (read_flags, read_flags | os.O_CLOEXEC))
+
+
+          def audit(event, args):
+              global DENIED
+              bad = event.startswith(("socket.", "http.client.", "subprocess.", "ctypes."))
+              bad = bad or event in {
+                  "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.fork", "os.forkpty", "os.kill",
+                  "os.remove", "os.rename", "os.mkdir", "os.rmdir", "os.link", "os.symlink",
+                  "os.chmod", "os.chown", "os.truncate", "os.utime", "os.setxattr", "os.removexattr",
+              }
+              bad = bad or (event == "open" and not read_open_ok(args))
+              if bad:
+                  DENIED += 1
+                  raise ValueError("process, network or file operation outside original pure controls")
+
+          def main():
+              global SOURCE_PHASE, READ_PATHS
+              repository = os.environ.get("GITHUB_REPOSITORY")
+              need(repository in ROOTS and set(ROOTS) == set(CONFIGS))
+              workspace, runtime_mark = runtime(repository)
+              pins = dict(ROLES)
+              pins[".github/gitleaks.toml"] = CONFIGS[repository]
+              paths = {name: workspace / name for name in pins}
+              held = {name: exact(path, pins[name]) for name, path in paths.items()}
+              need(len({row[1][:2] for row in held.values()}) == len(held) == 3)
+              need(all(row[1][3] == os.geteuid() and row[0].isascii() and row[0].endswith(b"\n")
+                       for row in held.values()))
+              module_role = "tools/ci/flitz_gitleaks_boundary.py"
+              test_role = "tools/ci/test_flitz_gitleaks_boundary.py"
+              trees = {module_role: source_tree(held[module_role][0], False),
+                       test_role: source_tree(held[test_role][0], True)}
+              need(len(EXPECTED) == len(set(EXPECTED)) == 12 and tuple(sorted(EXPECTED)) == EXPECTED)
+              names = ("tools", "tools.ci", MODULE, TEST)
+              need(all(name not in sys.modules for name in names))
+              READ_PATHS = frozenset({"/usr/bin/python3.12", *(str(path) for path in paths.values())})
+              need(len(READ_PATHS) == 4)
+              read_path = str(paths[module_role])
+              flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+              need(read_open_ok((read_path, None, flags))
+                   and read_open_ok((read_path, None, flags | os.O_CLOEXEC)))
+              denied_open_shapes = (
+                  ("/tmp/foreign", None, flags), (read_path.encode("utf-8"), None, flags),
+                  (read_path, "r", flags), (read_path, None, True),
+                  (read_path, None, flags | os.O_WRONLY), (read_path, None, flags | os.O_RDWR),
+                  (read_path, None, flags | os.O_CREAT), (read_path, None, flags | os.O_TRUNC),
+                  (read_path, None, flags | os.O_APPEND), (read_path, None, flags | os.O_EXCL),
+                  (read_path, None, flags | os.O_DIRECTORY), (read_path, None),
+              )
+              need(len(denied_open_shapes) == 12 and not any(read_open_ok(row) for row in denied_open_shapes))
+              SOURCE_PHASE = True
+              need(not read_open_ok((read_path, None, flags)))
+              SOURCE_PHASE = False
+              sys.addaudithook(audit)
+              with Bounded() as out, Bounded() as err:
+                  try:
+                      SOURCE_PHASE = True
+                      with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                          package = types.ModuleType("tools")
+                          package.__path__ = []
+                          ci = types.ModuleType("tools.ci")
+                          ci.__path__ = []
+                          sys.modules["tools"] = package
+                          sys.modules["tools.ci"] = ci
+                          package.ci = ci
+                          module = import_fixed(MODULE, module_role, trees[module_role])
+                          need(tuple(sorted(module.REPOSITORIES)) == tuple(sorted(ROOTS))
+                               and module.LANES == ("git", "dir"))
+                          need(module.pin(module.DEFAULT_CONFIG) == CONFIGS["strmt7/FlitzFS"][:2])
+                          module.config_ok(repository, held[".github/gitleaks.toml"][0])
+                          for repo in sorted(ROOTS):
+                              native = module.REPO_NATIVE_FORMAT[repo]
+                              width = module.NATIVE_WIDTH[native]
+                              need((repo == "strmt7/FlitzRAM" and width == 64) or
+                                   (repo != "strmt7/FlitzRAM" and width == 40))
+                              for lane in module.LANES:
+                                  scope = module.Scope(repo, lane, native, "a" * width, "b" * width, "c" * 64)
+                                  plan = module.intent_geometry(scope, "Ab012345", 1001, 1002)
+                                  need(module.intent_ok(plan) and plan.authority == "NONE_SOURCE_INTENT_ONLY")
+                                  if repo == repository:
+                                      observed = module.intent(scope, held[".github/gitleaks.toml"][0],
+                                                               "Ab012345", 1001, 1002, True)
+                                      need(observed == plan)
+                          fixture = import_fixed(TEST, test_role, trees[test_role])
+                          suite = unittest.defaultTestLoader.loadTestsFromTestCase(fixture.GitleaksBoundaryTests)
+                          ids = tuple(sorted(test.id() for test in flatten(suite)))
+                          need(ids == tuple(TEST + "." + item for item in EXPECTED))
+                          result = unittest.TextTestRunner(stream=err, verbosity=2).run(suite)
+                          need(result.testsRun == 12 and result.wasSuccessful() and not result.skipped
+                               and not result.expectedFailures and not result.unexpectedSuccesses)
+                      out_bytes = out.getvalue().encode("utf-8")
+                      err_bytes = err.getvalue().encode("utf-8")
+                      need(not out_bytes and 0 < len(err_bytes) <= 65536)
+                  finally:
+                      for name in reversed(names):
+                          sys.modules.pop(name, None)
+                      SOURCE_PHASE = False
+              need(DENIED == 0 and all(exact(path, pins[name]) == held[name] for name, path in paths.items()))
+              need(runtime(repository) == (workspace, runtime_mark))
+              config = "ZIP_PRIOR_TWO" if repository == "strmt7/FlitzZip" else "DEFAULT_NONE"
+              print("FLITZ_COMMON_GITLEAKS_CURRENT_SOURCE_PURE state=PASS tests=12 exact_roles=3 "
+                    "repo_lane_relations=6 current_config=" + config + " native_sha1=YES native_sha256=YES "
+                    "held_repeat=YES raw_owner_close=YES open_guard_positive=2 open_guard_refused=13 audit_denials=0 synthetic_only=YES scanner=NO container=NO "
+                    "supplier_acquisition=NO raw_report=NO upload=NO git_execution=NO coverage=UNASSESSED",
+                    flush=True)
+
+
+          try:
+              main()
+          except (Exception, SystemExit):
+              print("FLITZ_COMMON_GITLEAKS_CURRENT_SOURCE_PURE state=HOLD scanner=NO container=NO "
+                    "supplier_acquisition=NO raw_report=NO upload=NO git_execution=NO coverage=UNASSESSED",
+                    flush=True)
+              raise SystemExit(78) from None
+          PY
+
       - name: Observe the exact current native Git source census
         id: current-native-source
         shell: bash
