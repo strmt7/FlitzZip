@@ -1834,7 +1834,8 @@ class BodyParentHeld:
 
 def parent_exact_rows(source):
     # Independent parse of the held child's exact immutable JSON string
-    # literal block. No eval, source invocation or second metadata request.
+    # literal block. Ruff's selected source uses three single-quoted Python
+    # literals. No eval, source invocation or second metadata request.
     begin = b"\nEXACT_ROWS = (\n"
     end = b")\nBODY_ROSTER_SHA = "
     need(type(source) is bytes and source.count(begin) == 1 and source.count(end) == 1)
@@ -1844,21 +1845,22 @@ def parent_exact_rows(source):
     lines = literal.splitlines(keepends=True)
     need(len(lines) == 3)
     chunks = []
-    for line, extent in zip(lines, (8000, 8000, 1091), strict=True):
-        need(line.startswith(b"    ") and line.endswith(b"\n") and line.isascii())
-        value = line[4:-1]
-        try:
-            chunk = json.loads(value.decode("ascii"), object_pairs_hook=strict_pairs, parse_constant=reject_constant)
-        except (ValueError, UnicodeError, RecursionError):
-            raise Hold() from None
+    for ordinal, (line, extent) in enumerate(zip(lines, (8000, 8000, 1091), strict=True)):
+        need(line.startswith(b"    '") and line.endswith(b"'\n") and line.isascii())
+        chunk = line[5:-2]
+        suffix = b""
+        if ordinal == 2:
+            need(chunk.endswith(b"\\n"))
+            chunk = chunk[:-2]
+            suffix = b"\n"
         need(
-            type(chunk) is str
-            and chunk.isascii()
-            and len(chunk) == extent
-            and json.dumps(chunk, separators=(",", ":"), ensure_ascii=True).encode("ascii") == value
+            len(chunk) + len(suffix) == extent
+            and all(0x20 <= value <= 0x7E for value in chunk)
+            and b"'" not in chunk
+            and b"\\" not in chunk
         )
-        chunks.append(chunk)
-    raw = "".join(chunks).encode("ascii")
+        chunks.append(chunk + suffix)
+    raw = b"".join(chunks)
     need((len(raw), hashlib.sha256(raw).hexdigest()) == PUBLIC_ROWS_PIN)
     return raw
 
