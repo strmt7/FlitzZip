@@ -622,6 +622,70 @@ TEST_CASE(sevenzip_verify_pins_source_through_callbacks) {
         [&](const flitzzip::ProgressCallback& checkpoint) { return flitzzip::verify_7z(archive, checkpoint); });
 }
 
+// Two differently populated equal-sized Copy archives exercise independent held
+// source cursors through reentry, chunked reads, cancellation and fresh reuse.
+TEST_CASE(sevenzip_held_source_reentrant_reads_and_retry) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("sevenzip-held-source-reentry")};
+    const auto outer_dir = root.path / "outer";
+    const auto inner_dir = root.path / "inner";
+    std::filesystem::create_directories(outer_dir);
+    std::filesystem::create_directories(inner_dir);
+    const auto outer_bytes = flitzzip_test::stream_cancellation_payload(512U * 1024U + 17U);
+    auto inner_bytes = outer_bytes;
+    inner_bytes[0] = static_cast<char>(static_cast<unsigned char>(inner_bytes[0]) ^ 1U);
+    const auto outer = make_7z_cancellation_archive(outer_dir, outer_bytes);
+    const auto inner = make_7z_cancellation_archive(inner_dir, inner_bytes);
+    REQUIRE_EQ(std::filesystem::file_size(outer), std::filesystem::file_size(inner));
+    const auto outer_before = read_text_file(outer);
+    const auto inner_before = read_text_file(inner);
+    REQUIRE_TRUE(outer_before != inner_before);
+
+    struct Interrupted {};
+    bool nested = false;
+    bool stopped = false;
+    unsigned outer_member_checks = 0;
+    try {
+        (void)flitzzip::verify_7z(outer, [&](const auto& snapshot) {
+            if (snapshot.current_entry == "payload.bin" && ++outer_member_checks == 3U) {
+                nested = true;
+                REQUIRE_EQ(flitzzip::inspect_7z(inner).declared_output_bytes, inner_bytes.size());
+                REQUIRE_EQ(flitzzip::verify_7z(inner).output_bytes, inner_bytes.size());
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        stopped = true;
+    }
+    REQUIRE_TRUE(nested && stopped);
+    REQUIRE_EQ(outer_member_checks, 3U);
+    REQUIRE_EQ(read_text_file(outer), outer_before);
+    REQUIRE_EQ(read_text_file(inner), inner_before);
+
+    // Rename only test-owned files after the cancelled operation. Immediate
+    // reuse proves that the interrupted owner holds no source handle afterward.
+    const auto retry = outer_dir / "retry.7z";
+    std::filesystem::rename(outer, retry);
+    bool nested_during_success = false;
+    unsigned retry_member_checks = 0;
+    const auto verified = flitzzip::verify_7z(retry, [&](const auto& snapshot) {
+        if (snapshot.current_entry == "payload.bin" && ++retry_member_checks == 3U) {
+            nested_during_success = true;
+            REQUIRE_EQ(flitzzip::verify_7z(inner).output_bytes, inner_bytes.size());
+        }
+    });
+    REQUIRE_TRUE(nested_during_success);
+    REQUIRE_EQ(verified.input_bytes, outer_before.size());
+    REQUIRE_EQ(verified.output_bytes, outer_bytes.size());
+    const auto outer_out = root.path / "outer-out";
+    const auto inner_out = root.path / "inner-out";
+    REQUIRE_EQ(flitzzip::extract_7z(retry, outer_out, false).output_bytes, outer_bytes.size());
+    REQUIRE_EQ(flitzzip::extract_7z(inner, inner_out, false).output_bytes, inner_bytes.size());
+    REQUIRE_EQ(read_text_file(outer_out / "payload.bin"), outer_bytes);
+    REQUIRE_EQ(read_text_file(inner_out / "payload.bin"), inner_bytes);
+    REQUIRE_EQ(read_text_file(retry), outer_before);
+    REQUIRE_EQ(read_text_file(inner), inner_before);
+}
+
 // Purpose: Preserve UTF-16 archive names through extraction and explicit replacement.
 // Inputs: An independently generated LZMA2 fixture with accented, CJK, and supplementary names.
 // Outputs: Checks exact names and payloads, empty entries, and overwrite behavior.

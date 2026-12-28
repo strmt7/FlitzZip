@@ -119,10 +119,19 @@ std::uint64_t checked_add_7z_bytes(std::uint64_t total, std::uint64_t size) {
     return total;
 }
 
+// The Windows product reads the same owned, already-pinned regular file;
+// the non-Windows reference lane retains its historical stream behavior.
 struct SevenZipFileState {
+    PinnedSourceFile source;
+#ifdef _WIN32
+    std::uint64_t position = 0;
+#else
     std::ifstream input;
-    std::uint64_t size = 0;
+#endif
+    std::uint64_t size;
     std::exception_ptr failure;
+
+    explicit SevenZipFileState(PinnedSourceFile pinned) : source(std::move(pinned)), size(source.size()) {}
 };
 
 // The SDK pointer is interconvertible with this standard-layout first member.
@@ -160,6 +169,26 @@ SRes sevenzip_stream_read(ISeekInStreamPtr stream, void* buffer, std::size_t* si
         if (context.checkpoint != nullptr) {
             invoke_archive_checkpoint(*context.checkpoint);
         }
+#ifdef _WIN32
+        if (buffer == nullptr || self.position > self.size) {
+            *size = 0U;
+            return SZ_ERROR_PARAM;
+        }
+        const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(requested, self.size - self.position));
+        auto* const bytes = static_cast<std::uint8_t*>(buffer);
+        constexpr std::size_t window_bytes = 64U * 1024U;
+        std::size_t copied = 0U;
+        while (copied < count) {
+            const auto part = std::min(window_bytes, count - copied);
+            if (self.source.exact_read_at(self.position + copied, {bytes + copied, part}) != part) {
+                throw SecurityError("7z held source short read");
+            }
+            copied += part;
+        }
+        self.position += copied;
+        *size = copied;
+        return SZ_OK;  // Preserve SDK short-read and EOF semantics for an admitted extent.
+#else
         self.input.read(static_cast<char*>(buffer), static_cast<std::streamsize>(requested));
         *size = static_cast<std::size_t>(std::max<std::streamsize>(0, self.input.gcount()));
         if (*size == requested || self.input.eof()) {
@@ -167,6 +196,7 @@ SRes sevenzip_stream_read(ISeekInStreamPtr stream, void* buffer, std::size_t* si
             return SZ_OK;
         }
         return SZ_ERROR_READ;
+#endif
     } catch (...) {
         self.failure = std::current_exception();
         *size = 0U;
@@ -189,11 +219,15 @@ SRes sevenzip_stream_seek(ISeekInStreamPtr stream, Int64* position, ESzSeek orig
         }
         std::uint64_t base = 0;
         if (origin == SZ_SEEK_CUR) {
+#ifdef _WIN32
+            base = self.position;
+#else
             const auto current = self.input.tellg();
             if (current < 0) {
                 return SZ_ERROR_READ;
             }
             base = static_cast<std::uint64_t>(current);
+#endif
         } else if (origin == SZ_SEEK_END) {
             base = self.size;
         } else if (origin != SZ_SEEK_SET) {
@@ -201,7 +235,13 @@ SRes sevenzip_stream_seek(ISeekInStreamPtr stream, Int64* position, ESzSeek orig
         }
         const auto requested = *position;
         const auto target = checked_stream_seek_position(base, requested, self.size);
-        if (!target || *target > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
+        if (!target || *target > static_cast<std::uint64_t>(std::numeric_limits<Int64>::max())) {
+            return SZ_ERROR_PARAM;
+        }
+#ifdef _WIN32
+        self.position = *target;
+#else
+        if (*target > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
             return SZ_ERROR_PARAM;
         }
         self.input.clear();
@@ -209,6 +249,7 @@ SRes sevenzip_stream_seek(ISeekInStreamPtr stream, Int64* position, ESzSeek orig
         if (!self.input) {
             return SZ_ERROR_READ;
         }
+#endif
         *position = static_cast<Int64>(*target);
         return SZ_OK;
     } catch (...) {
@@ -220,10 +261,15 @@ SRes sevenzip_stream_seek(ISeekInStreamPtr stream, Int64* position, ESzSeek orig
 class SevenZipArchive {
   public:
     // Purpose: Open a 7z archive and parse its database through the LZMA SDK.
-    // Inputs: `archive_path` identifies the archive; checkpoints borrow the caller's observer synchronously.
-    // Outputs: Owns SDK stream/database state or throws on open/parse failure.
-    explicit SevenZipArchive(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    // Inputs: The pinned source moves into this owner; checkpoints borrow the observer synchronously.
+    // Outputs: Owns the source and SDK stream/database state or throws on open/parse failure.
+    explicit SevenZipArchive(PinnedSourceFile source, const ProgressCheckpoint& checkpoint)
+        : file_state_(std::move(source)) {
         try {
+#ifdef _WIN32
+            require_current_source();
+#else
+            const auto& archive_path = file_state_.source.path();
             file_state_.input.open(archive_path, std::ios::binary);
             if (!file_state_.input) {
                 throw ArchiveError("cannot open 7z archive: " + path_diagnostic_utf8(archive_path));
@@ -235,6 +281,7 @@ class SevenZipArchive {
             }
             file_state_.size = static_cast<std::uint64_t>(end);
             file_state_.input.seekg(0, std::ios::beg);
+#endif
             LookToRead2_CreateVTable(&look_stream_, False);
             look_stream_.buf = static_cast<Byte*>(ISzAlloc_Alloc(&allocator_, kSevenZipInputBufferBytes));
             if (look_stream_.buf == nullptr) {
@@ -249,6 +296,7 @@ class SevenZipArchive {
             call_sdk(checkpoint, "failed to open 7z archive", [&](ILookInStreamPtr stream) {
                 return SzArEx_Open(&database_, stream, &allocator_, &allocator_);
             });
+            require_current_source();
         } catch (...) {
             cleanup();
             throw;
@@ -263,6 +311,25 @@ class SevenZipArchive {
     // Outputs: Frees decoder buffers and closes the archive stream.
     ~SevenZipArchive() {
         cleanup();
+    }
+
+    [[nodiscard]] std::uint64_t source_size() const noexcept {
+        return file_state_.source.size();
+    }
+
+    // Recheck the held object and its ordinary pathname without reopening the payload.
+    // Native source identity is not claimed for the non-Windows reference stream.
+    void require_current_source() const {
+        if (file_state_.failure) {
+            std::rethrow_exception(file_state_.failure);
+        }
+#ifdef _WIN32
+        file_state_.source.require_held_source_current();
+        if (!file_state_.source.refers_to_same_file(file_state_.source.path())) {
+            throw SecurityError("7z source path identity changed");
+        }
+        file_state_.source.require_held_source_current();
+#endif
     }
 
     // Purpose: Release all SDK-owned archive resources without throwing.
@@ -331,7 +398,7 @@ class SevenZipArchive {
     }
 
     BoundedSdkAllocator allocator_{kMaxSevenZipDecoderAllocationBytes};
-    SevenZipFileState file_state_{};
+    SevenZipFileState file_state_;
     CLookToRead2 look_stream_{};
     CSzArEx database_{};
     bool database_initialized_ = false;
@@ -515,9 +582,10 @@ void validate_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& meta
 // Purpose: Write one decoded 7z payload through FlitzZip's atomic publication path.
 // Inputs: `destination` is the extraction root, `entry` names the UTF-8 target, `payload` contains decoded bytes, and
 // `overwrite` controls replacement. Outputs: Publishes the verified file or throws after cleanup.
-void publish_7z_payload(const std::filesystem::path& destination, const SevenZipEntry& entry,
-                        std::span<const std::byte> payload, bool overwrite, ProgressState& progress,
-                        const ProgressCallback& progress_callback) {
+void publish_7z_payload(const SevenZipArchive& archive, const std::filesystem::path& destination,
+                        const SevenZipEntry& entry, std::span<const std::byte> payload, bool overwrite,
+                        ProgressState& progress, const ProgressCallback& progress_callback) {
+    archive.require_current_source();
     const auto target = safe_join_archive_path(destination, entry.path, ArchivePathEncoding::Utf8);
     auto temporary = reserve_file_publish_target(target);
     try {
@@ -541,6 +609,7 @@ void publish_7z_payload(const std::filesystem::path& destination, const SevenZip
             throw ArchiveError("failed to finalize temporary 7z extraction target: " + path_diagnostic_utf8(target));
         }
         publish_progress(progress, progress_callback);
+        archive.require_current_source();
         commit_verified_file(temporary, target, overwrite, entry.modified);
         cleanup_file_publish_target(temporary);
     } catch (...) {
@@ -564,13 +633,14 @@ void extract_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& metad
         publish_progress(progress, progress_callback);
         const auto target = safe_join_archive_path(destination, entry.path, ArchivePathEncoding::Utf8);
         if (entry.directory) {
+            archive.require_current_source();
             create_verified_directories(target);
             progress.finish_entry();
             publish_progress(progress, progress_callback);
             continue;
         }
         const auto payload = checked_7z_payload(archive, entry, checkpoint);
-        publish_7z_payload(destination, entry, payload, overwrite, progress, progress_callback);
+        publish_7z_payload(archive, destination, entry, payload, overwrite, progress, progress_callback);
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }
@@ -579,26 +649,29 @@ void extract_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& metad
 }  // namespace
 
 ArchiveInventory inspect_7z(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
-    const auto source = pin_source_file(archive_path);
-    SevenZipArchive archive(source.path(), checkpoint);
+    auto source = pin_source_file(archive_path);
+    SevenZipArchive archive(std::move(source), checkpoint);
     auto metadata = scan_7z_metadata(archive.database(), checkpoint);
-    ArchiveInventory inventory{
-        .archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes, .members = {}, .flzip = {}};
+    ArchiveInventory inventory{.archive_bytes = archive.source_size(),
+                               .declared_output_bytes = metadata.total_file_bytes,
+                               .members = {},
+                               .flzip = {}};
     inventory.members.reserve(metadata.entries.size());
     for (auto& entry : metadata.entries) {
         invoke_archive_checkpoint(checkpoint);
         inventory.members.push_back({std::move(entry.path), entry.directory, entry.size});
     }
+    archive.require_current_source();
     return inventory;
 }
 
 OperationStats verify_7z(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
-    const auto source = pin_source_file(archive_path);
+    auto source = pin_source_file(archive_path);
     const auto preparing =
         make_archive_phase_checkpoint(borrow_archive_progress_callback(std::cref(progress_callback)),
                                       {.operation = OperationKind::Verify, .current_entry = {}, .note = "Validating"});
-    SevenZipArchive archive(source.path(), preparing);
+    SevenZipArchive archive(std::move(source), preparing);
     const auto metadata = scan_7z_metadata(archive.database(), preparing);
 
     ProgressState progress;
@@ -614,8 +687,9 @@ OperationStats verify_7z(const std::filesystem::path& archive_path, const Progre
         progress.finish_entry();
         invoke_archive_checkpoint(checkpoint);
     }
+    archive.require_current_source();
     OperationStats stats;
-    stats.input_bytes = source.size();
+    stats.input_bytes = archive.source_size();
     stats.output_bytes = metadata.total_file_bytes;
     stats.entries = static_cast<std::uint64_t>(metadata.entries.size());
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -633,24 +707,30 @@ enum class PayloadValidation { BeforeWriting, DuringWriting };
 OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const ExtractionDestination& output,
                                PayloadValidation validation, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(archive_path);
+    auto archive_source = pin_source_file(archive_path);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    SevenZipArchive archive(archive_source.path(), validation_checkpoint);
+    SevenZipArchive archive(std::move(archive_source), validation_checkpoint);
     const auto metadata = scan_7z_metadata(archive.database(), validation_checkpoint);
     if (validation == PayloadValidation::BeforeWriting) {
         validate_7z_payloads(archive, metadata, validation_checkpoint);
     }
     auto timestamps =
         collect_archive_directory_timestamps(metadata.entries, output, &SevenZipEntry::path, validation_checkpoint);
+    archive.require_current_source();
     create_verified_directories(output.directory);
     extract_7z_payloads(archive, metadata, output.directory, output.overwrite, progress_callback);
     const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
-    publish_archive_directory_timestamps(
-        output, std::move(timestamps),
-        make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size()));
+    const auto finishing =
+        make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size());
+    publish_archive_directory_timestamps(output, std::move(timestamps), [&] {
+        archive.require_current_source();
+        invoke_archive_checkpoint(finishing);
+        archive.require_current_source();
+    });
+    archive.require_current_source();
 
     OperationStats stats;
-    stats.input_bytes = archive_source.size();
+    stats.input_bytes = archive.source_size();
     stats.output_bytes = metadata.total_file_bytes;
     stats.entries = static_cast<std::uint64_t>(metadata.entries.size());
     stats.gpu_used = false;
