@@ -54,7 +54,7 @@ def pin(body):
     return (
         len(body),
         hashlib.sha256(body).hexdigest(),
-        hashlib.sha1(frame).hexdigest(),
+        hashlib.sha1(frame, usedforsecurity=False).hexdigest(),
         hashlib.sha256(frame).hexdigest(),
     )
 

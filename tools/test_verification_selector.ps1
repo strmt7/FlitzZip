@@ -122,7 +122,8 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         $cleanPlan.scope.touchesSecurityBoundary) "Exact original clean source role: $cleanPath"
     Assert-Selector (-not $cleanPlan.scope.touchesCpp -and -not $cleanPlan.scope.touchesNativeBuildInputs -and
         -not $cleanPlan.scope.touchesProductionSource -and -not $cleanPlan.scope.touchesPackaging) "Clean source does not become legacy build input: $cleanPath"
-    foreach ($id in @('clean-raw-seed-contracts', 'language-lint', 'scanner-preflight', 'security-scan')) {
+    foreach ($id in @('clean-raw-seed-contracts', 'language-lint', 'scanner-preflight', 'security-scan',
+            'verification-selector-self-test', 'ci-tool-contracts-tests', 'lint-routing-tests')) {
         Assert-Selector (Test-RequiredCommand -Plan $cleanPlan -Id $id) "Clean source retains required contract: $cleanPath/$id"
     }
     foreach ($id in @('release-build', 'unit-tests', 'package-smoke', 'installer-authoring-contracts', 'msi-version-contracts')) {
@@ -132,6 +133,20 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         Assert-Selector (Test-Workflow -Plan $cleanPlan -Name $workflow) "Clean role retains workflow: $cleanPath/$workflow"
     }
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $cleanPath) "Clean role must trigger its mandatory source contracts: $cleanPath"
+}
+# The own seed contract and its exact route controls are mutually tested source dependencies.
+foreach ($cleanControl in @('tools/test_clean_raw_seed_contract.py', 'tools/flitzzip_verification.psm1',
+        'tools/test_verification_selector.ps1')) {
+    $controlPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanControl)
+    Assert-Selector (-not $controlPlan.scope.requiresClassificationReview -and
+        -not $controlPlan.scope.fullEscalationRequired) "Exact clean source control remains a focused route: $cleanControl"
+    foreach ($id in @('clean-raw-seed-contracts', 'verification-selector-self-test', 'ci-tool-contracts-tests',
+            'lint-routing-tests')) {
+        Assert-Selector (Test-RequiredCommand -Plan $controlPlan -Id $id) "Clean source control tests all related routing contracts: $cleanControl/$id"
+    }
+    foreach ($id in @('release-build', 'unit-tests', 'package-smoke', 'installer-authoring-contracts', 'msi-version-contracts')) {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $controlPlan -Id $id)) "Clean control-only must not admit legacy or MSI: $cleanControl/$id"
+    }
 }
 foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_raw_core.cpp')) {
     $unknownClean = Get-FlitzZipVerificationScope -ChangedPath @($foreignClean)
