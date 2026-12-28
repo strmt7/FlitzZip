@@ -818,6 +818,74 @@ void require_iso_verify_metadata_failure(const std::filesystem::path& archive, s
 
 }  // namespace
 
+// A directory record must end inside its starting logical sector (ECMA-119, 7.8.1.2).
+TEST_CASE(iso_directory_records_must_not_cross_logical_sector_boundaries) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("iso-directory-sector-boundary")};
+    const auto archive = root.path / "sector-boundary.iso";
+    constexpr auto directory_bytes = 2U * kTestIsoSectorBytes;
+    for (const bool crossing : {true, false}) {
+        std::vector<unsigned char> image(32U * kTestIsoSectorBytes, 0U);
+        const auto current = make_iso_record(kTestIsoRootSector, directory_bytes, 2U, {0U});
+        const auto parent = make_iso_record(kTestIsoRootSector, directory_bytes, 2U, {1U});
+        REQUIRE_EQ(current.size(), 34U);
+        REQUIRE_EQ(parent.size(), 34U);
+        write_iso_descriptors(image, current);
+        std::size_t cursor = 0;
+        append_iso_directory_record(image, kTestIsoRootSector, cursor, current);
+        append_iso_directory_record(image, kTestIsoRootSector, cursor, parent);
+        for (unsigned index = 0; index < 8U; ++index) {
+            auto record = make_iso_record(0U, 0U, 0U, iso_identifier("FILL" + std::to_string(index) + ";1"));
+            const std::size_t padded_length = index == 7U ? (crossing ? 194U : 162U) : 254U;
+            REQUIRE_TRUE(record.size() <= padded_length);
+            // The System Use bytes are arbitrary zeroes and inside this record.
+            record.resize(padded_length, 0U);
+            record[0] = static_cast<unsigned char>(padded_length);
+            append_iso_directory_record(image, kTestIsoRootSector, cursor, record);
+        }
+        const auto tail = make_iso_record(kTestIsoRootFileSector, 5U, 0U, iso_identifier("TAIL;1"));
+        REQUIRE_EQ(tail.size(), 40U);
+        REQUIRE_EQ(cursor, crossing ? 2040U : 2008U);
+        if (crossing) {
+            // Deliberately violate only the sector boundary, staying inside the directory extent.
+            const auto offset = sector_offset(kTestIsoRootSector) + cursor;
+            REQUIRE_TRUE(cursor + tail.size() <= directory_bytes);
+            std::copy(tail.begin(), tail.end(), image.begin() + static_cast<std::ptrdiff_t>(offset));
+        } else {
+            append_iso_directory_record(image, kTestIsoRootSector, cursor, tail);
+            REQUIRE_EQ(cursor, kTestIsoSectorBytes);
+            std::size_t next_cursor = 0;
+            append_iso_directory_record(image, kTestIsoRootSector + 1U, next_cursor,
+                                        make_iso_record(kTestIsoNestedFileSector, 9U, 0U, iso_identifier("NEXT;1")));
+            write_iso_payload(image, kTestIsoNestedFileSector, "neighbor\n");
+        }
+        write_iso_payload(image, kTestIsoRootFileSector, "tail\n");
+        write_iso_boundary_bytes(archive, image);
+        if (crossing) {
+            constexpr std::string_view diagnostic = "directory record crosses a logical sector boundary";
+            bool inspection_rejected = false;
+            try {
+                (void)flitzzip::inspect_iso(archive);
+            } catch (const flitzzip::ArchiveError& error) {
+                REQUIRE_TRUE(std::string_view(error.what()).find(diagnostic) != std::string_view::npos);
+                inspection_rejected = true;
+            }
+            REQUIRE_TRUE(inspection_rejected);
+            require_iso_verify_metadata_failure(archive, diagnostic);
+            require_iso_boundary_rejected(archive, root.path / "refused", diagnostic);
+        } else {
+            const auto inventory = flitzzip::inspect_iso(archive);
+            REQUIRE_EQ(inventory.members.size(), 10U);
+            const auto stats = flitzzip::verify_iso(archive);
+            REQUIRE_EQ(stats.entries, 10U);
+            REQUIRE_EQ(stats.output_bytes, 14U);
+            const auto destination = root.path / "accepted";
+            REQUIRE_EQ(flitzzip::extract_iso(archive, destination, false).entries, 10U);
+            REQUIRE_EQ(read_text_file(destination / "TAIL"), "tail\n");
+            REQUIRE_EQ(read_text_file(destination / "NEXT"), "neighbor\n");
+        }
+    }
+}
+
 // Both named files use one multi-window extent. Adding a trailer does not change either file's logical size.
 TEST_CASE(iso_verify_reads_shared_extents_once_and_reaches_the_physical_tail) {
     const flitzzip_test::ScopedTestDirectory root{test_temp_dir("iso-verify-shared-tail")};

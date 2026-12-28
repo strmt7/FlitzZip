@@ -445,6 +445,9 @@ IsoScanResult scan_iso(std::ifstream& input, std::uint64_t archive_size, const P
             if (record_length < kIsoMinimumDirectoryRecordBytes || offset + record_length > bytes.size()) {
                 throw ArchiveError("ISO directory record length is invalid");
             }
+            if (record_length > kIsoSectorBytes - offset % kIsoSectorBytes) {
+                throw ArchiveError("ISO directory record crosses a logical sector boundary");
+            }
             const auto record = parse_iso_directory_record(
                 std::span<const unsigned char>(bytes.data() + static_cast<std::ptrdiff_t>(offset), record_length),
                 "ISO directory", mode);
