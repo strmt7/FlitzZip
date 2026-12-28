@@ -5,6 +5,7 @@
 #include "core/resource_limits.hpp"
 #include "gpu/gpu_codec.hpp"
 
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <string_view>
@@ -15,6 +16,9 @@ namespace flitzzip {
 struct ExtractionDestination;
 
 enum class NativeHistoryProfile { Density, Practical };
+
+// Explicit programmatic policy over the existing native packed wire format.
+enum class NativePackedColdProfile { Legacy, P0V1, P1V1, P2V1 };
 
 struct CompressOptions {
     bool gpu_required = true;
@@ -33,6 +37,8 @@ struct CompressOptions {
     NativeHistoryProfile history_profile = NativeHistoryProfile::Density;  // Used only for explicit history creation.
     bool history = false;        // Explicit ordered snapshots; exact profile-specific incumbent.
     bool compact_index = false;  // Opt-in bounded CPU metadata compression, preserving prior fallback.
+    // Legacy preserves --cpu-packed. V1 is an explicit, readback-required CPU policy.
+    NativePackedColdProfile packed_cold_profile = NativePackedColdProfile::Legacy;
 };
 
 struct ExtractOptions {
@@ -55,6 +61,27 @@ struct OperationPhaseStats {
     double publication_seconds = 0.0;
 };
 
+// Complete native price and bounded cold read charges, not hardware timings or physical I/O measurements.
+struct NativePackedColdCost {
+    std::uint64_t payload = 0;
+    std::uint64_t index = 0;
+    std::uint64_t prefixes = 0;
+    std::uint64_t complete = 0;
+    std::uint64_t cold = 0;
+    std::uint64_t cold_max = 0;
+    std::uint64_t decoded = 0;
+    std::size_t packed_groups = 0;
+    std::uint32_t wire_version = 0;
+    bool operator==(const NativePackedColdCost&) const = default;
+};
+
+struct NativePackedColdStats {
+    NativePackedColdProfile profile = NativePackedColdProfile::Legacy;
+    bool assessed = false;  // False retains the complete independent incumbent after bounded search.
+    NativePackedColdCost independent;
+    NativePackedColdCost selected;
+};
+
 struct OperationStats {
     // Archive adapters define the input and output byte counts for the selected operation.
     std::uint64_t input_bytes = 0;
@@ -66,6 +93,7 @@ struct OperationStats {
     GpuRuntimeStats gpu_runtime;
     double seconds = 0.0;
     std::optional<OperationPhaseStats> phases;
+    std::optional<NativePackedColdStats> packed_cold;
 };
 
 // Purpose: Inspect the native archive index and fixed headers without decoding payloads.

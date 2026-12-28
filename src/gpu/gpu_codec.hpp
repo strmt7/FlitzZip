@@ -186,9 +186,9 @@ struct GpuCodecOptions {
     std::uint32_t worker_count = 1;
     int compression_level = kDefaultCompressionLevel;
     NativeCompressionMode compression_mode = NativeCompressionMode::Standard;
-    std::function<void()> encode_checkpoint;
-    std::shared_ptr<GpuTelemetry> telemetry;
-    std::shared_ptr<HipHostOutputPool> host_output_pool;
+    std::function<void()> encode_checkpoint{};
+    std::shared_ptr<GpuTelemetry> telemetry{};
+    std::shared_ptr<HipHostOutputPool> host_output_pool{};
 };
 
 // Purpose: Derive the common CPU codec policy after backend selection.

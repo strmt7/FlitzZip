@@ -53,8 +53,8 @@ struct ArchiveInventory {
     std::uint64_t declared_output_bytes = 0;
     bool compression_stream_validated = false;
     std::uint64_t checked_member_payloads = 0;
-    std::vector<ArchiveMemberInfo> members;
-    std::optional<FlzipWireInfo> flzip;
+    std::vector<ArchiveMemberInfo> members{};
+    std::optional<FlzipWireInfo> flzip{};
 };
 
 enum class DestinationStatus {

@@ -40,4 +40,19 @@ void compress_manifest_packed_group(std::span<const ManifestEntry> entries, cons
                                     ProgressState& progress, const ProgressCallback& callback,
                                     const std::shared_ptr<GpuTelemetry>& telemetry);
 
+// Named retained candidate and index allowance; normal codec workspace is admitted separately.
+std::uint64_t archive_packed_cold_encode_reserve() noexcept;
+
+// Admit the complete explicit V1 scope before any staging publication is reserved.
+void validate_archive_packed_cold_manifest(std::span<const ManifestEntry> entries, const CompressOptions& options);
+
+// Write the selected V1 cover through the existing ordinary and packed writer paths.
+// The supplied archive index and stream must be empty. Actual codec owners remain private;
+// all losing owners are retired before writes. The final caller checks the closed archive extent.
+NativePackedColdStats compress_manifest_packed_cold(std::span<const ManifestEntry> entries,
+                                                    const CompressOptions& options, std::ostream& output,
+                                                    ArchiveIndex& index, std::uint64_t& block_count,
+                                                    ProgressState& progress, const ProgressCallback& callback,
+                                                    const std::shared_ptr<GpuTelemetry>& telemetry);
+
 }  // namespace flitzzip

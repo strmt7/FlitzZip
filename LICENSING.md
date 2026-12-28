@@ -1577,3 +1577,7 @@ revision and runs only the fixed source controls), authorizes distribution or
 paid APIs, proves an
 actual tool qualification, nor changes or removes any existing security scanner,
 Store gate, product component or commercial eligibility condition.
+
+### Original packed-cold V1 writer-policy development
+
+The newly authored packed-cold V1 reported-price planner in `src/core/packed_cold_plan.hpp`, and the newly authored opt-in policy, bounded ownership, receipt, and regression-test additions in `src/core/archive.hpp`, `src/core/archive.cpp`, `src/core/archive_encode_batch.hpp`, `src/core/archive_encode_batch.cpp`, and `tests/cpp/test_packed_archive.cpp`, together with the newly authored closed native test-receipt observation additions in `tools/test.ps1`, are intended to be covered by the project's applicable first-party terms only to the extent that the project owner holds the relevant rights. The existing native codec and archive reader/writer expressions retain their prior provenance and applicable licenses. This source-policy experiment reuses existing native archive wire geometry and codec interfaces without incorporating a new codec implementation, importing private research data, changing reader compatibility, or granting additional third-party rights. The prior notices and grants remain intact. Source or synthetic verification is not a warrant of commercial distribution, packaging, certification, or rights in other parties' material.

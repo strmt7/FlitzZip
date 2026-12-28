@@ -21,11 +21,11 @@ struct SourceFileIdentity {
 };
 
 struct ManifestEntry {
-    std::filesystem::path source_path;
-    std::string archive_path;
+    std::filesystem::path source_path{};
+    std::string archive_path{};
     bool directory = false;
     std::uint64_t size = 0;
-    SourceFileIdentity identity;
+    SourceFileIdentity identity{};
 };
 
 struct Manifest {

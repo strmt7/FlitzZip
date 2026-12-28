@@ -1,4 +1,5 @@
 #include "core/archive.hpp"
+#include "core/archive_block_version.hpp"
 #include "core/archive_encode_batch.hpp"
 #include "core/archive_index.hpp"
 #include "core/result.hpp"
@@ -6,8 +7,11 @@
 #include "test_util.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
+#include <iostream>
 #include <iterator>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -246,6 +250,317 @@ TEST_CASE(flzip_cpu_packed_cancellation_preserves_destination) {
     saved.close();
     (void)compress_flzip({source}, archive, options);
     REQUIRE_EQ(read_test_archive_index(archive).version, kFlitzZipPackedVersion);
+}
+
+// Reconcile the existing on-disk footer and index, not planner-reported
+// prices. A full fixed-header read charge is counted once per physical block;
+// one member incurs the complete group payload when it is a packed slice.
+NativePackedColdCost test_cold_native_price(const std::filesystem::path& path) {
+    const auto index = read_test_archive_index(path);
+    NativePackedColdCost price{};
+    price.wire_version = index.version;
+    price.complete = std::filesystem::file_size(path);
+    REQUIRE_TRUE(price.complete >= 24U);
+    std::ifstream input(path, std::ios::binary);
+    input.seekg(static_cast<std::streamoff>(price.complete - 24U), std::ios::beg);
+    REQUIRE_EQ(read_u32(input), kFlitzZipFooterMagic);
+    REQUIRE_EQ(read_u32(input), index.version);
+    price.payload = read_u64(input);
+    price.index = read_u64(input);
+    REQUIRE_EQ(price.payload + price.index + 24U, price.complete);
+    std::uint64_t cursor = 0U;
+    std::uint64_t index_price = 12U;
+    std::uint64_t all_stored = 0U;
+    std::uint64_t max_stored = 0U;
+    for (const auto& entry : index.entries) {
+        REQUIRE_TRUE(!entry.directory && entry.uncompressed_size >= 4096U);
+        REQUIRE_EQ(entry.blocks.size(), 1U);
+        const auto& block = entry.blocks.front();
+        REQUIRE_EQ(block.encoded_offset, 0U);
+        REQUIRE_EQ(block.encoded_len, entry.payload_size);
+        index_price += 35U + entry.path.size();
+        if (entry.packed && entry.packed->slice_offset != 0U) {
+            index_price += 4U;
+        } else {
+            REQUIRE_EQ(entry.payload_offset, cursor);
+            cursor += entry.payload_size;
+            index_price += 18U;
+            if (entry.packed) {
+                index_price += 8U;
+                ++price.packed_groups;
+            }
+            switch (block.kind) {
+            case BlockKind::CpuStructured:
+                price.prefixes += structured::kCompactPrefixBytes;
+                break;
+            case BlockKind::CpuLzma2:
+            case BlockKind::CpuPpmd:
+                ++price.prefixes;
+                break;
+            default:
+                break;
+            }
+        }
+        all_stored += entry.payload_size;
+        max_stored = std::max(max_stored, entry.payload_size);
+        price.decoded = std::max(price.decoded, static_cast<std::uint64_t>(block.uncompressed_len));
+    }
+    REQUIRE_EQ(cursor, price.payload);
+    REQUIRE_EQ(index_price, price.index);
+    const auto admitted = price.index + 24U + price.prefixes;
+    price.cold = index.entries.size() * admitted + all_stored;
+    price.cold_max = admitted + max_stored;
+    return price;
+}
+
+// Purpose: Refuse every unsupported opt-in scope before obtaining source or output ownership.
+// Inputs: Synthetic manifest geometry; no file I/O. Outputs: Exact positive bound and typed refusal.
+TEST_CASE(flzip_cpu_packed_cold_v1_scope) {
+    CompressOptions options{.gpu_required = false,
+                            .force_cpu = true,
+                            .chunk_size = 65536U,
+                            .block_size = 65536U,
+                            .compression_level = 5,
+                            .compression_mode = NativeCompressionMode::CpuDensity,
+                            .verify_after_write = true,
+                            .pack_small_files = true,
+                            .packed_cold_profile = NativePackedColdProfile::P1V1};
+    const std::vector<ManifestEntry> good{{.archive_path = "a", .size = 4096U}, {.archive_path = "b", .size = 61440U}};
+    validate_archive_packed_cold_manifest(good, options);
+    const auto refused = [&](std::span<const ManifestEntry> entries, const CompressOptions& policy) {
+        bool held = false;
+        try {
+            validate_archive_packed_cold_manifest(entries, policy);
+        } catch (const ArchiveError&) {
+            held = true;
+        }
+        REQUIRE_TRUE(held);
+    };
+    refused({}, options);
+    auto bad = good;
+    bad[0].directory = true;
+    refused(bad, options);
+    bad = good;
+    bad[0].size = 4095U;
+    refused(bad, options);
+    bad[0].size = 0U;
+    refused(bad, options);
+    bad[0].size = 65537U;
+    refused(bad, options);
+    bad[0].size = std::numeric_limits<std::uint64_t>::max();
+    refused(bad, options);
+    bad = good;
+    ++bad[1].size;
+    refused(bad, options);
+    bad = good;
+    bad[0].archive_path.clear();
+    refused(bad, options);
+    bad[0].archive_path.assign(kMaxArchivePathBytes + 1U, 'x');
+    refused(bad, options);
+    bad.assign(25U, good.front());
+    refused(bad, options);
+    for (unsigned which = 0U; which < 8U; ++which) {
+        auto wrong = options;
+        switch (which) {
+        case 0U:
+            wrong.pack_small_files = false;
+            break;
+        case 1U:
+            wrong.verify_after_write = false;
+            break;
+        case 2U:
+            wrong.history = true;
+            break;
+        case 3U:
+            wrong.deduplicate = true;
+            break;
+        case 4U:
+            wrong.compact_index = true;
+            break;
+        case 5U:
+            wrong.gpu_required = true;
+            break;
+        case 6U:
+            wrong.force_cpu = false;
+            break;
+        default:
+            wrong.packed_cold_profile = static_cast<NativePackedColdProfile>(255U);
+            break;
+        }
+        refused(good, wrong);
+    }
+}
+
+// Purpose: Exercise genuine existing-codec winners and the complete v16
+// readback route under three explicit, bounded cold policies. Legacy remains
+// the previous default; the receipt is checked against the actual wire.
+TEST_CASE(flzip_cpu_packed_cold_v1_native_roundtrip) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-packed-cold-v1")};
+    const auto source = cleanup.path / "source";
+    std::filesystem::create_directories(source);
+    const auto shared = related_source().substr(0U, 16384U);
+    REQUIRE_EQ(shared.size(), 16384U);
+    std::uint32_t state = 0x88374bdaU;
+    const auto opaque = opaque_source(32768U, state);
+    const std::vector<std::filesystem::path> inputs{source / "a.txt", source / "b.txt", source / "c.bin"};
+    write_member(inputs[0], shared);
+    write_member(inputs[1], shared);
+    write_member(inputs[2], opaque);
+    CompressOptions options{.gpu_required = false,
+                            .force_cpu = true,
+                            .chunk_size = 65536U,
+                            .block_size = 65536U,
+                            .worker_count = 1U,
+                            .max_inflight_chunks = 1U,
+                            .compression_level = 9,
+                            .compression_mode = NativeCompressionMode::CpuDensity,
+                            .verify_after_write = true};
+    const auto ordinary = cleanup.path / "ordinary.flzip";
+    const auto legacy = cleanup.path / "legacy.flzip";
+    REQUIRE_TRUE(!compress_flzip(inputs, ordinary, options).packed_cold);
+    const auto U = test_cold_native_price(ordinary);
+    REQUIRE_EQ(U.packed_groups, 0U);
+    REQUIRE_EQ(U.decoded, 32768U);
+    options.pack_small_files = true;
+    REQUIRE_TRUE(!compress_flzip(inputs, legacy, options).packed_cold);
+    const std::array profiles{NativePackedColdProfile::P0V1, NativePackedColdProfile::P1V1,
+                              NativePackedColdProfile::P2V1};
+    constexpr std::array<std::uint64_t, 3U> numerator{1U, 5U, 3U};
+    constexpr std::array<std::uint64_t, 3U> denominator{1U, 4U, 2U};
+    NativePackedColdCost previous = U;
+    std::array<std::filesystem::path, 5U> archives{ordinary, legacy};
+    std::array<NativePackedColdCost, 5U> prices{U, test_cold_native_price(legacy)};
+    for (std::size_t i = 0U; i < profiles.size(); ++i) {
+        options.packed_cold_profile = profiles[i];
+        const auto archive = cleanup.path / ("profile-" + std::to_string(i) + ".flzip");
+        const auto result = compress_flzip(inputs, archive, options);
+        REQUIRE_TRUE(result.packed_cold && result.packed_cold->assessed);
+        REQUIRE_EQ(result.packed_cold->profile, profiles[i]);
+        REQUIRE_EQ(result.packed_cold->independent, U);
+        const auto selected = test_cold_native_price(archive);
+        REQUIRE_EQ(result.packed_cold->selected, selected);
+        REQUIRE_EQ(result.output_bytes, selected.complete);
+        REQUIRE_TRUE(selected.complete <= previous.complete);
+        REQUIRE_TRUE(selected.cold <= numerator[i] * U.cold / denominator[i]);
+        REQUIRE_TRUE(selected.cold_max <= numerator[i] * U.cold_max / denominator[i]);
+        REQUIRE_TRUE(selected.decoded <= numerator[i] * U.decoded / denominator[i]);
+        REQUIRE_TRUE(selected.decoded <= 65536U);
+        if (selected.packed_groups == 0U) {
+            REQUIRE_TRUE(files_are_equal(archive, ordinary));
+        } else {
+            REQUIRE_EQ(selected.wire_version, kFlitzZipPackedVersion);
+            REQUIRE_TRUE(selected.complete < U.complete);
+        }
+        previous = selected;
+        archives[i + 2U] = archive;
+        prices[i + 2U] = selected;
+    }
+    // A genuine group, not merely an independent fallback, is required on
+    // this fixed related-file fixture before qualifying the product route.
+    REQUIRE_TRUE(previous.packed_groups > 0U && previous.complete < U.complete);
+    const ExtractOptions extraction{.gpu_required = false,
+                                    .force_cpu = true,
+                                    .chunk_size = 65536U,
+                                    .block_size = 65536U,
+                                    .worker_count = 1U,
+                                    .max_inflight_chunks = 1U};
+    std::size_t full_count = 0U;
+    std::size_t cold_count = 0U;
+    for (std::size_t a = 0U; a < archives.size(); ++a) {
+        const auto index = read_test_archive_index(archives[a]);
+        REQUIRE_EQ(index.entries.size(), inputs.size());
+        REQUIRE_EQ(test_cold_native_price(archives[a]), prices[a]);
+        const auto full = cleanup.path / ("full-" + std::to_string(a));
+        REQUIRE_EQ(extract_flzip(archives[a], full, extraction).entries, inputs.size());
+        ++full_count;
+        for (std::size_t i = 0U; i < inputs.size(); ++i) {
+            REQUIRE_TRUE(files_are_equal(inputs[i], full / inputs[i].filename()));
+            const auto cold_root = cleanup.path / ("cold-" + std::to_string(a) + "-" + std::to_string(i));
+            REQUIRE_EQ(index.entries[i].path, inputs[i].filename().string());
+            REQUIRE_EQ(extract_flzip_member(archives[a], cold_root, index.entries[i].path, extraction).entries, 1U);
+            REQUIRE_TRUE(files_are_equal(inputs[i], cold_root / inputs[i].filename()));
+            REQUIRE_TRUE(!std::filesystem::exists(cold_root / inputs[(i + 1U) % inputs.size()].filename()));
+            ++cold_count;
+        }
+    }
+    REQUIRE_EQ(full_count, 5U);
+    REQUIRE_EQ(cold_count, 15U);
+    // One finite aggregate marker, only after every archive and every member
+    // has restored exactly. All prices are actual native bytes or modeled
+    // cold byte charges, not measured physical I/O or timing.
+    const auto tuple = [](const NativePackedColdCost& cost) {
+        return std::to_string(cost.payload) + "/" + std::to_string(cost.index) + "/" + std::to_string(cost.prefixes) +
+               "/" + std::to_string(cost.complete) + "/" + std::to_string(cost.cold) + "/" +
+               std::to_string(cost.cold_max) + "/" + std::to_string(cost.decoded) + "/" +
+               std::to_string(cost.packed_groups) + "/" + std::to_string(cost.wire_version);
+    };
+    std::cout << "ZIP_PACKED_COLD_V1_NATIVE_PRICE roles=3 logical=65536 full=5 cold=15 U=" << tuple(prices[0])
+              << " LEGACY=" << tuple(prices[1]) << " P0=" << tuple(prices[2]) << " P1=" << tuple(prices[3])
+              << " P2=" << tuple(prices[4]) << '\n';
+}
+
+// Purpose: Prove exact no-offer fallback and cancellation's old-destination
+// preservation in the explicit path. No new decoder or synthetic supplier.
+TEST_CASE(flzip_cpu_packed_cold_v1_fallback_and_cancel) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-packed-cold-v1-fallback")};
+    const auto source = cleanup.path / "source";
+    std::filesystem::create_directories(source);
+    std::uint32_t state = 0x6ae173b9U;
+    const std::vector<std::filesystem::path> inputs{source / "a.bin", source / "b.bin", source / "c.bin"};
+    for (const auto& path : inputs) {
+        write_member(path, opaque_source(16384U, state));
+    }
+    CompressOptions options{.gpu_required = false,
+                            .force_cpu = true,
+                            .chunk_size = 65536U,
+                            .block_size = 65536U,
+                            .worker_count = 1U,
+                            .max_inflight_chunks = 1U,
+                            .compression_level = 5,
+                            .compression_mode = NativeCompressionMode::CpuDensity,
+                            .verify_after_write = true};
+    const auto ordinary = cleanup.path / "ordinary.flzip";
+    const auto packed = cleanup.path / "packed.flzip";
+    (void)compress_flzip(inputs, ordinary, options);
+    options.pack_small_files = true;
+    options.packed_cold_profile = NativePackedColdProfile::P2V1;
+    const auto result = compress_flzip(inputs, packed, options);
+    REQUIRE_TRUE(result.packed_cold && result.packed_cold->assessed);
+    REQUIRE_EQ(result.packed_cold->selected, result.packed_cold->independent);
+    REQUIRE_TRUE(files_are_equal(ordinary, packed));
+    REQUIRE_TRUE(read_test_archive_index(packed).version < kFlitzZipPackedVersion);
+
+    const auto occupied = cleanup.path / "occupied.flzip";
+    write_member(occupied, "prior archive");
+    // Deterministic checkpoints: immediately after complete source capture,
+    // and after the first actual staged member. No wall-clock observation count.
+    for (const auto completed : {0U, 1U}) {
+        bool cancelled = false;
+        try {
+            (void)compress_flzip(inputs, occupied, options, [&](const auto& progress) {
+                if (progress.operation == OperationKind::Compress && progress.processed_bytes == 3U * 16384U &&
+                    progress.completed_entries == completed) {
+                    throw ArchiveError("packed cold V1 test cancellation");
+                }
+            });
+        } catch (const ArchiveError& error) {
+            cancelled = std::string_view(error.what()) == "packed cold V1 test cancellation";
+        }
+        REQUIRE_TRUE(cancelled);
+        std::ifstream saved(occupied, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(saved), {}), "prior archive");
+    }
+    auto invalid = options;
+    invalid.verify_after_write = false;
+    bool held = false;
+    try {
+        (void)compress_flzip(inputs, occupied, invalid);
+    } catch (const ArchiveError&) {
+        held = true;
+    }
+    REQUIRE_TRUE(held);
+    std::ifstream retained(occupied, std::ios::binary);
+    REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(retained), {}), "prior archive");
 }
 
 }  // namespace
