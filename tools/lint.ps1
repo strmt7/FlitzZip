@@ -177,7 +177,8 @@ function Select-FlitzZipCppLintFile {
 
     return @($Path | Where-Object {
             $_ -match '^(src|tests|fuzz|tools)/.*\.(c|cc|cpp|h|hpp)$' -or
-            $_ -ceq 'include/flitz/commerce/store_entitlement_gate.hpp'
+            $_ -cin @('include/flitz/commerce/store_entitlement_gate.hpp',
+                'include/flitz/commerce/store_feature_policy.hpp')
         } | Sort-Object -Unique)
 }
 
@@ -282,7 +283,9 @@ try {
 
     if ($CppMode -ne "Off") {
         $cppFiles = if ($lintAll) {
-            $allCppFiles = @(Get-TrackedLintFile -Pathspec @("src/*", "tests/*", "fuzz/*", "tools/*", "include/flitz/commerce/store_entitlement_gate.hpp")) + $changedFiles
+            $allCppFiles = @(Get-TrackedLintFile -Pathspec @("src/*", "tests/*", "fuzz/*", "tools/*",
+                "include/flitz/commerce/store_entitlement_gate.hpp",
+                "include/flitz/commerce/store_feature_policy.hpp")) + $changedFiles
             Select-FlitzZipCppLintFile -Path $allCppFiles
         } else {
             Select-FlitzZipCppLintFile -Path $changedFiles

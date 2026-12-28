@@ -15,6 +15,7 @@ INPUT_ROOTS = ("src", "tests", "third_party", "cmake", "resources/app", "resourc
 INPUT_FILES = (
     "CMakeLists.txt",
     "include/flitz/commerce/store_entitlement_gate.hpp",
+    "include/flitz/commerce/store_feature_policy.hpp",
     "LICENSE",
     "LICENSES/AGPL-3.0-historical-root.txt",
     "tools/build.ps1",

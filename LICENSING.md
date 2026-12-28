@@ -1581,3 +1581,52 @@ Store gate, product component or commercial eligibility condition.
 ### Original packed-cold V1 writer-policy development
 
 The newly authored packed-cold V1 reported-price planner in `src/core/packed_cold_plan.hpp`, and the newly authored opt-in policy, bounded ownership, receipt, and regression-test additions in `src/core/archive.hpp`, `src/core/archive.cpp`, `src/core/archive_encode_batch.hpp`, `src/core/archive_encode_batch.cpp`, and `tests/cpp/test_packed_archive.cpp`, together with the newly authored closed native test-receipt observation additions in `tools/test.ps1`, are intended to be covered by the project's applicable first-party terms only to the extent that the project owner holds the relevant rights. The existing native codec and archive reader/writer expressions retain their prior provenance and applicable licenses. This source-policy experiment reuses existing native archive wire geometry and codec interfaces without incorporating a new codec implementation, importing private research data, changing reader compatibility, or granting additional third-party rights. The prior notices and grants remain intact. Source or synthetic verification is not a warrant of commercial distribution, packaging, certification, or rights in other parties' material.
+
+### Shared Store commerce source and readiness provenance
+
+The shared original feature-admission controls were introduced in FlitzFS commit `464c6e92cd0b5cef66d3e32cf71f5a5225c3ede0` and synchronized in FlitzRAM commit `473c34c10278e45281c9fa51f8690c49267f099fa87b8eabe720dc70fded2947`. The two existing engineering documents originate in FlitzFS commit `3888a6b7843ce4696f2dc8365a5b0d095cb2431c` and FlitzRAM commit `473c34c10278e45281c9fa51f8690c49267f099fa87b8eabe720dc70fded2947`. Their independently applicable grants and citations remain in force; moving the original text to another Flitz repository does not establish exclusive title, revoke an earlier grant, grant third-party rights, or authorize a product, package, catalogue, entitlement, purchase, or release.
+
+### Shared proposed Store feature-admission controls
+
+The original source in `include/flitz/commerce/store_feature_policy.hpp`
+and `tests/store_feature_policy_tests.cpp`, and the newly appended original
+standalone control target in `tests/commerce/CMakeLists.txt`, are within the
+Flitz noncommercial source-license scope only to the extent the applicable
+copyright owner controls the relevant original expression. This does not
+replace or revoke any earlier grant, change any third-party terms, or assert
+title to any other incorporated work. The controls classify proposed new
+feature initiation and keep existing-data access, integrity, recovery, export,
+cancellation and safe retirement free of entitlement checks. They use synthetic
+fixture identifiers only; they do not activate any feature, implement a Store
+catalog or customer license, confer commercial/binary/distribution rights,
+permit system-wide RAM or unqualified volume/driver access, perform a purchase,
+or qualify a package/Store submission. A separate reviewed product and customer
+rights decision is required.
+
+### Shared Store entitlement readiness plan
+
+The newly authored original text in `docs/STORE_ENTITLEMENT_READINESS.md` is subject to the applicable owner-original source terms only to the extent those rights are held. The cited Microsoft platform documentation and API identifiers are references, not imported implementation or a redistributed licence grant. This scope notice does not change any earlier grant or third-party terms and does not create a retail customer licence, Store catalogue, submission, sale, entitlement, or authorization to perform any of those actions.
+
+### Shared Store privacy-readiness engineering document (existing grant retained)
+
+Under the [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored, copyrightable
+original expression he owns in this exact documentation file:
+
+- [`docs/STORE_PRIVACY_READINESS.md`](docs/STORE_PRIVACY_READINESS.md)
+
+This designation is confined to that original expression. It grants no rights
+over cited laws, policies, documentation, trademarks, platform services or
+other third-party material, and does not change any existing application,
+source, dependency or historical license or independently granted right.
+The engineering document is not a consumer privacy policy, a statement of
+legal compliance, or an authorization to distribute, sign, publish or release
+an application or activate commerce.
+
+### Original ZIP commerce control enrollment adaptation
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the exact enrollment changes to `tools/flitzzip_verification.psm1`, `tools/test_verification_selector.ps1`, `.github/workflows/component-contracts.yml`, `.github/workflows/windows-ci.yml`, `tools/native_test_selection.ps1`, `tools/test_native_selection.ps1`, `tools/lint.ps1`, `tools/test_lint_routing.ps1`, `tools/native_build_provenance.py`, and `tools/test_native_build_provenance.py` is subject to the applicable owner-original source terms, to the extent rights are held. Existing or derived expression, independently applicable grants, standards, cited platform policies, third-party notices, tool and service terms, dependencies and data remain unchanged. The adaptation enrolls two isolated source and correctness controls only, requires separate receipt-bound CTest executables, and makes no Store API, product feature, actual licence, customer grant, commercial/binary distribution, eligibility, price, purchase, submission or release claim.
+
+### Shared Store engineering index and formatting preservation
+
+Only the newly authored copyrightable original link-section expression owned by Efstratios Mitridis in `docs/README.md` is subject to the applicable owner-original source terms, to the extent those rights are held. The formatting-only changes to the existing shared feature-admission controls preserve their earlier notices, provenance and independently applicable grants. No third-party terms, customer licence, product entitlement, commercial or binary rights, eligibility, purchase, distribution, submission or release authority is changed.

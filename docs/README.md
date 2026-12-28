@@ -45,3 +45,13 @@ Contributors and maintainers should start with the
 [developer guide](development/README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
 Build internals, testing procedures, research tools and release automation are
 documented there. AI agents additionally follow [AGENTS.md](https://github.com/strmt7/FlitzZip/blob/main/AGENTS.md).
+
+## Shared Microsoft Store engineering gates
+
+- [Store entitlement readiness](STORE_ENTITLEMENT_READINESS.md): shared acceptance
+  plan for future Store licensing and proposed premium-work controls.
+- [Store privacy and data handling](STORE_PRIVACY_READINESS.md): shared
+  engineering requirements for product data and release review.
+
+These are engineering requirements, not a Store listing, customer licence,
+privacy-compliance claim or release authorization.
