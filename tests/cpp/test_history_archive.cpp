@@ -310,6 +310,48 @@ TEST_CASE(flzip_history_public_readers) {
     REQUIRE_TRUE(!std::filesystem::exists(selected / "v1"));
 }
 
+// Purpose: Refuse ambiguous materialization of a complete history while retaining exact selected members.
+// Inputs: The complete independent history fixture with two file names differing by leading ASCII space.
+// Outputs: Full verified inventory still admits all units; full restore preserves the sentinel and either selection succeeds.
+TEST_CASE(flzip_history_materialization_aliases_respect_exact_member_selection) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-materialization-aliases")};
+    auto fixture = make_fixture();
+    fixture.index.members[1].path = "v1/file.bin";
+    fixture.index.members[2].path = "v1/ file.bin";
+    const auto archive = cleanup.path / "history.flzip";
+    write_fixture(fixture, archive);
+    const auto inventory = inspect_archive(archive).inventory;
+    REQUIRE_EQ(inventory.members.size(), fixture.index.members.size());
+    REQUIRE_EQ(inventory.members[1].path, "v1/file.bin");
+    REQUIRE_EQ(inventory.members[2].path, "v1/ file.bin");
+    const ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    REQUIRE_EQ(verify_flzip(archive, options).entries, fixture.index.members.size());
+    const auto full = cleanup.path / "full";
+    std::filesystem::create_directories(full);
+    const auto sentinel = full / "existing.txt";
+    std::ofstream(sentinel) << "retain";
+    bool alias = false;
+    try {
+        (void)extract_flzip(archive, full, options);
+    } catch (const SecurityError& error) {
+        alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                std::string_view::npos;
+    }
+    REQUIRE_TRUE(alias);
+    REQUIRE_EQ(read_original(sentinel), "retain");
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(full), std::filesystem::directory_iterator{}), 1);
+    for (std::size_t i = 1U; i <= 2U; ++i) {
+        const auto& member = fixture.index.members[i];
+        const auto output = cleanup.path / std::to_string(i);
+        REQUIRE_EQ(extract_flzip_member(archive, output, member.path, options).entries, 1U);
+        const auto entry = std::filesystem::directory_iterator(output / "v1")->path();
+        REQUIRE_EQ(entry.filename(), std::filesystem::path(member.path).filename());
+        REQUIRE_EQ(read_original(entry), fixture.originals[member.unit]);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output / "v1"),
+                                 std::filesystem::directory_iterator{}), 1);
+    }
+}
+
 // Purpose: Generate one deterministic arbitrary-byte snapshot that cannot be cheaply encoded alone.
 // Inputs: Extent and seed. Outputs: Exact independent source bytes.
 std::string history_source(std::size_t size, std::uint32_t state) {

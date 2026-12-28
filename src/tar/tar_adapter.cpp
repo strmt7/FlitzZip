@@ -906,6 +906,19 @@ void require_matching_scanned_entry(const TarEntryMetadata& actual, const TarEnt
     }
 }
 
+// Purpose: Refuse materialization aliases among the complete admitted TAR path roster, not inspection names.
+// Inputs: The first-pass validated metadata and an optional cancellation checkpoint.
+// Outputs: Returns without changing the exact paths, or throws before any selected member output.
+void validate_tar_materialization(const TarScanResult& scanned, const ProgressCheckpoint& checkpoint) {
+    std::vector<ArchiveMaterializationPath> paths;
+    paths.reserve(scanned.entries.size());
+    for (const auto& entry : scanned.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        paths.push_back({.path = entry.path, .encoding = entry.encoding});
+    }
+    validate_archive_materialization_paths(paths);
+}
+
 // Restore against the first pass. The caller's progress state may also be
 // observed while the filter reads input that produces no decoded record bytes.
 void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanned,
@@ -1005,6 +1018,7 @@ OperationStats extract_filtered_tar(const std::filesystem::path& archive_path, c
     const auto validation_checkpoint = make_archive_validation_checkpoint(observer);
     invoke_archive_checkpoint(validation_checkpoint);
     const auto scanned = scan_filtered_tar<Reader>(source, validation_checkpoint, unmarked_encoding);
+    validate_tar_materialization(scanned, validation_checkpoint);
     auto timestamps =
         collect_archive_directory_timestamps(scanned.entries, output, tar_member_path_utf8, validation_checkpoint);
     create_verified_directories(output.directory);
@@ -1086,6 +1100,7 @@ void detail::extract_validated_tar_stream(std::istream& input, const TarScanResu
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
     const auto checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
+    validate_tar_materialization(scanned, checkpoint);
     auto timestamps = collect_archive_directory_timestamps(scanned.entries, output, tar_member_path_utf8, checkpoint);
     extract_tar_stream_entries(input, scanned, destination, overwrite, progress, progress_callback);
     publish_archive_directory_timestamps(output, std::move(timestamps), checkpoint);
@@ -1196,6 +1211,7 @@ OperationStats extract_plain_tar(const std::filesystem::path& archive_path, cons
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     invoke_archive_checkpoint(validation_checkpoint);
     const auto scanned = scan_tar(archive_source, validation_checkpoint, unmarked_encoding);
+    validate_tar_materialization(scanned, validation_checkpoint);
     auto timestamps =
         collect_archive_directory_timestamps(scanned.entries, output, tar_member_path_utf8, validation_checkpoint);
     create_verified_directories(output.directory);

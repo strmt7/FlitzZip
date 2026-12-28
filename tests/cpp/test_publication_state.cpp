@@ -310,6 +310,44 @@ TEST_CASE(publication_state_disappearing_quarantine_entries_preserve_caller_and_
     REQUIRE_TRUE(stale_inventory_refusals > 0);
 }
 
+// Purpose: Refuse ambiguous names in a completed private quarantine before merging any member into the destination.
+// Inputs: Two exact distinct staged names with an ASCII-leading-space alias and an existing destination sentinel.
+// Outputs: Both staged names are observed before publication; final destination retains only its sentinel.
+TEST_CASE(publication_state_materialization_alias_pair_is_never_merged) {
+    const auto root = test_temp_dir("publication-materialization-aliases");
+    const auto destination = root / "out";
+    std::filesystem::create_directories(destination);
+    const auto sentinel = destination / "keep.txt";
+    std::ofstream(sentinel, std::ios::binary) << "retain";
+    {
+        flitzzip::DirectoryPublishTransaction transaction(destination);
+        const auto staging = transaction.staging_directory();
+        std::ofstream(staging / "plain.txt", std::ios::binary) << "a";
+        std::ofstream(staging / " plain.txt", std::ios::binary) << "b";
+        std::size_t names = 0;
+        for (const auto& entry : std::filesystem::directory_iterator(staging)) {
+            const auto name = entry.path().filename();
+            REQUIRE_TRUE(name == std::filesystem::path("plain.txt") || name == std::filesystem::path(" plain.txt"));
+            ++names;
+        }
+        REQUIRE_EQ(names, 2U);
+        bool alias = false;
+        try {
+            transaction.publish(false);
+        } catch (const flitzzip::SecurityError& error) {
+            alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                    std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+        REQUIRE_EQ(publication_bytes(sentinel), "retain");
+    }
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination),
+                             std::filesystem::directory_iterator{}), 1);
+    REQUIRE_EQ(std::filesystem::directory_iterator(destination)->path(), sentinel);
+    REQUIRE_EQ(publication_bytes(sentinel), "retain");
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Retain caller files when a real Windows sharing owner prevents complete quarantine inventory.
 // Inputs: A tiny staged child directory held exclusively, then released on the same live transaction.
 // Outputs: Refuses incomplete inventory, retains staged bytes, then publishes exact files after owner release.

@@ -1263,6 +1263,15 @@ OperationStats extract_xar_in_context(const std::filesystem::path& archive_path,
     const auto archive_size = archive_source.size();
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = validate_xar_contents(archive_source, validation_checkpoint);
+    {
+        std::vector<ArchiveMaterializationPath> paths;
+        paths.reserve(metadata.entries.size());
+        for (const auto& entry : metadata.entries) {
+            invoke_archive_checkpoint(validation_checkpoint);
+            paths.push_back({.path = entry.path, .encoding = ArchivePathEncoding::Utf8});
+        }
+        validate_archive_materialization_paths(paths);
+    }
 
     auto timestamps =
         collect_archive_directory_timestamps(metadata.entries, destination, &XarEntry::path, validation_checkpoint);

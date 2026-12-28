@@ -1,6 +1,7 @@
 #include "core/archive_index.hpp"
 #include "core/archive_history_index.hpp"
 #include "core/archive.hpp"
+#include "core/archive_inspection.hpp"
 #include "core/archive_file_reuse.hpp"
 #include "core/checksum.hpp"
 #include "core/decoded_chunk.hpp"
@@ -3609,6 +3610,50 @@ TEST_CASE(flzip_extract_member_scopes_readback_and_progress) {
     }
     REQUIRE_TRUE(rejected);
     REQUIRE_TRUE(!std::filesystem::exists(absent));
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Keep logical native index names distinct from the selected materialization alias policy.
+// Inputs: Two raw handcrafted native members with leading-space aliases and independent payloads.
+// Outputs: Full restore refuses before output; exact single-member selection preserves either original filename.
+TEST_CASE(flzip_materialization_aliases_respect_exact_member_selection) {
+    const auto root = test_temp_dir("flzip-materialization-aliases");
+    const auto archive = root / "input.flzip";
+    write_raw_test_archive(archive, {{"plain.txt", "a"}, {" plain.txt", "b"}});
+    const auto inventory = flitzzip::inspect_archive(archive).inventory;
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "plain.txt");
+    REQUIRE_EQ(inventory.members[1].path, " plain.txt");
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    REQUIRE_EQ(flitzzip::verify_flzip(archive, options).entries, 2U);
+    const auto full = root / "full";
+    std::filesystem::create_directories(full);
+    const auto sentinel = full / "existing.txt";
+    std::ofstream(sentinel) << "retain";
+    bool alias = false;
+    try {
+        (void)flitzzip::extract_flzip(archive, full, options);
+    } catch (const flitzzip::SecurityError& error) {
+        alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                std::string_view::npos;
+    }
+    REQUIRE_TRUE(alias);
+    {
+        std::ifstream input(sentinel, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "retain");
+    }
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(full), std::filesystem::directory_iterator{}), 1);
+    for (const auto& [name, bytes] :
+         std::array<std::pair<std::string_view, std::string_view>, 2>{{{"plain.txt", "a"}, {" plain.txt", "b"}}}) {
+        const auto output = root / (name.front() == ' ' ? "leading" : "ordinary");
+        REQUIRE_EQ(flitzzip::extract_flzip_member(archive, output, name, options).entries, 1U);
+        const auto entry = std::filesystem::directory_iterator(output)->path();
+        REQUIRE_EQ(entry.filename().string(), name);
+        std::ifstream input(entry, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), bytes);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output),
+                                 std::filesystem::directory_iterator{}), 1);
+    }
     std::filesystem::remove_all(root);
 }
 

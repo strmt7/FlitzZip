@@ -15,6 +15,7 @@
 #define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include "miniz.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -281,6 +282,61 @@ TEST_CASE(xar_filename_text_preserves_whitespace_and_entities) {
         REQUIRE_EQ(count_regular_files(destination), 1U);
         REQUIRE_EQ(read_text_file(destination / expected_name), "z");
         REQUIRE_EQ(std::filesystem::directory_iterator(destination)->path().filename().string(), expected_name);
+    }
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Refuse selected materialization aliases without altering logical XAR member names.
+// Inputs: Independent stored-file and implicit-directory alias XML, including an escaped leading space.
+// Outputs: Verification/inspection retain both payloads; direct and staged extraction preserve the sentinel.
+TEST_CASE(xar_materialization_alias_pairs_do_not_publish_or_change_inventory) {
+    const auto root = test_temp_dir("xar-materialization-aliases");
+    const std::string second_fields = "<length>1</length><offset>1</offset><size>1</size>";
+    const std::array<std::string, 2> toc{
+        "<xar><toc>" + stored_xar_entry("plain.txt") + stored_xar_entry("&#32;plain.txt", second_fields) +
+            "</toc></xar>",
+        "<xar><toc><file><name>dir</name><type>directory</type>" + stored_xar_entry("a.txt") +
+            "</file><file><name> dir</name><type>directory</type>" + stored_xar_entry("b.txt", second_fields) +
+            "</file></toc></xar>"};
+    const std::array<std::vector<std::string>, 2> expected{
+        {{"plain.txt", " plain.txt"}, {"dir", "dir/a.txt", " dir", " dir/b.txt"}}};
+    const std::array<unsigned char, 2> heap{'a', 'b'};
+    for (std::size_t index = 0; index < toc.size(); ++index) {
+        const auto archive = root / "input.xar";
+        write_xar_fixture(archive, toc[index], heap);
+        const auto inventory = flitzzip::inspect_xar(archive);
+        std::vector<std::string> actual;
+        for (const auto& member : inventory.members) {
+            actual.push_back(member.path);
+        }
+        auto wanted = expected[index];
+        std::sort(actual.begin(), actual.end());
+        std::sort(wanted.begin(), wanted.end());
+        REQUIRE_EQ(actual, wanted);
+        REQUIRE_EQ(flitzzip::verify_xar(archive).output_bytes, 2U);
+        for (const bool staged : {false, true}) {
+            const auto destination = root / (std::to_string(index) + (staged ? "-staged" : "-direct"));
+            std::filesystem::create_directories(destination);
+            const auto sentinel = destination / "existing.txt";
+            std::ofstream(sentinel) << "retain";
+            bool alias = false;
+            try {
+                flitzzip::extract_with_publication_context(
+                    {.destination = destination, .validate_before_publish = staged},
+                    [&](const flitzzip::ExtractionDestination& target) {
+                        (void)flitzzip::extract_archive_as(flitzzip::ArchiveFormat::Xar, archive, target.directory,
+                                                          {.staging = target.staging});
+                    });
+            } catch (const flitzzip::SecurityError& error) {
+                alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                        std::string_view::npos;
+            }
+            REQUIRE_TRUE(alias);
+            REQUIRE_EQ(read_text_file(sentinel), "retain");
+            REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination),
+                                     std::filesystem::directory_iterator{}), 1);
+            REQUIRE_EQ(std::filesystem::directory_iterator(destination)->path(), sentinel);
+        }
     }
     std::filesystem::remove_all(root);
 }

@@ -1163,6 +1163,16 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
     if (checkpoint)
         checkpoint();
     const auto entries = inventory_quarantine_tree(quarantine_.directory, checkpoint);
+    {
+        std::vector<ArchiveMaterializationPath> paths;
+        paths.reserve(entries.size());
+        for (const auto& entry : entries) {
+            if (checkpoint)
+                checkpoint();
+            paths.push_back({.path = entry.relative_path, .encoding = ArchivePathEncoding::Utf8});
+        }
+        validate_archive_materialization_paths(paths);
+    }
     for (const auto& entry : entries) {
         if (checkpoint)
             checkpoint();

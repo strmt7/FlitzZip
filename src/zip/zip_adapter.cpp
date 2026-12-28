@@ -681,6 +681,15 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
     const auto scan = scan_zip_entries(zip, preparing);
     const auto range = zip_restore_range(zip, scan, member, preparing);
     const auto file_count = range.end - range.first;
+    {
+        std::vector<ArchiveMaterializationPath> paths;
+        paths.reserve(file_count);
+        for (auto i = range.first; i < range.end; ++i) {
+            invoke_archive_checkpoint(preparing);
+            paths.push_back({.path = scan.paths[i].path, .encoding = scan.paths[i].encoding});
+        }
+        validate_archive_materialization_paths(paths);
+    }
 
     const auto existing_directories =
         member ? std::vector<bool>{} : existing_zip_directories(output, scan.paths, preparing);

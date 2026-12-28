@@ -916,6 +916,69 @@ TEST_CASE(path_safety_metadata_limits_preserve_inclusive_bounds) {
     rejects(long_name + "/a");
 }
 
+// Purpose: Keep logical names and selected materialization alias checks distinct.
+// Inputs: Synthetic exact names, case policy, implicit directory aliases and reserved trimmed shadows.
+// Outputs: Valid singles/selected rows retain exact names; only ambiguous selected prefixes or unsafe shadows refuse.
+TEST_CASE(path_safety_materialization_aliases_do_not_change_logical_names) {
+    using flitzzip::ArchiveMaterializationPath;
+    using flitzzip::ArchivePathEncoding;
+    const auto selected = [](const std::vector<std::string>& names) {
+        std::vector<ArchiveMaterializationPath> paths;
+        for (const auto& name : names) {
+            paths.push_back({.path = name, .encoding = ArchivePathEncoding::Utf8});
+        }
+        flitzzip::validate_archive_materialization_paths(paths);
+    };
+    const auto must_refuse = [&](const std::vector<std::string>& names) {
+        bool refused = false;
+        try {
+            selected(names);
+        } catch (const flitzzip::SecurityError& error) {
+            refused = std::string_view(error.what()).find("Windows") != std::string_view::npos;
+        }
+        REQUIRE_TRUE(refused);
+    };
+    REQUIRE_EQ(flitzzip::normalize_archive_path_key(" leading.txt"), " leading.txt");
+    REQUIRE_EQ(flitzzip::normalize_archive_path_key(" nested/ child"), " nested/ child");
+    selected({" leading.txt"});
+    selected({" nested/a", " nested/b", "nested!", "two words.txt", ".hidden"});
+    selected({"\xC2\xA0" "name", "name"});
+    selected({"dir/a", "dir/b", "dir!"});
+    for (const auto& names : std::vector<std::vector<std::string>>{
+             {"foo", " foo"}, {" foo", "  foo"}, {"dir/a", " dir/b"},
+             {"dir", "dir!", " dir/file"}, {"parent/dir/a", "parent/ dir/b"},
+             {"dir/a", "dir/a!", "dir/ a/x"}}) {
+        std::vector<flitzzip::ArchivePathValidationEntry> logical;
+        for (const auto& name : names) {
+            logical.push_back({.path = name, .directory = false, .encoding = ArchivePathEncoding::Utf8});
+        }
+        flitzzip::validate_archive_path_set(logical);
+        must_refuse(names);
+        for (const auto& name : names) {
+            selected({name});
+        }
+    }
+#ifdef _WIN32
+    must_refuse({"Parent/Dir/a", "parent/ dir/b"});
+    selected({" Parent/a", " PARENT/b"});
+#endif
+    REQUIRE_EQ(flitzzip::normalize_archive_path_key(" CON.txt"), " CON.txt");
+    must_refuse({" CON.txt"});
+    must_refuse({"nested/ LPT\xC2\xB2.bin"});
+    const auto root = test_temp_dir("materialization-alias-single");
+    bool refused = false;
+    try {
+        (void)flitzzip::safe_join_archive_path(root, " CON.txt", ArchivePathEncoding::Utf8);
+    } catch (const flitzzip::SecurityError&) {
+        refused = true;
+    }
+    REQUIRE_TRUE(refused);
+    const auto leading = flitzzip::safe_join_archive_path(root, " leading.txt", ArchivePathEncoding::Utf8);
+    REQUIRE_EQ(leading.filename(), std::filesystem::path(" leading.txt"));
+    std::filesystem::remove_all(root);
+}
+
+
 // Purpose: Verify ordinary nested relative paths are accepted and joined safely.
 // Inputs: A destination root and nested archive entry path.
 // Outputs: Throws if the normalized target is not the expected child path.

@@ -27,6 +27,7 @@
 #include <string_view>
 #include <sys/stat.h>
 #include <sys/utime.h>
+#include <utility>
 #include <vector>
 #include <windows.h>
 
@@ -1283,6 +1284,52 @@ TEST_CASE(zip_extract_rejects_overwrite_by_default) {
     REQUIRE_TRUE(rejected);
     std::filesystem::remove_all(root);
 }
+
+// Purpose: Apply the materialization alias policy to the selected ZIP range, not the entire logical inventory.
+// Inputs: Independent stored ZIP entries with a leading-space alias pair and distinct payloads.
+// Outputs: Full restore refuses without output; either exact member restores its own unchanged filename and bytes.
+TEST_CASE(zip_materialization_aliases_respect_exact_member_selection) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("zip-materialization-aliases")};
+    const auto archive = root.path / "input.zip";
+    const auto archive_name = archive.u8string();
+    mz_zip_archive writer{};
+    REQUIRE_TRUE(mz_zip_writer_init_file(&writer, reinterpret_cast<const char*>(archive_name.c_str()), 0));
+    const auto first = mz_zip_writer_add_mem(&writer, "plain.txt", "a", 1, MZ_NO_COMPRESSION);
+    const auto second = mz_zip_writer_add_mem(&writer, " plain.txt", "b", 1, MZ_NO_COMPRESSION);
+    const auto finalized = first && second && mz_zip_writer_finalize_archive(&writer);
+    const auto closed = mz_zip_writer_end(&writer);
+    REQUIRE_TRUE(finalized && closed);
+    const auto inventory = flitzzip::inspect_zip(archive);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "plain.txt");
+    REQUIRE_EQ(inventory.members[1].path, " plain.txt");
+    REQUIRE_EQ(flitzzip::verify_zip(archive).entries, 2U);
+    const auto full = root.path / "full";
+    std::filesystem::create_directories(full);
+    const auto sentinel = full / "existing.txt";
+    std::ofstream(sentinel) << "retain";
+    bool alias = false;
+    try {
+        (void)flitzzip::extract_zip(archive, full, false);
+    } catch (const flitzzip::SecurityError& error) {
+        alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                std::string_view::npos;
+    }
+    REQUIRE_TRUE(alias);
+    REQUIRE_EQ(read_zip_fixture(sentinel), "retain");
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(full), std::filesystem::directory_iterator{}), 1);
+    for (const auto& [name, bytes] :
+         std::array<std::pair<std::string_view, std::string_view>, 2>{{{"plain.txt", "a"}, {" plain.txt", "b"}}}) {
+        const auto output = root.path / (name.front() == ' ' ? "leading" : "ordinary");
+        REQUIRE_EQ(flitzzip::extract_zip_member_in_context(archive, {.directory = output}, name).entries, 1U);
+        const auto entry = std::filesystem::directory_iterator(output)->path();
+        REQUIRE_EQ(entry.filename().string(), name);
+        REQUIRE_EQ(read_zip_fixture(entry), bytes);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output),
+                                 std::filesystem::directory_iterator{}), 1);
+    }
+}
+
 
 // Purpose: Recover one healthy ZIPX entry even when an unrelated stored file fails its CRC.
 // Inputs: An independent stored archive with a UTF-8 path and explicit modification time.

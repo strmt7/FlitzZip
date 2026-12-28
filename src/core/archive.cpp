@@ -1839,6 +1839,15 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
         entries = std::span(&file, 1);
         validation = summarize_archive_file(file, preparation);
     }
+    {
+        std::vector<ArchiveMaterializationPath> paths;
+        paths.reserve(entries.size());
+        for (const auto& entry : entries) {
+            invoke_archive_checkpoint(preparation);
+            paths.push_back({.path = entry.path, .encoding = ArchivePathEncoding::Utf8});
+        }
+        validate_archive_materialization_paths(paths);
+    }
     ArchivePayloadReader reader(input);
     validate_archive_payload_headers(reader, entries, archive_size, index.version, preparation);
     if (options.gpu_required && validation.largest_packed_group_bytes != 0U) {

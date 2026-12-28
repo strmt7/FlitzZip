@@ -13,6 +13,7 @@
 #include <cwctype>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -182,6 +183,102 @@ bool is_archive_path_descendant(const ArchiveCollisionKey& child, const ArchiveC
            compare_archive_collision_keys(ArchiveCollisionView(child).substr(0, parent.size()), parent) == 0;
 }
 
+// Purpose: Compare materialization-only ASCII-leading-space aliases without changing accepted archive names.
+// Inputs: A normalized host path key, whose components have already passed logical path checks.
+// Outputs: Component views and shadow views valid only for comparison; unsafe trimmed device/dot forms throw.
+struct MaterializationComponentCursor {
+    ArchiveCollisionView remaining;
+
+    bool done() const { return remaining.empty(); }
+
+    ArchiveCollisionView next() {
+#ifdef _WIN32
+        constexpr ArchiveCollisionView separators = L"/\\";
+#else
+        constexpr ArchiveCollisionView separators = "/";
+#endif
+        const auto separator = remaining.find_first_of(separators);
+        const auto component = remaining.substr(0, separator);
+        if (separator == ArchiveCollisionView::npos) {
+            remaining = {};
+        } else {
+            remaining.remove_prefix(separator + 1U);
+        }
+        if (component.empty()) {
+            throw SecurityError("archive materialization path contains an empty normalized component");
+        }
+        return component;
+    }
+};
+
+ArchiveCollisionView materialization_shadow_component(ArchiveCollisionView component) {
+    const auto first = component.find_first_not_of(static_cast<ArchiveCollisionKey::value_type>(' '));
+    if (first == ArchiveCollisionView::npos) {
+        throw SecurityError("archive materialization component has an empty Windows alias");
+    }
+    const auto shadow = component.substr(first);
+    if (first == 0U) {
+        return shadow;
+    }
+    const auto dot = static_cast<ArchiveCollisionKey::value_type>('.');
+    if ((shadow.size() == 1U && shadow[0] == dot) ||
+        (shadow.size() == 2U && shadow[0] == dot && shadow[1] == dot)) {
+        throw SecurityError("archive materialization component has an unsafe Windows alias");
+    }
+#ifdef _WIN32
+    if (is_windows_reserved_native_name(shadow)) {
+#else
+    if (is_windows_reserved_name(shadow)) {
+#endif
+        throw SecurityError("archive materialization component has a reserved Windows alias");
+    }
+    return shadow;
+}
+
+bool validate_materialization_components(ArchiveCollisionView key) {
+    MaterializationComponentCursor cursor{key};
+    bool has_leading_space = false;
+    while (!cursor.done()) {
+        const auto component = cursor.next();
+        if (materialization_shadow_component(component).size() != component.size()) {
+            has_leading_space = true;
+        }
+    }
+    return has_leading_space;
+}
+
+// Component-wise ordering makes every common shadow prefix contiguous, including implicit directories.
+// A whole-path lexical ordering alone could interleave punctuation siblings with a directory prefix.
+int compare_materialization_paths(ArchiveCollisionView lhs, ArchiveCollisionView rhs) {
+    MaterializationComponentCursor left{lhs}, right{rhs};
+    while (!left.done() && !right.done()) {
+        const auto comparison = compare_archive_collision_keys(materialization_shadow_component(left.next()),
+                                                               materialization_shadow_component(right.next()));
+        if (comparison != 0) {
+            return comparison;
+        }
+    }
+    if (!left.done()) {
+        return 1;
+    }
+    return right.done() ? 0 : -1;
+}
+
+bool has_materialization_alias_prefix(ArchiveCollisionView lhs, ArchiveCollisionView rhs) {
+    MaterializationComponentCursor left{lhs}, right{rhs};
+    while (!left.done() && !right.done()) {
+        const auto a = left.next();
+        const auto b = right.next();
+        if (compare_archive_collision_keys(materialization_shadow_component(a), materialization_shadow_component(b)) != 0) {
+            return false;
+        }
+        if (compare_archive_collision_keys(a, b) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 PathObject inspect_path_object(const std::filesystem::path& path) {
@@ -277,6 +374,7 @@ std::filesystem::path safe_join_archive_path(const std::filesystem::path& destin
 #ifdef _WIN32
     validate_native_reserved_components(relative);
 #endif
+    static_cast<void>(validate_materialization_components(relative.native()));
     const auto target = (root / relative).lexically_normal();
     if (!starts_with_path(target, root)) {
         throw SecurityError("archive entry resolves outside destination root: " +
@@ -400,6 +498,45 @@ void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entri
         if (child != paths.end() && is_archive_path_descendant(child->key, path.key)) {
             throw SecurityError("archive file entry conflicts with child entry: " +
                                 render_untrusted_path_diagnostic(path.original_path));
+        }
+    }
+}
+
+// Purpose: Reject ambiguous Windows leading-space aliases only among selected materialization paths.
+// Inputs: A bounded, already logically validated selected roster in its declared archive encodings.
+// Outputs: Returns normally without rewriting names, or throws before any selected member output.
+void validate_archive_materialization_paths(std::span<const ArchiveMaterializationPath> entries) {
+    if (entries.size() > kMaxArchiveEntries) {
+        throw SecurityError("archive materialization path count exceeds FlitzZip resource limits");
+    }
+    std::vector<NormalizedArchivePath> paths;
+    paths.reserve(entries.size());
+    std::uint64_t path_bytes = 0;
+    bool has_leading_space = false;
+    for (const auto& entry : entries) {
+        if (entry.path.size() > kMaxArchivePathMetadataBytes - path_bytes) {
+            throw SecurityError("archive materialization path metadata exceeds FlitzZip resource limits");
+        }
+        path_bytes += entry.path.size();
+        auto key = normalize_archive_collision_key(std::string(entry.path), entry.encoding);
+        if (validate_materialization_components(key)) {
+            has_leading_space = true;
+        }
+        paths.push_back({.key = std::move(key), .original_path = entry.path});
+    }
+    if (!has_leading_space) {
+        return;
+    }
+    const auto order = [](const NormalizedArchivePath& lhs, const NormalizedArchivePath& rhs) {
+        return compare_materialization_paths(lhs.key, rhs.key) < 0;
+    };
+    if (!std::is_sorted(paths.begin(), paths.end(), order)) {
+        std::sort(paths.begin(), paths.end(), order);
+    }
+    for (std::size_t i = 1U; i < paths.size(); ++i) {
+        if (has_materialization_alias_prefix(paths[i - 1U].key, paths[i].key)) {
+            throw SecurityError("archive materialization contains ambiguous Windows leading-space aliases: " +
+                                render_untrusted_path_diagnostic(paths[i].original_path));
         }
     }
 }

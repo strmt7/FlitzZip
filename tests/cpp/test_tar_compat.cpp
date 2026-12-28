@@ -335,9 +335,18 @@ void require_tar_fixture_contents(const std::filesystem::path& archive, const st
         }
         REQUIRE_EQ(stats.entries, expected.size());
         REQUIRE_EQ(stats.output_bytes, bytes);
-        REQUIRE_EQ(static_cast<std::size_t>(std::distance(std::filesystem::directory_iterator(destination),
-                                                          std::filesystem::directory_iterator{})),
-                   expected.size());
+        std::vector<std::filesystem::path> actual_names;
+        for (const auto& entry : std::filesystem::directory_iterator(destination)) {
+            actual_names.push_back(entry.path().filename());
+        }
+        std::vector<std::filesystem::path> expected_names;
+        for (const auto& [name, content] : expected) {
+            static_cast<void>(content);
+            expected_names.push_back(name);
+        }
+        std::sort(actual_names.begin(), actual_names.end());
+        std::sort(expected_names.begin(), expected_names.end());
+        REQUIRE_EQ(actual_names, expected_names);
     }
 }
 
@@ -819,6 +828,53 @@ TEST_CASE(tar_gnu_long_names_preserve_significant_whitespace) {
         append_tar_fixture_record(output, make_test_tar_header("ignored", '0', 1U), "x");
     }
     require_tar_fixture_contents(archive, valid_root, {{" leading.txt", "x"}});
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Preserve logical GNU names but refuse ambiguous selected materialization aliases before output.
+// Inputs: Independently framed two-member TARs with leading-space file and implicit-directory alias pairs.
+// Outputs: Inspection and verification retain both names; plain and filtered restore preserve an existing sentinel.
+TEST_CASE(tar_materialization_alias_pairs_do_not_publish_or_change_inventory) {
+    const auto root = test_temp_dir("tar-materialization-aliases");
+    const std::array<std::array<std::string_view, 2>, 3> names{{
+        {"plain.txt", " plain.txt"}, {"dir/a.txt", " dir/b.txt"}, {"before!", " before!/child.txt"}}};
+    for (std::size_t case_index = 0; case_index < names.size(); ++case_index) {
+        const auto work = root / std::to_string(case_index);
+        std::filesystem::create_directories(work);
+        const auto archive = work / "input.tar";
+        {
+            std::ofstream output(archive, std::ios::binary);
+            for (const auto name : names[case_index]) {
+                std::string wire(name);
+                wire.push_back('\0');
+                append_tar_fixture_record(output, make_test_tar_header("LongName", 'L', wire.size()), wire);
+                append_tar_fixture_record(output, make_test_tar_header("ignored", '0', 1U), "x");
+            }
+        }
+        const auto compressed = work / "input.tar.gz";
+        (void)flitzzip::compress_gzip_file(archive, compressed);
+        for (const bool gzip : {false, true}) {
+            const auto format = gzip ? flitzzip::ArchiveFormat::TarGzip : flitzzip::ArchiveFormat::Tar;
+            const auto input = gzip ? compressed : archive;
+            const auto inventory = flitzzip::inspect_tar(input, format);
+            REQUIRE_EQ(inventory.members.size(), 2U);
+            REQUIRE_EQ(inventory.members[0].path, names[case_index][0]);
+            REQUIRE_EQ(inventory.members[1].path, names[case_index][1]);
+            REQUIRE_EQ(flitzzip::verify_tar(input, format).entries, 2U);
+            const auto output = work / (gzip ? "filtered" : "plain");
+            bool alias = false;
+            require_tar_rejected_without_publication(output, [&] {
+                try {
+                    (void)flitzzip::extract_tar_as(format, input, output, false, {}, flitzzip::kDefaultTarNameEncoding);
+                } catch (const flitzzip::SecurityError& error) {
+                    alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                            std::string_view::npos;
+                    throw;
+                }
+            });
+            REQUIRE_TRUE(alias);
+        }
+    }
     std::filesystem::remove_all(root);
 }
 

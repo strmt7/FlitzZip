@@ -36,6 +36,16 @@ std::string normalize_archive_path_key(const std::string& archive_path);
 // Outputs: Throws `SecurityError` for duplicate normalized paths or file entries that conflict with descendants.
 void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entries);
 
+struct ArchiveMaterializationPath {
+    std::string_view path;
+    ArchivePathEncoding encoding = ArchivePathEncoding::HostCodePage;
+};
+
+// Purpose: Before selected filesystem output, reject leading ASCII-space aliases in any shared component prefix.
+// Inputs: An already logically validated selected path roster; borrowed names remain alive for the call.
+// Outputs: Returns without changing logical names, or throws SecurityError before selected member materialization.
+void validate_archive_materialization_paths(std::span<const ArchiveMaterializationPath> entries);
+
 // Purpose: Resolve an archive entry name safely below a destination root.
 // Inputs: `destination_root` is the extraction root; `encoding` identifies the archive metadata's character set.
 // Outputs: Returns a normalized destination path; throws `SecurityError` for traversal, absolute paths, reserved names,

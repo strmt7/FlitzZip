@@ -330,6 +330,19 @@ OperationStats read_history(std::istream& input, const AdmittedHistoryIndex& adm
                                          : make_archive_verification_checkpoint(observer);
     const auto& index = admitted.index;
     const auto* selected = member ? &find_member(index, *member, preparation) : nullptr;
+    if (destination) {
+        std::vector<ArchiveMaterializationPath> paths;
+        if (selected) {
+            paths.push_back({.path = selected->path, .encoding = ArchivePathEncoding::Utf8});
+        } else {
+            paths.reserve(index.members.size());
+            for (const auto& entry : index.members) {
+                invoke_archive_checkpoint(preparation);
+                paths.push_back({.path = entry.path, .encoding = ArchivePathEncoding::Utf8});
+            }
+        }
+        validate_archive_materialization_paths(paths);
+    }
     admit_decode_memory(admitted, selected);
     const auto bytes = selected ? index.units[selected->unit].decoded_bytes : admitted.summary.original_bytes;
     const auto entries = selected ? 1U : index.members.size();
