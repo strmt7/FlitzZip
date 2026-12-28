@@ -489,6 +489,69 @@ TEST_CASE(lha_verification_cancels_and_can_reopen_source) {
         });
 }
 
+// Two equal-sized but distinct original stored fixtures keep their independent
+// Windows held-input owners across nested verification and both restore passes.
+TEST_CASE(lha_held_source_reentrant_reads_and_retry) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("lha-held-source-reentry")};
+    const auto outer_dir = root.path / "outer";
+    const auto inner_dir = root.path / "inner";
+    std::filesystem::create_directories(outer_dir);
+    std::filesystem::create_directories(inner_dir);
+    const auto outer_bytes = flitzzip_test::stream_cancellation_payload(512U * 1024U + 17U);
+    auto inner_bytes = outer_bytes;
+    inner_bytes[0] = static_cast<char>(static_cast<unsigned char>(inner_bytes[0]) ^ 1U);
+    const auto outer = make_lha_cancellation_fixture(outer_dir, outer_bytes);
+    const auto inner = make_lha_cancellation_fixture(inner_dir, inner_bytes);
+    REQUIRE_EQ(std::filesystem::file_size(outer), std::filesystem::file_size(inner));
+    const auto outer_before = read_text_file(outer);
+    const auto inner_before = read_text_file(inner);
+    REQUIRE_TRUE(outer_before != inner_before);
+
+    struct Interrupted {};
+    unsigned checks = 0;
+    bool nested = false;
+    bool stopped = false;
+    try {
+        (void)flitzzip::verify_lha(outer, [&](const auto& snapshot) {
+            REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+            if (++checks == 4U) {
+                nested = true;
+                REQUIRE_EQ(flitzzip::verify_lha(inner).output_bytes, inner_bytes.size());
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        stopped = true;
+    }
+    REQUIRE_TRUE(nested && stopped);
+    REQUIRE_EQ(checks, 4U);
+    REQUIRE_EQ(read_text_file(outer), outer_before);
+    REQUIRE_EQ(read_text_file(inner), inner_before);
+
+    const auto retry = outer_dir / "retry.lha";
+    std::filesystem::rename(outer, retry);
+    bool nested_during_success = false;
+    unsigned retry_checks = 0;
+    const auto verified = flitzzip::verify_lha(retry, [&](const auto& snapshot) {
+        REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+        if (++retry_checks == 4U) {
+            nested_during_success = true;
+            REQUIRE_EQ(flitzzip::verify_lha(inner).output_bytes, inner_bytes.size());
+        }
+    });
+    REQUIRE_TRUE(nested_during_success);
+    REQUIRE_EQ(verified.input_bytes, outer_before.size());
+    REQUIRE_EQ(verified.output_bytes, outer_bytes.size());
+    const auto outer_out = root.path / "outer-out";
+    const auto inner_out = root.path / "inner-out";
+    REQUIRE_EQ(flitzzip::extract_lha(retry, outer_out, false).output_bytes, outer_bytes.size());
+    REQUIRE_EQ(flitzzip::extract_lha(inner, inner_out, false).output_bytes, inner_bytes.size());
+    REQUIRE_EQ(read_text_file(outer_out / "payload.bin"), outer_bytes);
+    REQUIRE_EQ(read_text_file(inner_out / "payload.bin"), inner_bytes);
+    REQUIRE_EQ(read_text_file(retry), outer_before);
+    REQUIRE_EQ(read_text_file(inner), inner_before);
+}
+
 // Purpose: Verify native `.lzh` extraction reads directories and a nested payload through Lhasa.
 // Inputs: An embedded LHA archive with `subdir/subdir2/hello.txt`.
 // Outputs: Throws if detection, registry state, extraction, or stats regress.

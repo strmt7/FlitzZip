@@ -32,8 +32,8 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',135342L,'cd0fbcb0afda946458fe5494377cec65803fb06c4e0d6121e77e70eb523e7c52')
-    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'a575c25e867204c8a21203d0b05ae1acc8bebee9191502e0460db4671ea53ee6')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',135342L,'ab1603865efd1498b9f633eaf6aee508849b1507b2a409529abb2d49a30d630c')
+    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'2a6563ca940bbc3bbf8211bfee009267fefc270442bb24f3f6e0cab676c3bea6')
 )
 $ClassicPhysicalInputRoles = @(
     ,@('catalog.bin','resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -798,8 +798,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=135342;rawSha='cd0fbcb0afda946458fe5494377cec65803fb06c4e0d6121e77e70eb523e7c52'
-            canonicalBytes=133242;canonicalSha='881334fa918c348fe6ba72c3c70eeb04faad7b89cc8fce80aa49e43628b003f8'}
+            rawBytes=135342;rawSha='ab1603865efd1498b9f633eaf6aee508849b1507b2a409529abb2d49a30d630c'
+            canonicalBytes=133242;canonicalSha='f7b86452b3e461cda43ad1fbcce9257f9ee2cc04242493ddcc34f6cbd99bc45d'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))

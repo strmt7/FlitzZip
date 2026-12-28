@@ -62,8 +62,14 @@ std::uint64_t checked_add_lha_bytes(std::uint64_t total, std::uint64_t size) {
     return total;
 }
 
+// The caller owns the admitted archive file for both synchronous passes.
+// Only the non-Windows reference lane opens a pathname payload stream.
 struct LhaInputContext {
+#ifdef _WIN32
+    const PinnedSourceFile* source = nullptr;
+#else
     std::ifstream input;
+#endif
     std::uint64_t size = 0;
     std::uint64_t delivered = 0;
     bool failed = false;
@@ -90,6 +96,26 @@ int lha_stream_read(void* handle, void* buffer, std::size_t buffer_len) noexcept
         return 0;
     }
     try {
+#ifdef _WIN32
+        if (context.source == nullptr) {
+            context.failed = true;
+            return -1;
+        }
+        auto* const bytes = static_cast<std::uint8_t*>(buffer);
+        const auto count = static_cast<std::size_t>(request);
+        constexpr std::size_t window_bytes = 64U * 1024U;
+        std::size_t copied = 0;
+        while (copied < count) {
+            const auto part = std::min(window_bytes, count - copied);
+            if (context.source->exact_read_at(context.delivered + copied, {bytes + copied, part}) != part) {
+                context.failed = true;
+                return -1;
+            }
+            copied += part;
+        }
+        context.delivered += copied;
+        return static_cast<int>(request);
+#else
         context.input.read(static_cast<char*>(buffer), request);
         // Some CRT read failures set eofbit as well as failbit. A short read
         // before the pinned size is an error regardless of the stream's EOF flag.
@@ -97,6 +123,7 @@ int lha_stream_read(void* handle, void* buffer, std::size_t buffer_len) noexcept
             context.delivered += static_cast<std::uint64_t>(request);
             return static_cast<int>(request);
         }
+#endif
     } catch (...) {
         // Never unwind C++ exceptions through Lhasa callbacks.
     }
@@ -112,6 +139,21 @@ const LHAInputStreamType kFlitzZipLhaInputStreamType{
     nullptr,
 };
 
+// Purpose: Recheck the admitted Windows source at observer and publication boundaries.
+// Inputs: The caller-owned source remains live across both synchronous passes.
+// Outputs: Throws if its held identity or named relation differs; POSIX reference unchanged.
+void require_lha_source_current(const PinnedSourceFile& source) {
+#ifdef _WIN32
+    source.require_held_source_current();
+    if (!source.refers_to_same_file(source.path())) {
+        throw SecurityError("LHA source path identity changed");
+    }
+    source.require_held_source_current();
+#else
+    (void)source;
+#endif
+}
+
 class LhaReaderSession {
   public:
     // Purpose: Open one LHA/LZH archive and bind it to a Lhasa reader.
@@ -120,10 +162,15 @@ class LhaReaderSession {
     explicit LhaReaderSession(const PinnedSourceFile& source) {
         input_ = std::make_unique<LhaInputContext>();
         input_->size = source.size();
+#ifdef _WIN32
+        require_lha_source_current(source);
+        input_->source = &source;
+#else
         input_->input.open(source.path(), std::ios::binary);
         if (!input_->input) {
             throw ArchiveError("cannot open LHA archive: " + path_diagnostic_utf8(source.path()));
         }
+#endif
         stream_ = lha_input_stream_new(&kFlitzZipLhaInputStreamType, input_.get());
         if (stream_ == nullptr) {
             throw ArchiveError("failed to initialize LHA input stream");
@@ -136,6 +183,8 @@ class LhaReaderSession {
         }
     }
 
+    // A temporary source cannot outlive this borrowed synchronous session.
+    LhaReaderSession(const PinnedSourceFile&&) = delete;
     LhaReaderSession(const LhaReaderSession&) = delete;
     LhaReaderSession& operator=(const LhaReaderSession&) = delete;
 
@@ -158,12 +207,21 @@ class LhaReaderSession {
         return reader_;
     }
 
+    // Purpose: Refuse a sticky input failure even if a C decoder returns an ordinary boundary.
+    // Inputs: The bound input context survives all C calls. Outputs: Throws the existing archive error.
+    void require_input_ok() const {
+        if (input_->failed) {
+            throw ArchiveError("LHA compressed input is unreadable");
+        }
+    }
+
     // Purpose: Advance only across an explicitly validated LHA member boundary.
     // Inputs: The session's current header/payload position.
     // Outputs: Returns a borrowed header, nullptr for permitted termination, or throws on any reader error.
     LHAFileHeader* next_header() {
         LHAFileHeader* header = nullptr;
         const auto result = lha_reader_next_file(reader_, &header);
+        require_input_ok();
         if (result == LHA_READ_END) {
             return nullptr;
         }
@@ -286,6 +344,7 @@ LhaMetadata validate_lha_contents(const PinnedSourceFile& source, const Progress
             if (!check_lha_payload(session.reader(), buffer, checkpoint)) {
                 throw ArchiveError("LHA payload CRC or size check failed: " + normalized_path);
             }
+            session.require_input_ok();
         }
         metadata.entries.push_back(LhaEntry{
             .path = normalized_path,
@@ -303,16 +362,22 @@ LhaMetadata validate_lha_contents(const PinnedSourceFile& source, const Progress
         throw ArchiveError("LHA archive contains no readable entries");
     }
     invoke_archive_checkpoint(checkpoint);
+    session.require_input_ok();
+    require_lha_source_current(source);
     validate_archive_path_set(validation_entries);
     return metadata;
 }
 
 // Purpose: Write one decoded LHA payload through FlitzZip's atomic publication path.
-// Inputs: `reader` is positioned on `entry`, `destination` is the extraction root, and `overwrite` controls
-// replacement. Progress counts successful writes once; the borrowed checkpoint may throw before commit.
+// Inputs: `session` is positioned on `entry`, `source` owns its held input, and `destination` is the extraction root.
+// Progress counts successful writes once; the borrowed checkpoint may throw before commit.
 // Outputs: Publishes the verified file or throws after cleanup; completion is the caller's post-commit transition.
-void publish_lha_payload(LHAReader* reader, const LhaEntry& entry, const std::filesystem::path& destination,
-                         bool overwrite, ProgressState& progress, const ProgressCheckpoint& checkpoint) {
+void publish_lha_payload(LhaReaderSession& session, const PinnedSourceFile& source, const LhaEntry& entry,
+                         const std::filesystem::path& destination, bool overwrite, ProgressState& progress,
+                         const ProgressCheckpoint& checkpoint) {
+    session.require_input_ok();
+    require_lha_source_current(source);
+    auto* const reader = session.reader();
     const auto target = safe_join_archive_path(destination, entry.path);
     auto temporary = reserve_file_publish_target(target);
     try {
@@ -328,6 +393,7 @@ void publish_lha_payload(LHAReader* reader, const LhaEntry& entry, const std::fi
             const auto remaining = entry.size - written;
             const auto request = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
             const auto decoded = lha_reader_read(reader, buffer.data(), request);
+            session.require_input_ok();
             if (decoded == 0) {
                 throw ArchiveError("LHA decoder ended before expected payload size: " + entry.path);
             }
@@ -344,12 +410,15 @@ void publish_lha_payload(LHAReader* reader, const LhaEntry& entry, const std::fi
         if (!check_lha_payload(reader, buffer, checkpoint)) {
             throw ArchiveError("LHA payload CRC or size changed during publication: " + entry.path);
         }
+        session.require_input_ok();
 
         output.close();
         if (!output) {
             throw ArchiveError("failed to finalize temporary LHA extraction target: " + path_diagnostic_utf8(target));
         }
         invoke_archive_checkpoint(checkpoint);
+        session.require_input_ok();
+        require_lha_source_current(source);
         commit_verified_file(temporary, target, overwrite, entry.modified);
         cleanup_file_publish_target(temporary);
     } catch (...) {
@@ -390,9 +459,11 @@ void extract_lha_payloads(const PinnedSourceFile& source, const LhaMetadata& met
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
         if (entry.directory) {
+            session.require_input_ok();
+            require_lha_source_current(source);
             create_verified_directories(safe_join_archive_path(destination, entry.path));
         } else {
-            publish_lha_payload(session.reader(), entry, destination, overwrite, progress, checkpoint);
+            publish_lha_payload(session, source, entry, destination, overwrite, progress, checkpoint);
         }
         progress.finish_entry();
         publish_progress(progress, progress_callback);
@@ -401,6 +472,8 @@ void extract_lha_payloads(const PinnedSourceFile& source, const LhaMetadata& met
     if (metadata_index != metadata.entries.size()) {
         throw ArchiveError("LHA extraction pass ended before all validated entries were processed");
     }
+    session.require_input_ok();
+    require_lha_source_current(source);
 }
 
 }  // namespace
@@ -415,7 +488,9 @@ OperationStats verify_lha(const std::filesystem::path& archive_path, const Progr
     stats.output_bytes = metadata.total_file_bytes;
     stats.entries = metadata.entries.size();
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    require_lha_source_current(source);
     publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    require_lha_source_current(source);
     return stats;
 }
 
@@ -438,12 +513,18 @@ OperationStats extract_lha_in_context(const std::filesystem::path& archive_path,
     const auto checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = validate_lha_contents(archive_source, checkpoint);
     auto timestamps = collect_archive_directory_timestamps(metadata.entries, destination, &LhaEntry::path, checkpoint);
+    require_lha_source_current(archive_source);
     create_verified_directories(destination.directory);
     extract_lha_payloads(archive_source, metadata, destination.directory, destination.overwrite, progress_callback);
     const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
-    publish_archive_directory_timestamps(
-        destination, std::move(timestamps),
-        make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size()));
+    const auto finishing =
+        make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size());
+    publish_archive_directory_timestamps(destination, std::move(timestamps), [&] {
+        require_lha_source_current(archive_source);
+        invoke_archive_checkpoint(finishing);
+        require_lha_source_current(archive_source);
+    });
+    require_lha_source_current(archive_source);
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();
