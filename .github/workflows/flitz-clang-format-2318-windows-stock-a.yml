@@ -1,0 +1,2671 @@
+name: "FlitzZip protected clang-format Windows stock Stage A"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-clang-format-2318-windows-stock-a.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-clang-format-2318-windows-stock-a-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  stock-a:
+    name: "Protected fixed CPython stock and candidate spec census only"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed protected stock without candidate imports or supplier access
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          FLITZ_CLANG2318_STOCK_CHILD_01: |2
+            """Exact no-network fixed wheel stock census before any wheel acquisition."""
+
+            import errno
+            import fcntl
+            import hashlib
+            import http.client
+            import json
+            import os
+            import re
+            import resource
+            import ssl
+            import stat
+            import sys
+            import time
+            import urllib.parse
+            from pathlib import Path
+
+            MIB = 1024**2
+            _b17 = 512 * MIB
+            _b11 = Path("/usr/bin/python3.14")
+            _a2 = Path("/usr/lib/python3.14/urllib/__init__.py")
+            _b10 = (Path("/usr/lib/dotnet"), Path("/usr/share/dotnet"))
+            _b13 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            _b12 = ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
+            CA = Path("/etc/ssl/certs/ca-certificates.crt")
+            CACHE = Path("/etc/ld.so.cache")
+            CONFIG = Path("/etc/ssl/openssl.cnf")
+            BASE = Path("/home/runner/work/_temp")
+            _b14 = ((CA, 2 * MIB), (CACHE, MIB), (CONFIG, MIB))
+            HOST = "files.pythonhosted.org"
+            PH = "startup"
+            SPEC_ROLE = "UNASSESSED"
+            SPEC_DETAIL = "UNENTERED"
+            SPEC_CLASS = "UNASSESSED"
+            _b16 = {}
+            _a4 = {}
+            _a5 = False
+            PROBE = 0
+
+
+            class Hold(ValueError):
+                """Fixed refusal."""
+
+
+            def need(ok):
+                if not ok:
+                    raise Hold()
+
+
+            def mark(row):
+                return (
+                    row.st_dev,
+                    row.st_ino,
+                    row.st_mode,
+                    row.st_uid,
+                    row.st_gid,
+                    row.st_nlink,
+                    row.st_size,
+                    row.st_mtime_ns,
+                    row.st_ctime_ns,
+                )
+
+
+            def dir_ok(row, path):
+                return (
+                    stat.S_ISDIR(row.st_mode)
+                    and row.st_uid == row.st_gid == 0
+                    and not row.st_mode & 0o7022
+                    and row.st_nlink >= 1
+                    and row.st_size >= 0
+                    and not access(path, os.W_OK)
+                    and access(path, os.X_OK)
+                    and bool(row.st_mode & 0o111)
+                )
+
+
+            def _b21():
+                global PH
+                PH = "startup-context"
+                need(
+                    sys.argv == ["-"]
+                    and Path.cwd().resolve(strict=True) == Path("/")
+                    and sys.platform == "linux"
+                    and os.uname().machine == "x86_64"
+                )
+                PH = "startup-python"
+                need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
+                need(sys.executable == str(_b11) and os.readlink("/proc/self/exe") == str(_b11))
+                need(
+                    sys.flags.isolated
+                    and sys.flags.no_site
+                    and sys.flags.ignore_environment
+                    and sys.flags.dont_write_bytecode
+                    and sys.flags.optimize == 0
+                    and sys.path == _b12
+                )
+                PH = "startup-identity"
+                need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
+                PH = "startup-env"
+                need(
+                    set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
+                    and os.environ["PATH"] == "/usr/bin:/bin"
+                    and os.environ["HOME"] == os.environ["TMPDIR"] == "/nonexistent"
+                    and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8"
+                )
+                PH = "startup-apis"
+                need(
+                    os.access in os.supports_dir_fd
+                    and os.access in os.supports_effective_ids
+                    and os.access in os.supports_follow_symlinks
+                    and os.stat in os.supports_dir_fd
+                    and os.stat in os.supports_follow_symlinks
+                    and hasattr(os, "O_PATH")
+                )
+                PH = "startup-caps"
+                with Path("/proc/self/status").open("rb") as _b2:
+                    raw = _b2.read(16385)
+                need(len(raw) <= 16384)
+                for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                PH = "startup-threads"
+                need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                with os.scandir("/proc/self/task") as it:
+                    names = []
+                    for entry in it:
+                        need(len(names) < 1)
+                        names.append(entry.name)
+                need(names == [str(os.getpid())])
+
+
+            def _a9(exp):
+                need(len(exp) <= 18)
+                names = []
+                with os.scandir("/proc/self/fd") as it:
+                    for entry in it:
+                        need(len(names) < len(exp) + 1 and re.fullmatch(r"0|[1-9][0-9]{0,2}", entry.name))
+                        names.append(int(entry.name))
+                live = set()
+                _b3 = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd not in exp)
+                        _b3 += 1
+                    else:
+                        need(fd < 3 or flags == fcntl.FD_CLOEXEC)
+                        live.add(fd)
+                need(live == exp and _b3 <= 1)
+
+
+            def access(path, mode, _b0=None):
+                if _b0 is None:
+                    return os.access(path, mode, effective_ids=True, follow_symlinks=False)
+                return os.access(path, mode, dir_fd=_b0, effective_ids=True, follow_symlinks=False)
+
+
+            def _b23(path):
+                return any(path.is_relative_to(root) for root in _b10)
+
+
+            def spath(path):
+                need(type(path) is type(_b11) and path.is_absolute() and not _b23(path))
+                _b1 = path.resolve(strict=True)
+                need(_b1.is_relative_to(Path("/usr")) and not _b23(_b1))
+                return _b1
+
+
+            def sfile(path, dl, _b26):
+                need(type(_b26) is int and 0 <= _b26 <= 160 * MIB and spath(path) == path)
+                parents = {}
+                for _b0 in path.parents:
+                    row = _b0.lstat()
+                    need(dir_ok(row, _b0))
+                    parents[_b0] = mark(row)
+                row = path.lstat()
+                need(
+                    stat.S_ISREG(row.st_mode)
+                    and row.st_uid == row.st_gid == 0
+                    and row.st_nlink == 1
+                    and not row.st_mode & 0o7022
+                    and not access(path, os.W_OK)
+                    and 0 <= row.st_size <= _b26
+                    and ((path == _a2 and row.st_size == 0) or (path != _a2 and 0 < row.st_size <= 64 * MIB))
+                )
+                exp = mark(row)
+                _a0 = hashlib.sha256()
+                rem = row.st_size
+                fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+                try:
+                    need(mark(os.fstat(fd)) == exp)
+                    while rem:
+                        need(time.monotonic() < dl)
+                        data = os.read(fd, min(65536, rem))
+                        need(type(data) is bytes and 0 < len(data) <= rem)
+                        _a0.update(data)
+                        rem -= len(data)
+                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == exp == mark(path.lstat()))
+                finally:
+                    os.close(fd)
+                need(_a11(fd) and mark(path.lstat()) == exp)
+                for _b0, _b25 in parents.items():
+                    row = _b0.lstat()
+                    need(mark(row) == _b25 and dir_ok(row, _b0))
+                observed = _a0.hexdigest()
+                need(path != _a2 or observed == _b13)
+                return exp, observed
+
+
+            def _b24(dl):
+                global PH
+                previous = PH
+                _b21()
+                PH = previous
+                need(sys.modules.get("urllib.parse") is urllib.parse)
+                paths = {_b11}
+                for module in tuple(sys.modules.values()):
+                    origin = getattr(getattr(module, "__spec__", None), "origin", None)
+                    if origin is not None and origin not in ("built-in", "frozen"):
+                        paths.add(spath(Path(origin)))
+                with Path("/proc/self/maps").open("rb") as _b2:
+                    raw = _b2.read(MIB + 1)
+                need(len(raw) <= MIB)
+                for line in raw.decode("utf-8", "strict").splitlines():
+                    fields = line.split(maxsplit=5)
+                    if len(fields) == 6 and not fields[5].startswith("["):
+                        need(not fields[5].endswith(" (deleted)"))
+                        paths.add(spath(Path(fields[5])))
+                need(_a2 in paths and 1 <= len(paths) <= 192)
+                result = {}
+                total = 0
+                for path in sorted(paths):
+                    row = sfile(path, dl, 160 * MIB - total)
+                    total += row[0][6]
+                    need(total <= 160 * MIB)
+                    result[str(path)] = row
+                return result
+
+
+            def _a11(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as e:
+                    return e.errno == errno.EBADF
+                return False
+
+
+            def _a10():
+                names = []
+                with os.scandir("/proc/self/fd") as rows:
+                    for row in rows:
+                        need(len(names) < 32 and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
+                        names.append(int(row.name))
+                need(len(names) == len(set(names)))
+                live = set()
+                vanished = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd >= 3)
+                        vanished += 1
+                    else:
+                        if fd < 3:
+                            live.add(fd)
+                            continue
+                        kind = stat.S_IFMT(os.fstat(fd).st_mode)
+                        labels = {
+                            stat.S_IFREG: "REG",
+                            stat.S_IFDIR: "DIR",
+                            stat.S_IFIFO: "FIFO",
+                            stat.S_IFCHR: "CHR",
+                            stat.S_IFSOCK: "SOCKET",
+                            stat.S_IFBLK: "BLOCK",
+                        }
+                        key = labels.get(kind, "OTHER") + ("-CLOEXEC" if flags & fcntl.FD_CLOEXEC else "-INHERITED")
+                        _b16[key] = _b16.get(key, 0) + 1
+                        need(flags in (0, fcntl.FD_CLOEXEC) and kind in (stat.S_IFREG, stat.S_IFDIR, stat.S_IFIFO, stat.S_IFCHR))
+                        os.close(fd)
+                        need(_a11(fd))
+                        _a4[key] = _a4.get(key, 0) + 1
+                need(live == {0, 1, 2} and vanished <= 1)
+                _a9({0, 1, 2})
+
+
+            def _a1(status, version, headers, declared, chunked):
+                need(
+                    type(status) is int
+                    and status == 200
+                    and type(version) is int
+                    and version == 11
+                    and type(headers) is list
+                    and 1 <= len(headers) <= 64
+                    and type(chunked) is bool
+                    and not chunked
+                )
+                table = {}
+                size = 0
+                for item in headers:
+                    need(type(item) is tuple and len(item) == 2 and all(type(v) is str for v in item))
+                    k, v = item
+                    need(
+                        re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_\x60|~-]{1,128}", k)
+                        and len(v) <= 8192
+                        and all(32 <= ord(c) <= 126 or c == "\t" for c in v)
+                    )
+                    size += len(k) + len(v) + 4
+                    need(size <= 65536)
+                    table.setdefault(k.lower(), []).append(v)
+                need(not ({"transfer-encoding", "location", "content-range", "set-cookie", "proxy-authenticate"} & set(table)))
+                lengths = table.get("content-length", [])
+                need(len(lengths) == 1 and re.fullmatch(r"[1-9][0-9]{0,8}", lengths[0]))
+                n = int(lengths[0])
+                need(
+                    1 <= n <= _b17
+                    and type(declared) is int
+                    and declared == n
+                    and table.get("content-encoding", []) in ([], ["identity"])
+                    and table.get("content-type", []) in (["application/octet-stream"], ["application/gzip"])
+                )
+                return n
+
+
+            def _b7():
+                good = [("Content-Length", "7"), ("Content-Type", "application/octet-stream")]
+                need(_a1(200, 11, good, 7, False) == 7 and _a1(200, 11, good + [("Content-Encoding", "identity")], 7, False) == 7)
+                bad = (
+                    (307, 11, good, 7, False),
+                    (301, 11, good, 7, False),
+                    (200, 10, good, 7, False),
+                    (200, 11, good[1:], 7, False),
+                    (200, 11, good + [("Content-Length", "7")], 7, False),
+                    (200, 11, [("Content-Length", "07"), good[1]], 7, False),
+                    (200, 11, [("Content-Length", "0"), good[1]], 0, False),
+                    (200, 11, [("Content-Length", "536870913"), good[1]], 536870913, False),
+                    (200, 11, good + [("Transfer-Encoding", "chunked")], 7, True),
+                    (200, 11, good + [("Content-Encoding", "gzip")], 7, False),
+                    (200, 11, good + [("Content-Encoding", "identity"), ("Content-Encoding", "identity")], 7, False),
+                    (200, 11, [good[0], ("Content-Type", "text/html")], 7, False),
+                    (200, 11, good + [("Location", "https://invalid.invalid")], 7, False),
+                    (200, 11, good + [("Content-Range", "bytes 0-6/7")], 7, False),
+                    (200, 11, good, 8, False),
+                    (200, 11, good, True, False),
+                    (200, 11, good + [("Set-Cookie", "x=y")], 7, False),
+                )
+                for row in bad:
+                    try:
+                        _a1(*row)
+                    except Hold:
+                        continue
+                    raise Hold()
+                return len(bad) + 2
+
+
+            def _b8(value):
+                return json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":")).encode("ascii")
+
+
+            def audit(event, args):
+                global _a5, PROBE
+                if event == "flitz.sdk_stock.audit_probe":
+                    need(
+                        type(args) is tuple
+                        and len(args) == 2
+                        and type(args[0]) is str
+                        and args[0] == "fixed"
+                        and type(args[1]) is int
+                        and args[1] == 1
+                        and PROBE == 0
+                    )
+                    PROBE += 1
+                    return
+                bad = event.startswith(("socket.", "http.client.")) or event in {
+                    "subprocess.Popen",
+                    "os.system",
+                    "os.exec",
+                    "os.posix_spawn",
+                    "os.spawn",
+                    "os.fork",
+                    "os.forkpty",
+                    "ctypes.dlopen",
+                    "os.mkdir",
+                    "os.rename",
+                    "os.remove",
+                    "os.rmdir",
+                    "os.link",
+                    "os.symlink",
+                    "os.chmod",
+                    "os.chown",
+                    "os.truncate",
+                }
+                if event == "open":
+                    bad = (
+                        bad
+                        or len(args) != 3
+                        or type(args[2]) is not int
+                        or bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC))
+                    )
+                if bad:
+                    _a5 = True
+                    raise Hold()
+
+
+            def _b22(path):
+                out = {}
+                for _b0 in path.parents:
+                    row = _b0.lstat()
+                    need(_b0.resolve(strict=True) == _b0 and dir_ok(row, _b0))
+                    out[_b0] = mark(row)
+                return out
+
+
+            def _b5(rows):
+                for p, m in rows.items():
+                    row = p.lstat()
+                    need(mark(row) == m and p.resolve(strict=True) == p and dir_ok(row, p))
+
+
+            def _b9(fd, p, m, dl):
+                need(mark(os.fstat(fd)) == m == mark(p.lstat()))
+                body = bytearray()
+                at = 0
+                h = hashlib.sha256()
+                while at < m[6]:
+                    need(time.monotonic() < dl)
+                    data = os.pread(fd, min(65536, m[6] - at), at)
+                    need(type(data) is bytes and 0 < len(data) <= m[6] - at)
+                    h.update(data)
+                    body.extend(data)
+                    at += len(data)
+                need(os.pread(fd, 1, at) == b"" and mark(os.fstat(fd)) == m == mark(p.lstat()))
+                return h.hexdigest(), bytes(body)
+
+
+            def _b4():
+                out = {}
+                owner = (os.getuid(), os.getgid())
+                for p in (BASE, *BASE.parents):
+                    m = p.lstat()
+                    need(
+                        p.resolve(strict=True) == p
+                        and stat.S_ISDIR(m.st_mode)
+                        and not m.st_mode & 0o7022
+                        and (m.st_uid, m.st_gid) in ((0, 0), owner)
+                        and m.st_nlink >= 1
+                        and access(p, os.X_OK)
+                    )
+                    out[p] = (m.st_dev, m.st_ino, m.st_mode, m.st_uid, m.st_gid)
+                need(out[BASE][3:5] == owner and access(BASE, os.W_OK | os.X_OK))
+                return out
+
+
+            def _b6(ca, retain_context=False):
+                global PH
+                need(type(retain_context) is bool)
+                p = PH
+                PH = "t0"
+                need(
+                    type(ca) is bytes
+                    and 0 < len(ca) <= 2 * MIB
+                    and ca.count(b"-----BEGIN CERTIFICATE-----") == ca.count(b"-----END CERTIFICATE-----") > 0
+                )
+                PH = "t1"
+                s = ca.decode("ascii", "strict")
+                PH = "t2"
+                _a6 = ssl.create_default_context(cadata=s)
+                PH = "v"
+                v = _a6.verify_mode
+                PH = "v0" if v == ssl.CERT_NONE else "v1" if v == ssl.CERT_OPTIONAL else "v2" if v == ssl.CERT_REQUIRED else "vx"
+                need(v == ssl.CERT_REQUIRED)
+                PH = "h"
+                h = _a6.check_hostname
+                PH = "h1" if h is True else "h0" if h is False else "hx"
+                need(h)
+                PH = "m"
+                m = _a6.minimum_version
+                T = ssl.TLSVersion.TLSv1_2
+                f = m is ssl.TLSVersion.MINIMUM_SUPPORTED
+                opts = _a6.options
+                mx = _a6.maximum_version
+                if f:
+                    PH = "ms-set"
+                    _a6.minimum_version = T
+                    need(_a6.minimum_version is T)
+                    m = T
+                PH = "m-final"
+                need(
+                    (m is T or m is ssl.TLSVersion.TLSv1_3)
+                    and _a6.minimum_version is m
+                    and _a6.options == opts
+                    and _a6.maximum_version == mx
+                )
+                need(_a6.verify_mode == ssl.CERT_REQUIRED and _a6.check_hostname and _a6.minimum_version >= T)
+                PH = "t4"
+                stats = _a6.cert_store_stats()
+                PH = "t5"
+                need(
+                    type(stats) is dict
+                    and set(stats) == {"x509", "crl", "x509_ca"}
+                    and all(type(n) is int and 0 <= n <= 4096 for n in stats.values())
+                    and stats["x509_ca"] > 0
+                )
+                PH = p
+                observation = (stats, "SENTINEL_TLS12" if f else "TLS12" if m is T else "TLS13")
+                return (observation, _a6) if retain_context else observation
+
+
+            def stable(_b18, _a3):
+                rows = [[p, m[6], _a0] for p, (m, _a0) in _b18.items()]
+                rows.extend([str(p), m[6], _a0] for p, m, _a0 in _a3)
+                rows.sort()
+                need(len({p for p, _, _ in rows}) == len(rows))
+                return hashlib.sha256(_b8(rows)).hexdigest()
+
+            # The exact previously observed standard-library stock gate remains inert.
+            # This separate census never permits DNS, TLS sockets, request or supplier access.
+            def spec_origin_class(origin, expected_path):
+                if origin is None:
+                    return "NONE"
+                if type(origin) is not str:
+                    return "OTHER"
+                if origin == str(expected_path):
+                    return "EXPECTED"
+                if origin == "built-in":
+                    return "BUILTIN"
+                if origin == "frozen":
+                    return "FROZEN"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.abi3.so":
+                    return "FIXED_ZLIB_ABI3"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.abi3-x86_64-linux-gnu.so":
+                    return "FIXED_ZLIB_ABI3_X64"
+                if origin == "/usr/lib/python3.14/lib-dynload/zlib.so":
+                    return "FIXED_ZLIB_SO"
+                return "OTHER"
+
+
+            def absent_zlib_class(frozen):
+                """Finite metadata only: identify the historical absent file-based ZLIB spec."""
+                builtin = frozen.BuiltinImporter.find_spec("zlib")
+                if builtin is None:
+                    return "BUILTIN_ABSENT"
+                if type(builtin) is not frozen.ModuleSpec:
+                    return "BUILTIN_SPEC_OTHER"
+                if builtin.name != "zlib":
+                    return "BUILTIN_NAME_OTHER"
+                if builtin.origin != "built-in":
+                    return "BUILTIN_ORIGIN_OTHER"
+                if builtin.loader is not frozen.BuiltinImporter:
+                    return "BUILTIN_LOADER_OTHER"
+                if builtin.submodule_search_locations is not None:
+                    return "BUILTIN_PACKAGE_OTHER"
+                if type(sys.builtin_module_names) is not tuple or sys.builtin_module_names.count("zlib") != 1:
+                    return "BUILTIN_ROSTER_OTHER"
+                if frozen.FrozenImporter.find_spec("zlib") is not None:
+                    return "BUILTIN_FROZEN_OTHER"
+                if "zlib" not in sys.modules:
+                    return "BUILTIN_EXACT_UNLOADED"
+                loaded = sys.modules.get("zlib")
+                if (
+                    type(loaded) is not type(sys)
+                    or type(loaded.__spec__) is not frozen.ModuleSpec
+                    or loaded.__spec__.name != "zlib"
+                    or loaded.__spec__.origin != "built-in"
+                    or loaded.__spec__.loader is not frozen.BuiltinImporter
+                    or loaded.__spec__.submodule_search_locations is not None
+                ):
+                    return "BUILTIN_PREVIOUS_OTHER"
+                return "BUILTIN_EXACT_ALREADY_LOADED"
+
+
+            def builtin_zlib_baseline_roles(baseline, mapped):
+                """Only the fixed CP executable and one already mapped protected libz."""
+                cp = str(_b11)
+                libz = tuple(
+                    path for path in sorted(baseline) if re.fullmatch(r"/usr/lib/x86_64-linux-gnu/libz\.so(?:\.[0-9]+){1,4}", path)
+                )
+                need(cp in baseline and cp in mapped and len(libz) == 1 and libz[0] in mapped)
+                return cp, libz[0]
+
+
+            def builtin_zlib_stock(dl, baseline):
+                with Path("/proc/self/maps").open("rb") as stream:
+                    raw = stream.read(MIB + 1)
+                need(len(raw) <= MIB)
+                mapped = set()
+                for line in raw.decode("utf-8", "strict").splitlines():
+                    fields = line.split(maxsplit=5)
+                    if len(fields) == 6 and not fields[5].startswith("["):
+                        need(not fields[5].endswith(" (deleted)"))
+                        mapped.add(str(spath(Path(fields[5]))))
+                roles = builtin_zlib_baseline_roles(baseline, mapped)
+                rows = tuple((path, baseline[path]) for path in roles)
+                for path, row in rows:
+                    need(sfile(Path(path), dl, 64 * MIB) == row)
+                return rows
+
+
+            def expanded_sdk_stock(dl, baseline):
+                global PH, SPEC_ROLE, SPEC_DETAIL, SPEC_CLASS, socket, ipaddress, zlib
+                PH = "expanded-importer"
+          FLITZ_CLANG2318_STOCK_CHILD_02: |2
+                frozen = sys.modules.get("_frozen_importlib")
+                external = sys.modules.get("_frozen_importlib_external")
+                zipper = sys.modules.get("zipimport")
+                need(
+                    all(type(m) is type(sys) and m.__spec__.origin == "frozen" for m in (frozen, external, zipper))
+                    and sys.meta_path == [frozen.BuiltinImporter, frozen.FrozenImporter, external.PathFinder]
+                )
+                for entry in sys.path:
+                    importer = sys.path_importer_cache.get(entry)
+                    need(importer is None or type(importer) in (external.FileFinder, zipper.zipimporter))
+                expected = (
+                    ("SOCKET", "socket", Path("/usr/lib/python3.14/socket.py"), external.SourceFileLoader),
+                    ("IPADDRESS", "ipaddress", Path("/usr/lib/python3.14/ipaddress.py"), external.SourceFileLoader),
+                    (
+                        "ZLIB",
+                        "zlib",
+                        Path("/usr/lib/python3.14/lib-dynload/zlib.cpython-314-x86_64-linux-gnu.so"),
+                        external.ExtensionFileLoader,
+                    ),
+                )
+                PH = "expanded-spec"
+                held = {}
+                builtin_zlib = None
+                for role, name, path, loader in expected:
+                    SPEC_ROLE = role
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "FIND_SPEC"
+                    spec = external.PathFinder.find_spec(name, sys.path)
+                    SPEC_DETAIL = "SPEC_PRESENT"
+                    if spec is None and role == "ZLIB":
+                        SPEC_CLASS = absent_zlib_class(frozen)
+                        if SPEC_CLASS == "BUILTIN_EXACT_UNLOADED":
+                            SPEC_DETAIL = "BUILTIN_BASELINE_CP_LIBZ"
+                            builtin_zlib = builtin_zlib_stock(dl, baseline)
+                            need(_b24(dl) == baseline and not _a5 and PROBE == 1)
+                            continue
+                    need(spec is not None)
+                    SPEC_DETAIL = "SPEC_NAME"
+                    need(spec.name == name)
+                    SPEC_DETAIL = "SPEC_ORIGIN"
+                    origin = spec.origin
+                    matches = bool(origin == str(path))
+                    if not matches:
+                        SPEC_CLASS = spec_origin_class(origin, path)
+                    need(matches)
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "LOADER_TYPE"
+                    need(type(spec.loader) is loader)
+                    SPEC_DETAIL = "LOADER_NAME"
+                    need(spec.loader.name == name)
+                    SPEC_DETAIL = "LOADER_PATH"
+                    origin = spec.loader.path
+                    matches = bool(origin == str(path))
+                    if not matches:
+                        SPEC_CLASS = spec_origin_class(origin, path)
+                    need(matches)
+                    SPEC_CLASS = "UNASSESSED"
+                    SPEC_DETAIL = "NOT_PACKAGE"
+                    need(spec.submodule_search_locations is None)
+                    SPEC_DETAIL = "BUILTIN_ABSENCE"
+                    need(frozen.BuiltinImporter.find_spec(name) is None)
+                    SPEC_DETAIL = "FROZEN_ABSENCE"
+                    need(frozen.FrozenImporter.find_spec(name) is None)
+                    previous = sys.modules.get(name)
+                    if previous is not None:
+                        SPEC_DETAIL = "PREVIOUS_TYPE"
+                        need(type(previous) is type(sys))
+                        SPEC_DETAIL = "PREVIOUS_NAME"
+                        need(previous.__spec__.name == name)
+                        SPEC_DETAIL = "PREVIOUS_ORIGIN"
+                        origin = previous.__spec__.origin
+                        matches = bool(origin == str(path))
+                        if not matches:
+                            SPEC_CLASS = spec_origin_class(origin, path)
+                        need(matches)
+                        SPEC_CLASS = "UNASSESSED"
+                        SPEC_DETAIL = "PREVIOUS_LOADER"
+                        need(type(previous.__spec__.loader) is loader)
+                    SPEC_DETAIL = "PROTECTED_FILE"
+                    held[role] = (name, path, loader, previous, sfile(path, dl, 64 * MIB))
+                PH = "expanded-import"
+                import ipaddress
+                import socket
+
+                if builtin_zlib is not None:
+                    need(
+                        external.PathFinder.find_spec("zlib", sys.path) is None
+                        and absent_zlib_class(frozen) == "BUILTIN_EXACT_UNLOADED"
+                        and builtin_zlib_stock(dl, baseline) == builtin_zlib
+                        and not _a5
+                        and PROBE == 1
+                    )
+                import zlib
+
+                actual = (socket, ipaddress, zlib)
+                for (role, name, path, loader), module in zip(expected, actual, strict=True):
+                    if role == "ZLIB" and builtin_zlib is not None:
+                        need(
+                            sys.modules.get(name) is module
+                            and external.PathFinder.find_spec(name, sys.path) is None
+                            and absent_zlib_class(frozen) == "BUILTIN_EXACT_ALREADY_LOADED"
+                            and builtin_zlib_stock(dl, baseline) == builtin_zlib
+                        )
+                        continue
+                    prior = held[role]
+                    need(
+                        type(module) is type(sys)
+                        and sys.modules.get(name) is module
+                        and (prior[3] is None or prior[3] is module)
+                        and module.__spec__.name == name
+                        and module.__spec__.origin == str(path)
+                        and type(module.__spec__.loader) is loader
+                        and sfile(path, dl, 64 * MIB) == prior[4]
+                    )
+                PH = "expanded-roster"
+                expanded = _b24(dl)
+                need(set(baseline) <= set(expanded) and all(expanded[p] == row for p, row in baseline.items()))
+                added = []
+                labels = set()
+                for path in sorted(set(expanded) - set(baseline)):
+                    if path == "/usr/lib/python3.14/socket.py":
+                        role = "SOCKET"
+                    elif path == "/usr/lib/python3.14/ipaddress.py":
+                        role = "IPADDRESS"
+                    elif path == "/usr/lib/python3.14/lib-dynload/zlib.cpython-314-x86_64-linux-gnu.so":
+                        need(builtin_zlib is None)
+                        role = "ZLIB"
+                    elif re.fullmatch(r"/usr/lib/x86_64-linux-gnu/libz\.so(?:\.[0-9]+){1,4}", path):
+                        need(builtin_zlib is None)
+                        role = "LIBZ"
+                    else:
+                        raise Hold()
+                    need(role not in labels)
+                    labels.add(role)
+                    stamp, digest = expanded[path]
+                    added.append({"role": role, "bytes": stamp[6], "sha256": digest})
+                need(len(added) <= 4)
+                modules = []
+                for role, _, path, _ in expected:
+                    if role == "ZLIB" and builtin_zlib is not None:
+                        for label, (actual_path, row) in zip(("ZLIB_BUILTIN_CP", "ZLIB_BUILTIN_LIBZ"), builtin_zlib, strict=True):
+                            need(expanded[actual_path] == baseline[actual_path] == row)
+                            modules.append({"role": label, "bytes": row[0][6], "sha256": row[1]})
+                    else:
+                        need(expanded[str(path)] == held[role][4])
+                        modules.append({"role": role, "bytes": held[role][4][0][6], "sha256": held[role][4][1]})
+                PH = "expanded-repeat"
+                if builtin_zlib is not None:
+                    need(builtin_zlib_stock(dl, baseline) == builtin_zlib)
+                need(_b24(dl) == expanded and not _a5 and PROBE == 1)
+                return expanded, added, modules
+
+
+            SDK_UNICODE_CP_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
+
+
+            def sdk_unicode_spec(frozen):
+                # The exact same hosted CP314.4 run measured unicodedata as a builtin.
+                # This never admits a file-based or other builtin/frozen role.
+                name = "unicodedata"
+                spec = frozen.BuiltinImporter.find_spec(name)
+                need(
+                    type(spec) is frozen.ModuleSpec and spec.name == name and spec.origin == "built-in"
+                    and spec.loader is frozen.BuiltinImporter and spec.has_location is False
+                    and spec.submodule_search_locations is None and type(sys.builtin_module_names) is tuple
+                    and sys.builtin_module_names.count(name) == 1
+                    and frozen.FrozenImporter.find_spec(name) is None
+                )
+                return spec
+
+
+            def sdk_unicode_binding(frozen, module):
+                name = "unicodedata"
+                sdk_unicode_spec(frozen)
+                spec = getattr(module, "__spec__", None)
+                need(
+                    type(module) is type(sys) and getattr(module, "__name__", None) == name
+                    and sys.modules.get(name) is module and type(spec) is frozen.ModuleSpec
+                    and spec.name == name and spec.origin == "built-in" and spec.loader is frozen.BuiltinImporter
+                    and spec.has_location is False and spec.submodule_search_locations is None
+                    and getattr(module, "__loader__", None) is spec.loader and not hasattr(module, "__file__")
+                )
+                return (module, spec, spec.loader)
+
+
+            def sdk_unicode_repeat(frozen, expected):
+                actual = sdk_unicode_binding(frozen, sys.modules.get("unicodedata"))
+                need(type(expected) is tuple and len(expected) == 3)
+                need(all(left is right for left, right in zip(expected, actual, strict=True)))
+
+
+            # Inert, fixed CPython 3.14.4 DNS/TLS hostname codec warmup only.
+            # No DNS request, socket, TLS wrap, archive transfer, extraction or execution.
+            def sdk_idna_stock(dl, baseline, context):
+                global PH
+                PH = "sdk-idna-spec"
+                frozen = sys.modules.get("_frozen_importlib")
+                external = sys.modules.get("_frozen_importlib_external")
+                encodings = sys.modules.get("encodings")
+                need(
+                    type(frozen) is type(external) is type(encodings) is type(sys)
+                    and frozen.__spec__.origin == external.__spec__.origin == "frozen"
+                    and sys.meta_path == [frozen.BuiltinImporter, frozen.FrozenImporter, external.PathFinder]
+                    and encodings.__spec__.origin == "/usr/lib/python3.14/encodings/__init__.py"
+                    and list(encodings.__path__) == ["/usr/lib/python3.14/encodings"]
+                    and str(Path(encodings.__spec__.origin).resolve(strict=True)) == encodings.__spec__.origin
+                    and encodings.__spec__.origin in baseline
+                )
+                expected = (
+                    ("IDNA", "encodings.idna", Path("/usr/lib/python3.14/encodings/idna.py"),
+                     external.SourceFileLoader, list(encodings.__path__)),
+                    ("STRINGPREP", "stringprep", Path("/usr/lib/python3.14/stringprep.py"),
+                     external.SourceFileLoader, sys.path),
+                )
+                before = dict(sys.modules)
+                held = {}
+                sdk_unicode_spec(frozen)
+                cp = str(_b11)
+                need(cp in baseline)
+                cp_before = sfile(_b11, dl, 64 * MIB)
+                need(cp_before == baseline[cp] and (cp_before[0][6], cp_before[1]) == SDK_UNICODE_CP_PIN)
+                prior_unicode = None
+                if "unicodedata" in before:
+                    prior_unicode = sdk_unicode_binding(frozen, before["unicodedata"])
+                for label, name, path, loader, search in expected:
+                    spec = external.PathFinder.find_spec(name, search)
+                    need(
+                        spec is not None and spec.name == name and spec.origin == str(path)
+                        and type(spec.loader) is loader and spec.loader.name == name and spec.loader.path == str(path)
+                        and spec.submodule_search_locations is None and frozen.BuiltinImporter.find_spec(name) is None
+                        and frozen.FrozenImporter.find_spec(name) is None
+                    )
+                    prior = before.get(name)
+                    if prior is not None:
+                        need(type(prior) is type(sys) and prior.__spec__.name == name
+                             and prior.__spec__.origin == str(path) and type(prior.__spec__.loader) is loader)
+                    held[name] = sfile(path, dl, 64 * MIB)
+                need(set(sys.modules) == set(before) and all(sys.modules[k] is v for k, v in before.items()))
+                PH = "sdk-idna-import"
+                need(
+                    HOST == "files.pythonhosted.org" and type(context) is ssl.SSLContext
+                    and HOST.encode("idna") == b"files.pythonhosted.org"
+                    and context._encode_hostname(HOST) == HOST
+                    and b"files.pythonhosted.org".decode("idna") == HOST
+                )
+                allowed = {name for _, name, _, _, _ in expected} | {"unicodedata"}
+                need(
+                    set(before) <= set(sys.modules) and all(sys.modules[k] is v for k, v in before.items())
+                    and set(sys.modules) - set(before) <= allowed and allowed <= set(sys.modules)
+                    and sys.meta_path == [frozen.BuiltinImporter, frozen.FrozenImporter, external.PathFinder]
+                )
+                unicode_binding = sdk_unicode_binding(frozen, sys.modules.get("unicodedata"))
+                if prior_unicode is not None:
+                    sdk_unicode_repeat(frozen, prior_unicode)
+                need(sfile(_b11, dl, 64 * MIB) == cp_before)
+                roles = []
+                for label, name, path, loader, _ in expected:
+                    module = sys.modules[name]
+                    need(
+                        type(module) is type(sys) and module.__spec__.name == name and module.__spec__.origin == str(path)
+                        and type(module.__spec__.loader) is loader and module.__spec__.loader.path == str(path)
+                        and sfile(path, dl, 64 * MIB) == held[name]
+                    )
+                    roles.append({"role": label, "bytes": held[name][0][6], "sha256": held[name][1]})
+                roles.append({"role": "UNICODEDATA_BUILTIN_CP", "bytes": cp_before[0][6], "sha256": cp_before[1]})
+                PH = "sdk-idna-repeat"
+                after = _b24(dl)
+                need(set(baseline) <= set(after) and all(after[path] == row for path, row in baseline.items()))
+                by_path = {str(path): label for label, _, path, _, _ in expected}
+                added = []
+                for path in sorted(set(after) - set(baseline)):
+                    need(path in by_path)
+                    stamp, digest = after[path]
+                    added.append({"role": by_path[path], "bytes": stamp[6], "sha256": digest})
+                need(len(added) <= 2 and all(after[str(path)] == held[name] for _, name, path, _, _ in expected))
+                need(after[cp] == cp_before and _b24(dl) == after and not _a5 and PROBE == 1)
+                sdk_unicode_repeat(frozen, unicode_binding)
+                need(sfile(_b11, dl, 64 * MIB) == cp_before)
+                return after, added, roles, unicode_binding
+
+
+            # Exact stock observation from the genuine independent SDK IDNA preview.
+            SDK_TRANSFER_IDNA_FILES = 72
+            SDK_TRANSFER_IDNA_BYTES = 24304277
+            SDK_TRANSFER_IDNA_SHA = "30164a06c4dadc64523922c701f45b997b8b6144c85652f67e9901014b542fd8"
+            SDK_TRANSFER_IDNA_ROWS = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"},{"bytes":7468968,"role":"UNICODEDATA_BUILTIN_CP","sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"}]
+            SDK_TRANSFER_IDNA_ADDED = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"}]
+
+
+            def sdk_transfer_stock(files, extent, digest, added, roles):
+                need(
+                    type(files) is int and files == SDK_TRANSFER_IDNA_FILES
+                    and type(extent) is int and extent == SDK_TRANSFER_IDNA_BYTES
+                    and type(digest) is str and digest == SDK_TRANSFER_IDNA_SHA
+                    and type(added) is list and added == SDK_TRANSFER_IDNA_ADDED
+                    and type(roles) is list and roles == SDK_TRANSFER_IDNA_ROWS
+                    and all(type(row) is dict and type(row["bytes"]) is int for row in added + roles)
+                )
+
+
+            def sdk_take_owner(owners, role, occupied, path, flags):
+                # The caller reserves all four slots before the first acquisition.
+                need(type(role) is int and 0 <= role < len(owners) and owners[role] is None)
+                fd = os.open(path, flags)
+                if type(fd) is not int or fd < 3 or fd in occupied or fd in owners:
+                    # The returned value cannot be associated with an independent owner.
+                    raise SDKCloseUnknown()
+                owners[role] = fd
+                occupied.add(fd)
+                need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                return fd
+
+
+            class SDKCloseUnknown(Hold):
+                """No known independent descriptor/owner association."""
+
+
+
+
+            CENSUS_FROZEN = sys.modules.get("_frozen_importlib")
+            CENSUS_EXTERNAL = sys.modules.get("_frozen_importlib_external")
+            need(type(CENSUS_FROZEN) is type(CENSUS_EXTERNAL) is type(sys)
+                 and CENSUS_FROZEN.__spec__.origin == CENSUS_EXTERNAL.__spec__.origin == "frozen")
+            FIXED_HELD_NAMES = frozenset({"clang2318_stock_spec_census"})
+
+
+            class HeldSourceError(ValueError):
+                """Fixed refusal, never raw source or an arbitrary path."""
+
+
+            def held_need(ok):
+                if not ok:
+                    raise HeldSourceError("HELD_SOURCE")
+
+
+            class ExactHeldSourceLoader(CENSUS_EXTERNAL.SourceFileLoader):
+                """Use only the caller's separately verified immutable first-party bytes."""
+
+                def __init__(self, name, raw, expected):
+                    held_need(type(name) is str and name in FIXED_HELD_NAMES)
+                    held_need(
+                        type(raw) is bytes and 0 < len(raw) <= 262144 and raw.isascii() and raw.endswith(b"\n") and b"\r" not in raw
+                    )
+                    held_need(
+                        type(expected) is tuple
+                        and len(expected) == 2
+                        and type(expected[0]) is int
+                        and expected[0] == len(raw)
+                        and type(expected[1]) is str
+                        and hashlib.sha256(raw).hexdigest() == expected[1]
+                    )
+                    super().__init__(name, "<flitz-held-" + name + ">")
+                    self.raw = raw
+                    self.expected = expected
+                    self.requests = 0
+                    self.failed = False
+
+                def demand(self, ok):
+                    if self.failed or not ok:
+                        self.failed = True
+                        raise HeldSourceError("HELD_SOURCE")
+
+                def get_filename(self, fullname):
+                    self.demand(type(fullname) is str and fullname == self.name)
+                    return self.path
+
+                def path_stats(self, path):
+                    # CPython SourceLoader.get_code catches this exact OSError. It leaves
+                    # source_mtime unset and does not read or write a bytecode cache.
+                    self.demand(type(path) is str and path == self.path)
+                    raise OSError("Fixed held source has no filesystem timestamp")
+
+                def get_data(self, path):
+                    self.demand(type(path) is str and path == self.path and self.requests == 0)
+                    self.demand((len(self.raw), hashlib.sha256(self.raw).hexdigest()) == self.expected)
+                    self.requests = 1
+                    return self.raw
+
+                def set_data(self, path, data, **kwargs):
+                    self.demand(False)
+
+                def source_to_code(self, data, path, *, _optimize=-1):
+                    self.demand(
+                        type(path) is str
+                        and path == self.path
+                        and data is self.raw
+                        and self.requests == 1
+                        and type(_optimize) is int
+                        and _optimize == -1
+                    )
+                    return super().source_to_code(data, path, _optimize=_optimize)
+
+                def get_resource_reader(self, fullname):
+                    self.demand(type(fullname) is str and fullname == self.name)
+                    return None
+
+                def load_module(self, fullname):
+                    self.demand(False)
+
+                def verified(self, module):
+                    spec = getattr(module, "__spec__", None)
+                    return (
+                        type(module) is type(sys)
+                        and module.__name__ == self.name
+                        and sys.modules.get(self.name) is module
+                        and type(spec) is CENSUS_FROZEN.ModuleSpec
+                        and spec.name == self.name
+                        and spec.loader is self
+                        and module.__loader__ is self
+                        and spec.origin is None
+                        and spec.has_location is False
+                        and spec.submodule_search_locations is None
+                        and module.__package__ == ""
+                        and not hasattr(module, "__file__")
+                        and self.requests == 1
+                        and self.failed is False
+                        and (len(self.raw), hashlib.sha256(self.raw).hexdigest()) == self.expected
+                    )
+
+
+            def load_fixed_held_source(name, raw, expected):
+                # This is not a source authority. The exact fixed caller must independently
+                # bind this role and digest to its trusted source before requesting import.
+                held_need(type(name) is str and name in FIXED_HELD_NAMES and name not in sys.modules)
+                loader = ExactHeldSourceLoader(name, raw, expected)
+                module = type(sys)(name)
+                module.__spec__ = CENSUS_FROZEN.ModuleSpec(name, loader, origin=None)
+                module.__loader__ = loader
+                module.__package__ = ""
+                sys.modules[name] = module
+                try:
+                    loader.exec_module(module)
+                    held_need(
+                        loader.verified(module)
+                        and loader.name == name
+                        and loader.raw is raw
+                        and loader.expected == expected
+                        and loader.path == "<flitz-held-" + name + ">"
+                    )
+                except BaseException:
+          FLITZ_CLANG2318_STOCK_CHILD_03: |2
+                    if sys.modules.get(name) is module:
+                        del sys.modules[name]
+                    raise HeldSourceError("HELD_SOURCE") from None
+                return module
+
+
+            CENSUS_SOURCE = "\"\"\"Fixed no-network CPython stock spec census, before module/body execution.\n\nThis actor is a source-only prospective diagnostic. Exact parent admission of\nthe frozen importer, stock Python, paths/ancestors and no-zip gate is mandatory.\nIt neither opens candidate file bodies nor loads/discovers arbitrary names.\nA returned candidate cannot authorize import, native load, TLS or wheel GET.\n\"\"\"\n\nfrom __future__ import annotations\n\nimport sys\n\nROOT = \"/usr/lib/python3.14\"\nDYNLIB = ROOT + \"/lib-dynload\"\nSTOCK_PATH = [\"/usr/lib/python314.zip\", ROOT, DYNLIB]\nROLES = (\n    (\"_ast\", \"/usr/lib/python3.14/lib-dynload/_ast.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_blake2\", \"/usr/lib/python3.14/lib-dynload/_blake2.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_bz2\", \"/usr/lib/python3.14/lib-dynload/_bz2.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_contextvars\", \"/usr/lib/python3.14/lib-dynload/_contextvars.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_csv\", \"/usr/lib/python3.14/lib-dynload/_csv.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_elementtree\", \"/usr/lib/python3.14/lib-dynload/_elementtree.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_hashlib\", \"/usr/lib/python3.14/lib-dynload/_hashlib.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_lzma\", \"/usr/lib/python3.14/lib-dynload/_lzma.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_opcode\", \"/usr/lib/python3.14/lib-dynload/_opcode.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_opcode_metadata\", \"/usr/lib/python3.14/_opcode_metadata.py\", False, \"SOURCE\"),\n    (\"_socket\", \"/usr/lib/python3.14/lib-dynload/_socket.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_ssl\", \"/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_struct\", \"/usr/lib/python3.14/lib-dynload/_struct.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_thread\", \"/usr/lib/python3.14/lib-dynload/_thread.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_tokenize\", \"/usr/lib/python3.14/lib-dynload/_tokenize.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"_weakrefset\", \"/usr/lib/python3.14/_weakrefset.py\", False, \"SOURCE\"),\n    (\"_zstd\", \"/usr/lib/python3.14/lib-dynload/_zstd.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"annotationlib\", \"/usr/lib/python3.14/annotationlib.py\", False, \"SOURCE\"),\n    (\"ast\", \"/usr/lib/python3.14/ast.py\", False, \"SOURCE\"),\n    (\"base64\", \"/usr/lib/python3.14/base64.py\", False, \"SOURCE\"),\n    (\"binascii\", \"/usr/lib/python3.14/lib-dynload/binascii.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"bz2\", \"/usr/lib/python3.14/bz2.py\", False, \"SOURCE\"),\n    (\"collections\", \"/usr/lib/python3.14/collections/__init__.py\", True, \"SOURCE\"),\n    (\"compression\", \"/usr/lib/python3.14/compression/__init__.py\", True, \"SOURCE\"),\n    (\"compression._common\", \"/usr/lib/python3.14/compression/_common/__init__.py\", True, \"SOURCE\"),\n    (\"compression._common._streams\", \"/usr/lib/python3.14/compression/_common/_streams.py\", False, \"SOURCE\"),\n    (\"compression.zstd\", \"/usr/lib/python3.14/compression/zstd/__init__.py\", True, \"SOURCE\"),\n    (\"compression.zstd._zstdfile\", \"/usr/lib/python3.14/compression/zstd/_zstdfile.py\", False, \"SOURCE\"),\n    (\"configparser\", \"/usr/lib/python3.14/configparser.py\", False, \"SOURCE\"),\n    (\"contextlib\", \"/usr/lib/python3.14/contextlib.py\", False, \"SOURCE\"),\n    (\"copy\", \"/usr/lib/python3.14/copy.py\", False, \"SOURCE\"),\n    (\"copyreg\", \"/usr/lib/python3.14/copyreg.py\", False, \"SOURCE\"),\n    (\"csv\", \"/usr/lib/python3.14/csv.py\", False, \"SOURCE\"),\n    (\"dataclasses\", \"/usr/lib/python3.14/dataclasses.py\", False, \"SOURCE\"),\n    (\"dis\", \"/usr/lib/python3.14/dis.py\", False, \"SOURCE\"),\n    (\"email._policybase\", \"/usr/lib/python3.14/email/_policybase.py\", False, \"SOURCE\"),\n    (\"email.feedparser\", \"/usr/lib/python3.14/email/feedparser.py\", False, \"SOURCE\"),\n    (\"email.header\", \"/usr/lib/python3.14/email/header.py\", False, \"SOURCE\"),\n    (\"email.message\", \"/usr/lib/python3.14/email/message.py\", False, \"SOURCE\"),\n    (\"email.parser\", \"/usr/lib/python3.14/email/parser.py\", False, \"SOURCE\"),\n    (\"email.policy\", \"/usr/lib/python3.14/email/policy.py\", False, \"SOURCE\"),\n    (\"email.utils\", \"/usr/lib/python3.14/email/utils.py\", False, \"SOURCE\"),\n    (\"fcntl\", \"/usr/lib/python3.14/lib-dynload/fcntl.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"fnmatch\", \"/usr/lib/python3.14/fnmatch.py\", False, \"SOURCE\"),\n    (\"functools\", \"/usr/lib/python3.14/functools.py\", False, \"SOURCE\"),\n    (\"glob\", \"/usr/lib/python3.14/glob.py\", False, \"SOURCE\"),\n    (\"hashlib\", \"/usr/lib/python3.14/hashlib.py\", False, \"SOURCE\"),\n    (\"http.client\", \"/usr/lib/python3.14/http/client.py\", False, \"SOURCE\"),\n    (\"importlib\", \"/usr/lib/python3.14/importlib/__init__.py\", True, \"SOURCE\"),\n    (\"importlib.machinery\", \"/usr/lib/python3.14/importlib/machinery.py\", False, \"SOURCE\"),\n    (\"importlib.util\", \"/usr/lib/python3.14/importlib/util.py\", False, \"SOURCE\"),\n    (\"inspect\", \"/usr/lib/python3.14/inspect.py\", False, \"SOURCE\"),\n    (\"keyword\", \"/usr/lib/python3.14/keyword.py\", False, \"SOURCE\"),\n    (\"linecache\", \"/usr/lib/python3.14/linecache.py\", False, \"SOURCE\"),\n    (\"lzma\", \"/usr/lib/python3.14/lzma.py\", False, \"SOURCE\"),\n    (\"ntpath\", \"/usr/lib/python3.14/ntpath.py\", False, \"SOURCE\"),\n    (\"opcode\", \"/usr/lib/python3.14/opcode.py\", False, \"SOURCE\"),\n    (\"pathlib\", \"/usr/lib/python3.14/pathlib/__init__.py\", True, \"SOURCE\"),\n    (\"pathlib._local\", \"/usr/lib/python3.14/pathlib/_local.py\", False, \"SOURCE\"),\n    (\"pathlib._os\", \"/usr/lib/python3.14/pathlib/_os.py\", False, \"SOURCE\"),\n    (\"pyexpat\", \"/usr/lib/python3.14/lib-dynload/pyexpat.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n    (\"reprlib\", \"/usr/lib/python3.14/reprlib.py\", False, \"SOURCE\"),\n    (\"shutil\", \"/usr/lib/python3.14/shutil.py\", False, \"SOURCE\"),\n    (\"socket\", \"/usr/lib/python3.14/socket.py\", False, \"SOURCE\"),\n    (\"ssl\", \"/usr/lib/python3.14/ssl.py\", False, \"SOURCE\"),\n    (\"struct\", \"/usr/lib/python3.14/struct.py\", False, \"SOURCE\"),\n    (\"threading\", \"/usr/lib/python3.14/threading.py\", False, \"SOURCE\"),\n    (\"token\", \"/usr/lib/python3.14/token.py\", False, \"SOURCE\"),\n    (\"tokenize\", \"/usr/lib/python3.14/tokenize.py\", False, \"SOURCE\"),\n    (\"types\", \"/usr/lib/python3.14/types.py\", False, \"SOURCE\"),\n    (\"urllib.error\", \"/usr/lib/python3.14/urllib/error.py\", False, \"SOURCE\"),\n    (\"urllib.request\", \"/usr/lib/python3.14/urllib/request.py\", False, \"SOURCE\"),\n    (\"urllib.response\", \"/usr/lib/python3.14/urllib/response.py\", False, \"SOURCE\"),\n    (\"warnings\", \"/usr/lib/python3.14/warnings.py\", False, \"SOURCE\"),\n    (\"weakref\", \"/usr/lib/python3.14/weakref.py\", False, \"SOURCE\"),\n    (\"xml\", \"/usr/lib/python3.14/xml/__init__.py\", True, \"SOURCE\"),\n    (\"xml.etree\", \"/usr/lib/python3.14/xml/etree/__init__.py\", True, \"SOURCE\"),\n    (\"xml.etree.ElementPath\", \"/usr/lib/python3.14/xml/etree/ElementPath.py\", False, \"SOURCE\"),\n    (\"xml.etree.ElementTree\", \"/usr/lib/python3.14/xml/etree/ElementTree.py\", False, \"SOURCE\"),\n    (\"xml.parsers\", \"/usr/lib/python3.14/xml/parsers/__init__.py\", True, \"SOURCE\"),\n    (\"xml.parsers.expat\", \"/usr/lib/python3.14/xml/parsers/expat.py\", False, \"SOURCE\"),\n    (\"zipfile\", \"/usr/lib/python3.14/zipfile/__init__.py\", True, \"SOURCE\"),\n    (\"zipfile._path\", \"/usr/lib/python3.14/zipfile/_path/__init__.py\", True, \"SOURCE\"),\n    (\"zipfile._path.glob\", \"/usr/lib/python3.14/zipfile/_path/glob.py\", False, \"SOURCE\"),\n    (\"zlib\", \"/usr/lib/python3.14/lib-dynload/zlib.cpython-314-x86_64-linux-gnu.so\", False, \"NATIVE\"),\n)\nKINDS = (\"SOURCE\", \"NATIVE\", \"BUILTIN\", \"FROZEN\", \"ABSENT\")\n\n\nclass Hold(ValueError):\n    \"\"\"Fixed diagnostic only.\"\"\"\n\n\ndef need(ok):\n    if not ok:\n        raise Hold(\"FIXED_SPEC\")\n\n\ndef role_rows():\n    return ROLES\n\n\ndef file_kind(spec, role, frozen, external):\n    \"\"\"Exact fixed file spec only; outer must separately hold/hash its body.\"\"\"\n    name, path, package, kind = role\n    need(type(spec) is frozen.ModuleSpec and type(spec.name) is str and spec.name == name\n         and type(spec.origin) is str and spec.origin == path\n         and spec.has_location is True)\n    loader = spec.loader\n    required = external.SourceFileLoader if kind == \"SOURCE\" else external.ExtensionFileLoader\n    need(type(loader) is required and type(loader.name) is str and loader.name == name\n         and type(loader.path) is str and loader.path == path)\n    expected = [path.rsplit(\"/\", 1)[0]] if package else None\n    if expected is None:\n        need(spec.submodule_search_locations is None)\n    else:\n        need(type(spec.submodule_search_locations) is list\n             and spec.submodule_search_locations == expected)\n    return kind\n\n\ndef builtin_kind(spec, role, frozen):\n    name, _, package, _ = role\n    need(type(spec) is frozen.ModuleSpec and spec.name == name\n         and spec.loader is frozen.BuiltinImporter and spec.origin == \"built-in\"\n         and spec.has_location is False and not package\n         and spec.submodule_search_locations is None)\n    need(type(sys.builtin_module_names) is tuple and sys.builtin_module_names.count(name) == 1)\n    return \"BUILTIN\"\n\n\ndef frozen_kind(spec, role, frozen):\n    name, path, package, kind = role\n    need(type(spec) is frozen.ModuleSpec and spec.name == name\n         and spec.loader is frozen.FrozenImporter and spec.origin == \"frozen\"\n         and spec.has_location is False and kind == \"SOURCE\")\n    # Frozen aliases may resolve a stock origin separately from their import\n    # name. This is diagnostic only: no loader_state/alias grants authority.\n    locations = spec.submodule_search_locations\n    if package:\n        need(type(locations) is list and locations in ([], [path.rsplit(\"/\", 1)[0]]))\n    else:\n        need(locations is None)\n    return \"FROZEN\"\n\n\ndef loaded_kind(name, role, frozen, external):\n    if name not in sys.modules:\n        return \"ABSENT\"\n    module = sys.modules[name]\n    need(type(module) is type(sys) and module.__name__ == name)\n    spec = module.__spec__\n    need(type(spec) is frozen.ModuleSpec and module.__loader__ is spec.loader)\n    if spec.loader is frozen.BuiltinImporter:\n        return builtin_kind(spec, role, frozen)\n    if spec.loader is frozen.FrozenImporter:\n        return frozen_kind(spec, role, frozen)\n    return file_kind(spec, role, frozen, external)\n\n\ndef validate_rows(rows):\n    \"\"\"Typed finite row roster; no arbitrary path, result or identity claim.\"\"\"\n    need(type(rows) is list and len(rows) == len(ROLES))\n    for role, row in zip(ROLES, rows, strict=True):\n        name, _, package, kind = role\n        need(type(row) is tuple and len(row) == 5\n             and type(row[0]) is str and row[0] == name\n             and all(type(value) is str for value in row[1:]))\n        _, file, built, frozen, loaded = row\n        need(file in (kind, \"ABSENT\") and built in (\"BUILTIN\", \"ABSENT\")\n             and frozen in (\"FROZEN\", \"ABSENT\") and loaded in KINDS)\n        need(not (built == \"BUILTIN\" and frozen == \"FROZEN\"))\n        if package:\n            need(built == \"ABSENT\")\n        if kind == \"NATIVE\":\n            need(frozen == \"ABSENT\")\n        if loaded != \"ABSENT\":\n            need(loaded in (file, built, frozen))\n    return True\n\n\ndef discover_fixed_specs():\n    \"\"\"Fixed names/specs only. Parent physical stock census remains mandatory.\"\"\"\n    frozen = sys.modules.get(\"_frozen_importlib\")\n    external = sys.modules.get(\"_frozen_importlib_external\")\n    need(type(frozen) is type(external) is type(sys)\n         and frozen.__spec__.origin == external.__spec__.origin == \"frozen\"\n         and sys.path == STOCK_PATH\n         and sys.meta_path == [frozen.BuiltinImporter, frozen.FrozenImporter, external.PathFinder])\n    before = dict(sys.modules)\n    rows = []\n    for role in ROLES:\n        name, path, package, kind = role\n        # Direct fixed FileFinder avoids sys.path_hooks, importer-cache or\n        # bytecode fallback. The parent must bound and repeat the protected\n        # directory listing before this stock procedure.\n        directory = path.rsplit(\"/\", 2)[0] if package else path.rsplit(\"/\", 1)[0]\n        if kind == \"SOURCE\":\n            loader, suffix = external.SourceFileLoader, \".py\"\n        else:\n            loader, suffix = external.ExtensionFileLoader, \".cpython-314-x86_64-linux-gnu.so\"\n        finder = external.FileFinder(directory, (loader, (suffix,)))\n        need(type(finder) is external.FileFinder and finder.path == directory)\n        a = frozen.BuiltinImporter.find_spec(name)\n        b = frozen.FrozenImporter.find_spec(name)\n        c = finder.find_spec(name)\n        need(set(sys.modules) == set(before) and all(sys.modules[k] is value for k, value in before.items()))\n        built = \"ABSENT\" if a is None else builtin_kind(a, role, frozen)\n        frozen_value = \"ABSENT\" if b is None else frozen_kind(b, role, frozen)\n        file = \"ABSENT\" if c is None else file_kind(c, role, frozen, external)\n        loaded = loaded_kind(name, role, frozen, external)\n        rows.append((name, file, built, frozen_value, loaded))\n    need(validate_rows(rows))\n    return rows\n".encode("ascii")
+            CENSUS_PIN = (13186, "81b3b6b16843416c2a6cb63d0217c4a1a8f1cf923f9e4dd95d5866a46dbabf33")
+
+
+            class CensusCustody(Hold):
+                """Unknown candidate metadata owner; no successor."""
+
+
+            def census_bind(occupied, ownership, path, flags):
+                # Reserve one local raw owner before each fixed acquisition.
+                need(ownership["fd"] is None and not ownership["unknown"])
+                ownership["unknown"] = True
+                fd = os.open(path, flags)
+                if type(fd) is not int or fd < 3 or fd in occupied:
+                    raise CensusCustody()
+                ownership["fd"] = fd
+                occupied.add(fd)
+                ownership["unknown"] = False
+                need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                return fd
+
+
+            def census_retire(occupied, ownership):
+                fd, ownership["fd"] = ownership["fd"], None
+                if fd is None:
+                    return not ownership["unknown"]
+                occupied.discard(fd)
+                try:
+                    os.close(fd)
+                    need(_a11(fd))
+                except BaseException:
+                    ownership["unknown"] = True
+                return not ownership["unknown"]
+
+
+            def census_hash(fd, extent, deadline):
+                need(type(extent) is int and 0 <= extent <= 64 * MIB)
+                os.lseek(fd, 0, os.SEEK_SET)
+                digest = hashlib.sha256()
+                left = extent
+                while left:
+                    need(time.monotonic() < deadline)
+                    block = os.read(fd, min(65536, left))
+                    need(type(block) is bytes and 0 < len(block) <= left)
+                    digest.update(block)
+                    left -= len(block)
+                need(os.read(fd, 1) == b"")
+                return digest.hexdigest()
+
+
+            def census_candidate_body(path, occupied, custody, deadline):
+                need(spath(path) == path and time.monotonic() < deadline)
+                parents = {p: mark(p.lstat()) for p in path.parents}
+                for parent in parents:
+                    need(dir_ok(parent.lstat(), parent))
+                row = path.lstat()
+                empty = path in (Path("/usr/lib/python3.14/urllib/__init__.py"),
+                                 Path("/usr/lib/python3.14/compression/__init__.py"),
+                                 Path("/usr/lib/python3.14/compression/_common/__init__.py"))
+                need(stat.S_ISREG(row.st_mode) and row.st_uid == row.st_gid == 0
+                     and row.st_nlink == 1 and not row.st_mode & 0o7022 and not access(path, os.W_OK)
+                     and ((empty and row.st_size >= 0) or (not empty and row.st_size > 0))
+                     and row.st_size <= 64 * MIB)
+                exp = mark(row)
+                owner = {"fd": None, "unknown": False}
+                digest = None
+                try:
+                    fd = census_bind(occupied, owner, path,
+                                     os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+                    need(mark(os.fstat(fd)) == exp)
+                    digest = census_hash(fd, row.st_size, deadline)
+                    need(census_hash(fd, row.st_size, deadline) == digest
+                         and mark(os.fstat(fd)) == exp == mark(path.lstat()))
+                finally:
+                    if not census_retire(occupied, owner):
+                        custody["known"] = False
+                need(custody["known"] and digest is not None and mark(path.lstat()) == exp)
+                for parent, stamp in parents.items():
+                    need(mark(parent.lstat()) == stamp and dir_ok(parent.lstat(), parent))
+                return exp, digest
+
+
+            def census_directory(path, occupied, custody, deadline):
+                try:
+                    row = path.lstat()
+                except FileNotFoundError:
+                    return None
+                need(spath(path) == path and dir_ok(row, path) and time.monotonic() < deadline)
+                exp = mark(row)
+                owner = {"fd": None, "unknown": False}
+                iterator = None
+                iterator_unknown = False
+                names = set()
+                try:
+                    fd = census_bind(occupied, owner, path,
+                                     os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW)
+                    need(mark(os.fstat(fd)) == exp == mark(path.lstat()))
+                    _a9(occupied)
+                    iterator_unknown = True
+                    iterator = os.scandir(fd)
+                    # Exact CPython 3.14.4 POSIX ScandirIterator is non-subclassable.
+                    # It duplicates the directory fd for fdopendir; original remains
+                    # our independent held owner. closedir return itself is not a proof.
+                    cls = type(iterator)
+                    need(cls.__module__ == "posix" and cls.__name__ == "ScandirIterator")
+                    iterator_unknown = False
+                    for entry in iterator:
+                        need(time.monotonic() < deadline and len(names) < 1024
+                             and type(entry) is os.DirEntry and type(entry.name) is str
+                             and re.fullmatch(r"[A-Za-z0-9._+-]{1,255}", entry.name)
+                             and entry.name not in names)
+                        names.add(entry.name)
+                    need(mark(os.fstat(fd)) == exp == mark(path.lstat()))
+                finally:
+                    if iterator is not None and not iterator_unknown:
+                        try:
+                            # The qualified C close is null-before-closedir; if iteration
+                            # already exhausted, this API call does not close again.
+                            iterator.close()
+                        except BaseException:
+                            iterator_unknown = True
+                    if iterator_unknown:
+                        custody["known"] = False
+                    try:
+                        _a9(occupied)
+                    except BaseException:
+                        custody["known"] = False
+                    if not census_retire(occupied, owner):
+                        custody["known"] = False
+                need(custody["known"] and mark(path.lstat()) == exp)
+                return exp, len(names), hashlib.sha256(_b8(sorted(names))).hexdigest()
+          FLITZ_CLANG2318_STOCK_CHILD_04: |2
+
+
+            def observe_fixed_candidate_specs(module, occupied, custody, deadline):
+                roles = module.role_rows()
+                need(type(roles) is tuple and len(roles) == 85 and module.__loader__.verified(module))
+                paths = [Path(role[1]) for role in roles]
+                need(len(set(paths)) == len(paths))
+                directories = sorted({p.parent.parent if role[2] else p.parent
+                                      for p, role in zip(paths, roles, strict=True)})
+                need(1 <= len(directories) <= 32)
+                first = {p: census_directory(p, occupied, custody, deadline) for p in directories}
+                need(custody["known"] and time.monotonic() < deadline)
+                rows = module.discover_fixed_specs()
+                need(module.validate_rows(rows) is True and module.__loader__.verified(module))
+                observed = {}
+                identities = set()
+                total = 0
+                for role, row, path in zip(roles, rows, paths, strict=True):
+                    name, _, _, kind = role
+                    need(row[0] == name)
+                    if row[1] == "ABSENT":
+                        need(not os.path.lexists(path))
+                        observed[name] = None
+                        continue
+                    need(row[1] == kind)
+                    before = path.lstat()
+                    need(type(before.st_size) is int and 0 <= before.st_size <= 64 * MIB - total)
+                    total += before.st_size
+                    result = census_candidate_body(path, occupied, custody, deadline)
+                    need(result[0] == mark(before) and result[0][:2] not in identities)
+                    identities.add(result[0][:2])
+                    observed[name] = result
+                need(module.discover_fixed_specs() == rows and module.__loader__.verified(module))
+                for role, row, path in zip(roles, rows, paths, strict=True):
+                    name = role[0]
+                    if observed[name] is None:
+                        need(not os.path.lexists(path))
+                    else:
+                        need(census_candidate_body(path, occupied, custody, deadline) == observed[name])
+                second = {p: census_directory(p, occupied, custody, deadline) for p in directories}
+                need(first == second and custody["known"] and time.monotonic() < deadline)
+                need(module.discover_fixed_specs() == rows and module.__loader__.verified(module))
+                result = []
+                for row in rows:
+                    name, file, builtin, frozen, loaded = row
+                    record = observed[name]
+                    result.append({
+                        "role": name, "file": file, "builtin": builtin, "frozen": frozen, "loaded": loaded,
+                        "bytes": None if record is None else record[0][6],
+                        "sha256": None if record is None else record[1],
+                    })
+                dir_rows = [{"role": str(p), "entries": None if first[p] is None else first[p][1],
+                             "sha256": None if first[p] is None else first[p][2]} for p in directories]
+                return {"roleCount": len(result), "fileCount": len(identities), "fileBytes": total,
+                        "roles": result, "directories": dir_rows, "repeated": True}
+
+
+            def main():
+                global PH
+                _b19 = {0, 1, 2}
+                retire = [None, None, None, None]
+                custody_known = True
+                _a3 = []
+                _b18 = None
+                close = False
+                _b20 = None
+                old_binding_diagnostic = None
+                candidate_rows = None
+                full_stock_rows = None
+                candidate_custody = {"known": True}
+                post_repeat = False
+                try:
+                    _b21()
+                    PH = "startup-fds"
+                    _a10()
+                    PH = "limits"
+                    for role, cap in (
+                        (resource.RLIMIT_AS, 512 * MIB),
+                        (resource.RLIMIT_CPU, 45),
+                        (resource.RLIMIT_NOFILE, 64),
+                        (resource.RLIMIT_FSIZE, 0),
+                        (resource.RLIMIT_CORE, 0),
+                    ):
+                        soft, hard = resource.getrlimit(role)
+                        n = min(v for v in (soft, hard, cap) if v != resource.RLIM_INFINITY)
+                        resource.setrlimit(role, (n, n))
+                        need(resource.getrlimit(role) == (n, n))
+                    need(resource.getrlimit(resource.RLIMIT_FSIZE) == (0, 0))
+                    dl = time.monotonic() + 120
+                    PH = "audit-registration"
+                    sys.addaudithook(audit)
+                    sys.audit("flitz.sdk_stock.audit_probe", "fixed", 1)
+                    need(PROBE == 1 and not _a5)
+
+                    def take(role, path, flags):
+                        nonlocal custody_known
+                        try:
+                            return sdk_take_owner(retire, role, _b19, path, flags)
+                        except SDKCloseUnknown:
+                            custody_known = False
+                            raise
+                        except OSError:
+                            raise
+                        except BaseException:
+                            # The fixed slot still owns any known returned descriptor.
+                            # If an acquisition itself has unknown completion, stay HOLD.
+                            custody_known = False
+                            raise
+
+                    PH = "base"
+                    base = _b4()
+                    basefd = take(0, BASE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+                    bm = os.fstat(basefd)
+                    need((bm.st_dev, bm.st_ino, bm.st_mode, bm.st_uid, bm.st_gid) == base[BASE])
+                    PH = "special-stock"
+                    _a7 = set()
+                    for role, (p, cap) in enumerate(_b14, 1):
+                        anc = _b22(p)
+                        need(p.resolve(strict=True) == p)
+                        m = mark(p.lstat())
+                        need(
+                            stat.S_ISREG(m[2])
+                            and m[3:5] == (0, 0)
+                            and m[5] == 1
+                            and not m[2] & 0o7022
+                            and not access(p, os.W_OK)
+                            and 0 < m[6] <= cap
+                            and m[:2] not in _a7
+                        )
+                        fd = take(role, p, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                        _a7.add(m[:2])
+                        _a0, raw = _b9(fd, p, m, dl)
+                        _b5(anc)
+                        _a3.append((p, fd, m, anc, _a0, raw))
+                    _a9(_b19)
+                    PH = "t"
+                    ca = _a3[0][5]
+                    stats = _b6(ca)
+                    PH = "stock-before"
+                    _b18 = _b24(dl)
+                    required = {
+                        str(_b11),
+                        "/usr/lib/python3.14/ssl.py",
+                        "/usr/lib/python3.14/http/client.py",
+                        "/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so",
+                    }
+                    need(required <= set(_b18) and sys.modules.get("ssl") is ssl and sys.modules.get("http.client") is http.client)
+                    PH = "controls"
+                    need(_b7() == 19 and _b6(ca) == stats)
+                    PH = "stock-repeat"
+                    need(_b24(dl) == _b18 and PROBE == 1 and not _a5)
+                    for p, fd, m, anc, _a0, raw in _a3:
+                        need(_b9(fd, p, m, dl) == (_a0, raw))
+                        _b5(anc)
+                    bm = os.fstat(basefd)
+                    need(_b4() == base and (bm.st_dev, bm.st_ino, bm.st_mode, bm.st_uid, bm.st_gid) == base[BASE])
+                    _a9(_b19)
+                    body = stable(_b18, [(p, m, _a0) for p, _, m, _, _a0, _ in _a3])
+                    PH = "old-stock-binding"
+                    old_binding_diagnostic = {
+                        "stockFiles": len(_b18),
+                        "stockBytes": sum(m[6] for m, _ in _b18.values()),
+                        "stableStockSHA256": body,
+                        "caStats": stats[0],
+                        "tlsMinimum": stats[1],
+                        "filesMatch": len(_b18) == 70,
+                        "bytesMatch": sum(m[6] for m, _ in _b18.values()) == 24278112,
+                        "stableMatch": body == "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662",
+                        "caMatch": stats[0] == {"x509": 112, "crl": 0, "x509_ca": 112},
+                        "tlsMatch": stats[1] == "SENTINEL_TLS12",
+                        "special": [
+                            {"role": role, "bytes": m[6], "sha256": digest}
+                            for role, (_, _, m, _, digest, _) in zip(("CA", "LOADER_CACHE", "OPENSSL_CONFIG"), _a3, strict=True)
+                        ],
+                    }
+                    need(
+                        len(_b18) == 70
+                        and sum(m[6] for m, _ in _b18.values()) == 24278112
+                        and body == "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
+                        and stats == ({"x509": 112, "crl": 0, "x509_ca": 112}, "SENTINEL_TLS12")
+                    )
+                    expanded, added, modules = expanded_sdk_stock(dl, _b18)
+                    for p, fd, m, anc, _a0, raw in _a3:
+                        need(_b9(fd, p, m, dl) == (_a0, raw))
+                        _b5(anc)
+                    bm = os.fstat(basefd)
+                    need(_b4() == base and (bm.st_dev, bm.st_ino, bm.st_mode, bm.st_uid, bm.st_gid) == base[BASE])
+                    _a9(_b19)
+                    _b21()
+                    PH = "expanded-final"
+                    need(_b24(dl) == expanded and not _a5 and PROBE == 1)
+                    expandedBody = stable(expanded, [(p, m, _a0) for p, _, m, _, _a0, _ in _a3])
+                    physical = hashlib.sha256(_b8(_b18)).hexdigest()
+                    _b20 = {
+                        "stockFiles": len(_b18),
+                        "stockBytes": sum(m[6] for m, _ in _b18.values()),
+                        "stableStockSHA256": body,
+                        "physicalStockSHA256": physical,
+                        "special": [
+                            {"role": role, "bytes": m[6], "sha256": _a0}
+                            for role, (_, _, m, _, _a0, _) in zip(("CA", "LOADER_CACHE", "OPENSSL_CONFIG"), _a3, strict=True)
+                        ],
+                        "caStats": stats[0],
+                        "tlsMinimum": stats[1],
+                        "opensslVersion": list(ssl.OPENSSL_VERSION_INFO),
+                        "controls": 19,
+                        "baseRepeat": True,
+                        "expandedFiles": len(expanded),
+                        "expandedBytes": sum(m[6] for m, _ in expanded.values()),
+                        "expandedStableSHA256": expandedBody,
+                        "newStockRoles": added,
+                        "fixedModuleRoles": modules,
+                        "transports": "NOT_PRESENT",
+                    }
+                    need(time.monotonic() < dl and PROBE == 1 and not _a5)
+                    PH = "prior-stock-admission"
+                    need(
+                        len(expanded) == 70 and sum(m[6] for m, _ in expanded.values()) == 24278112
+                        and expandedBody == body == "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
+                        and not added and list(ssl.OPENSSL_VERSION_INFO) == [3, 5, 0, 5, 0]
+                        and modules == [
+                            {"role":"SOCKET","bytes":37275,"sha256":"6d223ec9cbaff437546a1bfadd8bfc5c8044a8e61962bf32f81d6eb9967787e4"},
+                            {"role":"IPADDRESS","bytes":81162,"sha256":"4cba28ab40dc34c685950535cf9adf6251bee5b63c82eed1f315d93853d4eaca"},
+                            {"role":"ZLIB_BUILTIN_CP","bytes":7468968,"sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"},
+                            {"role":"ZLIB_BUILTIN_LIBZ","bytes":121272,"sha256":"da78d3cbf7c96c9a8d2f6428c9e3e499488cb921673353a699478d12dea75e44"},
+                        ]
+                    )
+                    PH = "sdk-idna-context"
+                    observation, context = _b6(ca, retain_context=True)
+                    need(observation == stats and type(context) is ssl.SSLContext and not _a5 and PROBE == 1)
+                    need(_b24(dl) == expanded and _b4() == base)
+                    _a9(_b19)
+                    idna, idna_added, idna_modules, unicode_binding = sdk_idna_stock(dl, expanded, context)
+                    PH = "sdk-idna-final"
+                    need(
+                        _b24(dl) == idna and _b4() == base
+                        and mark(os.fstat(basefd))[:5] == base[BASE] and not _a5 and PROBE == 1
+                    )
+                    for path, fd, stamp, ancestors, sha, raw in _a3:
+                        need(_b9(fd, path, stamp, dl) == (sha, raw))
+                        _b5(ancestors)
+                    need(_b6(ca) == stats and time.monotonic() < dl and not _a5 and PROBE == 1)
+                    _a9(_b19)
+                    _b21()
+                    sdk_unicode_repeat(sys.modules.get("_frozen_importlib"), unicode_binding)
+                    need(sfile(_b11, dl, 64 * MIB) == idna[str(_b11)])
+                    _b20.update({
+                        "sdkIdnaFiles": len(idna), "sdkIdnaBytes": sum(row[0][6] for row in idna.values()),
+                        "sdkIdnaStableSHA256": stable(idna, [(p, m, digest) for p, _, m, _, digest, _ in _a3]),
+                        "sdkIdnaAdded": idna_added, "sdkIdnaRoles": idna_modules,
+                    })
+                    PH = "prior-idna-admission"
+                    sdk_transfer_stock(
+                        _b20["sdkIdnaFiles"], _b20["sdkIdnaBytes"], _b20["sdkIdnaStableSHA256"],
+                        idna_added, idna_modules
+                    )
+                    PH = "candidate-source"
+                    before_modules = dict(sys.modules)
+                    census = load_fixed_held_source("clang2318_stock_spec_census", CENSUS_SOURCE, CENSUS_PIN)
+                    need(census.__loader__.verified(census)
+                         and set(sys.modules) == set(before_modules) | {"clang2318_stock_spec_census"}
+                         and all(sys.modules[k] is value for k, value in before_modules.items()))
+                    need(_b24(dl) == idna and _b4() == base and mark(os.fstat(basefd))[:5] == base[BASE])
+                    _a9(_b19)
+                    _b21()
+                    PH = "candidate-spec"
+                    candidate_rows = observe_fixed_candidate_specs(census, _b19, candidate_custody, dl)
+                    PH = "candidate-post-repeat"
+                    need(candidate_custody["known"] and census.__loader__.verified(census)
+                         and _b24(dl) == idna and _b4() == base and mark(os.fstat(basefd))[:5] == base[BASE]
+                         and set(sys.modules) == set(before_modules) | {"clang2318_stock_spec_census"}
+                         and all(sys.modules[k] is value for k, value in before_modules.items()))
+                    _a9(_b19)
+                    _b21()
+                    for path, fd, stamp, ancestors, sha, raw in _a3:
+                        need(_b9(fd, path, stamp, dl) == (sha, raw))
+                        _b5(ancestors)
+                    need(_b6(ca) == stats and time.monotonic() < dl and not _a5 and PROBE == 1)
+                    sdk_unicode_repeat(sys.modules.get("_frozen_importlib"), unicode_binding)
+                    need(sfile(_b11, dl, 64 * MIB) == idna[str(_b11)] and _b24(dl) == idna)
+                    sdk_transfer_stock(
+                        len(idna), sum(row[0][6] for row in idna.values()),
+                        stable(idna, [(p, m, digest) for p, _, m, _, digest, _ in _a3]), idna_added, idna_modules
+                    )
+                    full_stock_rows = [{"role": path, "bytes": stamp[6], "sha256": digest}
+                                       for path, (stamp, digest) in sorted(idna.items())]
+                    need(len(full_stock_rows) == 72)
+                    PH = "complete"
+                    post_repeat = True
+                except BaseException:
+                    _b20 = None
+                    candidate_rows = None
+                    full_stock_rows = None
+                finally:
+                    close = custody_known and candidate_custody["known"]
+                    for ordinal in reversed(range(len(retire))):
+                        fd, retire[ordinal] = retire[ordinal], None
+                        if fd is None:
+                            continue
+                        _b19.discard(fd)
+                        try:
+                            os.close(fd)
+                            need(_a11(fd))
+                        except BaseException:
+                            close = False
+                    try:
+                        _a9({0, 1, 2})
+                    except BaseException:
+                        close = False
+                    close = close and _b19 == {0, 1, 2} and all(fd is None for fd in retire)
+                ok = (close and not _a5 and PROBE == 1 and post_repeat and type(candidate_rows) is dict
+                      and type(full_stock_rows) is list and type(_b20) is dict)
+                result = {
+                    "state": "STOCK_SPEC_OBSERVED_NO_IMPORT" if ok else "HOLD",
+                    "phase": "complete" if ok else PH,
+                    "stock": _b20 if ok else None,
+                    "stockRows": full_stock_rows if ok else None,
+                    "candidateSpecs": candidate_rows if ok else None,
+                    "knownLocalClose": close,
+                    "auditProbe": PROBE,
+                    "stockRepeat": ok,
+                    "network": "NO",
+                    "supplierGet": "NO",
+                    "candidateImport": "NO",
+                    "wheelBody": "NO",
+                    "successor": "NO",
+                }
+                if PH == "old-stock-binding" and not ok and close and not _a5 and old_binding_diagnostic is not None:
+                    result["oldBindingDiagnostic"] = old_binding_diagnostic
+                if PH == "expanded-spec" and not ok and close and not _a5:
+                    result["expandedSpecDiagnostic"] = {
+                        "role": SPEC_ROLE, "predicate": SPEC_DETAIL, "observedClass": SPEC_CLASS,
+                    }
+                print("FLITZ_CLANG2318_STOCK_SPEC_CENSUS_R0 "
+                      + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True), flush=True)
+                return 0 if ok else 78
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
+          FLITZ_CLANG2318_STOCK_PARENT_01: |2
+            """Exact no-network clang-format Windows wheel preparation: Stage A stock census.
+
+            Only one held first-party diagnostic child; no candidate imports, supplier GET,
+            wheel body or loader/rights authority. No process-isolation claim.
+            """
+
+            import contextlib
+            import errno
+            import fcntl
+            import hashlib
+            import json
+            import os
+            import re
+            import select
+            import signal
+            import stat
+            import subprocess
+            import sys
+            import time
+            from pathlib import Path
+
+            MIB = 1024**2
+            PYTHON = Path("/usr/bin/python3.14")
+            PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
+            BASE = Path("/home/runner/work/_temp")
+            SOURCE_PIN = (73462, "15312f9f177c26c2971fed138bcfa52d3ce644075c255ec2d32341757bfa4096")
+            SOURCE_NAME = "source.py"
+            STAGE = re.compile(r"flitz-clang2318-stock-a-[A-Za-z0-9]{6,12}")
+            READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
+            DIRECTORY = READ | os.O_DIRECTORY
+            ENV = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": "/nonexistent",
+                "TMPDIR": "/nonexistent",
+                "LANG": "C.UTF-8",
+                "LC_ALL": "C.UTF-8",
+            }
+            PREFIX = b"FLITZ_CLANG2318_STOCK_SPEC_CENSUS_R0 "
+            OUT_CAP = 65536
+            ERR_CAP = 4096
+            WALL_SECONDS = 150
+            RETIRE_SECONDS = 5
+            WAIT_FLAGS = os.WEXITED | os.WNOHANG | os.WNOWAIT
+            CHILD_PHASES = frozenset(
+                {
+                    "startup", "startup-context", "startup-python", "startup-identity", "startup-env", "startup-apis",
+                    "startup-caps", "startup-threads", "startup-fds", "limits", "audit-registration", "base", "special-stock",
+                    "t", "t0", "t1", "t2", "v", "v0", "v1", "v2", "vx", "h", "h1", "h0", "hx", "m", "ms-set", "m-final",
+                    "t4", "t5", "stock-before", "controls", "stock-repeat", "old-stock-binding", "expanded-importer",
+                    "expanded-spec", "expanded-import", "expanded-roster", "expanded-repeat", "expanded-final",
+                    "sdk-idna-context", "sdk-idna-spec", "sdk-idna-import", "sdk-idna-repeat", "sdk-idna-final",
+                    "prior-stock-admission", "prior-idna-admission", "candidate-source", "candidate-spec",
+                    "candidate-post-repeat", "complete",
+                }
+            )
+            CHILD_FIELDS = frozenset(
+                {
+                    "state", "phase", "stock", "stockRows", "candidateSpecs", "knownLocalClose",
+                    "auditProbe", "stockRepeat", "network", "supplierGet", "candidateImport", "wheelBody", "successor",
+                }
+            )
+            SUCCESS = "STOCK_SPEC_OBSERVED_NO_IMPORT"
+
+
+            class Hold(ValueError):
+                """Fixed refusal; never carry caller text."""
+
+
+            class CloseHold(Hold):
+                """Sticky unknown local close."""
+
+
+            class DirectUnknown(Hold):
+                """Sticky unknown direct-child relationship or retirement."""
+
+
+            def need(ok):
+                if not ok:
+                    raise Hold()
+
+
+            def mark(row):
+                return (
+                    row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink, row.st_size,
+                    row.st_mtime_ns, row.st_ctime_ns,
+                )
+
+
+            def closed(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as error:
+                    return error.errno == errno.EBADF
+                return False
+
+
+            def close_fd(fd):
+                try:
+                    os.close(fd)
+                    return closed(fd)
+                except OSError:
+                    return False
+
+
+            def close_pipe(stream):
+                try:
+                    fd = stream.fileno()
+                    stream.close()
+                    return closed(fd)
+                except (OSError, ValueError):
+                    return False
+
+
+            def enumerate_fds(cap):
+                names = []
+                with os.scandir("/proc/self/fd") as rows:
+                    for row in rows:
+                        need(len(names) < cap and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
+                        names.append(int(row.name))
+                need(len(names) == len(set(names)))
+                result = {}
+                vanished = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd >= 3)
+                        vanished += 1
+                    else:
+                        result[fd] = flags, mark(os.fstat(fd))
+                need(vanished <= 1 and {0, 1, 2} <= result.keys())
+                return result
+
+
+            def retire_inherited():
+                rows = enumerate_fds(32)
+                extra = {fd: value for fd, value in rows.items() if fd >= 3}
+                counts = {"FIFO": 0, "REG": 0}
+                for flags, stamp in extra.values():
+                    need(flags == 0)
+                    kind = stat.S_IFMT(stamp[2])
+                    need(kind in (stat.S_IFIFO, stat.S_IFREG))
+                    counts["FIFO" if kind == stat.S_IFIFO else "REG"] += 1
+                need(not extra or counts in ({"FIFO": 2, "REG": 0}, {"FIFO": 2, "REG": 1}))
+                need(enumerate_fds(32) == rows)
+                for fd, (flags, stamp) in sorted(extra.items(), reverse=True):
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == flags and mark(os.fstat(fd)) == stamp)
+                    if not close_fd(fd):
+                        raise CloseHold()
+                need(set(enumerate_fds(4)) == {0, 1, 2})
+                return counts
+
+
+            def startup():
+                need(
+                    len(sys.argv) == 2 and sys.argv[0] == "-" and Path.cwd() == Path("/")
+                    and sys.platform == "linux" and os.uname().machine == "x86_64"
+                    and sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4)
+                    and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                    and sys.flags.dont_write_bytecode and sys.flags.optimize == 0
+                    and sys.executable == str(PYTHON) and os.readlink("/proc/self/exe") == str(PYTHON)
+                    and dict(os.environ) == ENV
+                    and os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid()
+                    and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL
+                    and hasattr(os, "P_PIDFD") and hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal")
+                )
+                need(sys.path == ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"])
+                with Path("/proc/self/status").open("rb") as stream:
+                    raw = stream.read(16385)
+                need(len(raw) <= 16384 and re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                with os.scandir("/proc/self/task") as rows:
+                    names = []
+                    for row in rows:
+                        need(len(names) < 1)
+                        names.append(row.name)
+                    need(names == [str(os.getpid())])
+                path = Path(sys.argv[1])
+                need(str(path) == sys.argv[1] and path.parent == BASE and STAGE.fullmatch(path.name))
+                return path
+
+
+            def chain(path, owner_allowed):
+                result = []
+                uidgid = (os.getuid(), os.getgid())
+                for item in reversed((path, *path.parents)):
+                    st = item.lstat()
+                    need(
+                        stat.S_ISDIR(st.st_mode) and not st.st_mode & 0o7022 and st.st_nlink >= 1
+                        and (st.st_uid, st.st_gid) in (((0, 0), uidgid) if owner_allowed else ((0, 0),))
+                        and item.resolve(strict=True) == item and os.access(item, os.X_OK, effective_ids=True)
+                        and (owner_allowed or not os.access(item, os.W_OK, effective_ids=True))
+                    )
+                    result.append((item, mark(st)[:5]))
+                return tuple(result)
+
+
+            def read_exact_fd(fd, stamp, pin, deadline):
+                need(mark(os.fstat(fd)) == stamp and stamp[6] == pin[0])
+                body = bytearray()
+                while len(body) < stamp[6]:
+                    need(time.monotonic() < deadline)
+                    block = os.pread(fd, min(65536, stamp[6] - len(body)), len(body))
+                    need(type(block) is bytes and 0 < len(block) <= stamp[6] - len(body))
+                    body.extend(block)
+                need(os.pread(fd, 1, len(body)) == b"" and mark(os.fstat(fd)) == stamp)
+                need(hashlib.sha256(body).hexdigest() == pin[1])
+                return bytes(body)
+
+
+            def stock_python(deadline):
+                parents = chain(PYTHON.parent, False)
+                stamp = mark(PYTHON.lstat())
+                need(
+                    stat.S_ISREG(stamp[2]) and stamp[3:5] == (0, 0) and stamp[5] == 1
+                    and not stamp[2] & 0o7022 and stamp[2] & 0o111 and not os.access(PYTHON, os.W_OK, effective_ids=True)
+                    and PYTHON.resolve(strict=True) == PYTHON and stamp[6] == PYTHON_PIN[0]
+                )
+                fd = os.open(PYTHON, READ)
+                try:
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    read_exact_fd(fd, stamp, PYTHON_PIN, deadline)
+                    need(mark(PYTHON.lstat()) == stamp and chain(PYTHON.parent, False) == parents)
+                finally:
+                    if not close_fd(fd):
+                        raise CloseHold()
+                return parents, stamp
+
+
+            def source_take(owned, role, path, flags, **options):
+                need(type(role) is int and 0 <= role < len(owned) and owned[role] is None)
+                try:
+                    fd = os.open(path, flags, **options)
+                except OSError:
+                    raise
+                except BaseException:
+                    raise CloseHold() from None
+                if type(fd) is not int or fd < 3 or fd in owned:
+                    raise CloseHold()
+                owned[role] = fd
+                need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                return fd
+
+
+            def source_stage(path, owned, deadline):
+                parents = chain(BASE, True)
+                base_stat = BASE.lstat()
+                need((base_stat.st_uid, base_stat.st_gid) == (os.getuid(), os.getgid()))
+                source_take(owned, 0, BASE, DIRECTORY)
+                need(mark(os.fstat(owned[0]))[:5] == mark(base_stat)[:5])
+                source_take(owned, 1, path.name, DIRECTORY, dir_fd=owned[0])
+                stage_stamp = mark(os.fstat(owned[1]))
+                need(
+                    stage_stamp == mark(path.lstat()) and stat.S_IMODE(stage_stamp[2]) == 0o700
+                    and stage_stamp[3:5] == (os.getuid(), os.getgid()) and stage_stamp[5] >= 1
+                )
+                with os.scandir(owned[1]) as rows:
+                    names = []
+                    for row in rows:
+                        need(len(names) < 1)
+                        names.append(row.name)
+                    need(names == [SOURCE_NAME])
+                source_take(owned, 2, SOURCE_NAME, READ, dir_fd=owned[1])
+                stamp = mark(os.fstat(owned[2]))
+                need(
+                    stat.S_ISREG(stamp[2]) and stat.S_IMODE(stamp[2]) == 0o400
+                    and stamp[3:5] == (os.getuid(), os.getgid()) and stamp[5] == 1
+                    and stamp == mark((path / SOURCE_NAME).lstat())
+                    and all(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC for fd in owned)
+                )
+                body = read_exact_fd(owned[2], stamp, SOURCE_PIN, deadline)
+                repeat_source(path, owned, parents, stage_stamp, stamp, body, deadline)
+                return parents, stage_stamp, stamp, body
+
+
+            def repeat_source(path, owned, parents, stage_stamp, stamp, body, deadline):
+                need(
+                    chain(BASE, True) == parents and mark(os.fstat(owned[0]))[:5] == mark(BASE.lstat())[:5]
+                    and mark(os.fstat(owned[1])) == stage_stamp == mark(path.lstat())
+                    and mark(os.stat(path.name, dir_fd=owned[0], follow_symlinks=False)) == stage_stamp
+                    and mark(os.fstat(owned[2])) == stamp == mark((path / SOURCE_NAME).lstat())
+                    and mark(os.stat(SOURCE_NAME, dir_fd=owned[1], follow_symlinks=False)) == stamp
+                )
+                with os.scandir(owned[1]) as rows:
+                    names = []
+                    for row in rows:
+                        need(len(names) < 1)
+                        names.append(row.name)
+                    need(names == [SOURCE_NAME])
+                need(read_exact_fd(owned[2], stamp, SOURCE_PIN, deadline) == body)
+
+
+            def child_status(child, pidfd):
+                try:
+                    value = os.waitid(os.P_PIDFD, pidfd, WAIT_FLAGS)
+                except OSError:
+                    raise DirectUnknown() from None
+                if value is not None and (
+                    value.si_pid != child.pid or value.si_code not in (os.CLD_EXITED, os.CLD_KILLED, os.CLD_DUMPED)
+                ):
+                    raise DirectUnknown()
+                return value
+
+
+            def reap_exact(child, value, deadline):
+                if value is None or time.monotonic() >= deadline:
+                    raise DirectUnknown()
+                expected = value.si_status if value.si_code == os.CLD_EXITED else -value.si_status
+                if type(expected) is not int:
+                    raise DirectUnknown()
+                try:
+                    rc = child.wait(timeout=max(0.001, deadline - time.monotonic()))
+                except (OSError, subprocess.TimeoutExpired):
+                    raise DirectUnknown() from None
+                if rc != expected:
+                    raise DirectUnknown()
+                return rc
+
+
+            def await_status(child, pidfd, deadline):
+                while time.monotonic() < deadline:
+                    status = child_status(child, pidfd)
+                    if status is not None:
+                        return status
+                    time.sleep(min(0.02, max(0, deadline - time.monotonic())))
+                return None
+
+
+            def retire_direct(child, pidfd, force):
+                """Known direct PIDFD only. No process group, numeric signal, or second attempt."""
+                deadline = time.monotonic() + RETIRE_SECONDS
+                status = child_status(child, pidfd)
+                if status is None and force:
+                    with contextlib.suppress(ProcessLookupError):
+                        signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+                if status is None:
+                    status = await_status(child, pidfd, deadline)
+                return reap_exact(child, status, deadline)
+
+
+            def direct(body):
+                """One bounded child; capture is private and no candidate output is evaluated."""
+                receipt = {
+                    "created": False, "retired": False, "dualEOF": False, "inputComplete": False,
+                    "knownClose": True, "cause": "NOT_ENTERED", "rc": None, "stdoutBytes": 0, "stderrBytes": 0,
+                }
+                child = None
+                pidfd = None
+                pipes = [None, None, None]
+                out = bytearray()
+                err = bytearray()
+                sent = 0
+                eof = set()
+                known_close = True
+                relationship = False
+                reap_attempted = False
+                deadline = time.monotonic() + WALL_SECONDS
+                try:
+                    receipt["cause"] = "CREATE"
+                    child = subprocess.Popen(
+                        (str(PYTHON), "-I", "-S", "-B", "-u", "-"),
+                        cwd="/", env=ENV, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                        shell=False, close_fds=True, bufsize=0,
+                    )
+                    receipt["created"] = True
+                    pipes[0] = child.stdin
+                    pipes[1] = child.stdout
+                    pipes[2] = child.stderr
+                    need(all(p is not None for p in pipes))
+                    pidfd = os.pidfd_open(child.pid, 0)
+                    need(fcntl.fcntl(pidfd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    # A successful P_PIDFD waitid, even when returning no exited status,
+                    # establishes the direct-child relationship before any future signal.
+                    child_status(child, pidfd)
+                    relationship = True
+                    poller = select.poll()
+                    descriptors = {}
+                    for role, stream in enumerate(pipes):
+                        fd = stream.fileno()
+                        need(fd not in descriptors)
+                        descriptors[fd] = role
+                        os.set_blocking(fd, False)
+                        poller.register(fd, (select.POLLOUT if role == 0 else select.POLLIN) | select.POLLHUP | select.POLLERR)
+                    receipt["cause"] = "TRANSPORT"
+                    while descriptors:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            receipt["cause"] = "DEADLINE"
+                            break
+                        for fd, _event in poller.poll(max(1, min(250, int(remaining * 1000)))):
+                            need(fd in descriptors)
+                            role = descriptors[fd]
+                            finished = False
+                            if role == 0:
+                                try:
+                                    count = os.write(fd, body[sent : sent + 65536])
+                                    need(type(count) is int and 0 < count <= len(body) - sent)
+                                    sent += count
+                                    finished = sent == len(body)
+                                except BlockingIOError:
+                                    continue
+                                except BrokenPipeError:
+                                    finished = True
+                            else:
+                                target, cap = (out, OUT_CAP) if role == 1 else (err, ERR_CAP)
+                                try:
+                                    data = os.read(fd, min(65536, cap + 1 - len(target)))
+                                except BlockingIOError:
+                                    continue
+                                if data:
+                                    target.extend(data)
+                                    if len(target) > cap:
+                                        receipt["cause"] = "OUTPUT_CAP"
+                                        raise Hold()
+                                else:
+                                    eof.add(role)
+                                    finished = True
+                            if finished:
+                                poller.unregister(fd)
+                                del descriptors[fd]
+                                stream, pipes[role] = pipes[role], None
+                                known_close = close_pipe(stream) and known_close
+                                need(known_close)
+                    receipt["inputComplete"] = sent == len(body)
+                    receipt["dualEOF"] = eof == {1, 2}
+                    status = await_status(child, pidfd, deadline)
+                    if status is None:
+                        receipt["cause"] = "DEADLINE"
+                    else:
+                        reap_attempted = True
+                        receipt["rc"] = reap_exact(child, status, deadline + RETIRE_SECONDS)
+                        receipt["retired"] = True
+                        if receipt["inputComplete"] and receipt["dualEOF"] and known_close:
+                            receipt["cause"] = "NATURAL"
+                except DirectUnknown:
+                    relationship = False
+                    receipt["cause"] = "RETIRE_UNKNOWN"
+                except (Hold, OSError, ValueError, subprocess.TimeoutExpired):
+                    if child is None:
+                        known_close = False
+                except Exception:
+                    known_close = False
+                    receipt["cause"] = "TRANSPORT_UNKNOWN"
+                finally:
+                    if child is not None and pidfd is not None and relationship and not receipt["retired"]:
+                        if reap_attempted:
+                            receipt["cause"] = "RETIRE_UNKNOWN"
+                        else:
+                            reap_attempted = True
+                            try:
+                                receipt["rc"] = retire_direct(child, pidfd, True)
+                                receipt["retired"] = True
+                            except BaseException:
+                                receipt["cause"] = "RETIRE_UNKNOWN"
+                    elif child is not None and not receipt["retired"]:
+                        receipt["cause"] = "RETIRE_UNKNOWN"
+                    for role in reversed(range(len(pipes))):
+                        stream, pipes[role] = pipes[role], None
+                        if stream is not None:
+                            known_close = close_pipe(stream) and known_close
+                    if pidfd is not None:
+                        known_close = close_fd(pidfd) and known_close
+                receipt["knownClose"] = known_close
+                receipt["inputComplete"] = sent == len(body)
+                receipt["dualEOF"] = eof == {1, 2}
+                receipt["stdoutBytes"] = len(out)
+                receipt["stderrBytes"] = len(err)
+                return receipt, bytes(out), bytes(err)
+
+
+            def strict_pairs(pairs):
+                result = {}
+                for key, value in pairs:
+                    need(type(key) is str and key not in result)
+                    result[key] = value
+                return result
+
+
+            def reject_constant(_value):
+                raise Hold()
+
+            CANDIDATE_ROLES = (
+                ("_ast", "/usr/lib/python3.14/lib-dynload/_ast.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_blake2", "/usr/lib/python3.14/lib-dynload/_blake2.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_bz2", "/usr/lib/python3.14/lib-dynload/_bz2.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_contextvars", "/usr/lib/python3.14/lib-dynload/_contextvars.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_csv", "/usr/lib/python3.14/lib-dynload/_csv.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_elementtree", "/usr/lib/python3.14/lib-dynload/_elementtree.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_hashlib", "/usr/lib/python3.14/lib-dynload/_hashlib.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_lzma", "/usr/lib/python3.14/lib-dynload/_lzma.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_opcode", "/usr/lib/python3.14/lib-dynload/_opcode.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_opcode_metadata", "/usr/lib/python3.14/_opcode_metadata.py", False, "SOURCE"),
+                ("_socket", "/usr/lib/python3.14/lib-dynload/_socket.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_ssl", "/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_struct", "/usr/lib/python3.14/lib-dynload/_struct.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+          FLITZ_CLANG2318_STOCK_PARENT_02: |2
+                ("_thread", "/usr/lib/python3.14/lib-dynload/_thread.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_tokenize", "/usr/lib/python3.14/lib-dynload/_tokenize.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("_weakrefset", "/usr/lib/python3.14/_weakrefset.py", False, "SOURCE"),
+                ("_zstd", "/usr/lib/python3.14/lib-dynload/_zstd.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("annotationlib", "/usr/lib/python3.14/annotationlib.py", False, "SOURCE"),
+                ("ast", "/usr/lib/python3.14/ast.py", False, "SOURCE"),
+                ("base64", "/usr/lib/python3.14/base64.py", False, "SOURCE"),
+                ("binascii", "/usr/lib/python3.14/lib-dynload/binascii.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("bz2", "/usr/lib/python3.14/bz2.py", False, "SOURCE"),
+                ("collections", "/usr/lib/python3.14/collections/__init__.py", True, "SOURCE"),
+                ("compression", "/usr/lib/python3.14/compression/__init__.py", True, "SOURCE"),
+                ("compression._common", "/usr/lib/python3.14/compression/_common/__init__.py", True, "SOURCE"),
+                ("compression._common._streams", "/usr/lib/python3.14/compression/_common/_streams.py", False, "SOURCE"),
+                ("compression.zstd", "/usr/lib/python3.14/compression/zstd/__init__.py", True, "SOURCE"),
+                ("compression.zstd._zstdfile", "/usr/lib/python3.14/compression/zstd/_zstdfile.py", False, "SOURCE"),
+                ("configparser", "/usr/lib/python3.14/configparser.py", False, "SOURCE"),
+                ("contextlib", "/usr/lib/python3.14/contextlib.py", False, "SOURCE"),
+                ("copy", "/usr/lib/python3.14/copy.py", False, "SOURCE"),
+                ("copyreg", "/usr/lib/python3.14/copyreg.py", False, "SOURCE"),
+                ("csv", "/usr/lib/python3.14/csv.py", False, "SOURCE"),
+                ("dataclasses", "/usr/lib/python3.14/dataclasses.py", False, "SOURCE"),
+                ("dis", "/usr/lib/python3.14/dis.py", False, "SOURCE"),
+                ("email._policybase", "/usr/lib/python3.14/email/_policybase.py", False, "SOURCE"),
+                ("email.feedparser", "/usr/lib/python3.14/email/feedparser.py", False, "SOURCE"),
+                ("email.header", "/usr/lib/python3.14/email/header.py", False, "SOURCE"),
+                ("email.message", "/usr/lib/python3.14/email/message.py", False, "SOURCE"),
+                ("email.parser", "/usr/lib/python3.14/email/parser.py", False, "SOURCE"),
+                ("email.policy", "/usr/lib/python3.14/email/policy.py", False, "SOURCE"),
+                ("email.utils", "/usr/lib/python3.14/email/utils.py", False, "SOURCE"),
+                ("fcntl", "/usr/lib/python3.14/lib-dynload/fcntl.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("fnmatch", "/usr/lib/python3.14/fnmatch.py", False, "SOURCE"),
+                ("functools", "/usr/lib/python3.14/functools.py", False, "SOURCE"),
+                ("glob", "/usr/lib/python3.14/glob.py", False, "SOURCE"),
+                ("hashlib", "/usr/lib/python3.14/hashlib.py", False, "SOURCE"),
+                ("http.client", "/usr/lib/python3.14/http/client.py", False, "SOURCE"),
+                ("importlib", "/usr/lib/python3.14/importlib/__init__.py", True, "SOURCE"),
+                ("importlib.machinery", "/usr/lib/python3.14/importlib/machinery.py", False, "SOURCE"),
+                ("importlib.util", "/usr/lib/python3.14/importlib/util.py", False, "SOURCE"),
+                ("inspect", "/usr/lib/python3.14/inspect.py", False, "SOURCE"),
+                ("keyword", "/usr/lib/python3.14/keyword.py", False, "SOURCE"),
+                ("linecache", "/usr/lib/python3.14/linecache.py", False, "SOURCE"),
+                ("lzma", "/usr/lib/python3.14/lzma.py", False, "SOURCE"),
+                ("ntpath", "/usr/lib/python3.14/ntpath.py", False, "SOURCE"),
+                ("opcode", "/usr/lib/python3.14/opcode.py", False, "SOURCE"),
+                ("pathlib", "/usr/lib/python3.14/pathlib/__init__.py", True, "SOURCE"),
+                ("pathlib._local", "/usr/lib/python3.14/pathlib/_local.py", False, "SOURCE"),
+                ("pathlib._os", "/usr/lib/python3.14/pathlib/_os.py", False, "SOURCE"),
+                ("pyexpat", "/usr/lib/python3.14/lib-dynload/pyexpat.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+                ("reprlib", "/usr/lib/python3.14/reprlib.py", False, "SOURCE"),
+                ("shutil", "/usr/lib/python3.14/shutil.py", False, "SOURCE"),
+                ("socket", "/usr/lib/python3.14/socket.py", False, "SOURCE"),
+                ("ssl", "/usr/lib/python3.14/ssl.py", False, "SOURCE"),
+                ("struct", "/usr/lib/python3.14/struct.py", False, "SOURCE"),
+                ("threading", "/usr/lib/python3.14/threading.py", False, "SOURCE"),
+                ("token", "/usr/lib/python3.14/token.py", False, "SOURCE"),
+                ("tokenize", "/usr/lib/python3.14/tokenize.py", False, "SOURCE"),
+                ("types", "/usr/lib/python3.14/types.py", False, "SOURCE"),
+                ("urllib.error", "/usr/lib/python3.14/urllib/error.py", False, "SOURCE"),
+                ("urllib.request", "/usr/lib/python3.14/urllib/request.py", False, "SOURCE"),
+                ("urllib.response", "/usr/lib/python3.14/urllib/response.py", False, "SOURCE"),
+                ("warnings", "/usr/lib/python3.14/warnings.py", False, "SOURCE"),
+                ("weakref", "/usr/lib/python3.14/weakref.py", False, "SOURCE"),
+                ("xml", "/usr/lib/python3.14/xml/__init__.py", True, "SOURCE"),
+                ("xml.etree", "/usr/lib/python3.14/xml/etree/__init__.py", True, "SOURCE"),
+                ("xml.etree.ElementPath", "/usr/lib/python3.14/xml/etree/ElementPath.py", False, "SOURCE"),
+                ("xml.etree.ElementTree", "/usr/lib/python3.14/xml/etree/ElementTree.py", False, "SOURCE"),
+                ("xml.parsers", "/usr/lib/python3.14/xml/parsers/__init__.py", True, "SOURCE"),
+                ("xml.parsers.expat", "/usr/lib/python3.14/xml/parsers/expat.py", False, "SOURCE"),
+                ("zipfile", "/usr/lib/python3.14/zipfile/__init__.py", True, "SOURCE"),
+                ("zipfile._path", "/usr/lib/python3.14/zipfile/_path/__init__.py", True, "SOURCE"),
+                ("zipfile._path.glob", "/usr/lib/python3.14/zipfile/_path/glob.py", False, "SOURCE"),
+                ("zlib", "/usr/lib/python3.14/lib-dynload/zlib.cpython-314-x86_64-linux-gnu.so", False, "NATIVE"),
+            )
+            DIRECTORY_ROLES = (
+                "/usr/lib/python3.14",
+                "/usr/lib/python3.14/compression",
+                "/usr/lib/python3.14/compression/_common",
+                "/usr/lib/python3.14/compression/zstd",
+                "/usr/lib/python3.14/email",
+                "/usr/lib/python3.14/http",
+                "/usr/lib/python3.14/importlib",
+                "/usr/lib/python3.14/lib-dynload",
+                "/usr/lib/python3.14/pathlib",
+                "/usr/lib/python3.14/urllib",
+                "/usr/lib/python3.14/xml",
+                "/usr/lib/python3.14/xml/etree",
+                "/usr/lib/python3.14/xml/parsers",
+                "/usr/lib/python3.14/zipfile",
+                "/usr/lib/python3.14/zipfile/_path",
+            )
+            SPECIAL_PATHS = ("/etc/ssl/certs/ca-certificates.crt", "/etc/ld.so.cache", "/etc/ssl/openssl.cnf")
+            SPECIAL_LIMITS = (2 * MIB, MIB, MIB)
+            EMPTY_PATH = "/usr/lib/python3.14/urllib/__init__.py"
+            EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+            IDNA_PATHS = ("/usr/lib/python3.14/encodings/idna.py", "/usr/lib/python3.14/stringprep.py")
+            EMPTY_CANDIDATES = frozenset({
+                "/usr/lib/python3.14/compression/__init__.py", "/usr/lib/python3.14/compression/_common/__init__.py",
+            })
+
+
+            def canonical(value):
+                return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+
+            def bounded_int(value):
+                need(type(value) is str and len(value) <= 10)
+                return int(value)
+
+
+            def bounded_json(raw):
+                need(type(raw) is bytes and 0 < len(raw) <= OUT_CAP)
+                # Bound nested containers before invoking the JSON decoder. Strings are
+                # tracked separately; JSON itself supplies the final grammar.
+                depth = 0
+                quote = False
+                escaped = False
+                for byte in raw:
+                    if quote:
+                        if escaped:
+                            escaped = False
+                        elif byte == 92:
+                            escaped = True
+                        elif byte == 34:
+                            quote = False
+                    elif byte == 34:
+                        quote = True
+                    elif byte in (91, 123):
+                        depth += 1
+                        need(depth <= 12)
+                    elif byte in (93, 125):
+                        depth -= 1
+                        need(depth >= 0)
+                need(depth == 0 and not quote and not escaped)
+                result = json.loads(raw.decode("ascii"), object_pairs_hook=strict_pairs,
+                                    parse_int=bounded_int, parse_float=reject_constant, parse_constant=reject_constant)
+                need(type(result) is dict and canonical(result) == raw)
+                return result
+
+
+            def sha(value):
+                return type(value) is str and re.fullmatch(r"[a-f0-9]{64}", value) is not None
+
+
+            def stock_path(path):
+                if type(path) is not str or len(path) > 512 or not path.startswith("/usr/"):
+                    return False
+                parts = path.split("/")[2:]
+                return (bool(parts) and all(re.fullmatch(r"[A-Za-z0-9._+-]{1,255}", x)
+                                            and x not in (".", "..") for x in parts)
+                        and not (parts[0] in ("lib", "share") and len(parts) > 1 and parts[1] == "dotnet"))
+
+
+            def exact_stock_rows(stock, rows):
+                # The previously measured aggregate is an exact independent commitment
+                # to the ordinary stock rows plus the three fixed special files.
+                need(type(rows) is list and len(rows) == SDK_TRANSFER_IDNA_FILES)
+                paths = []
+                by_path = {}
+                total = 0
+                for row in rows:
+                    need(type(row) is dict and set(row) == {"role", "bytes", "sha256"})
+                    path, n, digest = row["role"], row["bytes"], row["sha256"]
+                    need(stock_path(path) and path not in by_path and type(n) is int
+                         and 0 <= n <= 64 * MIB and sha(digest))
+                    need((n == 0 and digest == EMPTY_SHA) if path == EMPTY_PATH else n > 0)
+                    paths.append(path)
+                    by_path[path] = (n, digest)
+                    total += n
+                need(paths == sorted(paths) and EMPTY_PATH in by_path and total == SDK_TRANSFER_IDNA_BYTES)
+                need(by_path.get(str(PYTHON)) == PYTHON_PIN)
+                for path, row in zip(("/usr/lib/python3.14/socket.py", "/usr/lib/python3.14/ipaddress.py"),
+                                     SDK_BASE_MODULES[:2], strict=True):
+                    need(by_path.get(path) == (row["bytes"], row["sha256"]))
+                libz = [path for path in paths if re.fullmatch(r"/usr/lib/x86_64-linux-gnu/libz\.so(?:\.[0-9]+){1,4}", path)]
+                need(len(libz) == 1 and by_path[libz[0]] == (SDK_BASE_MODULES[3]["bytes"], SDK_BASE_MODULES[3]["sha256"]))
+                specials = stock["special"]
+                need(sdk_stock_rows(specials, ("CA", "LOADER_CACHE", "OPENSSL_CONFIG"))
+                     == ["CA", "LOADER_CACHE", "OPENSSL_CONFIG"])
+                extra = []
+                for path, cap, row in zip(SPECIAL_PATHS, SPECIAL_LIMITS, specials, strict=True):
+                    need(0 < row["bytes"] <= cap)
+                    extra.append([path, row["bytes"], row["sha256"]])
+                full = sorted([[path, *by_path[path]] for path in paths] + extra)
+                need(len(full) == 75 and hashlib.sha256(canonical(full)).hexdigest() == SDK_TRANSFER_IDNA_SHA)
+                for path, row in zip(IDNA_PATHS, SDK_TRANSFER_IDNA_ADDED, strict=True):
+                    need(by_path.get(path) == (row["bytes"], row["sha256"]))
+                base = sorted([[path, *by_path[path]] for path in paths if path not in IDNA_PATHS] + extra)
+                need(len(base) == 73 and sum(by_path[path][0] for path in paths if path not in IDNA_PATHS) == 24278112
+                     and hashlib.sha256(canonical(base)).hexdigest() == SDK_BASE_STOCK_SHA)
+                return by_path
+
+
+            def exact_candidates(candidate, stock):
+                need(type(candidate) is dict and set(candidate) == {
+                    "roleCount", "fileCount", "fileBytes", "roles", "directories", "repeated",
+                })
+                need(type(candidate["roleCount"]) is int and candidate["roleCount"] == len(CANDIDATE_ROLES) == 85
+                     and type(candidate["fileCount"]) is int and 0 <= candidate["fileCount"] <= 85
+                     and type(candidate["fileBytes"]) is int and 0 <= candidate["fileBytes"] <= 64 * MIB
+                     and candidate["repeated"] is True)
+                rows, directories = candidate["roles"], candidate["directories"]
+                need(type(rows) is list and len(rows) == 85 and type(directories) is list
+                     and len(directories) == len(DIRECTORY_ROLES) == 15)
+                by_dir = {}
+                for expected, row in zip(DIRECTORY_ROLES, directories, strict=True):
+                    need(type(row) is dict and set(row) == {"role", "entries", "sha256"}
+                         and type(row["role"]) is str and row["role"] == expected)
+                    entries, digest = row["entries"], row["sha256"]
+                    if entries is None:
+                        need(digest is None)
+                    else:
+                        need(type(entries) is int and 0 <= entries <= 1024 and sha(digest))
+                        if entries == 0:
+                            need(digest == hashlib.sha256(b"[]").hexdigest())
+                    by_dir[expected] = entries
+                prior_loaded = {
+                    "socket": ("SOURCE", "SOURCE"), "ssl": ("SOURCE", "SOURCE"),
+                    "http.client": ("SOURCE", "SOURCE"), "_ssl": ("NATIVE", "NATIVE"),
+                    "zlib": ("ABSENT", "BUILTIN"),
+                }
+                count, total = 0, 0
+                for role, row in zip(CANDIDATE_ROLES, rows, strict=True):
+                    name, path, package, kind = role
+                    need(type(row) is dict and set(row) == {
+                        "role", "file", "builtin", "frozen", "loaded", "bytes", "sha256",
+                    })
+                    need(type(row["role"]) is str and row["role"] == name
+                         and all(type(row[key]) is str for key in ("file", "builtin", "frozen", "loaded")))
+                    file, builtin, frozen, loaded = (row[key] for key in ("file", "builtin", "frozen", "loaded"))
+                    need(file in (kind, "ABSENT") and builtin in ("BUILTIN", "ABSENT")
+                         and frozen in ("FROZEN", "ABSENT") and loaded in ("SOURCE", "NATIVE", "BUILTIN", "FROZEN", "ABSENT")
+                         and not (builtin == "BUILTIN" and frozen == "FROZEN"))
+                    need(not package or builtin == "ABSENT")
+                    need(kind != "NATIVE" or frozen == "ABSENT")
+                    need(loaded == "ABSENT" or loaded in (file, builtin, frozen))
+                    if name in prior_loaded:
+                        need((file, loaded) == prior_loaded[name])
+                    n, digest = row["bytes"], row["sha256"]
+                    directory = path.rsplit("/", 2)[0] if package else path.rsplit("/", 1)[0]
+                    if file == "ABSENT":
+                        need(n is None and digest is None and path not in stock)
+                    else:
+                        need(type(n) is int and 0 <= n <= 64 * MIB and sha(digest)
+                             and (n > 0 or (path in EMPTY_CANDIDATES and digest == EMPTY_SHA))
+                             and type(by_dir[directory]) is int and by_dir[directory] > 0)
+                        count += 1
+                        total += n
+                        need(total <= 64 * MIB)
+                        if path in stock:
+                            need(stock[path] == (n, digest))
+                        if loaded == kind:
+                            need(stock.get(path) == (n, digest))
+                need(count == candidate["fileCount"] and total == candidate["fileBytes"])
+
+
+            SDK_IDNA_ROLES = ("IDNA", "STRINGPREP", "UNICODEDATA_BUILTIN_CP")
+            SDK_IDNA_ADD_ORDER = ("IDNA", "STRINGPREP")
+            SDK_BASE_STOCK_SHA = "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
+            SDK_BASE_MODULES = [
+                {"role":"SOCKET","bytes":37275,"sha256":"6d223ec9cbaff437546a1bfadd8bfc5c8044a8e61962bf32f81d6eb9967787e4"},
+                {"role":"IPADDRESS","bytes":81162,"sha256":"4cba28ab40dc34c685950535cf9adf6251bee5b63c82eed1f315d93853d4eaca"},
+                {"role":"ZLIB_BUILTIN_CP","bytes":7468968,"sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"},
+                {"role":"ZLIB_BUILTIN_LIBZ","bytes":121272,"sha256":"da78d3cbf7c96c9a8d2f6428c9e3e499488cb921673353a699478d12dea75e44"},
+            ]
+
+
+            def sdk_stock_rows(rows, labels):
+                need(type(rows) is list and len(rows) <= len(labels))
+                seen = []
+                for row in rows:
+                    need(type(row) is dict and set(row) == {"role", "bytes", "sha256"})
+                    need(
+                        type(row["role"]) is str and row["role"] in labels and row["role"] not in seen
+                        and type(row["bytes"]) is int and 0 < row["bytes"] <= 64 * MIB
+                        and type(row["sha256"]) is str and re.fullmatch(r"[a-f0-9]{64}", row["sha256"])
+                    )
+                    seen.append(row["role"])
+                need(seen == [label for label in labels if label in seen])
+                return seen
+
+
+            SDK_TRANSFER_IDNA_FILES = 72
+            SDK_TRANSFER_IDNA_BYTES = 24304277
+            SDK_TRANSFER_IDNA_SHA = "30164a06c4dadc64523922c701f45b997b8b6144c85652f67e9901014b542fd8"
+            SDK_TRANSFER_IDNA_ROWS = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"},{"bytes":7468968,"role":"UNICODEDATA_BUILTIN_CP","sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"}]
+            SDK_TRANSFER_IDNA_ADDED = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"}]
+
+
+            def sdk_idna_projection(stock):
+                need(type(stock) is dict and set(stock) == {
+                    "stockFiles", "stockBytes", "stableStockSHA256", "physicalStockSHA256", "special",
+                    "caStats", "tlsMinimum", "opensslVersion", "controls", "baseRepeat",
+                    "expandedFiles", "expandedBytes", "expandedStableSHA256", "newStockRoles",
+                    "fixedModuleRoles", "transports",
+                    "sdkIdnaFiles", "sdkIdnaBytes", "sdkIdnaStableSHA256", "sdkIdnaAdded", "sdkIdnaRoles",
+                })
+                need(
+                    type(stock["stockFiles"]) is int and stock["stockFiles"] == 70
+                    and type(stock["stockBytes"]) is int and stock["stockBytes"] == 24278112
+                    and stock["stableStockSHA256"] == stock["expandedStableSHA256"] == SDK_BASE_STOCK_SHA
+                    and type(stock["physicalStockSHA256"]) is str and re.fullmatch(r"[a-f0-9]{64}", stock["physicalStockSHA256"])
+                    and type(stock["expandedFiles"]) is int and stock["expandedFiles"] == 70
+                    and type(stock["expandedBytes"]) is int and stock["expandedBytes"] == 24278112
+                    and stock["newStockRoles"] == [] and stock["fixedModuleRoles"] == SDK_BASE_MODULES
+                    and type(stock["controls"]) is int and stock["controls"] == 19 and stock["baseRepeat"] is True
+                    and type(stock["transports"]) is str and stock["transports"] == "NOT_PRESENT"
+                    and stock["caStats"] == {"x509": 112, "crl": 0, "x509_ca": 112}
+                    and all(type(value) is int for value in stock["caStats"].values())
+                    and stock["tlsMinimum"] == "SENTINEL_TLS12"
+                    and stock["opensslVersion"] == [3, 5, 0, 5, 0] and all(type(value) is int for value in stock["opensslVersion"])
+                )
+                need(sdk_stock_rows(stock["special"], ("CA", "LOADER_CACHE", "OPENSSL_CONFIG"))
+                     == ["CA", "LOADER_CACHE", "OPENSSL_CONFIG"])
+                need(sdk_stock_rows(stock["fixedModuleRoles"], tuple(row["role"] for row in SDK_BASE_MODULES))
+                     == [row["role"] for row in SDK_BASE_MODULES])
+                need(sdk_stock_rows(stock["sdkIdnaRoles"], SDK_IDNA_ROLES) == list(SDK_IDNA_ROLES))
+                added = sdk_stock_rows(stock["sdkIdnaAdded"], SDK_IDNA_ADD_ORDER)
+                by_name = {row["role"]: row for row in stock["sdkIdnaRoles"]}
+                need(by_name["UNICODEDATA_BUILTIN_CP"] == {**SDK_BASE_MODULES[2], "role": "UNICODEDATA_BUILTIN_CP"})
+                need(all(row == by_name[row["role"]] for row in stock["sdkIdnaAdded"]))
+                need(
+                    type(stock["sdkIdnaFiles"]) is int and stock["sdkIdnaFiles"] == 70 + len(added)
+                    and type(stock["sdkIdnaBytes"]) is int
+                    and stock["sdkIdnaBytes"] == 24278112 + sum(row["bytes"] for row in stock["sdkIdnaAdded"])
+                    and type(stock["sdkIdnaStableSHA256"]) is str and re.fullmatch(r"[a-f0-9]{64}", stock["sdkIdnaStableSHA256"])
+                    and (stock["sdkIdnaStableSHA256"] == SDK_BASE_STOCK_SHA) == (not added)
+                )
+                need(
+                    stock["sdkIdnaFiles"] == SDK_TRANSFER_IDNA_FILES
+                    and stock["sdkIdnaBytes"] == SDK_TRANSFER_IDNA_BYTES
+                    and stock["sdkIdnaStableSHA256"] == SDK_TRANSFER_IDNA_SHA
+                    and stock["sdkIdnaAdded"] == SDK_TRANSFER_IDNA_ADDED
+                    and stock["sdkIdnaRoles"] == SDK_TRANSFER_IDNA_ROWS
+                )
+                return stock
+          FLITZ_CLANG2318_STOCK_PARENT_03: |2
+
+
+            def finite_hold_diagnostic(result):
+                extras = set(result) - CHILD_FIELDS
+                if not extras:
+                    return None
+                need(result["knownLocalClose"] is True)
+                if extras == {"oldBindingDiagnostic"}:
+                    need(result["phase"] == "old-stock-binding" and result["auditProbe"] == 1)
+                    row = result["oldBindingDiagnostic"]
+                    need(type(row) is dict and set(row) == {
+                        "stockFiles", "stockBytes", "stableStockSHA256", "caStats", "tlsMinimum",
+                        "filesMatch", "bytesMatch", "stableMatch", "caMatch", "tlsMatch", "special",
+                    })
+                    need(type(row["stockFiles"]) is int and 1 <= row["stockFiles"] <= 192
+                         and type(row["stockBytes"]) is int and 0 <= row["stockBytes"] <= 160 * MIB
+                         and sha(row["stableStockSHA256"])
+                         and type(row["caStats"]) is dict and set(row["caStats"]) == {"x509", "crl", "x509_ca"}
+                         and all(type(n) is int and 0 <= n <= 10000 for n in row["caStats"].values())
+                         and type(row["tlsMinimum"]) is str and row["tlsMinimum"] == "SENTINEL_TLS12")
+                    need(row["filesMatch"] is (row["stockFiles"] == 70)
+                         and row["bytesMatch"] is (row["stockBytes"] == 24278112)
+                         and row["stableMatch"] is (row["stableStockSHA256"] == SDK_BASE_STOCK_SHA)
+                         and row["caMatch"] is (row["caStats"] == {"x509": 112, "crl": 0, "x509_ca": 112})
+                         and row["tlsMatch"] is True)
+                    need(sdk_stock_rows(row["special"], ("CA", "LOADER_CACHE", "OPENSSL_CONFIG"))
+                         == ["CA", "LOADER_CACHE", "OPENSSL_CONFIG"])
+                    need(all(value["bytes"] <= cap for value, cap in zip(row["special"], SPECIAL_LIMITS, strict=True)))
+                    return {"oldBindingDiagnostic": row}
+                need(extras == {"expandedSpecDiagnostic"} and result["phase"] == "expanded-spec")
+                row = result["expandedSpecDiagnostic"]
+                need(type(row) is dict and set(row) == {"role", "predicate", "observedClass"}
+                     and all(type(v) is str for v in row.values()))
+                need(row["role"] in ("UNASSESSED", "SOCKET", "IPADDRESS", "ZLIB")
+                     and row["predicate"] in ("UNENTERED", "FIND_SPEC", "SPEC_PRESENT", "BUILTIN_BASELINE_CP_LIBZ",
+                         "SPEC_NAME", "SPEC_ORIGIN", "LOADER_TYPE", "LOADER_NAME", "LOADER_PATH", "NOT_PACKAGE",
+                         "BUILTIN_ABSENCE", "FROZEN_ABSENCE", "PREVIOUS_TYPE", "PREVIOUS_NAME", "PREVIOUS_ORIGIN",
+                         "PREVIOUS_LOADER", "PROTECTED_FILE")
+                     and row["observedClass"] in ("UNASSESSED", "NONE", "OTHER", "EXPECTED", "BUILTIN", "FROZEN",
+                         "FIXED_ZLIB_ABI3", "FIXED_ZLIB_ABI3_X64", "FIXED_ZLIB_SO", "BUILTIN_ABSENT",
+                         "BUILTIN_SPEC_OTHER", "BUILTIN_NAME_OTHER", "BUILTIN_ORIGIN_OTHER", "BUILTIN_LOADER_OTHER",
+                         "BUILTIN_PACKAGE_OTHER", "BUILTIN_ROSTER_OTHER", "BUILTIN_FROZEN_OTHER",
+                         "BUILTIN_EXACT_UNLOADED", "BUILTIN_PREVIOUS_OTHER", "BUILTIN_EXACT_ALREADY_LOADED"))
+                return {"expandedSpecDiagnostic": row}
+
+
+            def child_projection(stdout, stderr, direct_result):
+                need(
+                    direct_result["cause"] == "NATURAL" and direct_result["created"] is True
+                    and direct_result["retired"] is True and direct_result["dualEOF"] is True
+                    and direct_result["inputComplete"] is True and direct_result["knownClose"] is True
+                    and type(direct_result["rc"]) is int and direct_result["rc"] in (0, 78) and stderr == b""
+                    and direct_result["stdoutBytes"] == len(stdout) and direct_result["stderrBytes"] == 0
+                    and type(stdout) is bytes and 0 < len(stdout) <= OUT_CAP
+                    and stdout.startswith(PREFIX) and stdout.endswith(b"\n") and stdout.count(b"\n") == 1
+                )
+                result = bounded_json(stdout[len(PREFIX) : -1])
+                need(CHILD_FIELDS <= set(result))
+                need(type(result["state"]) is str and result["state"] in (SUCCESS, "HOLD")
+                     and type(result["phase"]) is str and result["phase"] in CHILD_PHASES
+                     and type(result["stockRepeat"]) is bool and type(result["knownLocalClose"]) is bool
+                     and type(result["auditProbe"]) is int and result["auditProbe"] in (0, 1)
+                     and all(type(result[key]) is str and result[key] == "NO"
+                             for key in ("network", "supplierGet", "candidateImport", "wheelBody", "successor")))
+                summary = {
+                    "state": "HOLD", "phase": result["phase"], "stockRepeat": result["stockRepeat"],
+                    "knownLocalClose": result["knownLocalClose"], "auditProbe": result["auditProbe"],
+                    "stock": None, "candidate": None, "diagnostic": None,
+                }
+                if direct_result["rc"] == 78:
+                    need(result["state"] == "HOLD" and result["stockRepeat"] is False
+                         and result["stock"] is None and result["stockRows"] is None and result["candidateSpecs"] is None)
+                    summary["diagnostic"] = finite_hold_diagnostic(result)
+                    return summary, []
+                need(set(result) == CHILD_FIELDS and result["state"] == SUCCESS and result["phase"] == "complete"
+                     and result["knownLocalClose"] is True and result["stockRepeat"] is True and result["auditProbe"] == 1)
+                stock = sdk_idna_projection(result["stock"])
+                by_path = exact_stock_rows(stock, result["stockRows"])
+                candidate = result["candidateSpecs"]
+                exact_candidates(candidate, by_path)
+                rows = []
+                for group, values in (("STOCK", result["stockRows"]), ("CANDIDATE", candidate["roles"]),
+                                      ("DIRECTORY", candidate["directories"])):
+                    for ordinal, row in enumerate(values):
+                        raw = canonical({"group": group, "ordinal": ordinal, "row": row}) + b"\n"
+                        need(len(raw) <= 1024)
+                        rows.append(raw)
+                need(len(rows) == 172 and sum(map(len, rows)) <= OUT_CAP)
+                summary.update(state=SUCCESS, stock=stock,
+                               candidate={key: candidate[key] for key in ("roleCount", "fileCount", "fileBytes", "repeated")})
+                return summary, rows
+
+
+            def main():
+                phase = "startup"
+                owned = [None, None, None]
+                transport = None
+                projection = None
+                rows = []
+                source_repeat = False
+                stock_repeat = False
+                known_close = True
+                inherited = None
+                try:
+                    path = startup()
+                    phase = "inherited-fds"
+                    inherited = retire_inherited()
+                    deadline = time.monotonic() + 30
+                    phase = "stock-before"
+                    stock = stock_python(deadline)
+                    phase = "source-before"
+                    parents, stage_stamp, stamp, body = source_stage(path, owned, deadline)
+                    phase = "direct"
+                    transport, stdout, stderr = direct(body)
+                    need(transport["retired"] is True and transport["knownClose"] is True)
+                    phase = "source-repeat"
+                    repeat_source(path, owned, parents, stage_stamp, stamp, body, time.monotonic() + 30)
+                    source_repeat = True
+                    phase = "stock-repeat"
+                    stock_repeat = stock_python(time.monotonic() + 30) == stock
+                    need(stock_repeat)
+                    phase = "child-receipt"
+                    projection, rows = child_projection(stdout, stderr, transport)
+                    phase = "complete" if projection["state"] == SUCCESS else "child-hold"
+                except CloseHold:
+                    known_close = False
+                except (Hold, OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError):
+                    pass
+                except Exception:
+                    known_close = False
+                finally:
+                    for role in reversed(range(len(owned))):
+                        fd, owned[role] = owned[role], None
+                        if fd is not None:
+                            known_close = close_fd(fd) and known_close
+                    try:
+                        known_close = set(enumerate_fds(4)) == {0, 1, 2} and known_close
+                    except (Hold, OSError):
+                        known_close = False
+                ok = (
+                    phase == "complete" and projection is not None and projection["state"] == SUCCESS
+                    and source_repeat and stock_repeat and known_close and transport is not None and transport["knownClose"] is True
+                )
+                if not ok:
+                    rows = []
+                    if projection is not None:
+                        keep = (phase == "child-hold" and source_repeat and stock_repeat and known_close
+                                and transport is not None and transport["knownClose"] is True)
+                        projection = {**projection, "state": "HOLD", "stock": None, "candidate": None,
+                                      "diagnostic": projection["diagnostic"] if keep else None}
+                receipt = {
+                    "state": SUCCESS if ok else "HOLD", "phase": phase, "direct": transport,
+                    "sourceRepeat": source_repeat, "stockRepeat": stock_repeat, "knownLocalClose": known_close,
+                    "stockScope": "PROTECTED_PARENT_CP_BINARY_ONLY_CHILD_FULL_STOCK_SEPARATE",
+                    "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER", "inheritedClasses": inherited, "child": projection,
+                    "rows": len(rows), "rowBytes": sum(map(len, rows)),
+                    "rowsSHA256": hashlib.sha256(b"".join(rows)).hexdigest() if ok else None,
+                    "supplierGet": "NO", "candidateImport": "NO", "wheelBody": "NO",
+                    "isolation": "UNASSESSED", "rights": "UNASSESSED", "loaderAuthority": "UNASSESSED", "successor": "NO",
+                }
+                marker = canonical(receipt)
+                need(len(marker) <= 8192)
+                for raw in rows:
+                    print("FLITZ_CLANG2318_STOCK_ROW_R0 " + raw[:-1].decode("ascii"), flush=True)
+                print("FLITZ_CLANG2318_STOCK_WATCHDOG_R0 " + marker.decode("ascii"), flush=True)
+                return 0 if ok else 78
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_CLANG2318_STOCK_A_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          [[ -z "${GLIBC_TUNABLES-}" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE GLIBC_TUNABLES
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-clang-format-2318-windows-stock-a.yml@refs/heads/main &&
+          "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
+          "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath gnusha256sum gnumktemp bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          piece_digest(){
+          local body="$1" extent="$2" expected="$3" digest
+          [[ ${#body} == "$extent" ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == "$expected" ]] || hold source-digest
+          }
+          readonly FLITZ_CLANG2318_STOCK_CHILD_01 FLITZ_CLANG2318_STOCK_CHILD_02 FLITZ_CLANG2318_STOCK_CHILD_03 FLITZ_CLANG2318_STOCK_CHILD_04
+          readonly FLITZ_CLANG2318_STOCK_PARENT_01 FLITZ_CLANG2318_STOCK_PARENT_02 FLITZ_CLANG2318_STOCK_PARENT_03
+          child="$FLITZ_CLANG2318_STOCK_CHILD_01$FLITZ_CLANG2318_STOCK_CHILD_02$FLITZ_CLANG2318_STOCK_CHILD_03$FLITZ_CLANG2318_STOCK_CHILD_04"
+          parent="$FLITZ_CLANG2318_STOCK_PARENT_01$FLITZ_CLANG2318_STOCK_PARENT_02$FLITZ_CLANG2318_STOCK_PARENT_03"
+          readonly child parent
+          source_digests(){
+          piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_01" 19399 b7f6b8f0ace75b10257e4b58aa0b0a8d78610c771e4be31c8f3cc8bdae1c138c
+          piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_02" 19365 5643e7b749acd3ae827c24f7bd37f9e4453cd3f3b99624528e14940613540f7a
+          piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_03" 19358 e209405ede8761e19a2250053bb46402868446f30b7ed721a51bd6e6637c1b04
+          piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_04" 15340 177037613fdbd38d6982050fb33bf4156ca2ad42f10f5e64592f834196e523ba
+          piece_digest "$FLITZ_CLANG2318_STOCK_PARENT_01" 19372 1e4a163203fdeb21fa40880630513facb51e86d1e8c9bbc9a124fb690e21e457
+          piece_digest "$FLITZ_CLANG2318_STOCK_PARENT_02" 19367 dbe6a632b06ff04c303999cf6994ab818bd99317ae4a39fb31dd5c5d9996136a
+          piece_digest "$FLITZ_CLANG2318_STOCK_PARENT_03" 9231 359c53659c81fbba3f702acc736008eab84e3c735c3776f8b2af8652f24bc094
+          piece_digest "$child" 73462 15312f9f177c26c2971fed138bcfa52d3ce644075c255ec2d32341757bfa4096
+          piece_digest "$parent" 47970 e36969936bf7c0ce6806423a02686a5d8bf8d3dd068ddcc9c720fe87616f1c2d
+          }
+          source_digests
+          stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-clang2318-stock-a-XXXXXXXX") || hold private-stage
+          [[ "$stage" =~ ^/home/runner/work/_temp/flitz-clang2318-stock-a-[A-Za-z0-9]{8}$ &&
+             -d "$stage" && ! -L "$stage" ]] || hold private-stage
+          read -r uid mode < <(/usr/bin/gnustat -c '%u %a' -- "$stage") || hold private-stage
+          [[ "$uid" == "$UID" && "$mode" == 700 ]] || hold private-stage
+          set -C
+          umask 377
+          builtin printf '%s' "$child" > "$stage/source.py" || hold private-source
+          umask 077
+          set +C
+          stage_source(){
+          local uid mode links size digest
+          [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
+          read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 73462 ]] || hold private-source
+          read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
+          [[ "$digest" == 15312f9f177c26c2971fed138bcfa52d3ce644075c255ec2d32341757bfa4096 ]] || hold private-source
+          }
+          stage_source
+          rc=0
+          builtin printf '%s' "$parent" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - "$stage" || rc=$?
+          source_digests
+          stage_source
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_CLANG2318_STOCK_A_OUTER OBSERVATION_COMPLETE stockSpec=OBSERVED_NO_CANDIDATE_IMPORT supplierGet=NO wheelBody=NO isolation=UNASSESSED rights=UNASSESSED loaderAuthority=UNASSESSED successor=NO'

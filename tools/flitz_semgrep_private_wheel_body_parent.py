@@ -2293,7 +2293,9 @@ def main(witness=None):
                     len(lane.rows),
                     lane.failed,
                 )
-                need(type(candidate["ordinal"]) is int and type(candidate["extentClass"]) is str and checked == candidate)
+                need(
+                    type(candidate["ordinal"]) is int and type(candidate["extentClass"]) is str and checked == candidate
+                )
                 inventory_diagnostic = checked
             except (Hold, AttributeError, IndexError, TypeError):
                 inventory_reason = "INVENTORY_UNKNOWN"

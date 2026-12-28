@@ -1667,3 +1667,11 @@ filesystem ownership, a new compression method, general FLZIP support,
 a default change, retail qualification, or any third-party tool or data
 redistribution right. No new title, commercial distribution, Store,
 installer, signing or driver authority is established by this notice.
+
+### Original native host metadata parser-only lint calibration (conditional source scope)
+
+The first-party contribution in `.github/workflows/native-host-metadata-lint-parser-calibration.yml` is the fixed, dormant calibration transport and exact original-only observer-source correction. It uses the previously authored stock PowerShell parser receipt logic from the existing native-candidate-host-metadata workflow and carries only the exact proposed original actor source, with reversible edits and existing parser controls. It does not include or redistribute PowerShell, PSScriptAnalyzer, Windows, runner-image code, third-party headers, or binaries. This notice applies only insofar as the applicable contributor demonstrably owns or controls the corresponding rights; all earlier licenses, grants, third-party notices, and obligations remain in force. It records no new title, permission to acquire or execute a supplier tool, native qualification, Store eligibility, or product distribution right.
+
+### Original clang-format Windows development stock qualification source
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in `.github/workflows/flitz-clang-format-2318-windows-stock-a.yml` is subject to the applicable owner-original source terms, to the extent those rights are held. Previously authored held-source and bounded watchdog expression retains its prior notices and independently applicable grants. CPython, OpenSSL, installed stock components, clang-format, external package and runtime dependencies, publisher and service terms, factual protocol and package identities, and third-party notices remain separate and unchanged. This dormant development source is limited to fixed stock and spec metadata observation without candidate module execution, supplier access, wheel acquisition, installation, or product linkage. It establishes no distribution, loader, signing, Store approval, fee entitlement, product qualification, commercial customer rights or release authority.
