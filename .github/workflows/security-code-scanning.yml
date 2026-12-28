@@ -504,8 +504,8 @@ jobs:
         with:
           sarif_file: semgrep-results.sarif
           category: semgrep
-      # Dormant no-network inert source census after exact existing install/scan evidence.
-      - name: Observe exact already-installed packaging source only
+      # Dormant no-network inert source census and stock21 presence after exact existing evidence.
+      - name: Observe exact installed packaging source and fixed stock21 presence
         id: packaging_source_census
         if: >-
           always() && !cancelled() &&
@@ -528,7 +528,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '515c8a7b526c06bc00e592226974ed1b170580c7' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha
         timeout-minutes: 8
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1369,6 +1369,10 @@ jobs:
             CENSUS_PIN = (8259, "deeb4c599bf7cfc6dad61cde678fbdc789773221db85d2c6695bb4864281288e")
 
 
+            # Fixed private stock presence model; no new module imports.
+            STOCK21_SOURCE = "\"\"\"Fixed stock21 presence/origin model for the packaging 26.3 source route.\n\nNo imports of stock roles, module discovery, filesystem access, execution, or\nsupplier loading. The caller separately establishes the exact current BASE92\nsame-held stock observation, registry identity and direct process boundary.\n\"\"\"\n\n# Existing qualified stock modules supplied by the containing observer.\n\nSTOCK = (\n    \"__future__\", \"abc\", \"ast\", \"collections\", \"collections.abc\", \"contextlib\",\n    \"dataclasses\", \"enum\", \"functools\", \"importlib.machinery\", \"logging\", \"operator\",\n    \"os\", \"platform\", \"re\", \"struct\", \"subprocess\", \"sys\", \"sysconfig\", \"typing\", \"warnings\",\n)\nBASE_PIN = (92, 25101676, \"9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560\")\nPYTHON = \"/usr/bin/python3.14\"\nPYTHON_PIN = (7468968, \"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd\")\nEXTRA = frozenset((\"/etc/ssl/certs/ca-certificates.crt\", \"/etc/ld.so.cache\", \"/etc/ssl/openssl.cnf\"))\nEMPTY = frozenset((\"/usr/lib/python3.14/urllib/__init__.py\",\n                   \"/usr/lib/python3.14/compression/__init__.py\",\n                   \"/usr/lib/python3.14/compression/_common/__init__.py\"))\nLIB = \"/usr/lib/python3.14/\"\nNATIVE = LIB + \"lib-dynload/\"\nHEX = \"0123456789abcdef\"\nACCEPTED = frozenset((\"BUILTIN\", \"FROZEN\", \"SOURCE\", \"NATIVE\"))\nREFUSALS = frozenset((\"MISSING\", \"MODULE\", \"SPEC\", \"ORIGIN\", \"FILE\", \"BASE_ROLE\", \"ORIGIN_CLASS\"))\n\n\nclass Hold(ValueError):\n    \"\"\"Fixed stock observation refusal with no private paths or bodies.\"\"\"\n\n\ndef need(ok, reason=\"STOCK21_SHAPE\"):\n    if ok is not True:\n        raise Hold(reason)\n\n\ndef sha(value):\n    return type(value) is str and len(value) == 64 and all(ch in HEX for ch in value)\n\n\ndef integer(value, high=(1 << 64) - 1):\n    return type(value) is int and 0 <= value <= high\n\n\ndef stock_path(path):\n    return (\n        type(path) is str and 0 < len(path) <= 512 and path.isascii()\n        and all(32 <= ord(ch) <= 126 for ch in path)\n        and (path.startswith(\"/usr/\") or path in EXTRA)\n        and all(part not in (\"\", \".\", \"..\") for part in path[1:].split(\"/\"))\n    )\n\n\ndef role_shape(path, row):\n    return (\n        type(row) is tuple and len(row) == 2 and type(row[0]) is tuple and len(row[0]) == 9\n        and all(integer(value) for value in row[0]) and sha(row[1])\n        and row[0][0] > 0 and row[0][1] > 0\n        and row[0][2] & 0o170000 == 0o100000 and not row[0][2] & 0o7022\n        and row[0][3] == row[0][4] == 0 and row[0][5] == 1\n        and integer(row[0][6], 64 * 1024**2)\n        and (row[0][6] > 0 or path in EMPTY)\n    )\n\n\ndef base_identity(base_roles):\n    need(type(base_roles) is dict and 1 <= len(base_roles) <= 256, \"STOCK21_BASE_SHAPE\")\n    need(all(stock_path(path) and role_shape(path, row) for path, row in base_roles.items()), \"STOCK21_BASE_SHAPE\")\n    total = sum(row[0][6] for row in base_roles.values())\n    need(0 < total <= 192 * 1024**2, \"STOCK21_BASE_SHAPE\")\n    content = {path: (row[0][6], row[1]) for path, row in base_roles.items()}\n    raw = json.dumps(content, sort_keys=True, separators=(\",\", \":\"), ensure_ascii=True).encode(\"ascii\") + b\"\\n\"\n    return len(content), total, hashlib.sha256(raw).hexdigest()\n\n\ndef same_registry(baseline, registry):\n    return (\n        type(baseline) is dict and type(registry) is dict\n        and 1 <= len(baseline) == len(registry) <= 4096\n        and all(type(key) is str and 0 < len(key) <= 256 for key in baseline)\n        and all(type(key) is str and 0 < len(key) <= 256 for key in registry)\n        and all(key in registry and registry[key] is module for key, module in baseline.items())\n        and not any(key == \"packaging\" or key.startswith(\"packaging.\") for key in baseline)\n    )\n\n\ndef fixed_module_class(name, baseline, base_roles, spec_type):\n    # All actual identities and the stock byte role map are admitted only by\n    # the separate caller. We do not resolve, open, import or execute a role.\n    need(type(name) is str and name in STOCK and type(spec_type) is type)\n    if name not in baseline:\n        return \"MISSING\"\n    module = baseline[name]\n    if type(module) is not ModuleType:\n        return \"MODULE\"\n    namespace = module.__dict__\n    if not (type(namespace) is dict and len(namespace) <= 4096\n            and all(type(key) is str for key in namespace)\n            and type(namespace.get(\"__name__\")) is str and namespace[\"__name__\"] == name):\n        return \"MODULE\"\n    spec = namespace.get(\"__spec__\")\n    if type(spec) is not spec_type:\n        return \"SPEC\"\n    spec_namespace = spec.__dict__\n    if not (type(spec_namespace) is dict and len(spec_namespace) <= 128\n            and all(type(key) is str for key in spec_namespace)\n            and type(spec_namespace.get(\"name\")) is str and spec_namespace[\"name\"] == name):\n        return \"SPEC\"\n    origin = spec_namespace.get(\"origin\")\n    if type(origin) is not str or not 0 < len(origin) <= 512:\n        return \"ORIGIN\"\n    if origin in (\"built-in\", \"frozen\"):\n        row = base_roles.get(PYTHON)\n        if not role_shape(PYTHON, row) or (row[0][6], row[1]) != PYTHON_PIN:\n            return \"BASE_ROLE\"\n        return \"BUILTIN\" if origin == \"built-in\" else \"FROZEN\"\n    if not stock_path(origin):\n        return \"ORIGIN\"\n    if type(namespace.get(\"__file__\")) is not str or namespace[\"__file__\"] != origin:\n        return \"FILE\"\n    if origin not in base_roles:\n        return \"BASE_ROLE\"\n    if origin.startswith(NATIVE) and origin.endswith(\".so\"):\n        return \"NATIVE\"\n    if origin.startswith(LIB) and origin.endswith(\".py\"):\n        return \"SOURCE\"\n    return \"ORIGIN_CLASS\"\n\n\ndef _classify(base_roles, baseline, registry, spec_type):\n    \"\"\"Inert classification only; production must use observe_fixed.\"\"\"\n    need(type(spec_type) is type and same_registry(baseline, registry), \"STOCK21_REGISTRY\")\n    # Validate primitive map geometry even when used with synthetic fixtures.\n    base_identity(base_roles)\n    classes = [fixed_module_class(name, baseline, base_roles, spec_type) for name in STOCK]\n    need(len(classes) == 21 and all(type(value) is str and value in ACCEPTED | REFUSALS for value in classes))\n    need(same_registry(baseline, registry), \"STOCK21_REGISTRY\")\n    count = sum(value in ACCEPTED for value in classes)\n    return {\n        \"state\": \"STOCK21_COMPLETE\" if count == 21 else \"HOLD\",\n        \"roles\": 21,\n        \"qualified\": count,\n        \"classes\": classes,\n        \"successor\": False,\n        \"supplierImport\": False,\n        \"stockImport\": False,\n    }\n\n\ndef observe_fixed(base_roles, baseline, registry, spec_type):\n    \"\"\"Repeat exact measured BASE92 before the fixed module presence observation.\"\"\"\n    need(base_identity(base_roles) == BASE_PIN, \"STOCK21_BASE_IDENTITY\")\n    result = _classify(base_roles, baseline, registry, spec_type)\n    need(base_identity(base_roles) == BASE_PIN, \"STOCK21_BASE_IDENTITY\")\n    return result\n"
+            STOCK21_PIN = (6882, "4072750581e5d37c7335e6a2e5b6ec019e18e31a2a1a6fc37e25f6839629f43d")
+
             def prepare_definitions(source, expected, name):
                 need(type(source) is str and type(expected) is tuple, "PACKAGING_SOURCE")
                 raw = source.encode("utf-8", "strict")
@@ -1378,10 +1382,32 @@ jobs:
                 return namespace
 
 
+            def prepare_stock21():
+                raw = STOCK21_SOURCE.encode("utf-8", "strict")
+                need(pair(raw) == STOCK21_PIN, "PACKAGING_SOURCE")
+                namespace = {"__name__": "_flitz_stock21_presence", "hashlib": hashlib, "json": json,
+                             "ModuleType": types.ModuleType}
+                exec(compile(raw, "_flitz_stock21_presence", "exec", dont_inherit=True, optimize=0), namespace)
+                return namespace
+
+
+            def stock21_observation(model, base_roles, baseline_modules):
+                try:
+                    row = model["observe_fixed"](base_roles, baseline_modules, sys.modules, machinery.ModuleSpec)
+                except model["Hold"] as error:
+                    need(type(error) is model["Hold"] and len(error.args) == 1 and type(error.args[0]) is str
+                         and error.args[0] in ("STOCK21_SHAPE", "STOCK21_BASE_SHAPE", "STOCK21_BASE_IDENTITY",
+                                                "STOCK21_REGISTRY"), "PACKAGING_LOCAL")
+                    return {"state": "HOLD", "roles": 21, "qualified": 0, "classes": [], "reason": error.args[0],
+                            "successor": False, "supplierImport": False, "stockImport": False}
+                return {**row, "reason": "COMPLETE" if row["state"] == "STOCK21_COMPLETE" else "ROLE_INCOMPLETE"}
+
+
             def signal_observation():
                 # Built-in signal support only; no new filesystem source/native role.
                 module = sys.modules.get("_signal")
                 need(
+          FLITZ_PACKAGING_CHILD_04: |2
                     type(module) is types.ModuleType and module.__spec__.origin == "built-in"
                     and type(module.getsignal) is types.BuiltinFunctionType
                     and type(module.valid_signals) is types.BuiltinFunctionType,
@@ -1459,6 +1485,7 @@ jobs:
                 # Deliberately retain exact stock predicates; never infer a new stock pin.
                 reader = prepare_definitions(READER_SOURCE, READER_PIN, "_flitz_fixed_packaging_reader")
                 census = prepare_definitions(CENSUS_SOURCE, CENSUS_PIN, "_flitz_fixed_packaging_census")
+                stock21 = prepare_stock21()
                 stock, base_roles, ca, _tags = stock_main()
                 PACKAGING_STOCK_SEALED = True
                 PHASE = "stock-before"
@@ -1531,7 +1558,27 @@ jobs:
                     candidate = None
                 need(not AUDIT_STICKY and signal_observation() == baseline_signals, "PACKAGING_SIGNAL")
                 fd_roster({0, 1, 2})
-                return finish_receipt(projected, True, reader_entered)
+
+                PHASE = "stock21"
+                observed = stock21_observation(stock21, base_roles, baseline_modules)
+                # Retain exactly the previously qualified stock/source boundary after the
+                # closed pure presence observation; no import, loader or successor.
+                repeat, total = stock_closure()
+                need(repeat == base_roles and total == stock["stock_bytes"] and not AUDIT_STICKY,
+                     "PACKAGING_STOCK_REPEAT")
+                need(
+                    set(sys.modules) == set(baseline_modules)
+                    and all(sys.modules[name] is value for name, value in baseline_modules.items())
+                    and identity_roster() == baseline_hooks and cache_matches(baseline_cache),
+                    "PACKAGING_MODULES",
+                )
+                need(signal_observation() == baseline_signals and not AUDIT_STICKY, "PACKAGING_SIGNAL")
+                fd_roster({0, 1, 2})
+                need(pair(READER_SOURCE.encode("utf-8")) == READER_PIN and pair(CENSUS_SOURCE.encode("utf-8")) == CENSUS_PIN
+                     and pair(STOCK21_SOURCE.encode("utf-8")) == STOCK21_PIN, "PACKAGING_SOURCE")
+                need(projected["state"] == "SOURCE_IDENTITY_ONLY", "PACKAGING_LOCAL")
+                return finish_receipt({**projected, "state": "SOURCE_IDENTITY_AND_STOCK21_ONLY", "stock21": observed},
+                                      True, reader_entered)
 
 
             BASE_HOLD_REASONS = frozenset(("BODY_STOCK_BASE_COUNT","BODY_STOCK_BASE_BYTES","BODY_STOCK_BASE_CONTENT","BODY_STOCK_PYTHON_BYTES","BODY_STOCK_PYTHON_DIGEST","BODY_STOCK_TAG_COUNT","BODY_STOCK_TAG_DIGEST","BODY_STOCK_CA_BYTES","BODY_STOCK_CA_DIGEST","BODY_STOCK_CA_COUNTS","BODY_STOCK_OPENSSL","BODY_STOCK_CA_BODY","BODY_STOCK_BASE_REPEAT","BODY_STOCK_BASE_CLOSE"))
@@ -1547,12 +1594,12 @@ jobs:
                         if error.args[0] in REFUSALS | PACKAGING_HOLD_REASONS | BASE_HOLD_REASONS:
                             reason = error.args[0]
                     row = finish_receipt({"state": "HOLD", "reason": reason, "ordinal": -1, "knownClose": False},
-                                         False, PHASE in ("reader", "source-repeat", "compare"))
+                                         False, PHASE in ("reader", "source-repeat", "compare", "stock21"))
                 body = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
                 need(type(body) is str and body.isascii() and len(body) <= 1024, "PACKAGING_LOCAL")
-          FLITZ_PACKAGING_CHILD_04: |2
                 print(PACKAGING_OUTPUT + body, flush=True)
-                return 0 if row["state"] == "SOURCE_IDENTITY_ONLY" else 78
+                return 0 if (row["state"] == "SOURCE_IDENTITY_AND_STOCK21_ONLY"
+                             and row["stock21"]["state"] == "STOCK21_COMPLETE") else 78
 
 
             if __name__ == "__main__":
@@ -1578,7 +1625,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (61877, "32d153025e2437aa263353232b34f719f2d2ff7184d4f6b557e886fcfdd0a4ec")
+            SOURCE_PIN = (71752, "25b63b695f54a972e292d7d03fc0f7a4a2f9e7f8208bcd2a5e54ec8dd80db4dd")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-packaging263-source-[A-Za-z0-9]{8}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2136,6 +2183,32 @@ jobs:
                                 "stockRepeat", "readerEntered"})
 
 
+            STOCK21_ACCEPTED = frozenset(("BUILTIN", "FROZEN", "SOURCE", "NATIVE"))
+            STOCK21_REFUSED = frozenset(("MISSING", "MODULE", "SPEC", "ORIGIN", "FILE", "BASE_ROLE", "ORIGIN_CLASS"))
+            STOCK21_EXCEPTION = frozenset(("STOCK21_SHAPE", "STOCK21_BASE_SHAPE", "STOCK21_BASE_IDENTITY", "STOCK21_REGISTRY"))
+
+
+            def stock21_receipt(row, rc):
+                exact(row, {"state", "roles", "qualified", "classes", "reason",
+                            "successor", "supplierImport", "stockImport"})
+                need(type(row["state"]) is str and type(row["reason"]) is str
+                     and type(row["roles"]) is int and row["roles"] == 21
+                     and type(row["qualified"]) is int and 0 <= row["qualified"] <= 21
+                     and type(row["classes"]) is list and len(row["classes"]) in (0, 21)
+                     and all(type(value) is str and value in STOCK21_ACCEPTED | STOCK21_REFUSED for value in row["classes"])
+                     and row["successor"] is row["supplierImport"] is row["stockImport"] is False)
+                if not row["classes"]:
+                    need(row["state"] == "HOLD" and row["reason"] in STOCK21_EXCEPTION
+                         and row["qualified"] == 0 and rc == 78)
+                else:
+                    count = sum(value in STOCK21_ACCEPTED for value in row["classes"])
+                    need(row["qualified"] == count)
+                    if count == 21:
+                        need(row["state"] == "STOCK21_COMPLETE" and row["reason"] == "COMPLETE" and rc == 0)
+                    else:
+                        need(row["state"] == "HOLD" and row["reason"] == "ROLE_INCOMPLETE" and rc == 78)
+
+
             def child_receipt(stdout, stderr, transport):
                 need(type(stdout) is bytes and type(stderr) is bytes and type(transport) is dict)
                 exact(transport, {"created", "retired", "dualEOF", "inputComplete", "knownClose",
@@ -2158,11 +2231,12 @@ jobs:
                 need(all(row.get(key) is False for key in ("network", "supplierImport", "supplierExecution",
                                                           "acquisition", "installation", "successor")))
                 need(type(row.get("stockRepeat")) is bool and type(row.get("readerEntered")) is bool)
-                if row["state"] == "SOURCE_IDENTITY_ONLY":
+                if row["state"] == "SOURCE_IDENTITY_AND_STOCK21_ONLY":
                     exact(row, COMMON | {"state", "sourceRoles", "termsRoles", "matched", "bytes", "knownClose",
-                                         "distribution", "loaderAuthority"})
+                                         "distribution", "loaderAuthority", "stock21"})
+                    stock21_receipt(row["stock21"], transport["rc"])
                     need(
-                        transport["rc"] == 0 and row["knownClose"] is row["stockRepeat"] is row["readerEntered"] is True
+                        row["knownClose"] is row["stockRepeat"] is row["readerEntered"] is True
                         and all(type(row[key]) is int and row[key] == expected for key, expected in {
                             "sourceRoles": 13, "termsRoles": 3, "matched": 16, "bytes": 247230,
                         }.items())
@@ -2297,9 +2371,10 @@ jobs:
                             and known_close and not PARENT_AUDIT_BAD and PARENT_DIRECT_COUNT == 1)
                 if not complete:
                     projection = None
-                ok = complete and projection["state"] == "SOURCE_IDENTITY_ONLY"
+                ok = (complete and projection["state"] == "SOURCE_IDENTITY_AND_STOCK21_ONLY"
+                      and projection["stock21"]["state"] == "STOCK21_COMPLETE")
                 row = {
-                    "state": "SOURCE_IDENTITY_ONLY" if ok else "HOLD",
+                    "state": "SOURCE_IDENTITY_AND_STOCK21_ONLY" if ok else "HOLD",
                     "phase": phase, "sourceRepeat": source_repeat, "stockRepeat": stock_repeat,
                     "knownClose": known_close and (transport is None or transport["knownClose"] is True),
                     "directRetired": transport is not None and transport["retired"] is True,
@@ -2332,7 +2407,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 515c8a7b526c06bc00e592226974ed1b170580c7 &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2384,12 +2459,12 @@ jobs:
           piece_digest "$FLITZ_PACKAGING_CHILD_00" 17997 c20c653d5e0f0ee61e2750f532649d043506106311eb90c243f2d27a68d7cc0e
           piece_digest "$FLITZ_PACKAGING_CHILD_01" 12618 579bd417924197ba8555b30d1095ab7ef14dc0a573176e75fbb8cefce64469c4
           piece_digest "$FLITZ_PACKAGING_CHILD_02" 13125 f47579ba4ac97ff0d8ff97439ce6bc150239e3fcdc7001bfeed138bc0c9723df
-          piece_digest "$FLITZ_PACKAGING_CHILD_03" 17965 85c1a39d5c41aa025760760dcdb0bc2fc0d5738e05a179508088e217d8221cd4
-          piece_digest "$FLITZ_PACKAGING_CHILD_04" 172 3bb1f42baf80ec0c7cecedd643796de3e74a4a0fb99e3247b7f6bd15a1752518
-          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17952 5ab2922514fad2936f51bd533bfc9365dc35008c68f481c8d467669df572b131
-          piece_digest "$FLITZ_PACKAGING_PARENT_01" 11723 b79ffed044f80bb01c937c0a6953fc2c0abd63d370dd83b74e41b39eaa6af3df
-          piece_digest "$child" 61877 32d153025e2437aa263353232b34f719f2d2ff7184d4f6b557e886fcfdd0a4ec
-          piece_digest "$parent" 29675 2d1d4d1905902ee6a9b913ca23155e563863134ebcb53534214ce5f42d9278b1
+          piece_digest "$FLITZ_PACKAGING_CHILD_03" 17987 c455fc5202b25e7c0f84a65878f8c1c40603341f987df98d368cab5b876ad75b
+          piece_digest "$FLITZ_PACKAGING_CHILD_04" 10025 858c804a762df22670be012291dae0695f472e8c6a34ea54d224e3ae4642c7f6
+          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17952 63e211b973558ded8c4ffa6ecc9e1c5e3af435ee2f9c60d1ba8f60bd38e5c2ae
+          piece_digest "$FLITZ_PACKAGING_PARENT_01" 13318 1bdce41c88bb9aa3f75597b25923a6c24286256ff4c5fcafbb150ce78de67edd
+          piece_digest "$child" 71752 25b63b695f54a972e292d7d03fc0f7a4a2f9e7f8208bcd2a5e54ec8dd80db4dd
+          piece_digest "$parent" 31270 bb30aba586cd9301dc38333e7af285253ce7b104a8a63fce1b6d5c3c2d62df4c
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2515,9 +2590,9 @@ jobs:
           local owner mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r owner mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 61877 ]] || hold private-source
+          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 71752 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 32d153025e2437aa263353232b34f719f2d2ff7184d4f6b557e886fcfdd0a4ec ]] || hold private-source
+          [[ "$digest" == 25b63b695f54a972e292d7d03fc0f7a4a2f9e7f8208bcd2a5e54ec8dd80db4dd ]] || hold private-source
           }
           stage_source
           rc=0
@@ -2527,7 +2602,7 @@ jobs:
           shell_maps
           stage_source
           case "$rc" in
-            0) builtin printf '%s\n' 'FLITZ_PACKAGING263_SOURCE_CENSUS_SHELL SOURCE_IDENTITY_ONLY successor=NO'; exit 0 ;;
+            0) builtin printf '%s\n' 'FLITZ_PACKAGING263_SOURCE_CENSUS_SHELL SOURCE_IDENTITY_AND_STOCK21_ONLY successor=NO'; exit 0 ;;
             78) hold direct-hold ;;
             *) hold direct-unknown ;;
           esac
