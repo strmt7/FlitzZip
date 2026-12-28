@@ -84,8 +84,8 @@ function Convert-ZstdFixedRcNoticeText([string]$Text,$Transport) {
 
 function Get-ZstdExpectedSourceSet([string]$Repo) {
     $declared = Read-ZstdRelationText (Join-Path $Repo 'tools/native_qualification/zstd_same_build_source_relation.json') `
-        @{bytes=61406;sha256='3bbc8dd301eee004aa5ec2f22162852a42b6a123e0da711639bc16f8d1d53943'} `
-        @{bytes=62837;sha256='d34356aaa85f85e1d7e3c3c9e8f8c7b659c4b37dd07b8bead83a3d14a4fb3b24'}
+        @{bytes=61406;sha256='8c02cdf1b1c19904b4d6ab4171483252ba40dfde1c53be8db33d5b06241fe488'} `
+        @{bytes=62837;sha256='9bfbe8c707992e00d737503b7f0b08cad990778b49c194d702c8321c3c2d87fd'}
     $model = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $declared.text
     Assert-ZstdRelationGate ($model.schema -ceq 'flitzzip-zstd-same-build-source-relation/1' -and
         $model.source.projectSourceLF.Count -eq 63 -and $model.source.projectBytes -eq 415639 -and

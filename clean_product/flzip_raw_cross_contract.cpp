@@ -149,6 +149,31 @@ bool neutral() noexcept {
            !decode_hex(std::string_view(invalid.data(), invalid.size()), unused) && !decode_hex("", unused);
 }
 
+// Fixed synthetic wire only; the outer owner validates the complete typed line
+// and exclusively creates its private file. No path or native I/O here.
+int emit_v1() noexcept {
+    const auto result = v1::pack(View(expected));
+    if (result.status != Status::stored || result.bytes.size() != v3::complete) {
+        return 78;
+    }
+    constexpr std::string_view digits = "0123456789abcdef";
+    std::array<char, v3::complete * 2U + 1U> wire{};
+    for (std::size_t i = 0U; i < result.bytes.size(); ++i) {
+        const auto value = std::to_integer<unsigned>(result.bytes[i]);
+        wire[i * 2U] = digits[value >> 4U];
+        wire[i * 2U + 1U] = digits[value & 15U];
+    }
+    if (std::string_view(wire.data(), v3::complete * 2U) != golden_v1) {
+        return 78;
+    }
+    if (std::printf("ZIP_CLEAN_RAW_CROSS_V1_EMIT state=PASS logical=5 wire_version=1 method=0 wire=%s\n", wire.data()) <
+            0 ||
+        std::fflush(stdout) != 0) {
+        return 78;
+    }
+    return 0;
+}
+
 int restore_current(std::string_view arg) noexcept {
     Wire body{};
     if (!decode_hex(arg, body)) {
@@ -174,6 +199,9 @@ int main(int argc, char** argv) {
     const auto mode = bounded_argument(argv[1], 16U);
     if (argc == 3 && mode == "--restore-v3") {
         return restore_current(bounded_argument(argv[2], v3::complete * 2U));
+    }
+    if (argc == 2 && mode == "--emit-v1") {
+        return emit_v1();
     }
     if (argc == 2 && mode == "--neutral" && neutral()) {
         if (std::printf("ZIP_CLEAN_RAW_CROSS_NEUTRAL state=PASS v1_exact=1 v3_exact=2 "

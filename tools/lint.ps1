@@ -182,7 +182,16 @@ function Select-FlitzZipCppLintFile {
                 'clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.cpp',
                 'clean_product/flzip_raw_contract.cpp', 'clean_product/flzip_raw_v3_fixture_restore.hpp',
                 'clean_product/flzip_raw_cross_contract.cpp', 'clean_product/flzip_raw_multi.hpp',
-                'clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi_contract.cpp')
+                'clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi_contract.cpp',
+                'clean_product/flzip_raw_extract.hpp', 'clean_product/flzip_raw_extract.cpp',
+                'clean_product/flzip_raw_extract_contract.cpp',
+                'clean_product/flzip_raw_extract_native_tree.hpp',
+                'clean_product/flzip_raw_extract_native_tree_contract.cpp',
+                'clean_product/flzip_raw_extract_win32_directory_records.hpp',
+                'clean_product/flzip_raw_extract_win32_directory_records_contract.cpp',
+                'clean_product/flzip_raw_extract_win32_transport.hpp',
+                'clean_product/flzip_raw_extract_win32_hosted_parent.hpp',
+                'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp')
         } | Sort-Object -Unique)
 }
 
@@ -293,7 +302,16 @@ try {
                 "clean_product/flzip_raw_core.hpp", "clean_product/flzip_raw_core.cpp",
                 "clean_product/flzip_raw_contract.cpp", "clean_product/flzip_raw_v3_fixture_restore.hpp",
                 "clean_product/flzip_raw_cross_contract.cpp", "clean_product/flzip_raw_multi.hpp",
-                "clean_product/flzip_raw_multi.cpp", "clean_product/flzip_raw_multi_contract.cpp")) + $changedFiles
+                "clean_product/flzip_raw_multi.cpp", "clean_product/flzip_raw_multi_contract.cpp",
+                "clean_product/flzip_raw_extract.hpp", "clean_product/flzip_raw_extract.cpp",
+                "clean_product/flzip_raw_extract_contract.cpp",
+                "clean_product/flzip_raw_extract_native_tree.hpp",
+                "clean_product/flzip_raw_extract_native_tree_contract.cpp",
+                "clean_product/flzip_raw_extract_win32_directory_records.hpp",
+                "clean_product/flzip_raw_extract_win32_directory_records_contract.cpp",
+                "clean_product/flzip_raw_extract_win32_transport.hpp",
+                "clean_product/flzip_raw_extract_win32_hosted_parent.hpp",
+                "clean_product/flzip_raw_extract_win32_hosted_fixture.cpp")) + $changedFiles
             Select-FlitzZipCppLintFile -Path $allCppFiles
         } else {
             Select-FlitzZipCppLintFile -Path $changedFiles

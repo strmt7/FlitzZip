@@ -1694,3 +1694,39 @@ symbol, dynamic-loader, or executable admission follows. It does not itself
 authorize acquisition, SDK execution, loader use, installation,
 redistribution, commercial dependency adoption, signing, or Store submission.
 A separate current source, stock, rights, and actual admission is required.
+
+### Bounded multi-tree extraction-owner development protocol
+
+The newly authored original-only `clean_product/flzip_raw_extract.hpp`,
+`clean_product/flzip_raw_extract.cpp` and
+`clean_product/flzip_raw_extract_contract.cpp` roles, and the original-only
+additions to the isolated CMake, README and exact source route/contract tests,
+preserve all existing grants, notices, attribution and provenance of unchanged
+code. The original controller and invented in-memory backend exercise the
+existing clean ordinary v1 Raw facade without mature-code linkage or a wire
+change. They do not establish native filesystem ownership, physical crash
+behavior, a product default, Store eligibility or third-party redistribution.
+No title, commercial distribution, installer, signing or driver authority is
+established by this notice.
+
+### Native-shaped extraction and isolated Windows compile-only contract
+
+The newly authored original-only native-shaped, directory-record and Win32
+own-tree development roles under `clean_product/`, namely
+`flzip_raw_extract_native_tree.hpp`,
+`flzip_raw_extract_native_tree_contract.cpp`,
+`flzip_raw_extract_win32_directory_records.hpp`,
+`flzip_raw_extract_win32_directory_records_contract.cpp`,
+`flzip_raw_extract_win32_transport.hpp`,
+`flzip_raw_extract_win32_hosted_parent.hpp` and
+`flzip_raw_extract_win32_hosted_fixture.cpp`, and the original-only additions
+to the isolated graph, README and exact source routing/contract tests, preserve
+all existing grants, notices, attribution and provenance of unchanged code.
+The portable contracts are synthetic and the explicit Windows x64 development
+target is excluded from default build and CTest. Its use of documented system
+APIs and SDK types does not incorporate or grant rights to any Windows SDK,
+stock system body, third-party component or mature-code implementation. A
+compile/link or inert import observation would not establish native runtime,
+physical durability, hostile same-token exclusion, Store/WACK eligibility,
+third-party redistribution, installer, signing, product default or release
+authority. No title or commercial distribution entitlement is implied.

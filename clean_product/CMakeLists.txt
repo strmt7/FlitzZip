@@ -36,12 +36,53 @@ add_executable(flitzzip_clean_raw_v1_multi_contract
   flzip_raw_multi_contract.cpp)
 target_link_libraries(flitzzip_clean_raw_v1_multi_contract PRIVATE
   flitzzip_clean_raw_v1_multi)
+add_library(flitzzip_clean_raw_v1_extract STATIC
+  flzip_raw_extract.cpp flzip_raw_extract.hpp)
+target_link_libraries(flitzzip_clean_raw_v1_extract PUBLIC
+  flitzzip_clean_raw_v1_multi)
+add_executable(flitzzip_clean_raw_v1_extract_contract
+  flzip_raw_extract_contract.cpp)
+target_link_libraries(flitzzip_clean_raw_v1_extract_contract PRIVATE
+  flitzzip_clean_raw_v1_extract)
+add_executable(flitzzip_clean_raw_v1_native_tree_contract
+  flzip_raw_extract_native_tree.hpp
+  flzip_raw_extract_native_tree_contract.cpp)
+target_link_libraries(flitzzip_clean_raw_v1_native_tree_contract PRIVATE
+  flitzzip_clean_raw_v1_extract)
+add_executable(flitzzip_clean_raw_directory_records_contract
+  flzip_raw_extract_win32_directory_records.hpp
+  flzip_raw_extract_win32_directory_records_contract.cpp)
+target_link_libraries(flitzzip_clean_raw_directory_records_contract PRIVATE
+  flitzzip_clean_raw_v1_extract)
+# Explicit native compile/link probe only, not a default target or CTest.
+if(WIN32 AND MSVC AND CMAKE_SIZEOF_VOID_P EQUAL 8 AND
+   CMAKE_GENERATOR_PLATFORM STREQUAL "x64")
+  add_executable(flitzzip_clean_raw_win32_native_compile_contract
+    EXCLUDE_FROM_ALL
+    flzip_raw_extract_win32_transport.hpp
+    flzip_raw_extract_win32_hosted_parent.hpp
+    flzip_raw_extract_win32_hosted_fixture.cpp)
+  target_link_libraries(flitzzip_clean_raw_win32_native_compile_contract
+    PRIVATE flitzzip_clean_raw_v1_extract ntdll advapi32)
+  target_compile_features(flitzzip_clean_raw_win32_native_compile_contract
+    PRIVATE cxx_std_20)
+  set_target_properties(flitzzip_clean_raw_win32_native_compile_contract
+    PROPERTIES CXX_EXTENSIONS OFF)
+  target_compile_definitions(flitzzip_clean_raw_win32_native_compile_contract
+    PRIVATE _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+  target_compile_options(flitzzip_clean_raw_win32_native_compile_contract
+    PRIVATE /W4 /WX /permissive- /sdl)
+endif()
 foreach(target IN ITEMS
     flitzzip_clean_raw_v1
     flitzzip_clean_raw_v1_contract
     flitzzip_clean_raw_v3_cross_contract
     flitzzip_clean_raw_v1_multi
-    flitzzip_clean_raw_v1_multi_contract)
+    flitzzip_clean_raw_v1_multi_contract
+    flitzzip_clean_raw_v1_extract
+    flitzzip_clean_raw_v1_extract_contract
+    flitzzip_clean_raw_v1_native_tree_contract
+    flitzzip_clean_raw_directory_records_contract)
   set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
@@ -57,3 +98,9 @@ add_test(NAME clean_raw_v3_cross_contract
   COMMAND flitzzip_clean_raw_v3_cross_contract --neutral)
 add_test(NAME clean_raw_v1_multi_contract
   COMMAND flitzzip_clean_raw_v1_multi_contract)
+add_test(NAME clean_raw_v1_extract_contract
+  COMMAND flitzzip_clean_raw_v1_extract_contract)
+add_test(NAME clean_raw_v1_native_tree_contract
+  COMMAND flitzzip_clean_raw_v1_native_tree_contract)
+add_test(NAME clean_raw_directory_records_contract
+  COMMAND flitzzip_clean_raw_directory_records_contract)
