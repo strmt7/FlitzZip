@@ -39,10 +39,15 @@ target_include_directories(flitzzip_clean_create_controller PUBLIC
 add_executable(flitzzip_clean_create_contract flzip_raw_create_contract.cpp)
 target_link_libraries(flitzzip_clean_create_contract PRIVATE
   flitzzip_clean_create_controller)
+add_executable(flitzzip_clean_create_native_shape_contract
+  flzip_raw_create_native_shape_contract.cpp flzip_raw_create_native_shape.hpp)
+target_link_libraries(flitzzip_clean_create_native_shape_contract PRIVATE
+  flitzzip_clean_create_controller)
 foreach(target IN ITEMS
     flitzzip_clean_create_raw_multi
     flitzzip_clean_create_controller
-    flitzzip_clean_create_contract)
+    flitzzip_clean_create_contract
+    flitzzip_clean_create_native_shape_contract)
   set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
   if(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
     target_compile_options(${target} PRIVATE
@@ -53,3 +58,5 @@ foreach(target IN ITEMS
 endforeach()
 add_test(NAME clean_archive_create_contract
   COMMAND flitzzip_clean_create_contract)
+add_test(NAME clean_archive_create_native_shape_contract
+  COMMAND flitzzip_clean_create_native_shape_contract)

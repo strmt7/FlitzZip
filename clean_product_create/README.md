@@ -3,10 +3,11 @@
 This sibling standalone graph exercises the bounded ordinary Raw FLZIP v1
 archive-create transaction controller without changing the existing
 `clean_product` graph or linking the historical application. It has exactly
-three C++ targets: the unchanged original Raw multi facade, the original
-archive-create controller, and its fixed in-memory contract. There is no
-native provider, install rule, external package, runtime loader, default
-application path, or assertion of retail/Store readiness.
+four C++ targets: the unchanged original Raw multi facade, the original
+archive-create controller, its fixed in-memory contract, and the original
+native-shaped ownership contract over an injected synthetic transport.
+There is no native provider, install rule, external package, runtime loader,
+default application path, or assertion of retail/Store readiness.
 
 The controller admits a complete independently supplied source roster before
 backend calls: at most 64 members, 64 KiB each, 1 MiB logical total, closed
@@ -27,6 +28,26 @@ body cap is 3,230,052 bytes, distinct from implementation allocator overhead,
 codec workspace or process RSS. The original portable contract uses only
 authored synthetic memory; the genuine C++ strict and ASan/UBSan tests do not
 establish native filesystem behavior or leak-sanitizer coverage.
+
+The separate native-shaped contract admits the exact directory-prefix
+identity roster (at most 448) before transport. It retains up to 512 source
+chain owner slots plus one staging slot and gives each controller owner a
+distinct logical token, never a borrowed root or reused raw handle. Source
+bytes and staging bytes are read in bounded 4 KiB chunks with exact held
+identity and EOF; the expected archive copy allows known no-effect rename
+refusal and final body rechecks without relying on a checksum. The one
+no-replace rename is publication authority, not name absence or a later
+probe. Any unknown custody or effect fences every successor and cleanup;
+foreign final names are never erased. Source double-read bytes are not an
+atomic live-tree snapshot. Synthetic fixed maximum success/rollback yielded
+4,845/4,848 injected transport calls, below the conservative 8,192 cap.
+The combined named body cap is 4,301,512 bytes, not process RSS or total
+allocator use. A future native composition must allocate and retain Plan,
+Backend (including its fixed archive arena), controller State and transport
+owner storage on bounded owned heap storage before any effects, with explicit
+allocation-failure status. It must not place these objects on the default
+Windows stack or assume native ACL, share, path or physical durability from
+the synthetic transport.
 
 Use only an independently admitted physical source and external build root.
 The standalone CMake guard is a string/realpath check, not authority to

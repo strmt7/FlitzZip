@@ -32,6 +32,8 @@ on:
       - clean_product_create/flzip_raw_create.hpp
       - clean_product_create/flzip_raw_create.cpp
       - clean_product_create/flzip_raw_create_contract.cpp
+      - clean_product_create/flzip_raw_create_native_shape.hpp
+      - clean_product_create/flzip_raw_create_native_shape_contract.cpp
       - clean_product_create/**
       - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]/**'
       - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[cC][rR][eE][aA][tT][eE]/**'

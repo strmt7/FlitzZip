@@ -37,7 +37,8 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
         'clean_product/README.md', 'clean_product_create/CMakeLists.txt', 'clean_product_create/README.md',
         'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
-        'clean_product_create/flzip_raw_create_contract.cpp', 'tools/test_clean_raw_seed_contract.py',
+        'clean_product_create/flzip_raw_create_contract.cpp', 'clean_product_create/flzip_raw_create_native_shape.hpp',
+        'clean_product_create/flzip_raw_create_native_shape_contract.cpp', 'tools/test_clean_raw_seed_contract.py',
         'tools/test_clean_raw_create_contract.py')) {
     Assert-CiContractPlan -Path $cleanPath -Required @('clean-raw-seed-contracts')
     $cleanJson = @(& $runner -ChangedPath $cleanPath -PlanOnly) -join [Environment]::NewLine
@@ -312,6 +313,8 @@ try {
             @{ Path = 'clean_product_create/flzip_raw_create.hpp'; Selected = 'false' },
             @{ Path = 'clean_product_create/flzip_raw_create.cpp'; Selected = 'false' },
             @{ Path = 'clean_product_create/flzip_raw_create_contract.cpp'; Selected = 'false' },
+            @{ Path = 'clean_product_create/flzip_raw_create_native_shape.hpp'; Selected = 'false' },
+            @{ Path = 'clean_product_create/flzip_raw_create_native_shape_contract.cpp'; Selected = 'false' },
             @{ Path = 'tools/test_clean_raw_seed_contract.py'; Selected = 'false' },
             @{ Path = 'tools/test_clean_raw_create_contract.py'; Selected = 'false' })) {
         [IO.File]::WriteAllText($output, '')

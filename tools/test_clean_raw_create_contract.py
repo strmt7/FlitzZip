@@ -19,16 +19,16 @@ CREATE_ROOT = REPO / "clean_product_create"
 RAW_ROOT = REPO / "clean_product"
 CREATE_ROLES = {
     "CMakeLists.txt": (
-        2747,
-        "1c2179970608235cf65cc4208a477723d69adb68ef2fb1876cde7fbcac9fe1a7",
-        "a240c09adff8918ca957398af27d53f5861201db",
-        "f0e48351a928e4b7a3e43a51d911ab479139ec1abb81fdbfea1e09338a3d932f",
+        3156,
+        "0a8faef35fac69184520714a12ac44f32ba25327b75a5ff24ac314326f41054f",
+        "ba228a1e2e412d45c01d822f729ecb5648d781cf",
+        "50d8d3f6a55cdf9f3a7ecbc3b6212501d0332893adf1a5b850e99aef528ef565",
     ),
     "README.md": (
-        2537,
-        "9549ea638239931cead529c58375b6765acefb50d0bd7b240bcd4e664a4b163f",
-        "9d32fe79efe836e94bc2157b20e28c8eb88efd33",
-        "823d249e01c59aca52be3f37d48b918527af8ee2577931a985811305b0fdb976",
+        3977,
+        "cd039252c479fb557daa42726f32a458f2ee4d96876790bb51828ecea9176909",
+        "0994d85f69c92ce1077733ec444ab63c8e48eb83",
+        "8e7d3b707dfa3d3601d4e7c3caf221a9872b9d4ed2aab2c8664cc048c3f4c438",
     ),
     "flzip_raw_create.hpp": (
         8078,
@@ -47,6 +47,18 @@ CREATE_ROLES = {
         "1132b2ddeeba4a0252d6ea65e6d42c1a56adc70a1a83f1c04f2cf1c20066ac4f",
         "19b8e7d0685e8ce222afbbc1a305acb789c51d61",
         "0a4f02a2bab8e9f14e28ca075efc370e5d81e76e27cb551b4155c5dfb52b70e5",
+    ),
+    "flzip_raw_create_native_shape.hpp": (
+        37813,
+        "3619d8265c57051605cde4195e397d2ac6e3669bceb1ae50a7d55885b5fd441c",
+        "38e2313a6619768cccb57e864ef9dd1a1e7ed5b8",
+        "e2ac91dc901f65746b7c4499f855937edfcb378344e8470d4cfc65d8850f9989",
+    ),
+    "flzip_raw_create_native_shape_contract.cpp": (
+        38917,
+        "af79415a282b4f3e6a1cf18cf46dfd4299df4691daea6d79c20cd490ca3b29c7",
+        "8346c9b1b7e640a0e0e7be17edffc0dcd64ce2e6",
+        "cc8c4a7175de29d90825719e6c1e72d55e8a57ec2a74a33ae2ffb44277cc7171",
     ),
 }
 RAW_ROLES = {
@@ -121,7 +133,7 @@ class CleanArchiveCreateContracts(unittest.TestCase):
     def test_exact_closed_source_roles(self):
         verify_role_set(self.create, CREATE_ROLES)
         verify_role_set(self.raw, RAW_ROLES)
-        self.assertEqual(len(self.create), 5)
+        self.assertEqual(len(self.create), 7)
         self.assertEqual(len(self.raw), 2)
         for malformed in (
             {**self.create, "extra.cpp": b""},
@@ -136,6 +148,8 @@ class CleanArchiveCreateContracts(unittest.TestCase):
             "flzip_raw_create.hpp": ["flzip_raw_multi.hpp"],
             "flzip_raw_create.cpp": ["flzip_raw_create.hpp"],
             "flzip_raw_create_contract.cpp": ["flzip_raw_create.hpp"],
+            "flzip_raw_create_native_shape.hpp": ["flzip_raw_create.hpp"],
+            "flzip_raw_create_native_shape_contract.cpp": ["flzip_raw_create_native_shape.hpp"],
             "flzip_raw_multi.hpp": [],
             "flzip_raw_multi.cpp": ["flzip_raw_multi.hpp"],
         }
@@ -153,10 +167,12 @@ class CleanArchiveCreateContracts(unittest.TestCase):
             ["flitzzip_clean_create_raw_multi", "flitzzip_clean_create_controller"],
         )
         self.assertEqual(
-            re.findall(r"^add_executable\((\w+)", cmake, flags=re.MULTILINE), ["flitzzip_clean_create_contract"]
+            re.findall(r"^add_executable\((\w+)", cmake, flags=re.MULTILINE),
+            ["flitzzip_clean_create_contract", "flitzzip_clean_create_native_shape_contract"],
         )
         self.assertEqual(
-            re.findall(r"^add_test\(NAME (\w+)", cmake, flags=re.MULTILINE), ["clean_archive_create_contract"]
+            re.findall(r"^add_test\(NAME (\w+)", cmake, flags=re.MULTILINE),
+            ["clean_archive_create_contract", "clean_archive_create_native_shape_contract"],
         )
         self.assertIn("if(CMAKE_HOST_WIN32)\n  message(FATAL_ERROR", cmake)
         self.assertIn('"${create_raw}/flzip_raw_multi.cpp"', cmake)
@@ -195,3 +211,20 @@ class CleanArchiveCreateContracts(unittest.TestCase):
         self.assertIn("max_backend_calls == 265U", header)
         self.assertIn("max_stop_polls == 262U", header)
         self.assertIn("max_named_body_bytes == 3230052U", header)
+
+    def test_native_shape_independent_maximum_geometry(self):
+        paths = ["/".join([*(f"d{i}x{j}" for j in range(7)), "file.bin"]) for i in range(64)]
+        prefixes = {"/".join(path.split("/")[:depth]) for path in paths for depth in range(1, 8)}
+        path_bytes = sum(len(path) for path in paths)
+        index = 12 + 64 * 53 + path_bytes
+        complete = 1048576 + index + 24
+        chunks = (complete + 4095) // 4096
+        source_calls = 64 * (1 + 4 * 8 + 2 * (16384 // 4096 + 3) + 2 * 8)
+        self.assertEqual((len(prefixes), path_bytes, index, complete, chunks), (448, 3130, 6534, 1055134, 258))
+        self.assertEqual((source_calls + 30 + 3 * (chunks + 3), source_calls + 33 + 3 * (chunks + 3)), (4845, 4848))
+        self.assertEqual(64 * 8 + 1, 513)
+        self.assertEqual(3230052 + 1067364 + 4096, 4301512)
+        header = self.create["flzip_raw_create_native_shape.hpp"].decode("utf-8", "strict")
+        self.assertIn("transport_cap = 8192U", header)
+        self.assertIn("prefix_cap == 448U && owner_slot_cap == 513U && staging_chunk_cap == 261U", header)
+        self.assertIn("body_cap == 1071460U && max_named_body_bytes + body_cap == 4301512U", header)
