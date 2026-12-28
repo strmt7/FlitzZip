@@ -1510,3 +1510,54 @@ Only the newly authored copyrightable original expression owned by Efstratios Mi
 ## Original independent rANS static development seed
 
 Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the exact isolated paths `tools/research/original_rans_static_seed/rans_static_api.hpp`, `tools/research/original_rans_static_seed/rans_static_api.cpp`, `tools/research/original_rans_static_seed/rans_static_contract.cpp` and `tools/research/original_rans_static_seed/CMakeLists.txt` is designated under the existing Flitz Noncommercial Source License 1.0, to the extent he holds the applicable rights. The prior independent original writer and structural inverse, all previous grants, legacy application and formats, independently applicable terms, external runtimes, standards, mathematical algorithms and combined works remain unchanged. This standalone synthetic research static API is not a serialized archive format, product/default, title, authenticity, hardware, commercial-distribution or Store qualification.
+
+### Fixed development .NET SDK notice provenance (2026-12-28)
+
+The fixed Linux x64 .NET SDK 10.0.405 inert archive observation (FlitzZip
+commit `1638ed4e9bd2d9c5a0493f2e45d19b8ba14e01bc`, Actions run
+`52190908232`, job `161390162382`) identified a 1,116-byte root license and
+a 92,819-byte third-party notice member. The exact notice SHA-256 is
+`a23b002c46aefb09cc66525318ccb6db0023f1cee96c35918a13bdb0242b6896`.
+That entire notice matches the public Microsoft .NET Runtime
+[v10.0.16 installer aggregate notice](https://github.com/dotnet/runtime/blob/e90aefe1c96f1632dd6892fb72fc179ef60d64a6/src/installer/pkg/THIRD-PARTY-NOTICES.TXT)
+(native blob `bf074e4f3d24d9044c864c87225d8a2c5e49ec8f`). All 60 typed
+section extents, digests and 19-predicate marker masks independently join.
+This is textual provenance, not identification of the executable runtime:
+the SDK source dependency manifest separately declares runtime/ASP.NET
+10.0.12. The two version statements are not interchangeable.
+
+Microsoft describes [.NET development and commercial use](https://dotnet.microsoft.com/en-us/platform/free)
+as free of license costs. The exact aggregate notice did not identify a
+mandatory license payment in its text; it does not waive independent terms.
+Keep the exact full notices. MIT and BSD-style notices require appropriate
+retention; Apache-2.0 includes applicable license, attribution, change and
+NOTICE duties, a bounded contributor patent grant/termination and trademark
+limits. Unicode data/software and W3C terms impose notice and name/publicity
+conditions. The ISO notice limits its stated copy permission to conforming
+SGML systems/applications. The supplied Apple-header notice retains an
+advertising acknowledgment; establish applicability of any UC Berkeley
+amendment before relying on it. CC0/public-domain notices do not establish
+patent/trademark clearance or rights to separate copyrighted collections,
+standards or papers. The LZMA SDK notice expressly permits commercial use.
+
+The SDK is a development-tool candidate, not an approved product runtime or
+redistribution bundle. Before any shipped package, establish the exact
+selected binary/file closure, component-specific rights and required license/
+NOTICE preservation, patent/trademark limits, runtime/loader integrity and
+independent Store eligibility. No SDK executable, dependency, signature,
+commercial title, packaging, distribution or release was qualified by this
+inert text observation. Existing source grants and third-party rights are
+unchanged; no supplier source or raw archive member is added here.
+
+### Fixed DevSkim metadata stock-only observation
+
+Only newly authored, copyrightable first-party expression owned by Efstratios
+Mitridis in `.github/workflows/flitz-devskim-fixed-metadata-stock-only.yml` is
+designated under the existing Flitz original-owner terms, to the extent those
+rights are held. Previously licensed Flitz stock and direct-process donor
+expression retains its existing grants. The Microsoft DevSkim and .NET source,
+NuGet protocol, package identifiers, publisher metadata, integrity facts,
+notices and third-party component rights remain separate and unchanged. This
+dormant source establishes no actual metadata request, package acquisition,
+supplier execution, installation, redistribution, commercial title, zero-fee
+authority, signing, Store approval, release or retail distribution.
