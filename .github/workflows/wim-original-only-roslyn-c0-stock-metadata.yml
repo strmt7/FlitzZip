@@ -1,4 +1,4 @@
-name: wim-original-only-roslyn-c0-stock-metadata
+name: wim-original-only-roslyn-c0-first-failure-metadata
 
 on:
   push:
@@ -13,27 +13,49 @@ concurrency:
 
 jobs:
   observe:
+    name: Observe first blocked Roslyn ACL metadata only
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.repository.private) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
-      github.workflow_sha == github.sha
+      github.workflow_sha == github.sha &&
+      github.event.before == '0000000000000000000000000000000000000000'
     runs-on: windows-2025-vs2026
     timeout-minutes: 8
     env:
       REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
       PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_CREATED: ${{ toJSON(github.event.created) }}
       PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
       PUSH_AFTER: ${{ github.event.after }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
     steps:
-      - name: Observe fixed protected Roslyn stock file metadata without compiler execution
+      - name: Observe first fixed Roslyn ACL gate without stock body or compiler
+        if: >-
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          github.event.after == github.sha &&
+          github.run_attempt == '1' &&
+          github.workflow_sha == github.sha &&
+          github.event.before == '0000000000000000000000000000000000000000'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         run: |
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
@@ -47,14 +69,9 @@ jobs:
           $phase='context'
           $script:predicate='operation-refused'
           $ordinal=-1
-          $held=[Collections.Generic.List[object]]::new()
-          $rows=[Collections.Generic.List[object]]::new()
           $dirRows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
-          $pathStates=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-          $outcome=78
+          $script:diagnostic=$null
           $result=$null
-          $closeFailure=$false
-          $total=0L
           $root='C:\Program Files\PowerShell\7'
           $clock=[Diagnostics.Stopwatch]::StartNew()
           $trusted=@('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
@@ -74,32 +91,6 @@ jobs:
                   (($attributes -band 0x80) -eq 0 -or $attributes -eq 0x80) -and
                   ((($attributes -band 0x10) -ne 0) -eq $directory))
           }
-          function Get-C0BodyHash([IO.FileStream]$stream,[long]$expected) {
-              Assert-C0Predicate ($expected -gt 0 -and $expected -le 67108864L -and $stream.Length -eq $expected) 'held-extent'
-              Assert-C0Time
-              $stream.Position=0
-              $sha=[Security.Cryptography.SHA256]::Create()
-              $buffer=[byte[]]::new(65536)
-              try{
-                  $left=$expected
-                  while($left -gt 0){
-                      Assert-C0Time
-                      $amount=[int][Math]::Min([long]$buffer.Length,$left)
-                      $count=$stream.Read($buffer,0,$amount)
-                      Assert-C0Predicate ($count -gt 0 -and $count -le $amount) 'held-read'
-                      [void]$sha.TransformBlock($buffer,0,$count,$buffer,0)
-                      $left-=$count
-                  }
-                  Assert-C0Predicate ($stream.Position -eq $expected -and $stream.ReadByte() -eq -1 -and
-                      $stream.Length -eq $expected) 'held-eof'
-                  [void]$sha.TransformFinalBlock([byte[]]::new(0),0,0)
-                  Assert-C0Time
-                  return [Convert]::ToHexString($sha.Hash).ToLowerInvariant()
-              }finally{
-                  [Array]::Clear($buffer,0,$buffer.Length)
-                  $sha.Dispose()
-              }
-          }
           function Get-C0Stamp([IO.FileSystemInfo]$item,[string]$path,[bool]$directory) {
               Assert-C0Time
               $item.Refresh()
@@ -116,7 +107,48 @@ jobs:
               }
               return $true
           }
-          function Get-C0Mark([string]$path,[bool]$directory) {
+          # Closed first-failure classification only. The original allow predicate
+          # remains unchanged; no SID/path/descriptor or stock-body bytes are emitted.
+          function Get-C0DiagnosticFields([string]$Sid,[int]$Flags,[long]$Mask,
+              [int]$Depth,[bool]$Directory,[int]$Ace) {
+              Assert-C0Predicate ($Sid.Length -ge 5 -and $Sid.Length -le 184 -and
+                  $Sid -cmatch '\AS-1-[0-9]+(?:-[0-9]+){1,15}\z' -and
+                  $Flags -ge 0 -and $Flags -le 255 -and $Mask -gt 0 -and
+                  ($Mask -band 0x500d0156L) -eq $Mask -and
+                  (($Directory -and $Depth -ge 0 -and $Depth -lt 4) -or (!$Directory -and $Depth -eq 4)) -and
+                  $Ace -ge 0 -and $Ace -lt 128) 'diagnostic-shape'
+              $class=if($Sid -ceq 'S-1-3-0'){'CREATOR_OWNER'}
+                  elseif($Sid -ceq 'S-1-3-1'){'CREATOR_GROUP'}
+                  elseif($Sid -ceq 'S-1-3-4'){'OWNER_RIGHTS'}
+                  elseif($Sid -ceq 'S-1-1-0'){'EVERYONE'}
+                  elseif($Sid -ceq 'S-1-5-11'){'AUTHENTICATED_USERS'}
+                  elseif($Sid -ceq 'S-1-5-32-545'){'BUILTIN_USERS'}
+                  elseif($Sid -ceq 'S-1-5-32-546'){'BUILTIN_GUESTS'}
+                  elseif($Sid -ceq 'S-1-15-2-1'){'ALL_APPLICATION_PACKAGES'}
+                  else{'OTHER'}
+              return [ordered]@{
+                  depth=$Depth;directory=[int]$Directory;ace=$Ace;class=$class;mask=$Mask
+                  objectInherit=[int](($Flags -band 1) -ne 0)
+                  containerInherit=[int](($Flags -band 2) -ne 0)
+                  noPropagate=[int](($Flags -band 4) -ne 0)
+                  inheritOnly=[int](($Flags -band 8) -ne 0)
+                  inherited=[int](($Flags -band 16) -ne 0)
+                  otherFlags=[int](($Flags -band 224) -ne 0)
+              }
+          }
+          function Format-C0Diagnostic($Fields) {
+              $culture=[Globalization.CultureInfo]::InvariantCulture
+              $line='FLITZ_ROSLYN_C0_DIAG depth='+$Fields.depth.ToString($culture)+
+                  ' directory='+$Fields.directory.ToString($culture)+' ace='+$Fields.ace.ToString($culture)+
+                  ' class='+$Fields.class+' writeMask='+$Fields.mask.ToString('x8',$culture)+
+                  ' objectInherit='+$Fields.objectInherit+' containerInherit='+$Fields.containerInherit+
+                  ' noPropagate='+$Fields.noPropagate+' inheritOnly='+$Fields.inheritOnly+
+                  ' inherited='+$Fields.inherited+' otherFlags='+$Fields.otherFlags+
+                  ' body=NO compiler=NO loader=NO successor=NO'
+              Assert-C0Predicate ($line.Length -le 320 -and $line -cmatch '\A[ -~]+\z') 'diagnostic-format'
+              return $line
+          }
+          function Get-C0Mark([string]$path,[bool]$directory,[int]$depth) {
               Assert-C0Time
               Assert-C0Predicate (Test-C0Attribute ([int][IO.File]::GetAttributes($path)) $directory) 'ordinary-prestamp'
               $item=if($directory){[IO.DirectoryInfo]::new($path)}else{[IO.FileInfo]::new($path)}
@@ -134,14 +166,22 @@ jobs:
                   $null -ne $raw.DiscretionaryAcl -and $raw.DiscretionaryAcl.Count -gt 0 -and
                   $raw.DiscretionaryAcl.Count -le 128) 'present-bounded-dacl'
               # Raw ACEs, not only projected access rules; no inherited creator exception.
+              $aceOrdinal=0
               foreach($ace in $raw.DiscretionaryAcl){
                   Assert-C0Predicate ($ace -is [Security.AccessControl.CommonAce] -and !$ace.IsCallback -and
                       $null -ne $ace.SecurityIdentifier -and $ace.AceQualifier -in @(
                           [Security.AccessControl.AceQualifier]::AccessAllowed,
                           [Security.AccessControl.AceQualifier]::AccessDenied)) 'classified-raw-ace'
-                  Assert-C0Predicate ($ace.AceQualifier -ne [Security.AccessControl.AceQualifier]::AccessAllowed -or
+                  $allowed=($ace.AceQualifier -ne [Security.AccessControl.AceQualifier]::AccessAllowed -or
                       $ace.SecurityIdentifier.Value -cin $trusted -or
-                      ([long]$ace.AccessMask -band 0x500d0156L) -eq 0) 'protected-raw-allow'
+                      ([long]$ace.AccessMask -band 0x500d0156L) -eq 0)
+                  if(!$allowed){
+                      Assert-C0Predicate ($null -eq $script:diagnostic) 'diagnostic-one'
+                      $script:diagnostic=Get-C0DiagnosticFields $ace.SecurityIdentifier.Value ([int]$ace.AceFlags) `
+                          ([long]$ace.AccessMask -band 0x500d0156L) $depth $directory $aceOrdinal
+                  }
+                  Assert-C0Predicate $allowed 'protected-raw-allow'
+                  $aceOrdinal++
               }
               $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($aclBody)).ToLowerInvariant()
               Assert-C0Predicate (Test-C0StampEqual $before (Get-C0Stamp $item $path $directory)) 'acl-stamp-repeat'
@@ -160,20 +200,22 @@ jobs:
           function Get-C0PathClass([string]$path) {
               Assert-C0Time
               Assert-C0Predicate ([IO.Path]::IsPathFullyQualified($path) -and [IO.Path]::GetFullPath($path) -ceq $path -and
-                  $path.StartsWith($root+'\',[StringComparison]::Ordinal)) 'fixed-role-path'
+                  $path.StartsWith($root+'\',[StringComparison]::Ordinal) -and
+                  $path -ceq ($root+'\pwsh.exe')) 'fixed-role-path'
               $chain=[Collections.Generic.List[string]]::new()
               $parent=[IO.Directory]::GetParent($path)
               while($null -ne $parent) {
                   Assert-C0Predicate ($chain.Count -lt 16) 'ancestor-depth'
                   $chain.Add($parent.FullName);$parent=$parent.Parent
               }
+              Assert-C0Predicate ($chain.Count -eq 4) 'diagnostic-ancestor-count'
               for($i=$chain.Count-1;$i -ge 0;$i--) {
                   $p=$chain[$i]
                   try{$attr=[IO.File]::GetAttributes($p)}
                   catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
                   catch [IO.FileNotFoundException]{return 'ABSENT_ANCESTOR'}
                   Assert-C0Predicate (Test-C0Attribute ([int]$attr) $true) 'ordinary-ancestor'
-                  $m=Get-C0Mark $p $true
+                  $m=Get-C0Mark $p $true ($chain.Count-1-$i)
                   if($dirRows.ContainsKey($p)){Assert-C0Predicate (Test-C0MarkEqual $dirRows[$p] $m) 'ancestor-repeat'}
                   else{Assert-C0Predicate ($dirRows.Count -lt 16) 'ancestor-count';$dirRows.Add($p,$m)}
               }
@@ -181,6 +223,7 @@ jobs:
               catch [IO.FileNotFoundException]{return 'ABSENT_LEAF'}
               catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
               Assert-C0Predicate (Test-C0Attribute ([int]$attr) $false) 'ordinary-leaf'
+              $null=Get-C0Mark $path $false $chain.Count
               return 'ORDINARY_FILE'
           }
           function Format-C0Number([long]$value) {
@@ -188,11 +231,17 @@ jobs:
           }
           try {
               Assert-C0Predicate ($IsWindows -and $PSVersionTable.PSEdition -ceq 'Core' -and [Environment]::Is64BitProcess -and
-                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::X64 -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
+                  $env:GITHUB_REPOSITORY_OWNER -ceq 'strmt7' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
                   $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
                   $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
-                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_CREATED -ceq 'false' -and $env:PUSH_DELETED -ceq 'false' -and
+                  $env:PUSH_BEFORE -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:PUSH_BEFORE -ceq $env:EXPECTED_BEFORE -and
+                  $env:EXPECTED_BEFORE -cne '0000000000000000000000000000000000000000' -and
+                  $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_OS -ceq 'Windows' -and
                   $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:GITHUB_WORKFLOW_REF -ceq
@@ -211,172 +260,30 @@ jobs:
               $c=[IO.DriveInfo]::new('C:\')
               Assert-C0Predicate ($c.IsReady -and $c.DriveType -eq [IO.DriveType]::Fixed -and
                   $c.DriveFormat -cin @('NTFS','ReFS')) 'fixed-volume'
-              $phase='roles'
-              $roles=@(
-                  @{ordinal=0;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='pwsh.exe';required=$true},
-                  @{ordinal=1;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='pwsh.dll';required=$true},
-                  @{ordinal=2;kind='CONFIG_METADATA_ONLY';relative='pwsh.deps.json';required=$true},
-                  @{ordinal=3;kind='CONFIG_METADATA_ONLY';relative='pwsh.runtimeconfig.json';required=$true},
-                  @{ordinal=4;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Management.Automation.dll';required=$true},
-                  @{ordinal=5;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='Microsoft.PowerShell.Commands.Utility.dll';required=$true},
-                  @{ordinal=6;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='Microsoft.CodeAnalysis.dll';required=$true},
-                  @{ordinal=7;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='Microsoft.CodeAnalysis.CSharp.dll';required=$true},
-                  @{ordinal=8;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='hostfxr.dll';required=$false},
-                  @{ordinal=9;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='hostpolicy.dll';required=$false},
-                  @{ordinal=10;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='coreclr.dll';required=$false},
-                  @{ordinal=11;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='clrjit.dll';required=$false},
-                  @{ordinal=12;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Private.CoreLib.dll';required=$false},
-                  @{ordinal=13;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Runtime.dll';required=$false},
-                  @{ordinal=14;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Collections.dll';required=$false},
-                  @{ordinal=15;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Collections.Immutable.dll';required=$false},
-                  @{ordinal=16;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Reflection.Metadata.dll';required=$false},
-                  @{ordinal=17;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Memory.dll';required=$false},
-                  @{ordinal=18;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Buffers.dll';required=$false},
-                  @{ordinal=19;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Runtime.CompilerServices.Unsafe.dll';
-                      required=$false},
-                  @{ordinal=20;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Numerics.Vectors.dll';required=$false},
-                  @{ordinal=21;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Text.Encoding.CodePages.dll';required=$false},
-                  @{ordinal=22;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Threading.Tasks.Extensions.dll';required=$false},
-                  @{ordinal=23;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Runtime.InteropServices.dll';required=$false},
-                  @{ordinal=24;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Security.Cryptography.dll';required=$false},
-                  @{ordinal=25;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.IO.FileSystem.dll';required=$false},
-                  @{ordinal=26;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='System.Console.dll';required=$false},
-                  @{ordinal=27;kind='TERMS_METADATA_ONLY';relative='LICENSE.txt';required=$false},
-                  @{ordinal=28;kind='TERMS_METADATA_ONLY';relative='ThirdPartyNotices.txt';required=$false},
-                  @{ordinal=29;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Runtime.dll';required=$false},
-                  @{ordinal=30;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Collections.dll';required=$false},
-                  @{ordinal=31;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Console.dll';required=$false},
-                  @{ordinal=32;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Diagnostics.Tools.dll';required=$false},
-                  @{ordinal=33;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Diagnostics.TraceSource.dll';required=$false},
-                  @{ordinal=34;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Runtime.Extensions.dll';required=$false},
-                  @{ordinal=35;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Runtime.InteropServices.dll';required=$false},
-                  @{ordinal=36;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Memory.dll';required=$false},
-                  @{ordinal=37;kind='REFERENCE_METADATA_ONLY';relative='ref\System.IO.dll';required=$false},
-                  @{ordinal=38;kind='REFERENCE_METADATA_ONLY';relative='ref\System.IO.FileSystem.dll';required=$false},
-                  @{ordinal=39;kind='REFERENCE_METADATA_ONLY';relative='ref\System.IO.FileSystem.Primitives.dll';required=$false},
-                  @{ordinal=40;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Security.Cryptography.dll';required=$false},
-                  @{ordinal=41;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Security.Cryptography.Algorithms.dll';required=$false},
-                  @{ordinal=42;kind='REFERENCE_METADATA_ONLY';relative='ref\Microsoft.Win32.Primitives.dll';required=$false},
-                  @{ordinal=43;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Threading.dll';required=$false},
-                  @{ordinal=44;kind='REFERENCE_METADATA_ONLY';relative='ref\System.Text.Encoding.dll';required=$false},
-                  @{ordinal=45;kind='REFERENCE_METADATA_ONLY';relative='ref\mscorlib.dll';required=$false},
-                  @{ordinal=46;kind='REFERENCE_METADATA_ONLY';relative='ref\netstandard.dll';required=$false}
-              )
-              Assert-C0Predicate ($roles.Count -eq 47) 'role-count'
-              $missing=0
-              for($i=0;$i -lt $roles.Count;$i++){
-                  $entry=$roles[$i]
-                  $ordinal=$i;$phase='path'
-                  Assert-C0Predicate ($entry.ordinal -eq $i -and $entry.required -eq ($i -lt 8) -and
-                      $entry.relative -cmatch '\A(?:ref\\)?[A-Za-z0-9._-]+\z' -and
-                      $entry.kind -cin @('IMPLEMENTATION_OR_HOST_NOMINAL','CONFIG_METADATA_ONLY',
-                          'TERMS_METADATA_ONLY','REFERENCE_METADATA_ONLY')) 'fixed-role-order'
-                  $path=[IO.Path]::Combine($root,$entry.relative)
-                  $class=Get-C0PathClass $path
-                  $pathStates.Add($path,$class)
-                  if($class -cne 'ORDINARY_FILE'){
-                      Assert-C0Predicate (!$entry.required) 'mandatory-role-absent'
-                      $missing++
-                      $rows.Add([ordered]@{ordinal=$i;kind=$entry.kind;required=$false;state=$class})
-                      continue
-                  }
-                  $phase='protected-file'
-                  $before=Get-C0Mark $path $false
-                  Assert-C0Predicate ($before.bytes -gt 0 -and $before.bytes -le 67108864L -and
-                      $before.bytes -le (268435456L-$total)) 'body-reserve'
-                  Assert-C0Predicate ((Get-C0PathClass $path) -ceq 'ORDINARY_FILE' -and
-                      (Test-C0MarkEqual $before (Get-C0Mark $path $false))) 'preopen-repeat'
-                  $total+=$before.bytes
-                  $phase='held-first'
-                  $stream=$null
-                  try{
-                      $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-                      Assert-C0Predicate ((Get-C0PathClass $path) -ceq 'ORDINARY_FILE' -and
-                          (Test-C0MarkEqual $before (Get-C0Mark $path $false))) 'postopen-repeat'
-                      $digest=Get-C0BodyHash $stream $before.bytes
-                      Assert-C0Predicate ((Get-C0PathClass $path) -ceq 'ORDINARY_FILE' -and
-                          (Test-C0MarkEqual $before (Get-C0Mark $path $false))) 'postread-repeat'
-                      $held.Add([pscustomobject]@{path=$path;mark=$before;stream=$stream;digest=$digest;ordinal=$i})
-                      $stream=$null
-                  }finally{
-                      if($null -ne $stream){
-                          try{$stream.Dispose()}catch{$closeFailure=$true}
-                      }
-                  }
-                  $rows.Add([ordered]@{ordinal=$i;kind=$entry.kind;required=$entry.required;state='OBSERVED_BODY_METADATA_ONLY';
-                      bytes=$before.bytes;sha256=$digest;attributes=$before.attributes;owner=$before.owner;
-                      aclSha256=$before.aclSha256;aclProtected=$before.aclProtected;rawAceCount=$before.rawAceCount})
-              }
-              $phase='held-repeat'
-              foreach($entry in $held) {
-                  $ordinal=$entry.ordinal
-                  Assert-C0Predicate ((Get-C0PathClass $entry.path) -ceq 'ORDINARY_FILE' -and
-                      (Test-C0MarkEqual $entry.mark (Get-C0Mark $entry.path $false))) 'prerepeat-mark'
-                  Assert-C0Predicate ((Get-C0BodyHash $entry.stream $entry.mark.bytes) -ceq $entry.digest) 'body-repeat'
-                  Assert-C0Predicate ((Get-C0PathClass $entry.path) -ceq 'ORDINARY_FILE' -and
-                      (Test-C0MarkEqual $entry.mark (Get-C0Mark $entry.path $false))) 'postrepeat-mark'
-              }
-              $phase='role-repeat';$ordinal=-1
-              for($i=0;$i -lt $roles.Count;$i++){
-                  $ordinal=$i
-                  $path=[IO.Path]::Combine($root,$roles[$i].relative)
-                  Assert-C0Predicate ((Get-C0PathClass $path) -ceq $pathStates[$path]) 'presence-repeat'
-              }
-              $phase='ancestor-repeat';$ordinal=-1
-              foreach($pair in $dirRows.GetEnumerator()){
-                  Assert-C0Predicate (Test-C0MarkEqual $pair.Value (Get-C0Mark $pair.Key $true)) 'final-ancestor-repeat'
-              }
-              Assert-C0Time
-              $phase='receipt'
-              Assert-C0Predicate ($pathStates.Count -eq 47 -and $rows.Count -eq 47 -and ($held.Count+$missing) -eq 47 -and
-                  $missing -le 39 -and $held.Count -ge 8 -and $dirRows.Count -gt 0 -and $dirRows.Count -le 16) 'receipt-count'
-              $lines=[Collections.Generic.List[string]]::new()
-              foreach($row in $rows){
-                  $ordinal=$row.ordinal
-                  $number=Format-C0Number $ordinal
-                  $required=if($row.required){'YES'}else{'NO'}
-                  $line='FLITZ_ROSLYN_C0 ROLE ordinal='+$number+' kind='+$row.kind+' required='+$required+
-                      ' state='+$row.state
-                  if($row.state -ceq 'OBSERVED_BODY_METADATA_ONLY'){
-                      Assert-C0Predicate ($row.owner -cin @('SYSTEM','ADMINISTRATORS','TRUSTED_INSTALLER') -and
-                          $row.bytes -gt 0 -and $row.bytes -le 67108864L -and $row.rawAceCount -gt 0 -and
-                          $row.rawAceCount -le 128 -and $row.sha256 -cmatch '\A[0-9a-f]{64}\z' -and
-                          $row.aclSha256 -cmatch '\A[0-9a-f]{64}\z') 'receipt-row'
-                      $aclProtected=if($row.aclProtected){'YES'}else{'NO'}
-                      $line+=' bytes='+(Format-C0Number $row.bytes)+' sha256='+$row.sha256+
-                          ' attributes='+(Format-C0Number $row.attributes)+' owner='+$row.owner+
-                          ' acl_sha256='+$row.aclSha256+' aclProtected='+$aclProtected+
-                          ' rawAceCount='+(Format-C0Number $row.rawAceCount)
-                  }else{
-                      Assert-C0Predicate (!$row.required -and $row.state -cin @('ABSENT_LEAF','ABSENT_ANCESTOR')) 'receipt-absence'
-                  }
-                  Assert-C0Predicate ($line.Length -le 512 -and $line -cmatch '\A[ -~]+\z') 'receipt-line'
-                  $lines.Add($line)
-              }
-              $line='FLITZ_ROSLYN_C0 OBSERVED roles=47 mandatory=8 observed='+(Format-C0Number $held.Count)+
-                  ' optionalAbsent='+(Format-C0Number $missing)+' bytes='+(Format-C0Number $total)+
-                  ' ancestors='+(Format-C0Number $dirRows.Count)+' repeat=YES close=KNOWN'+
-                  ' fileId=UNASSESSED hardlinks=UNASSESSED effectiveAccess=UNASSESSED signature=UNASSESSED'+
-                  ' publisher=UNASSESSED dependencyClosure=UNASSESSED rights=UNASSESSED'+
-                  ' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
-              Assert-C0Predicate ($line.Length -le 512 -and $line -cmatch '\A[ -~]+\z') 'receipt-summary'
-              $lines.Add($line)
-              $result=[string]::Join([char]10,$lines.ToArray())
-              Assert-C0Predicate ($result.Length -le 24576 -and $lines.Count -eq 48) 'receipt-cap'
-              $outcome=0
+              # Only the historical first failing role's exact named path and ACL.
+              # No stock leaf body is opened even if the metadata predicates pass.
+              $phase='path'
+              $ordinal=0
+              $class=Get-C0PathClass ($root+'\pwsh.exe')
+              Assert-C0Predicate ($class -ceq 'ORDINARY_FILE') 'diagnostic-path-absent'
+              Assert-C0Predicate $false 'diagnostic-no-first-failure'
           }catch{
               $result='FLITZ_ROSLYN_C0 HOLD phase='+$phase+' ordinal='+(Format-C0Number $ordinal)+
                   ' predicate='+$script:predicate+' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
-              $outcome=78
           }finally{
-              foreach($entry in $held){try{$entry.stream.Dispose()}catch{$closeFailure=$true}}
-              if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
-              else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}
+              try{
+                  if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
+                  else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}
+              }catch{
+                  $script:diagnostic=$null
+                  $result='FLITZ_ROSLYN_C0 HOLD phase=restore ordinal=-1 predicate=autoload-restore'+
+                      ' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
+              }
           }
-          if($closeFailure){
-              $result='FLITZ_ROSLYN_C0 HOLD phase=close ordinal=-1 predicate=unknown-close'+
-                  ' compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
-              $outcome=78
+          $typed=$null
+          if($null -ne $script:diagnostic -and $script:predicate -ceq 'protected-raw-allow'){
+              try{$typed=Format-C0Diagnostic $script:diagnostic}catch{$typed=$null}
           }
+          if($null -ne $typed){[Console]::WriteLine($typed)}
           [Console]::WriteLine($result)
-          if($outcome -ne 0){exit 78}
+          exit 78
