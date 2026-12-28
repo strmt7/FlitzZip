@@ -22,7 +22,7 @@ $script:knownClose=0
 $script:uncertain=$null
 $rows=[Collections.Generic.List[object]]::new()
 $script:stage='INITIAL'
-function Retire-Exact($owner){
+function Close-WackOwner($owner){
     Need ($null-ne$owner -and -not $script:acquireUnknown -and -not $script:retireUnknown -and
           $null-eq$script:retireOwner) 'OWNER_STATE'
     # Retain exact known owner before the sole retirement attempt. On throw,
@@ -39,7 +39,7 @@ function Attr([string]$path){
     catch [IO.FileNotFoundException]{return [pscustomobject]@{present=$false;bits=$null}}
     catch [IO.DirectoryNotFoundException]{return [pscustomobject]@{present=$false;bits=$null}}
 }
-function Dir-Mark([string]$path){
+function Get-WackDirectoryMark([string]$path){
     $x=Attr $path
     if(-not $x.present){return [pscustomobject]@{present=$false;stamp=$null}}
     Need (($x.bits-band[IO.FileAttributes]::Directory)-ne0 -and
@@ -48,7 +48,7 @@ function Dir-Mark([string]$path){
     Need ($f.Exists -and [string]::Equals($f.FullName,$path,[StringComparison]::OrdinalIgnoreCase)) 'PARENT_MARK'
     return [pscustomobject]@{present=$true;stamp=($x.bits.ToString()+'|'+$f.CreationTimeUtc.Ticks.ToString()+'|'+$f.LastWriteTimeUtc.Ticks.ToString())}
 }
-function File-Mark([string]$path){
+function Get-WackFileMark([string]$path){
     $a=Attr $path
     if(-not $a.present){return [pscustomobject]@{present=$false;stamp=$null;bytes=0L}}
     Need (($a.bits-band[IO.FileAttributes]::Directory)-eq0 -and
@@ -72,7 +72,7 @@ function Read-Exact([IO.FileStream]$s,[int]$n){
     Need ($s.ReadByte()-eq-1 -and $s.Length-eq$n) 'HELD_EOF'
     return ,$b
 }
-function PE-Kind([byte[]]$b){
+function Get-WackPeKind([byte[]]$b){
     Need ($b.Length-ge64 -and [BitConverter]::IsLittleEndian -and $b[0]-eq77 -and $b[1]-eq90) 'PE_GEOMETRY'
     $off=[BitConverter]::ToUInt32($b,60)
     Need ($off-ge64 -and $off-le($b.Length-26)) 'PE_GEOMETRY'
@@ -87,8 +87,8 @@ function PE-Kind([byte[]]$b){
     if($machine-eq43620 -and $magic-eq523){return 'PE32_PLUS_ARM64'}
     return 'PE_OTHER_UNASSESSED'
 }
-function Observe-Role($r){
-    $before=File-Mark $r.path
+function Get-WackRoleMetadata($r){
+    $before=Get-WackFileMark $r.path
     if(-not $before.present){return [ordered]@{role=$r.role;state='ABSENT_LEAF';bytes=0;sha256='NONE';pe='NONE'}}
     $stream=$null
     try{
@@ -103,19 +103,19 @@ function Observe-Role($r){
         $h1=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($a)).ToLowerInvariant()
         $h2=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($b)).ToLowerInvariant()
         Need ($h1-ceq$h2) 'HELD_REPEAT'
-        $pe=PE-Kind $a
-        Need ((File-Mark $r.path).stamp-ceq$before.stamp) 'MARK_REPEAT'
+        $pe=Get-WackPeKind $a
+        Need ((Get-WackFileMark $r.path).stamp-ceq$before.stamp) 'MARK_REPEAT'
         $row=[ordered]@{role=$r.role;state='PRESENT_METADATA_ONLY';bytes=$before.bytes;sha256=$h1;pe=$pe}
     }finally{
         if($null-ne$stream){
-            Retire-Exact $stream
+            Close-WackOwner $stream
             $stream=$null
         }
     }
-    Need ((File-Mark $r.path).stamp-ceq$before.stamp) 'POST_MARK'
+    Need ((Get-WackFileMark $r.path).stamp-ceq$before.stamp) 'POST_MARK'
     return $row
 }
-function Session-Point {
+function Get-WackSessionPoint {
     $p=$null;$id=$null
     try{
         $script:acquireUnknown=$true
@@ -126,7 +126,7 @@ function Session-Point {
         Need ($sid-is[int] -and $sid-ge0) 'SESSION_ID'
         $session=if($sid-eq0){'ZERO'}else{'NONZERO'}
         $interactive=[Environment]::UserInteractive
-    }finally{if($null-ne$p){Retire-Exact $p;$p=$null}}
+    }finally{if($null-ne$p){Close-WackOwner $p;$p=$null}}
     try{
         $script:acquireUnknown=$true
         $candidate=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -134,7 +134,7 @@ function Session-Point {
         $id=$candidate;$script:acquireUnknown=$false
         $principal=[Security.Principal.WindowsPrincipal]::new($id)
         $admin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-    }finally{if($null-ne$id){Retire-Exact $id;$id=$null}}
+    }finally{if($null-ne$id){Close-WackOwner $id;$id=$null}}
     Need ($interactive-is[bool] -and $admin-is[bool]) 'SESSION_TYPE'
     return [ordered]@{processSession=$session;userInteractive=$interactive;adminRole=$admin;
         activeWtsSession='UNASSESSED';effectiveElevation='UNASSESSED';uac='UNASSESSED';display='UNASSESSED'}
@@ -156,11 +156,11 @@ try{
        [Environment]::Is64BitProcess -and [Environment]::Is64BitOperatingSystem -and [Environment]::OSVersion.Platform-eq[PlatformID]::Win32NT -and
        [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture-eq[Runtime.InteropServices.Architecture]::X64 -and
        [Runtime.InteropServices.RuntimeInformation]::OSArchitecture-eq[Runtime.InteropServices.Architecture]::X64) 'EXPECTED_HOST_RUNTIME'
-    Gate 'PRE_SESSION';$script:stage='SESSION';$session=Session-Point
+    Gate 'PRE_SESSION';$script:stage='SESSION';$session=Get-WackSessionPoint
     Gate 'PRE_PARENT';$script:stage='PARENT';$parentMarks=[Collections.Generic.List[object]]::new()
     $missing=-1
     for($i=0;$i-lt$parents.Count;$i++){
-        $m=Dir-Mark $parents[$i]
+        $m=Get-WackDirectoryMark $parents[$i]
         $parentMarks.Add($m)
         if(-not $m.present){$missing=$i;break}
     }
@@ -169,12 +169,12 @@ try{
     }else{
         for($i=0;$i-lt$roles.Count;$i++){
             Gate ('PRE_ROLE_'+$i);$script:stage='ROLE'
-            $rows.Add((Observe-Role $roles[$i]))
+            $rows.Add((Get-WackRoleMetadata $roles[$i]))
         }
     }
     $script:stage='POST_PARENT'
     for($i=0;$i-lt$parentMarks.Count;$i++){
-        $m=Dir-Mark $parents[$i]
+        $m=Get-WackDirectoryMark $parents[$i]
         Need ($m.present-eq$parentMarks[$i].present -and $m.stamp-ceq$parentMarks[$i].stamp) 'PARENT_REPEAT'
     }
     Gate 'POST'
