@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   observe:
-    name: Observe fixed Roslyn stock roster metadata only
+    name: Observe fixed Roslyn stock terms only
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -28,7 +28,7 @@ jobs:
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha &&
-      github.event.before == 'cdacef44348b2567c6e1e10495d194ea3d7c2ee7'
+      github.event.before == '0000000000000000000000000000000000000000'
     runs-on: windows-2025-vs2026
     timeout-minutes: 8
     env:
@@ -38,9 +38,9 @@ jobs:
       PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
       PUSH_AFTER: ${{ github.event.after }}
       PUSH_BEFORE: ${{ github.event.before }}
-      EXPECTED_BEFORE: 'cdacef44348b2567c6e1e10495d194ea3d7c2ee7'
+      EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
     steps:
-      - name: Observe fixed Roslyn roster without stock body or compiler
+      - name: Compare two registered Roslyn stock terms without compiler
         if: >-
           github.event_name == 'push' &&
           github.ref == 'refs/heads/main' &&
@@ -55,7 +55,7 @@ jobs:
           github.event.after == github.sha &&
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
-          github.event.before == 'cdacef44348b2567c6e1e10495d194ea3d7c2ee7'
+          github.event.before == '0000000000000000000000000000000000000000'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         run: |
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
@@ -72,6 +72,16 @@ jobs:
           $depthNow=-1
           $script:chainOutput=$null
           $script:chainComplete=$false
+          $script:termUnknown=$false
+          $script:termOpenAttempts=0
+          $script:termOpened=0
+          $script:termPassAttempts=0
+          $script:termDigestMatches=0
+          $script:termPassComplete=0
+          $script:termDataCalls=0
+          $script:termDisposeAttempts=0
+          $script:termDisposed=0
+          $script:termCompleted=0
           $result=$null
           $root='C:\Program Files\PowerShell\7'
           $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -272,6 +282,136 @@ jobs:
                   $path.StartsWith($root+'\',[StringComparison]::Ordinal)) 'fixed-role-path'
               return $path
           }
+          # Fixed terms-only managed stream helpers. The caller admits the exact
+          # already installed named ancestor profile before FileStream construction.
+          # This is not a no-follow native open, held parent identity or AccessCheck.
+          function Read-C0R3TermDigest([IO.Stream]$Stream,[int]$Extent,[string]$ExpectedDigest) {
+              Assert-C0Time
+              Assert-C0Predicate ($null-ne$Stream -and $Stream.CanRead -and $Stream.CanSeek -and
+                  !$Stream.CanWrite -and $Extent-cin@(1095,210587)) 'term-stream-shape'
+              Assert-C0Predicate ($ExpectedDigest.Length-eq64 -and $ExpectedDigest-cmatch'\A[0-9a-f]{64}\z') 'term-digest-format'
+              Assert-C0Predicate ($Stream.Length-eq$Extent) 'term-length'
+              $body=$null
+              $probe=$null
+              $digestBytes=$null
+              try {
+                  $body=[byte[]]::new($Extent)
+                  $probe=[byte[]]::new(1)
+                  $Stream.Position=0L
+                  [int]$done=0
+                  [int]$dataCalls=0
+                  while($done-lt$Extent){
+                      Assert-C0Time
+                      Assert-C0Predicate ($dataCalls-lt64 -and $Stream.Position-eq$done) 'term-read-cap'
+                      [int]$request=[Math]::Min(65536,$Extent-$done)
+                      [int]$read=$Stream.Read($body,$done,$request)
+                      $dataCalls+=1
+                      Assert-C0Predicate ($read-gt0 -and $read-le$request) 'term-progress'
+                      $done+=$read
+                  }
+                  Assert-C0Time
+                  Assert-C0Predicate ($done-eq$Extent -and $Stream.Position-eq$Extent -and
+                      $Stream.Read($probe,0,1)-eq0 -and $Stream.Length-eq$Extent -and
+                      $Stream.Position-eq$Extent) 'term-eof'
+                  $digestBytes=[Security.Cryptography.SHA256]::HashData($body)
+                  Assert-C0Predicate ($digestBytes.Length-eq32 -and
+                      [Convert]::ToHexString($digestBytes).ToLowerInvariant()-ceq$ExpectedDigest) 'term-digest'
+                  Assert-C0Time
+                  return $dataCalls
+              }finally{
+                  if($null-ne$body){[Array]::Clear($body,0,$body.Length)}
+                  if($null-ne$probe){[Array]::Clear($probe,0,$probe.Length)}
+                  if($null-ne$digestBytes){[Array]::Clear($digestBytes,0,$digestBytes.Length)}
+              }
+          }
+          function Assert-C0R3HeldMark([IO.FileStream]$Stream,
+              [Microsoft.Win32.SafeHandles.SafeFileHandle]$Handle,$NamedMark) {
+              Assert-C0Time
+              Assert-C0Predicate ($null-ne$Stream -and $null-ne$Handle -and !$Handle.IsClosed -and
+                  !$Handle.IsInvalid -and [object]::ReferenceEquals($Stream.SafeFileHandle,$Handle) -and
+                  $Stream.CanRead -and $Stream.CanSeek -and !$Stream.CanWrite) 'term-held-shape'
+              Assert-C0Predicate ($NamedMark.owner-ceq'SYSTEM' -and !$NamedMark.aclProtected -and
+                  $NamedMark.rawAceCount-eq5 -and $NamedMark.blockedCount-eq0 -and
+                  $NamedMark.attributes-eq32 -and $NamedMark.bytes-cin@(1095L,210587L) -and
+                  [IO.RandomAccess]::GetLength($Handle)-eq$NamedMark.bytes -and
+                  $Stream.Length-eq$NamedMark.bytes -and [int][IO.File]::GetAttributes($Handle)-eq$NamedMark.attributes -and
+                  [IO.File]::GetCreationTimeUtc($Handle).Ticks-eq$NamedMark.creation -and
+                  [IO.File]::GetLastWriteTimeUtc($Handle).Ticks-eq$NamedMark.modified) 'term-held-metadata'
+              $acl=[IO.FileSystemAclExtensions]::GetAccessControl($Stream)
+              $aclBody=$acl.GetSecurityDescriptorBinaryForm()
+              $digestBytes=$null
+              try{
+                  Assert-C0Predicate ($aclBody.Length-ge1 -and $aclBody.Length-le65536 -and
+                      $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value-ceq$trusted[0] -and
+                      !$acl.AreAccessRulesProtected) 'term-held-acl-shape'
+                  $digestBytes=[Security.Cryptography.SHA256]::HashData($aclBody)
+                  Assert-C0Predicate ($digestBytes.Length-eq32 -and
+                      [Convert]::ToHexString($digestBytes).ToLowerInvariant()-ceq$NamedMark.aclSha256) 'term-held-acl'
+              }finally{
+                  [Array]::Clear($aclBody,0,$aclBody.Length)
+                  if($null-ne$digestBytes){[Array]::Clear($digestBytes,0,$digestBytes.Length)}
+              }
+              Assert-C0Predicate (!$Handle.IsClosed -and !$Handle.IsInvalid -and
+                  [int][IO.File]::GetAttributes($Handle)-eq$NamedMark.attributes -and
+                  [IO.RandomAccess]::GetLength($Handle)-eq$NamedMark.bytes -and
+                  [IO.File]::GetCreationTimeUtc($Handle).Ticks-eq$NamedMark.creation -and
+                  [IO.File]::GetLastWriteTimeUtc($Handle).Ticks-eq$NamedMark.modified) 'term-held-repeat'
+              Assert-C0Time
+          }
+          function Assert-C0R3AncestorRepeat([string[]]$Names,[object[]]$Prior) {
+              Assert-C0Predicate ($Names.Count-eq4 -and $Prior.Count-eq4) 'term-ancestor-count'
+              for($depth=0;$depth-lt4;++$depth){
+                  Assert-C0Predicate (Test-C0R2MarkEqual $Prior[$depth] (Get-C0R2Mark $Names[$depth] $true $depth -1)) 'term-ancestor-repeat'
+              }
+          }
+          function Assert-C0R3FixtureRefusal([IO.Stream]$Stream,[int]$Extent,[string]$Digest,[string]$Reason) {
+              $priorPredicate=$script:predicate
+              $matched=$false
+              try{
+                  $null=Read-C0R3TermDigest $Stream $Extent $Digest
+              }catch{
+                  $matched=$script:predicate-ceq$Reason
+              }finally{
+                  $script:predicate=$priorPredicate
+              }
+              Assert-C0Predicate $matched 'term-pure-refusal'
+          }
+          function Invoke-C0R3TermFixture {
+              $specs=@(
+                  @{extent=1095;digest='9be90ec969ea2172fc7a59dddbf808760dc69a42e5eaab5f21a4e1ef52c95b86';calls=1},
+                  @{extent=210587;digest='3274117750a4f7f2f337f57d669342e1dec399633ca8a04af49d5f5ed39c30a2';calls=4}
+              )
+              [int]$positive=0
+              [int]$negative=0
+              foreach($spec in $specs){
+                  $synthetic=[byte[]]::new($spec.extent)
+                  for($i=0;$i-lt$synthetic.Length;++$i){$synthetic[$i]=[byte](($i*17+3)%251)}
+                  $memory=[IO.MemoryStream]::new($synthetic,$false)
+                  try{
+                      for($pass=0;$pass-lt2;++$pass){
+                          $calls=Read-C0R3TermDigest $memory $spec.extent $spec.digest
+                          Assert-C0Predicate ($calls-is[int] -and $calls-eq$spec.calls) 'term-pure-positive'
+                          $positive+=1
+                      }
+                      if($spec.extent-eq1095){
+                          Assert-C0R3FixtureRefusal $memory 210587 $specs[1].digest 'term-length'
+                          Assert-C0R3FixtureRefusal $memory 1094 $spec.digest 'term-stream-shape'
+                          Assert-C0R3FixtureRefusal $memory $spec.extent ($spec.digest.ToUpperInvariant()) 'term-digest-format'
+                          Assert-C0R3FixtureRefusal $memory $spec.extent ('0'*64) 'term-digest'
+                          $negative+=4
+                      }else{
+                          Assert-C0R3FixtureRefusal $memory 1095 $specs[0].digest 'term-length'
+                          Assert-C0R3FixtureRefusal $memory $spec.extent ('f'*63) 'term-digest-format'
+                          $negative+=2
+                      }
+                  }finally{
+                      $memory.Dispose()
+                      [Array]::Clear($synthetic,0,$synthetic.Length)
+                  }
+              }
+              Assert-C0Predicate ($positive-eq4 -and $negative-eq6) 'term-pure-count'
+              return 'FLITZ_ROSLYN_C0_R3_PURE pass=4 refused=6 stream=MEMORY stock=NO body=NO compiler=NO'
+          }
           function Format-C0Number([long]$value) {
               return $value.ToString([Globalization.CultureInfo]::InvariantCulture)
           }
@@ -302,11 +442,17 @@ jobs:
                   [string]::Equals([Environment]::ProcessPath,$root+'\pwsh.exe',[StringComparison]::OrdinalIgnoreCase) -and
                   [string]::Equals([System.Management.Automation.PSObject].Assembly.Location,
                       $root+'\System.Management.Automation.dll',[StringComparison]::OrdinalIgnoreCase)) 'nominal-host-path'
+              $phase='runtime'
+              Assert-C0Predicate ([Environment]::Version.Major-eq10 -and [Environment]::Version.Minor-eq0 -and
+                  [Environment]::Version.Build-eq16 -and [Environment]::Version.Revision-eq-1) 'term-runtime'
               $phase='volume'
               $c=[IO.DriveInfo]::new('C:\')
               Assert-C0Predicate ($c.IsReady -and $c.DriveType -eq [IO.DriveType]::Fixed -and
                   $c.DriveFormat -cin @('NTFS','ReFS')) 'fixed-volume'
-              # Only existing fixed named metadata. No file stream or stock body.
+              $phase='term-pure'
+              $termPure=Invoke-C0R3TermFixture
+              Assert-C0Predicate ($termPure-ceq'FLITZ_ROSLYN_C0_R3_PURE pass=4 refused=6 stream=MEMORY stock=NO body=NO compiler=NO') 'term-pure-result'
+              # Only existing fixed named metadata in this phase. No stock body.
               $phase='roster'
               $roles=@(
                   @{ordinal=0;kind='IMPLEMENTATION_OR_HOST_NOMINAL';relative='pwsh.exe';required=$true},
@@ -475,12 +621,136 @@ jobs:
                   ' signature=UNASSESSED rights=UNASSESSED body=NO compiler=NO loader=NO successor=NO')
               Assert-C0Predicate ($lines.Count-eq53) 'metadata-output-count'
               foreach($line in $lines){Assert-C0Predicate ($line.Length-ge1 -and $line.Length-le512 -and $line-cmatch'\A[ -~]+\z') 'metadata-output-line'}
+              # Join the complete *named metadata* roster to the exact prior hosted
+              # receipt before admitting only the two registered public terms bodies.
+              # The fixed trusted stock ancestor premise is mandatory; neither named nor
+              # managed held marks prove no-follow native open, file ID, hardlinks or
+              # absence of a privileged writer. This actor never authorizes a compiler.
+              $phase='term-measured-roster'
+              [long[]]$expectedExtents=@(
+                  301344L,157496L,99694L,790L,19674936L,1656616L,8132432L,18540368L,
+                  379688L,378704L,4614440L,2096424L,16033616L,44840L,296744L,976720L,
+                  1156904L,161576L,15144L,15184L,15656L,861992L,15656L,112424L,
+                  2549544L,15656L,169768L,1095L,210587L,862544L,55120L,26408L,
+                  15184L,27944L,17704L,101200L,57128L,15656L,15656L,15144L,
+                  163152L,17192L,16168L,33576L,15656L,55632L,100648L
+              )
+              Assert-C0Predicate ($c.DriveFormat-ceq'NTFS' -and $present-eq47 -and $missing-eq0 -and
+                  $total-eq80297750L -and $expectedExtents.Count-eq47 -and $refState-ceq'PRESENT' -and
+                  $refMark.owner-ceq'SYSTEM' -and !$refMark.aclProtected -and
+                  $refMark.rawAceCount-eq13 -and $refMark.blockedCount-eq1) 'term-measured-roster'
+              for($i=0;$i-lt47;++$i){
+                  $ordinal=$i
+                  $depthNow=if($i-lt29){4}else{5}
+                  $m=$roleRows[$i].mark
+                  Assert-C0Predicate ($roleRows[$i].state-ceq'PRESENT' -and $null-ne$m -and
+                      $m.bytes-eq$expectedExtents[$i] -and $m.attributes-eq32 -and
+                      $m.owner-ceq'SYSTEM' -and !$m.aclProtected -and $m.rawAceCount-eq5 -and
+                      $m.blockedCount-eq0) 'term-measured-role'
+              }
+              $termSpecs=@(
+                  @{ordinal=27;relative='LICENSE.txt';extent=1095;digest='296604f12546653ed97726dc5fc2f3945d4cca1f07abd2589f531647177b06fc'},
+                  @{ordinal=28;relative='ThirdPartyNotices.txt';extent=210587;digest='5a2d792aa9dae45da7579398ca08c0fbb47d78c563cce492e311b9d5eb9a2142'}
+              )
+              Assert-C0Predicate ($termSpecs.Count-eq2) 'term-spec-count'
+              foreach($spec in $termSpecs){
+                  $ordinal=$spec.ordinal
+                  $depthNow=4
+                  $phase='term-pre'
+                  Assert-C0Predicate ($ordinal-eq(27+$script:termCompleted) -and
+                      $roles[$ordinal].kind-ceq'TERMS_METADATA_ONLY' -and
+                      $roles[$ordinal].relative-ceq$spec.relative -and
+                      $roleRows[$ordinal].mark.bytes-eq$spec.extent -and
+                      $rolePaths[$ordinal]-ceq($root+'\'+$spec.relative) -and
+                      !$script:termUnknown) 'term-spec-order'
+                  $termPath=$rolePaths[$ordinal]
+                  $priorMark=$roleRows[$ordinal].mark
+                  Assert-C0R3AncestorRepeat $ancestors $ancestorRows
+                  Assert-C0Predicate (Test-C0R2MarkEqual $priorMark (Get-C0R2Mark $termPath $false 4 $ordinal)) 'term-pre-named'
+                  $stream=$null
+                  $borrowedHandle=$null
+                  try{
+                      $phase='term-open'
+                      $script:termUnknown=$true
+                      $script:termOpenAttempts+=1
+                      # The only two stock body opens, sequential and read/share-read.
+                      # Public FileStream follows a name; no native no-follow/FileId claim.
+                      $stream=[IO.FileStream]::new($termPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,
+                          [IO.FileShare]::Read,1,[IO.FileOptions]::None)
+                      $borrowedHandle=$stream.SafeFileHandle
+                      Assert-C0Predicate ($null-ne$stream -and $null-ne$borrowedHandle -and
+                          !$borrowedHandle.IsClosed -and !$borrowedHandle.IsInvalid -and
+                          $stream.CanRead -and $stream.CanSeek -and !$stream.CanWrite) 'term-open-shape'
+                      $script:termOpened+=1
+                      $script:termUnknown=$false
+                      for($pass=0;$pass-lt2;++$pass){
+                          $phase='term-held'
+                          Assert-C0R3AncestorRepeat $ancestors $ancestorRows
+                          Assert-C0Predicate (Test-C0R2MarkEqual $priorMark (Get-C0R2Mark $termPath $false 4 $ordinal)) 'term-held-named-before'
+                          Assert-C0R3HeldMark $stream $borrowedHandle $priorMark
+                          $phase='term-read'
+                          $script:termPassAttempts+=1
+                          $calls=Read-C0R3TermDigest $stream $spec.extent $spec.digest
+                          Assert-C0Predicate ($calls-is[int] -and $calls-ge1 -and $calls-le64) 'term-read-count'
+                          $script:termDataCalls+=$calls
+                          $script:termDigestMatches+=1
+                          $phase='term-held-repeat'
+                          Assert-C0R3HeldMark $stream $borrowedHandle $priorMark
+                          Assert-C0Predicate (Test-C0R2MarkEqual $priorMark (Get-C0R2Mark $termPath $false 4 $ordinal)) 'term-held-named-after'
+                          Assert-C0R3AncestorRepeat $ancestors $ancestorRows
+                          $script:termPassComplete+=1
+                      }
+                  }finally{
+                      # A returned owner with known managed state gets exactly one Dispose.
+                      # If acquisition or disposal is unknown, no later open/close/retry.
+                      if($null-ne$stream -and !$script:termUnknown){
+                          $priorPhase=$phase
+                          $phase='term-managed-dispose'
+                          $script:termUnknown=$true
+                          $script:termDisposeAttempts+=1
+                          try{
+                              $stream.Dispose()
+                              Assert-C0Predicate ($borrowedHandle.IsClosed) 'term-dispose-state'
+                          }catch{
+                              $script:predicate='term-managed-dispose'
+                              throw
+                          }
+                          $script:termDisposed+=1
+                          $script:termUnknown=$false
+                          $phase=$priorPhase
+                      }
+                  }
+                  $phase='term-post'
+                  Assert-C0Predicate (!$script:termUnknown -and $script:termDisposed-eq($script:termCompleted+1)) 'term-post-dispose'
+                  Assert-C0Predicate (Test-C0R2MarkEqual $priorMark (Get-C0R2Mark $termPath $false 4 $ordinal)) 'term-post-named'
+                  Assert-C0R3AncestorRepeat $ancestors $ancestorRows
+                  $script:termCompleted+=1
+              }
+              $phase='term-final'
+              Assert-C0Predicate ($script:termCompleted-eq2 -and $script:termOpenAttempts-eq2 -and
+                  $script:termOpened-eq2 -and $script:termPassAttempts-eq4 -and
+                  $script:termDigestMatches-eq4 -and $script:termPassComplete-eq4 -and
+                  $script:termDisposeAttempts-eq2 -and $script:termDisposed-eq2 -and
+                  !$script:termUnknown -and $script:termDataCalls-ge10 -and $script:termDataCalls-le256) 'term-final-count'
+              $lines.Add($termPure)
+              $lines.Add('FLITZ_ROSLYN_C0_R3_TERMS_MATCHED terms=2 bytes=211682 completeRead=4 repeatedBytes=423364'+
+                  ' digestMatch=4 eof=4 heldNamedAclJoin=YES dataCalls='+(Format-C0Number $script:termDataCalls)+
+                  ' managedDispose=2 managedClosed=2 nativeClose=UNASSESSED fileId=UNASSESSED hardlinks=UNASSESSED'+
+                  ' noFollow=UNASSESSED effectiveAccess=NO packageRights=UNASSESSED stockOtherBody=0'+
+                  ' compiler=NO loader=NO successor=NO')
+              Assert-C0Predicate ($lines.Count-eq55) 'term-output-count'
+              foreach($line in $lines){Assert-C0Predicate ($line.Length-ge1 -and $line.Length-le512 -and $line-cmatch'\A[ -~]+\z') 'term-output-line'}
+              $phase='receipt';$ordinal=-1;$depthNow=-1
               $script:chainOutput=$lines.ToArray()
               $script:chainComplete=$true
-              Assert-C0Predicate $false 'metadata-roster-observed'
+              Assert-C0Predicate $false 'terms-matched'
           }catch{
               $result='FLITZ_ROSLYN_C0 HOLD phase='+$phase+' ordinal='+(Format-C0Number $ordinal)+
-                  ' depth='+(Format-C0Number $depthNow)+' predicate='+$script:predicate+' body=NO compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
+                  ' depth='+(Format-C0Number $depthNow)+' predicate='+$script:predicate+
+                  ' termOpenAttempts='+(Format-C0Number $script:termOpenAttempts)+' termOpened='+(Format-C0Number $script:termOpened)+
+                  ' termPassAttempts='+(Format-C0Number $script:termPassAttempts)+' termMatches='+(Format-C0Number $script:termDigestMatches)+
+                  ' managedDispose='+(Format-C0Number $script:termDisposed)+' custodyUnknown='+[int]$script:termUnknown+
+                  ' stockOtherBody=0 compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
           }finally{
               try{
                   if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
@@ -489,11 +759,14 @@ jobs:
                   $script:chainComplete=$false
                   $script:chainOutput=$null
                   $result='FLITZ_ROSLYN_C0 HOLD phase=restore ordinal=-1 depth=-1 predicate=autoload-restore'+
-                      ' body=NO compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
+                      ' termOpenAttempts='+(Format-C0Number $script:termOpenAttempts)+' termOpened='+(Format-C0Number $script:termOpened)+
+                      ' termPassAttempts='+(Format-C0Number $script:termPassAttempts)+' termMatches='+(Format-C0Number $script:termDigestMatches)+
+                      ' managedDispose='+(Format-C0Number $script:termDisposed)+' custodyUnknown='+[int]$script:termUnknown+
+                      ' stockOtherBody=0 compiler=NO candidateAssemblyLoad=NO download=NO successor=NO'
               }
           }
-          if($script:chainComplete -and $script:predicate -ceq 'metadata-roster-observed' -and
-              $null -ne $script:chainOutput -and $script:chainOutput.Count -eq 53){
+          if($script:chainComplete -and $script:predicate -ceq 'terms-matched' -and
+              $null -ne $script:chainOutput -and $script:chainOutput.Count -eq 55){
               foreach($line in $script:chainOutput){[Console]::WriteLine($line)}
           }
           [Console]::WriteLine($result)
