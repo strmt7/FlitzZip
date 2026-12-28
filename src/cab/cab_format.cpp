@@ -201,12 +201,12 @@ CabHeader read_cab_header(std::ifstream& input, std::uint64_t archive_size) {
 
 // Purpose: Validate one folder's CFDATA block extents before FDI decompression.
 // Inputs: `input` is seekable, `folder` identifies the block table, `header` supplies reserve sizes, and
-// `archive_limit` is the declared CAB size. Outputs: Returns normally when every declared data block is bounded by the
-// cabinet.
-void validate_cab_data_blocks(std::ifstream& input, const CabFolderRecord& folder, const CabHeader& header,
-                              std::uint64_t archive_limit, const ProgressCheckpoint& checkpoint) {
+// `archive_limit` is the declared CAB size. Outputs: Returns the bounded aggregate declared uncompressed folder extent.
+std::uint64_t validate_cab_data_blocks(std::ifstream& input, const CabFolderRecord& folder, const CabHeader& header,
+                                       std::uint64_t archive_limit, const ProgressCheckpoint& checkpoint) {
+    std::uint64_t uncompressed_bytes = 0;
     if (folder.data_block_count == 0U) {
-        return;
+        return uncompressed_bytes;
     }
 
     auto block_header_offset = static_cast<std::uint64_t>(folder.data_offset);
@@ -222,6 +222,9 @@ void validate_cab_data_blocks(std::ifstream& input, const CabFolderRecord& folde
         std::array<unsigned char, kCabDataBlockHeaderBytes> block{};
         read_exact(input, reinterpret_cast<char*>(block.data()), block.size(), "CAB data block header");
         const auto compressed_size = read_le16(block.data() + 4U);
+        const auto uncompressed_size = read_le16(block.data() + 6U);
+        uncompressed_bytes =
+            checked_add_cab_bytes(uncompressed_bytes, uncompressed_size, "CAB folder uncompressed extent overflow");
         const auto payload_start =
             checked_add_cab_bytes(header_end, header.data_reserve_bytes, "CAB data reserve overflow");
         const auto payload_end = checked_add_cab_bytes(payload_start, compressed_size, "CAB compressed data overflow");
@@ -231,14 +234,15 @@ void validate_cab_data_blocks(std::ifstream& input, const CabFolderRecord& folde
         seek_cab_offset(input, payload_end, "CAB next data block");
         block_header_offset = payload_end;
     }
+    return uncompressed_bytes;
 }
 
 // Purpose: Validate the CAB folder table before reading file records.
 // Inputs: `input` starts at the folder table. `block_headers` reads sparse data headers. `header` and `archive_limit`
 // bound both tables, and `checkpoint` may cancel.
-// Outputs: Returns normally when all folder and data block records are bounded and non-spanning.
-void scan_cab_folders(std::ifstream& input, std::ifstream& block_headers, const CabHeader& header,
-                      std::uint64_t archive_limit, const ProgressCheckpoint& checkpoint) {
+// Outputs: Returns one bounded declared uncompressed extent per folder, in table order.
+std::vector<std::uint64_t> scan_cab_folders(std::ifstream& input, std::ifstream& block_headers, const CabHeader& header,
+                                            std::uint64_t archive_limit, const ProgressCheckpoint& checkpoint) {
     const auto record_size =
         checked_add_cab_bytes(kCabFolderRecordBytes, header.folder_reserve_bytes, "CAB folder record overflow");
     const auto table_bytes = checked_mul_cab_bytes(header.folder_count, record_size, "CAB folder table overflow");
@@ -293,16 +297,24 @@ void scan_cab_folders(std::ifstream& input, std::ifstream& block_headers, const 
         }
     }
 
+    std::vector<std::uint64_t> folder_plain_bytes;
+    folder_plain_bytes.reserve(folders.size());
     for (const auto& folder : folders) {
-        validate_cab_data_blocks(block_headers, folder, header, archive_limit, checkpoint);
+        folder_plain_bytes.push_back(
+            validate_cab_data_blocks(block_headers, folder, header, archive_limit, checkpoint));
     }
+    return folder_plain_bytes;
 }
 
 // Purpose: Read and validate CAB file records.
-// Inputs: `input` is seekable, `header` is decoded metadata, and `archive_limit` is the declared cabinet size.
+// Inputs: `input` is seekable, `header` is decoded metadata, `folder_plain_bytes` bounds member ranges,
+// and `archive_limit` is the declared cabinet size.
 // Outputs: Returns validated entry metadata and total uncompressed bytes.
 CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::uint64_t archive_limit,
-                           const ProgressCheckpoint& checkpoint) {
+                           const std::vector<std::uint64_t>& folder_plain_bytes, const ProgressCheckpoint& checkpoint) {
+    if (folder_plain_bytes.size() != header.folder_count) {
+        throw ArchiveError("CAB folder extent roster is inconsistent");
+    }
     if (header.coff_files < kCabFixedHeaderBytes || header.coff_files >= archive_limit) {
         throw ArchiveError("CAB file table offset is outside the cabinet");
     }
@@ -310,6 +322,7 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
 
     CabMetadata result;
     std::vector<ArchivePathValidationEntry> validation_entries;
+    bool folder_range_invalid = false;
     auto file_offset = static_cast<std::uint64_t>(header.coff_files);
     for (std::uint16_t index = 0; index < header.file_count; ++index) {
         invoke_archive_checkpoint(checkpoint);
@@ -331,6 +344,11 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
         if (folder_offset > std::numeric_limits<std::uint32_t>::max() - file_size) {
             throw ArchiveError("CAB file folder offset overflows");
         }
+        // Keep the existing aggregate resource-limit diagnostic precedence.
+        // Never subtract a start beyond the declared folder extent.
+        const auto folder_extent = folder_plain_bytes[folder_index];
+        folder_range_invalid =
+            folder_range_invalid || folder_offset > folder_extent || file_size > folder_extent - folder_offset;
 
         const auto encoding = cab_entry_path_encoding(read_le16(file.data() + 14U));
         file_offset += file.size();
@@ -357,6 +375,9 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
         if (result.total_file_bytes > kMaxCabTotalFileBytes) {
             throw ArchiveError("CAB uncompressed payload exceeds FlitzZip resource limit");
         }
+    }
+    if (folder_range_invalid) {
+        throw ArchiveError("CAB file range exceeds declared folder uncompressed extent");
     }
     invoke_archive_checkpoint(checkpoint);
     validate_archive_path_set(validation_entries);
@@ -404,8 +425,8 @@ CabMetadata scan_cab_metadata(const std::filesystem::path& archive_path, const P
     if (configure_open_stream) {
         block_headers.rdbuf()->pubsetbuf(nullptr, 0);
     }
-    scan_cab_folders(input, block_headers, header, archive_limit, checkpoint);
-    return scan_cab_files(input, header, archive_limit, checkpoint);
+    const auto folder_plain_bytes = scan_cab_folders(input, block_headers, header, archive_limit, checkpoint);
+    return scan_cab_files(input, header, archive_limit, folder_plain_bytes, checkpoint);
 }
 
 }  // namespace flitzzip

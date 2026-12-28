@@ -824,6 +824,86 @@ TEST_CASE(cab_binary_metadata_failure_matrix_preserves_destination) {
     REQUIRE_EQ(read_text_file(output / "file.txt"), "cab payload");
 }
 
+// Purpose: Refuse members outside their declared folder without decoding or publishing payload data.
+// Inputs: A two-block stored folder, an empty file at its exact end, and four bounded metadata mutations.
+// Outputs: Exact valid ranges remain admitted; impossible ranges preserve the destination before FDI.
+TEST_CASE(cab_declared_file_ranges_stay_within_folder_extent) {
+    const auto root = test_temp_dir("cab-folder-extent");
+    const auto archive = root / "bounded.cab";
+#ifdef _WIN32
+    const auto destination = root / "out";
+#endif
+    const std::vector<CabFixtureEntry> entries{{.name = "file.txt", .payload = std::string(32769U, 'a')},
+                                               {.name = "empty.txt", .payload = ""}};
+    write_uncompressed_cab(archive, entries);
+    const auto original = read_binary_file(archive);
+    const auto first = kCabHeaderBytes + kCabFolderBytes;
+    const auto second = first + kCabFileRecordBytes + entries.front().name.size() + 1U;
+    const auto final_block = cab_data_header_offset(entries) + kCabDataHeaderBytes + 32768U;
+    const auto require_valid = [&] {
+        const auto metadata = flitzzip::scan_cab_metadata(archive);
+        REQUIRE_EQ(metadata.entries.size(), 2U);
+        REQUIRE_EQ(metadata.entries[0].size, 32769U);
+        REQUIRE_EQ(metadata.entries[1].size, 0U);
+        REQUIRE_EQ(metadata.total_file_bytes, 32769U);
+        const auto inventory = flitzzip::inspect_cab(archive);
+        REQUIRE_EQ(inventory.members.size(), 2U);
+        REQUIRE_EQ(inventory.declared_output_bytes, 32769U);
+    };
+    require_valid();
+    struct Mutation {
+        std::size_t offset;
+        std::size_t width;
+        std::uint32_t value;
+    };
+    const Mutation mutations[] = {
+        {first, 4U, 32770U},
+        {first + 4U, 4U, 1U},
+        {second + 4U, 4U, 32770U},
+        {final_block + 6U, 2U, 0U},
+    };
+    constexpr std::string_view diagnostic = "CAB file range exceeds declared folder uncompressed extent";
+    for (const auto& mutation : mutations) {
+        auto changed = original;
+        set_cab_field(changed, mutation.offset, mutation.width, mutation.value);
+        write_binary_file(archive, changed);
+        for (const bool inspect : {false, true}) {
+            bool refused = false;
+            try {
+                if (inspect) {
+                    static_cast<void>(flitzzip::inspect_cab(archive));
+                } else {
+                    static_cast<void>(flitzzip::scan_cab_metadata(archive));
+                }
+            } catch (const flitzzip::ArchiveError& error) {
+                REQUIRE_EQ(std::string_view(error.what()), diagnostic);
+                refused = true;
+            }
+            REQUIRE_TRUE(refused);
+        }
+#ifdef _WIN32
+        bool verify_refused = false;
+        try {
+            static_cast<void>(flitzzip::verify_cab(archive));
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_EQ(std::string_view(error.what()), diagnostic);
+            verify_refused = true;
+        }
+        REQUIRE_TRUE(verify_refused);
+        require_cab_admission_rejected(archive, destination, diagnostic);
+#endif
+    }
+    write_binary_file(archive, original);
+    require_valid();
+#ifdef _WIN32
+    const auto stats = flitzzip::extract_cab(archive, destination, true);
+    REQUIRE_EQ(stats.entries, 2U);
+    REQUIRE_EQ(stats.output_bytes, 32769U);
+    REQUIRE_EQ(read_text_file(destination / "file.txt"), entries.front().payload);
+    REQUIRE_EQ(std::filesystem::file_size(destination / "empty.txt"), 0U);
+#endif
+}
+
 // Purpose: Reject every strict prefix of a complete CAB before invoking extraction callbacks.
 // Inputs: A small independently framed cabinet, including its header, table and data block.
 // Outputs: No prefix is accepted or changes an existing file; complete bytes retain exact readback.
@@ -1163,8 +1243,8 @@ TEST_CASE(cab_callback_failures_preserve_types_cleanup_and_reuse) {
 }
 
 // Purpose: Enforce the total declared CAB output bound without allocating or decoding the claimed payload.
-// Inputs: Independently framed file records whose sizes total exactly 64 GiB, then one byte more.
-// Outputs: The metadata boundary is exact; excess declarations preserve destination bytes and ordinary reuse works.
+// Inputs: Independently framed impossible file records totaling exactly 64 GiB, then one byte more.
+// Outputs: Exact-cap declarations still require valid folder ranges; excess reports the aggregate limit first.
 TEST_CASE(cab_declared_output_limit_is_exact_and_precedes_decompression) {
     const auto root = test_temp_dir("cab-declared-output-limit");
     const auto archive = root / "declared.cab";
@@ -1180,10 +1260,8 @@ TEST_CASE(cab_declared_output_limit_is_exact_and_precedes_decompression) {
             file_record += kCabFileRecordBytes + entries[index].name.size() + 1U;
     }
     write_binary_file(archive, bytes);
-    // Only scan declarations: these records deliberately do not contain 64 GiB of actual file data.
-    const auto metadata = flitzzip::scan_cab_metadata(archive);
-    REQUIRE_EQ(metadata.entries.size(), 17U);
-    REQUIRE_EQ(metadata.total_file_bytes, 64ULL * 1024ULL * 1024ULL * 1024ULL);
+    // The total limit does not authorize file ranges outside the empty folder.
+    require_cab_admission_rejected(archive, root / "out", "file range exceeds declared folder");
     set_cab_field(bytes, file_record, 4U, 17U);
     write_binary_file(archive, bytes);
     require_cab_admission_rejected(archive, root / "out", "uncompressed payload exceeds");
