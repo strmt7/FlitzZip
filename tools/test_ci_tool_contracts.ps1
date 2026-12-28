@@ -22,6 +22,17 @@ function Assert-CiContractPlan {
 }
 
 Assert-CiContractPlan -Path 'tools/cocoindex_agent_search.py' -Required @('agent-context-contracts')
+foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_raw_core.hpp',
+        'clean_product/flzip_raw_core.cpp', 'clean_product/flzip_raw_contract.cpp',
+        'clean_product/README.md', 'tools/test_clean_raw_seed_contract.py')) {
+    Assert-CiContractPlan -Path $cleanPath -Required @('clean-raw-seed-contracts')
+    $cleanJson = @(& $runner -ChangedPath $cleanPath -PlanOnly) -join [Environment]::NewLine
+    $cleanCommands = @(ConvertFrom-Json -InputObject $cleanJson)
+    if ('installer-authoring-contracts' -cin @($cleanCommands.id) -or
+        'msi-version-contracts' -cin @($cleanCommands.id)) {
+        throw "Clean source admitted legacy installer work: $cleanPath"
+    }
+}
 Assert-CiContractPlan -Path 'tools/package.ps1' -Required @('package-runtime-contracts', 'native-ci-contracts')
 Assert-CiContractPlan -Path 'tools/future_native_input.ps1' -Required @('native-ci-contracts')
 Assert-CiContractPlan -Path 'resources/settings/settings-v4.schema.json' -Required @('settings-evolution-contracts')
@@ -169,7 +180,13 @@ try {
             @{ Path = 'tools/cmake-toolchain.sha256'; Selected = 'true' },
             @{ Path = '.github/workflows/component-contracts.yml'; Selected = 'true' },
             @{ Path = 'src/core/checksum.cpp'; Selected = 'false' },
-            @{ Path = 'tools/test_package_runtime.ps1'; Selected = 'false' })) {
+            @{ Path = 'tools/test_package_runtime.ps1'; Selected = 'false' },
+            @{ Path = 'clean_product/CMakeLists.txt'; Selected = 'false' },
+            @{ Path = 'clean_product/flzip_raw_core.hpp'; Selected = 'false' },
+            @{ Path = 'clean_product/flzip_raw_core.cpp'; Selected = 'false' },
+            @{ Path = 'clean_product/flzip_raw_contract.cpp'; Selected = 'false' },
+            @{ Path = 'clean_product/README.md'; Selected = 'false' },
+            @{ Path = 'tools/test_clean_raw_seed_contract.py'; Selected = 'false' })) {
         [IO.File]::WriteAllText($output, '')
         $null = & $runner -ChangedPath $case.Path -PlanOnly -GitHubOutput $output
         $signal = @(Get-Content -LiteralPath $output | Where-Object { $_ -like 'installer_lifecycle=*' })

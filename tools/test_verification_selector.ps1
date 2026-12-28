@@ -58,6 +58,12 @@ function Test-OwnedWorkflowPathFilter {
     foreach ($line in ($filter.Groups['paths'].Value -split '\r?\n')) {
         if (-not $line) { continue }
         $glob = $line.Substring(8)
+        # Admit this exact trigger-only ASCII case roster, not generic bracket syntax.
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]/**'") {
+            if ($Path -cmatch '^([cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT])/') { return $true }
+            continue
+        }
         Assert-Selector ($glob -notmatch '[!\[\]?]') "fixture reader supports only owned positive literal/star globs: $Workflow"
         if ($Path -clike $glob) { return $true }
     }
@@ -106,6 +112,48 @@ foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $commercePath) "Commerce role must trigger offline contracts: $commercePath"
     $commerceCommand = @($commercePlan.requiredLocalCommands | Where-Object id -CEQ 'unit-tests')
     Assert-Selector ($commerceCommand.Count -eq 1 -and 'tools/test.ps1' -in $commerceCommand[0].arguments) "Commerce CTest must retain broad native execution: $commercePath"
+}
+# The exact independent clean seed is its own mandatory source contract.
+foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_raw_core.hpp',
+        'clean_product/flzip_raw_core.cpp', 'clean_product/flzip_raw_contract.cpp', 'clean_product/README.md')) {
+    $cleanPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanPath)
+    Assert-Selector (-not $cleanPlan.scope.requiresClassificationReview -and
+        $cleanPlan.scope.touchesCleanRawSeed -and $cleanPlan.scope.touchesLintSurface -and
+        $cleanPlan.scope.touchesSecurityBoundary) "Exact original clean source role: $cleanPath"
+    Assert-Selector (-not $cleanPlan.scope.touchesCpp -and -not $cleanPlan.scope.touchesNativeBuildInputs -and
+        -not $cleanPlan.scope.touchesProductionSource -and -not $cleanPlan.scope.touchesPackaging) "Clean source does not become legacy build input: $cleanPath"
+    foreach ($id in @('clean-raw-seed-contracts', 'language-lint', 'scanner-preflight', 'security-scan')) {
+        Assert-Selector (Test-RequiredCommand -Plan $cleanPlan -Id $id) "Clean source retains required contract: $cleanPath/$id"
+    }
+    foreach ($id in @('release-build', 'unit-tests', 'package-smoke', 'installer-authoring-contracts', 'msi-version-contracts')) {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $cleanPlan -Id $id)) "Clean-only must not admit legacy or MSI: $cleanPath/$id"
+    }
+    foreach ($workflow in @('component-contracts', 'security', 'lint')) {
+        Assert-Selector (Test-Workflow -Plan $cleanPlan -Name $workflow) "Clean role retains workflow: $cleanPath/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $cleanPath) "Clean role must trigger its mandatory source contracts: $cleanPath"
+}
+foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_raw_core.cpp')) {
+    $unknownClean = Get-FlitzZipVerificationScope -ChangedPath @($foreignClean)
+    Assert-Selector ($unknownClean.requiresClassificationReview -and
+        $foreignClean -cin $unknownClean.unknownPaths -and -not $unknownClean.touchesCleanRawSeed) "Unreviewed clean source stays HOLD: $foreignClean"
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreignClean) "Unknown clean source must trigger classification HOLD: $foreignClean"
+}
+$cleanExact = 'clean_product/flzip_raw_core.cpp'
+$cleanAlias = 'Clean_Product/flzip_raw_core.cpp'
+foreach ($first in @($cleanExact, $cleanAlias)) {
+    $second = if ($first -ceq $cleanExact) { $cleanAlias } else { $cleanExact }
+    $mixedClean = Get-FlitzZipVerificationScope -ChangedPath @($first, $second)
+    Assert-Selector ($mixedClean.pathCount -eq 2 -and $mixedClean.touchesCleanRawSeed -and
+        $mixedClean.requiresClassificationReview -and $cleanAlias -cin $mixedClean.unknownPaths) "Mixed exact and case alias stays HOLD in either order: $first"
+    $rejectedClean = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath @($first, $second) | Out-Null }
+    catch {
+        if ($_.Exception.Message -like '*Classify these changed paths*' -and
+            $_.Exception.Message.Contains($cleanAlias)) { $rejectedClean = $true }
+        else { throw }
+    }
+    Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"
 }
 $unknownInclude = Get-FlitzZipVerificationScope -ChangedPath @('include/foreign.hpp')
 Assert-Selector ($unknownInclude.requiresClassificationReview -and

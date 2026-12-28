@@ -2,6 +2,7 @@ $Script:FlitzZipVerificationRepoRoot = Split-Path -Parent $PSScriptRoot
 $Script:FlitzZipReviewEvidencePattern = '^docs/(?:(?:history/security/)?security-(?:nltk-ssrf-fixture|crawl4ai-public-(?:proxy|test))-review-[0-9-]+|security-reviews/[^/]+)\.md$'
 $Script:FlitzZipAgentToolPattern = '^tools/(?:(?:agent_context|test_agent_context|atomic_file|test_atomic_file|cocoindex_agent_search|test_cocoindex_agent_search)\.py|requirements/(?:requirements-)?cocoindex-code\.(?:in|txt))$'
 $Script:FlitzZipCommerceControlPattern = '^(include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy)\.hpp|tests/(?:store_entitlement_gate|store_feature_policy)_tests\.cpp|tests/commerce/CMakeLists\.txt)$'
+$Script:FlitzZipCleanRawSeedPattern = '^(?-i:clean_product/(?:CMakeLists\.txt|flzip_raw_core\.(?:hpp|cpp)|flzip_raw_contract\.cpp|README\.md))$'
 $Script:FlitzZipPrivateWheelPattern = '^tools/(?:flitz_semgrep_private_wheel_body_(?:child|parent)|(?:test_)?flitz_semgrep_private_wheel_(?:inventory|stock)|(?:test_)?flitz_private_held_source_loader)\.py$'
 . (Join-Path $PSScriptRoot 'local_resources.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
@@ -40,16 +41,23 @@ function Select-FlitzZipUniquePath {
     param([string[]]$Path)
 
     $set = New-Object "System.Collections.Generic.HashSet[string]" ([System.StringComparer]::OrdinalIgnoreCase)
+    # The reviewed clean namespace must not lose a foreign case variant before classification.
+    $cleanSet = New-Object "System.Collections.Generic.HashSet[string]" ([System.StringComparer]::Ordinal)
     foreach ($item in @($Path)) {
         if ([string]::IsNullOrWhiteSpace($item)) {
             continue
         }
         $relative = ConvertTo-FlitzZipRelativePath -Path $item
         if (-not [string]::IsNullOrWhiteSpace($relative)) {
-            [void]$set.Add($relative)
+            if ($relative -match '^(?i:clean_product)(?:/|$)') {
+                [void]$cleanSet.Add($relative)
+            } else {
+                [void]$set.Add($relative)
+            }
         }
     }
-    return @($set | Sort-Object)
+    $combined = @($set | ForEach-Object { $_ }) + @($cleanSet | ForEach-Object { $_ })
+    return @($combined | Sort-Object)
 }
 
 # Purpose: Resolve changed paths from explicit input or git diff state.
@@ -247,6 +255,7 @@ function Get-FlitzZipVerificationPathPolicy {
             '^docs/',
             '^src/',
             $Script:FlitzZipCommerceControlPattern,
+            $Script:FlitzZipCleanRawSeedPattern,
             '^tests/',
             '^fuzz/',
             '^tools/',
@@ -278,7 +287,8 @@ function Get-FlitzZipVerificationPathPolicy {
             '^(?!third_party/).*\.cmake$',
             '^cmake/',
             '^(src|tests|fuzz|tools)/.*\.(c|cc|cpp|h|hpp)$',
-            $Script:FlitzZipCommerceControlPattern
+            $Script:FlitzZipCommerceControlPattern,
+            $Script:FlitzZipCleanRawSeedPattern
         )
     }
 }
@@ -322,6 +332,7 @@ function Get-FlitzZipVerificationScope {
         '^tools/(bootstrap_rocm_sdk|test_bootstrap_rocm_sdk)\.py$',
         '^tools/(native_build_(provenance|receipt)|test_native_build_(provenance|receipt)|vendor_imports|test_vendor_imports)\.py$',
         '^tools/(c3_runtime_build_evidence|test_c3_runtime_build_evidence)\.py$',
+        '^tools/test_clean_raw_seed_contract\.py$',
         '^tools/(cli_outcome_contract|test_cli_outcome_contract)\.py$',
         '^tools/(lz4_git_source_receipt|test_lz4_git_source_receipt)\.py$',
         '^tools/(process_environment|test_process_environment)\.ps1$',
@@ -348,6 +359,7 @@ function Get-FlitzZipVerificationScope {
         '^\.agents/skills/'
     )
     $touchesCpp = Test-FlitzZipAnyPath -Path $paths -Pattern @('^(src|fuzz)/.*\.(cpp|hpp|c|h|rc)$', '^tests/(?!installer/).*\.(cpp|hpp|c|h|rc)$', '^CMakeLists\.txt$', '^cmake/', '^third_party/(?!upstream/)', $Script:FlitzZipCommerceControlPattern)
+    $touchesCleanRawSeed = Test-FlitzZipAnyPath -Path $paths -Pattern @($Script:FlitzZipCleanRawSeedPattern)
     $touchesNativeBuildInputs = Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^LICENSE$', '^LICENSES/AGPL-3\.0-historical-root\.txt$', '^tests/', '^resources/licenses/', $Script:FlitzZipCommerceControlPattern,
         '^tools/(build|compile_hip_object|hip_architecture|rocm_toolchain|process_environment|cmake_toolchain|build_parallelism|local_resources|version|generate_brand_logo_header|generate_license_notices_header)\.ps1$',
@@ -359,7 +371,7 @@ function Get-FlitzZipVerificationScope {
         '^src/(ar|arc|arj|base64|bzip2|cab|cpio|gzip|hqx|iso|lha|lzip|lzma|macbinary|rpm|sevenzip|tar|unix_compress|uue|wim|xar|xxe|xz|zip|zstd)/',
         '^src/core/(archive|archive_format|archive_index|archive_inspection|archive_input_range|archive_name_encoding|archive_stream_progress|file_manifest|file_publish|path_safety|pinned_archive_input|result|progress)\.'
     )
-    $touchesSecurityBoundary = $touchesArchiveParser -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
+    $touchesSecurityBoundary = $touchesArchiveParser -or $touchesCleanRawSeed -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^fuzz/',
         '^\.clusterfuzzlite/',
         '^tools/(flitzzip_verification\.psm1|(native_ci|ci_native_plan)\.ps1)$',
@@ -400,6 +412,7 @@ function Get-FlitzZipVerificationScope {
         touchesWorkflow = $touchesWorkflow
         touchesVerification = $touchesVerification
         touchesCpp = $touchesCpp
+        touchesCleanRawSeed = $touchesCleanRawSeed
         touchesNativeBuildInputs = $touchesNativeBuildInputs
         touchesProductionSource = $touchesProductionSource
         touchesArchiveParser = $touchesArchiveParser
@@ -632,6 +645,12 @@ function Get-FlitzZipLocalVerificationCommand {
 
     if ($scope.touchesLintSurface -or $scope.fullEscalationRequired) {
         Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "language-lint" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/lint.ps1", "-CppMode", "Changed", "-IncludeUntracked") -Reason "changed docs, workflow, script, CMake, or C/C++ surfaces require the fast language linter lane")
+    }
+    if ($scope.touchesCleanRawSeed -or $scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
+            '^tools/test_clean_raw_seed_contract\.py$',
+            '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|test_ci_tool_contracts\.ps1|lint\.ps1|test_lint_routing\.ps1)$',
+            '^\.github/workflows/component-contracts\.yml$'))) {
+        Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id 'clean-raw-seed-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_clean_raw_seed_contract') -Reason 'exact isolated original Raw source roster, standalone graph, and independent fixed wire contract; no legacy build or installer')
     }
     if ($touchesBenchmarkGraph -or $scope.fullEscalationRequired) {
         $benchmarkTests = @('-3', '-m', 'unittest', 'tools.test_benchmark_graph',

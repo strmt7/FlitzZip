@@ -6,6 +6,13 @@ on:
       - tools/**
       - cmake/**
       - CMakeLists.txt
+      - clean_product/CMakeLists.txt
+      - clean_product/flzip_raw_core.hpp
+      - clean_product/flzip_raw_core.cpp
+      - clean_product/flzip_raw_contract.cpp
+      - clean_product/README.md
+      - clean_product/**
+      - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]/**'
       - tests/zstd/**
       - tests/cmake/precompiled_headers/**
       - tests/cpp/**

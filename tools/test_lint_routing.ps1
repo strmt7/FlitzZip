@@ -45,7 +45,7 @@ $filePattern = @(Get-LintRoutingLiteral -Name 'FilePattern')
 $allPathspec = @(Get-LintRoutingLiteral -Name 'AllPathspec')
 $expected = @('CMakeLists.txt', 'cmake/WriteRuntimeIdentity.cmake',
     'tests/cmake/test_zstd_legacy_patch.cmake', 'tools/fixture.cmake',
-    'tests/fixture/CMakeLists.txt')
+    'tests/fixture/CMakeLists.txt', 'clean_product/CMakeLists.txt')
 $excluded = @('third_party/vendor/CMakeLists.txt', 'third_party/vendor/file.cmake', 'docs/guide.md')
 $selected = @(Get-LintTargetFile -ChangedPath ($expected + $excluded) `
     -AllPathspec $allPathspec -FilePattern $filePattern)
@@ -88,10 +88,44 @@ if (Test-LintToolchainChange -Path @('docs/release.md', 'tools/crawl4ai_tool.py'
 
 $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.cpp',
     'tools/fixtures/hip_coverage_probe.hip.cpp', 'tools/new_native_tool.hpp',
-    'include/flitz/commerce/store_entitlement_gate.hpp', 'include/flitz/commerce/store_feature_policy.hpp')
-$cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp', 'docs/example.md', 'include/foreign.hpp')))
+    'include/flitz/commerce/store_entitlement_gate.hpp', 'include/flitz/commerce/store_feature_policy.hpp',
+    'clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.cpp',
+    'clean_product/flzip_raw_contract.cpp')
+$cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
+    'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
+    'Clean_Product/flzip_raw_core.cpp', 'clean_product/README.md')))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
+}
+
+# Inspect the actual All-mode tracked roster; not a duplicate selector policy.
+$cppAssignment = $ast.Find({ param($node)
+    $node -is [Management.Automation.Language.AssignmentStatementAst] -and
+    $node.Left -is [Management.Automation.Language.VariableExpressionAst] -and
+    $node.Left.VariablePath.UserPath -eq 'allCppFiles'
+}, $true)
+if ($null -eq $cppAssignment) { throw 'All C++ lint routing was not found.' }
+$cppCall = $cppAssignment.Right.Find({ param($node)
+    $node -is [Management.Automation.Language.CommandAst] -and
+    $node.GetCommandName() -eq 'Get-TrackedLintFile'
+}, $true)
+if ($null -eq $cppCall) { throw 'All C++ tracked source routing was not found.' }
+$cppSpecs = @()
+$cppElements = $cppCall.CommandElements
+for ($index = 0; $index -lt $cppElements.Count - 1; ++$index) {
+    if ($cppElements[$index] -is [Management.Automation.Language.CommandParameterAst] -and
+        $cppElements[$index].ParameterName -eq 'Pathspec') {
+        $cppSpecs = @($cppElements[$index + 1].SafeGetValue())
+        break
+    }
+}
+$cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.cpp',
+    'clean_product/flzip_raw_contract.cpp')
+$allOwnedCpp = @(Select-FlitzZipCppLintFile -Path @(Get-TrackedLintFile -Pathspec $cppSpecs))
+foreach ($cleanPath in $cleanCpp) {
+    if ($cleanPath -cnotin $cppSpecs -or $cleanPath -cnotin $allOwnedCpp) {
+        throw "All-mode C++ lint omitted qualified clean source: $cleanPath"
+    }
 }
 
 # Exercise the production grammar gate with the parser error that analyzer lint
