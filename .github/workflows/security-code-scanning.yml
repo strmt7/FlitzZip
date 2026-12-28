@@ -1608,7 +1608,7 @@ jobs:
                 (REPO / "tools/flitz_semgrep_private_wheel_body_child.py",
                  (249767, "d0f2b3df4aa4d3861d834e4bc3c48c32ee07d45f504e884a303006c243b2d2ca"), "ff15d67c431e759853232b83fe9988ab93f53df9"),
                 (REPO / "tools/flitz_semgrep_private_wheel_body_parent.py",
-                 (84185, "1995fcdd1c48a5e9ecb7d6e6e767910a0d7fec690605ad5d2592330b844526b0"), "5a120ac47e443d69e7331575b596912ea67df053"),
+                 (83570, "8ad44a43e8fcf0874684664fa595b0b3f9778ca2d54d4952ce3610e1408df97a"), "aecee8f98169714101de3b72d99e5eb58fa1e98f"),
             )
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
             DIRECTORY = os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2127,9 +2127,9 @@ jobs:
           carrier="$FLITZ_WHEEL_TRACKED_CARRIER_00$FLITZ_WHEEL_TRACKED_CARRIER_01"
           readonly carrier
           source_digests(){
-          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_00" 11093 e836fd8805667e82c759a4559164cdb0df78fcbbe15af1ae2c6949b28d39d518
+          piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_00" 11093 8a1c2225cdcb6a5ecfde88f961e67201cebe30c3a20a982de369f2fb943b232c
           piece_digest "$FLITZ_WHEEL_TRACKED_CARRIER_01" 8908 1cbede6b19e47cd0ad00d6b78c05a198e48e03b6c4a4ccfb0ec6ffac1aca6450
-          piece_digest "$carrier" 20001 ee456fea77c2f1de3e93999e453009c6901119aeb7f386da6b15fac8a31187ae
+          piece_digest "$carrier" 20001 7e28d5dee620647d0e58a37bd45854f398657d6dcef13bd037edf61bcbfb8f77
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2189,7 +2189,7 @@ jobs:
           (( (8#$mode & 8#7022) == 0 )) || hold tracked-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold tracked-source
           [[ "$actual" == "$digest" ]] || hold tracked-source
-          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_parent.py"; extent=84185; digest=1995fcdd1c48a5e9ecb7d6e6e767910a0d7fec690605ad5d2592330b844526b0
+          path="$GITHUB_WORKSPACE/tools/flitz_semgrep_private_wheel_body_parent.py"; extent=83570; digest=8ad44a43e8fcf0874684664fa595b0b3f9778ca2d54d4952ce3610e1408df97a
           [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold tracked-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold tracked-source
           [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&

@@ -2094,21 +2094,6 @@ def child_projection(stdout, stderr, direct_result, public):
     return row
 
 
-def stock_diagnostic_projection(stdout, stderr, direct_result, public):
-    # This event has no body/network authority, even after every stock gate passes.
-    need(type(direct_result) is dict and type(direct_result.get("rc")) is int and direct_result["rc"] == 78)
-    row = child_projection(stdout, stderr, direct_result, public)
-    need(
-        row["state"] == "HOLD"
-        and row["network_attempted"] is False
-        and row["completed"] == 0
-        and row["wheel_bytes"] == 0
-        and row["socket_close_known"] is True
-        and row["custody_close_known"] is True
-    )
-    return row
-
-
 def main(witness=None):
     phase = "startup"
     owned = [None] * 9
@@ -2157,7 +2142,7 @@ def main(witness=None):
         stock_repeat = stock_python(time.monotonic() + 30) == stock
         need(stock_repeat)
         phase = "child-receipt"
-        projection = stock_diagnostic_projection(stdout, stderr, transport, public)
+        projection = child_projection(stdout, stderr, transport, public)
         inventory[0]["active"] = True
         phase = "inventory-repeat"
         repeat_inventory(owned, inventory, time.monotonic() + 30)

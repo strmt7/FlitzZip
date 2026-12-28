@@ -281,7 +281,6 @@ class CleanRawSeedContracts(unittest.TestCase):
             "9434c06b1db5db65bcfca96854e8daf96ade404297443492cb8e9a8252ebb30f",
         )
 
-
     def test_independent_fixed_existing_v3_wire(self):
         old = fixture()
         ordinary_v3 = bytearray(old)
