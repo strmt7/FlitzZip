@@ -962,8 +962,6 @@ jobs:
                 """No known independent descriptor/owner association."""
 
 
-
-
             CENSUS_FROZEN = sys.modules.get("_frozen_importlib")
             CENSUS_EXTERNAL = sys.modules.get("_frozen_importlib_external")
             need(type(CENSUS_FROZEN) is type(CENSUS_EXTERNAL) is type(sys)
@@ -1590,7 +1588,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (73462, "15312f9f177c26c2971fed138bcfa52d3ce644075c255ec2d32341757bfa4096")
+            SOURCE_PIN = (73460, "a4c8d2ebbf64b098632d9e9d3481c0d601a4e98135484940ec38a1bee71c4542")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-clang2318-stock-a-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2633,14 +2631,14 @@ jobs:
           readonly child parent
           source_digests(){
           piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_01" 19399 b7f6b8f0ace75b10257e4b58aa0b0a8d78610c771e4be31c8f3cc8bdae1c138c
-          piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_02" 19365 5643e7b749acd3ae827c24f7bd37f9e4453cd3f3b99624528e14940613540f7a
+          piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_02" 19363 be1d530e2e35e178ddded5de8849502f2e7384a3fef141f9f01b834a5807789e
           piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_03" 19358 e209405ede8761e19a2250053bb46402868446f30b7ed721a51bd6e6637c1b04
           piece_digest "$FLITZ_CLANG2318_STOCK_CHILD_04" 15340 177037613fdbd38d6982050fb33bf4156ca2ad42f10f5e64592f834196e523ba
-          piece_digest "$FLITZ_CLANG2318_STOCK_PARENT_01" 19372 1e4a163203fdeb21fa40880630513facb51e86d1e8c9bbc9a124fb690e21e457
+          piece_digest "$FLITZ_CLANG2318_STOCK_PARENT_01" 19372 5e450a614e46945546dc494faeaa1aa3cd09f4c125808ec4fdf3465793ff7bfc
           piece_digest "$FLITZ_CLANG2318_STOCK_PARENT_02" 19367 dbe6a632b06ff04c303999cf6994ab818bd99317ae4a39fb31dd5c5d9996136a
           piece_digest "$FLITZ_CLANG2318_STOCK_PARENT_03" 9231 359c53659c81fbba3f702acc736008eab84e3c735c3776f8b2af8652f24bc094
-          piece_digest "$child" 73462 15312f9f177c26c2971fed138bcfa52d3ce644075c255ec2d32341757bfa4096
-          piece_digest "$parent" 47970 e36969936bf7c0ce6806423a02686a5d8bf8d3dd068ddcc9c720fe87616f1c2d
+          piece_digest "$child" 73460 a4c8d2ebbf64b098632d9e9d3481c0d601a4e98135484940ec38a1bee71c4542
+          piece_digest "$parent" 47970 a46d2e9189ad8016932c52a6b8309340cb10bed64116dfba2308b6376fe7f525
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-clang2318-stock-a-XXXXXXXX") || hold private-stage
@@ -2657,9 +2655,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 73462 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 73460 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 15312f9f177c26c2971fed138bcfa52d3ce644075c255ec2d32341757bfa4096 ]] || hold private-source
+          [[ "$digest" == a4c8d2ebbf64b098632d9e9d3481c0d601a4e98135484940ec38a1bee71c4542 ]] || hold private-source
           }
           stage_source
           rc=0
