@@ -180,7 +180,8 @@ function Select-FlitzZipCppLintFile {
             $_ -cin @('include/flitz/commerce/store_entitlement_gate.hpp',
                 'include/flitz/commerce/store_feature_policy.hpp',
                 'clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.cpp',
-                'clean_product/flzip_raw_contract.cpp')
+                'clean_product/flzip_raw_contract.cpp', 'clean_product/flzip_raw_v3_fixture_restore.hpp',
+                'clean_product/flzip_raw_cross_contract.cpp')
         } | Sort-Object -Unique)
 }
 
@@ -289,7 +290,8 @@ try {
                 "include/flitz/commerce/store_entitlement_gate.hpp",
                 "include/flitz/commerce/store_feature_policy.hpp",
                 "clean_product/flzip_raw_core.hpp", "clean_product/flzip_raw_core.cpp",
-                "clean_product/flzip_raw_contract.cpp")) + $changedFiles
+                "clean_product/flzip_raw_contract.cpp", "clean_product/flzip_raw_v3_fixture_restore.hpp",
+                "clean_product/flzip_raw_cross_contract.cpp")) + $changedFiles
             Select-FlitzZipCppLintFile -Path $allCppFiles
         } else {
             Select-FlitzZipCppLintFile -Path $changedFiles

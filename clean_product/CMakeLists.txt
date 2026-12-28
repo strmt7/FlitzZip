@@ -23,9 +23,14 @@ target_include_directories(flitzzip_clean_raw_v1 PUBLIC
 add_executable(flitzzip_clean_raw_v1_contract flzip_raw_contract.cpp)
 target_link_libraries(flitzzip_clean_raw_v1_contract PRIVATE
   flitzzip_clean_raw_v1)
+add_executable(flitzzip_clean_raw_v3_cross_contract
+  flzip_raw_cross_contract.cpp flzip_raw_v3_fixture_restore.hpp)
+target_link_libraries(flitzzip_clean_raw_v3_cross_contract PRIVATE
+  flitzzip_clean_raw_v1)
 foreach(target IN ITEMS
     flitzzip_clean_raw_v1
-    flitzzip_clean_raw_v1_contract)
+    flitzzip_clean_raw_v1_contract
+    flitzzip_clean_raw_v3_cross_contract)
   set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /WX /permissive-)
@@ -37,3 +42,5 @@ foreach(target IN ITEMS
   endif()
 endforeach()
 add_test(NAME clean_raw_v1_contract COMMAND flitzzip_clean_raw_v1_contract)
+add_test(NAME clean_raw_v3_cross_contract
+  COMMAND flitzzip_clean_raw_v3_cross_contract --neutral)

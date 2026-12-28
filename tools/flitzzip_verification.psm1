@@ -2,7 +2,7 @@ $Script:FlitzZipVerificationRepoRoot = Split-Path -Parent $PSScriptRoot
 $Script:FlitzZipReviewEvidencePattern = '^docs/(?:(?:history/security/)?security-(?:nltk-ssrf-fixture|crawl4ai-public-(?:proxy|test))-review-[0-9-]+|security-reviews/[^/]+)\.md$'
 $Script:FlitzZipAgentToolPattern = '^tools/(?:(?:agent_context|test_agent_context|atomic_file|test_atomic_file|cocoindex_agent_search|test_cocoindex_agent_search)\.py|requirements/(?:requirements-)?cocoindex-code\.(?:in|txt))$'
 $Script:FlitzZipCommerceControlPattern = '^(include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy)\.hpp|tests/(?:store_entitlement_gate|store_feature_policy)_tests\.cpp|tests/commerce/CMakeLists\.txt)$'
-$Script:FlitzZipCleanRawSeedPattern = '^(?-i:clean_product/(?:CMakeLists\.txt|flzip_raw_core\.(?:hpp|cpp)|flzip_raw_contract\.cpp|README\.md))$'
+$Script:FlitzZipCleanRawSeedPattern = '^(?-i:clean_product/(?:CMakeLists\.txt|flzip_raw_core\.(?:hpp|cpp)|flzip_raw_contract\.cpp|flzip_raw_v3_fixture_restore\.hpp|flzip_raw_cross_contract\.cpp|README\.md))$'
 $Script:FlitzZipPrivateWheelPattern = '^tools/(?:flitz_semgrep_private_wheel_body_(?:child|parent)|(?:test_)?flitz_semgrep_private_wheel_(?:inventory|stock)|(?:test_)?flitz_private_held_source_loader)\.py$'
 . (Join-Path $PSScriptRoot 'local_resources.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')

@@ -115,7 +115,9 @@ foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
 }
 # The exact independent clean seed is its own mandatory source contract.
 foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_raw_core.hpp',
-        'clean_product/flzip_raw_core.cpp', 'clean_product/flzip_raw_contract.cpp', 'clean_product/README.md')) {
+        'clean_product/flzip_raw_core.cpp', 'clean_product/flzip_raw_contract.cpp',
+        'clean_product/flzip_raw_v3_fixture_restore.hpp', 'clean_product/flzip_raw_cross_contract.cpp',
+        'clean_product/README.md')) {
     $cleanPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanPath)
     Assert-Selector (-not $cleanPlan.scope.requiresClassificationReview -and
         $cleanPlan.scope.touchesCleanRawSeed -and $cleanPlan.scope.touchesLintSurface -and
@@ -148,7 +150,8 @@ foreach ($cleanControl in @('tools/test_clean_raw_seed_contract.py', 'tools/flit
         Assert-Selector (-not (Test-RequiredCommand -Plan $controlPlan -Id $id)) "Clean control-only must not admit legacy or MSI: $cleanControl/$id"
     }
 }
-foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_raw_core.cpp')) {
+foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_raw_core.cpp',
+        'Clean_Product/flzip_raw_cross_contract.cpp', 'clean_product/Flzip_raw_v3_fixture_restore.hpp')) {
     $unknownClean = Get-FlitzZipVerificationScope -ChangedPath @($foreignClean)
     Assert-Selector ($unknownClean.requiresClassificationReview -and
         $foreignClean -cin $unknownClean.unknownPaths -and -not $unknownClean.touchesCleanRawSeed) "Unreviewed clean source stays HOLD: $foreignClean"

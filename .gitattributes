@@ -84,3 +84,5 @@ clean_product/flzip_raw_core.hpp text eol=lf
 clean_product/flzip_raw_core.cpp text eol=lf
 clean_product/flzip_raw_contract.cpp text eol=lf
 clean_product/README.md text eol=lf
+clean_product/flzip_raw_v3_fixture_restore.hpp text eol=lf
+clean_product/flzip_raw_cross_contract.cpp text eol=lf

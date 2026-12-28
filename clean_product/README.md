@@ -21,6 +21,25 @@ behavior is changed here. The original rANS static development seed is
 separate and is not assumed to be compatible with any existing FLZIP method
 identifier or payload encoding.
 
+## Separate fixed ordinary v3 reverse-compatibility specimen
+
+The separate development-only cross-contract target admits exactly the
+105-byte ordinary single-Raw records with the fixed five-byte geometry and
+`fixture.bin` name;
+its strict version-three header/footer check precedes the unchanged v1
+validator. It operates on private bounded caller-owned views and neither
+rewrites the input archive nor changes the strict v1 API. It refuses other
+methods, framing, extents, names, versions and CRC mismatches. CRC is still
+consistency rather than authentication.
+
+The neutral contract checks the independent v1 and v3 goldens, one valid
+altered specimen, 29 directed format/extent/overlap/version refusals and
+three malformed hex inputs. Its separate restore CLI accepts only the exact
+fixed expected five decoded bytes from a bounded 210-character lower-hex
+argument. It does not import or link the mature archive implementation.
+A separate genuine mature Windows writer and reader cross-restore remains
+required; the neutral fixtures are not a general v3 compatibility claim.
+
 For a separately authorized developer build, use a fresh canonical external
 build directory and the standalone CMake root. The root has no install or
 packaging target. Toolchain admission, actual CMake graph qualification,

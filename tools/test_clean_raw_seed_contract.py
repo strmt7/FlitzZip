@@ -1,7 +1,7 @@
 """Exact source-only contract for the isolated original Raw FLZIP seed.
 
 No native compiler, package, legacy executable, scanner or installation runs.
-The fixture is independently constructed from the existing documented v1 wire.
+The v1 and fixed ordinary v3 fixtures follow the existing documented wire.
 """
 
 import binascii
@@ -34,16 +34,28 @@ ROLES = {
         "5c20e7a1096d8a9b3fc95b6a4bfc62d448182bf4bef564fda6a1e5cc992f9bc1",
     ),
     "CMakeLists.txt": (
-        1840,
-        "c18cda4bb185f8f7a41d7650cab63b742fd491ee21f05c9d53e228320c617ec0",
-        "7da9e68f5a1225fc9c50978ac5d54d42ee2b23ee",
-        "9e6bae4fd0f409f86726f6f2cc5627e9328c9c2f009ad3e7217e2bcd70540eff",
+        2190,
+        "a46af9e8556d7cf9ac20f69d6541d6cc23dfb088d4c35adebaa67c9ea5ed5ed3",
+        "78510f56fcda729ac56c6e37a32cce72e78c4bc8",
+        "ea7e0a348c406acabc582f511f9fd48e1a5e2c761dab2fb54030de34f6e4ccad",
     ),
     "README.md": (
-        2057,
-        "96de757a434b98ed946437bb90eaef9b818b5c2beb752656bc2eb25c9f43d371",
-        "5de8091dc02f25f9eebc8f48c2ef8b628d0610a5",
-        "03b024337286d6b56a34cd94a2bfb0586f441c361a8510281fdb41033717870d",
+        3136,
+        "c9b055e0b2a37bd5228980499567d12b3a3096898c4b262dc42bf6de0747a529",
+        "17c8cc49fa1e72f444813182d35b1d3235d5acdb",
+        "a5f34454eeb190616d5f3300e96d2ce7d7539b1232e5f9006320e1a07bd16847",
+    ),
+    "flzip_raw_v3_fixture_restore.hpp": (
+        2738,
+        "7e60eb3aedb69afd9e0e7000913557769e8758a4cacb953b2128610c539f2a9b",
+        "f40701bab1edb3418c80d267143f0ac63b632cbb",
+        "300d8b8c37788e38206eaa8f251f8c5da113f7d1557fce04680a71bce105b124",
+    ),
+    "flzip_raw_cross_contract.cpp": (
+        7675,
+        "743e5c4219303609fff44be9d1b71f25d2aeb5a296449061f0639fecb74c6607",
+        "e5af3a218e4fc7737cce0c55a64c7fadb46939b2",
+        "67e7ab415cafd398bd9ca72ae434117a50984c724645412195612d12650c02bd",
     ),
 }
 ROOT = Path(__file__).resolve().parents[1] / "clean_product"
@@ -176,7 +188,7 @@ class CleanRawSeedContracts(unittest.TestCase):
 
     def test_exact_source_roster(self):
         verify_roles(self.bodies)
-        self.assertEqual(len(self.bodies), 5)
+        self.assertEqual(len(self.bodies), 7)
 
     def test_refuse_missing_extra_tampered(self):
         missing = dict(self.bodies)
@@ -184,7 +196,9 @@ class CleanRawSeedContracts(unittest.TestCase):
         extra = dict(self.bodies, foreign=b"")
         changed = dict(self.bodies)
         changed["flzip_raw_core.cpp"] += b"\n"
-        for bad in (missing, extra, changed):
+        changed_cross = dict(self.bodies)
+        changed_cross["flzip_raw_v3_fixture_restore.hpp"] += b"\n"
+        for bad in (missing, extra, changed, changed_cross):
             with self.assertRaises(ValueError):
                 verify_roles(bad)
 
@@ -231,6 +245,19 @@ class CleanRawSeedContracts(unittest.TestCase):
             flat,
         )
         self.assertIn("add_test(NAME clean_raw_v1_contract ", flat)
+        self.assertIn(
+            "add_executable(flitzzip_clean_raw_v3_cross_contract flzip_raw_cross_contract.cpp "
+            "flzip_raw_v3_fixture_restore.hpp)",
+            flat,
+        )
+        self.assertIn(
+            "target_link_libraries(flitzzip_clean_raw_v3_cross_contract PRIVATE flitzzip_clean_raw_v1)",
+            flat,
+        )
+        self.assertIn(
+            "add_test(NAME clean_raw_v3_cross_contract COMMAND flitzzip_clean_raw_v3_cross_contract --neutral)",
+            flat,
+        )
         self.assertIsNone(re.search(r"(?im)^\s*(include|add_subdirectory|find_package|install)\s*\(", cmake))
 
     def test_exact_quoted_source_edges(self):
@@ -239,6 +266,11 @@ class CleanRawSeedContracts(unittest.TestCase):
         for name in ("flzip_raw_core.cpp", "flzip_raw_contract.cpp"):
             self.assertEqual(re.findall(pattern, self.bodies[name], re.M), expected)
         self.assertEqual(re.findall(pattern, self.bodies["flzip_raw_core.hpp"], re.M), [])
+        self.assertEqual(re.findall(pattern, self.bodies["flzip_raw_v3_fixture_restore.hpp"], re.M), expected)
+        self.assertEqual(
+            re.findall(pattern, self.bodies["flzip_raw_cross_contract.cpp"], re.M),
+            [b"flzip_raw_core.hpp", b"flzip_raw_v3_fixture_restore.hpp"],
+        )
 
     def test_independent_fixed_existing_wire(self):
         archive = fixture()
@@ -247,6 +279,20 @@ class CleanRawSeedContracts(unittest.TestCase):
         self.assertEqual(
             hashlib.sha256(archive).hexdigest(),
             "9434c06b1db5db65bcfca96854e8daf96ade404297443492cb8e9a8252ebb30f",
+        )
+
+
+    def test_independent_fixed_existing_v3_wire(self):
+        old = fixture()
+        ordinary_v3 = bytearray(old)
+        struct.pack_into("<I", ordinary_v3, 9, 3)
+        struct.pack_into("<I", ordinary_v3, 85, 3)
+        self.assertEqual(len(ordinary_v3), 105)
+        self.assertEqual(ordinary_v3[63:65], b"\0\0")
+        self.assertEqual([i for i, (a, b) in enumerate(zip(old, ordinary_v3, strict=True)) if a != b], [9, 85])
+        self.assertEqual(
+            hashlib.sha256(ordinary_v3).hexdigest(),
+            "39267b6d045ed98d7d12d8fefd4eea9c6061bc39c4587e951a89d6c4d5db624b",
         )
 
 

@@ -1638,3 +1638,17 @@ Only the newly authored copyrightable original expression owned by Efstratios Mi
 ### Original packed-cold native measurement development harness
 
 Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the exact files `tools/research/packed_cold_measurement_model.hpp`, `tools/research/packed_cold_measurement_model_tests.cpp`, and `tools/research/packed_cold_native_measurement.cpp`, and in the associated two explicit development-only target enrollment additions to `CMakeLists.txt`, is subject to the applicable owner-original source terms, to the extent those rights are held. Existing application and codec code, independently granted rights, third-party notices, platform interfaces, tool/service terms, and other data or dependent material remain unchanged. The fixed invented synthetic fixtures are development-only; the targets are excluded from default build, installation and ordinary CTest. This scope notice grants no rights over the existing core, does not change archive compatibility or a product compression default, and does not authorize distribution, Store submission, installation, signing, or commercial customer use.
+
+### Fixed ordinary v3 Raw reverse-compatibility specimen
+
+The newly authored original-only
+`clean_product/flzip_raw_v3_fixture_restore.hpp` and
+`clean_product/flzip_raw_cross_contract.cpp` fixed-fixture reverse-compatibility
+development roles, together with the original-only additions to their
+standalone CMake, README and exact clean-source route/contract tests, preserve
+the existing strict v1 API and the previous grants, notices, attribution and
+provenance of unchanged code. This is a fixed synthetic ordinary Raw v3
+readback specimen, not a new archive method, default, general v3 support,
+mature-code import, retail binary, or authorization to redistribute any
+third-party source or tool. No new title, commercial distribution, Store,
+installer, signing or driver authority is established by this notice.
