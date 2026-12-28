@@ -1502,3 +1502,11 @@ Gitleaks' MIT-licensed source and the selected image's separate components,
 terms and provenance remain independent. This source-only policy and synthetic
 test boundary grants no supplier acquisition, execution, redistribution,
 commercial title or complete scan coverage.
+
+## Original independent bounded rANS structural inverse research
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the exact new research paths `tools/research/original_codec_reference/original_rans_decode.hpp`, `tools/research/original_codec_reference/original_rans_inverse_oracle.hpp` and `tools/research/original_codec_reference/original_rans_inverse_tests.cpp` is designated under the existing Flitz Noncommercial Source License 1.0, to the extent he holds the applicable rights. The prior original scalar encoder, other source and all previous grants, independently applicable terms, interfaces, mathematical algorithms, formats, external tools and runtimes remain unchanged. The bounded decoder was authored from the original writer's wire grammar, not from an existing decoder implementation. Synthetic typed correctness controls distinguish structural validity, exact canonical re-encoding and authentication; they do not activate any archive method, product default, hardware, natural corpus benchmark, commercial entitlement, package or distribution.
+
+## Original independent rANS static development seed
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the exact isolated paths `tools/research/original_rans_static_seed/rans_static_api.hpp`, `tools/research/original_rans_static_seed/rans_static_api.cpp`, `tools/research/original_rans_static_seed/rans_static_contract.cpp` and `tools/research/original_rans_static_seed/CMakeLists.txt` is designated under the existing Flitz Noncommercial Source License 1.0, to the extent he holds the applicable rights. The prior independent original writer and structural inverse, all previous grants, legacy application and formats, independently applicable terms, external runtimes, standards, mathematical algorithms and combined works remain unchanged. This standalone synthetic research static API is not a serialized archive format, product/default, title, authenticity, hardware, commercial-distribution or Store qualification.

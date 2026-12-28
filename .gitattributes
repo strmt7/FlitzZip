@@ -62,3 +62,12 @@ tools/ci/flitz_store_audit_matrix.json text eol=lf
 tools/ci/flitz_gitleaks_boundary.py text eol=lf
 tools/ci/test_flitz_gitleaks_boundary.py text eol=lf
 .github/gitleaks.toml text eol=lf
+
+# Original independent rANS inverse and standalone static development seed exact LF source.
+tools/research/original_codec_reference/original_rans_decode.hpp text eol=lf
+tools/research/original_codec_reference/original_rans_inverse_oracle.hpp text eol=lf
+tools/research/original_codec_reference/original_rans_inverse_tests.cpp text eol=lf
+tools/research/original_rans_static_seed/rans_static_api.hpp text eol=lf
+tools/research/original_rans_static_seed/rans_static_api.cpp text eol=lf
+tools/research/original_rans_static_seed/rans_static_contract.cpp text eol=lf
+tools/research/original_rans_static_seed/CMakeLists.txt text eol=lf
