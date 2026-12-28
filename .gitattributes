@@ -71,3 +71,9 @@ tools/research/original_rans_static_seed/rans_static_api.hpp text eol=lf
 tools/research/original_rans_static_seed/rans_static_api.cpp text eol=lf
 tools/research/original_rans_static_seed/rans_static_contract.cpp text eol=lf
 tools/research/original_rans_static_seed/CMakeLists.txt text eol=lf
+
+# Shared mandatory development tool source intent (original source only).
+tools/ci/flitz_mandatory_development_tools.json text eol=lf
+tools/ci/flitz_mandatory_development_tool_route.py text eol=lf
+tools/ci/test_flitz_mandatory_development_tool_route.py text eol=lf
+.github/workflows/flitz-mandatory-development-tools.yml text eol=lf

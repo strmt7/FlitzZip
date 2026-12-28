@@ -1,0 +1,467 @@
+name: "Flitz mandatory development tool source intent"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".gitattributes"
+      - "AGENTS.md"
+      - "LICENSING.md"
+      - ".github/workflows/flitz-mandatory-development-tools.yml"
+      - "tools/ci/flitz_mandatory_development_tools.json"
+      - "tools/ci/flitz_mandatory_development_tool_route.py"
+      - "tools/ci/test_flitz_mandatory_development_tool_route.py"
+      - ".agents/skills/caveman/**"
+      - ".agents/skills/cocoindex-code-search/**"
+      - "tools/cocoindex-code-lock.json"
+      - "tools/cocoindex_agent_search.py"
+      - "tools/test_cocoindex_agent_search.py"
+      - "tools/requirements/requirements-cocoindex-code.*"
+      - "tools/crawl4ai_*.py"
+      - "tools/crawl4ai_sites.json"
+      - "tools/test_crawl4ai_*.py"
+      - "tools/requirements/crawl4ai.*"
+      - "third_party/upstream/crawl4ai/**"
+      - "docs/crawl4ai.md"
+      - "docs/security-reviews/crawl4ai-*.md"
+      - ".github/scanner-secret-reviews-crawl4ai*.json"
+      - "docs/licenses/Caveman*"
+      - "docs/licenses/CocoIndex*"
+      - "docs/licenses/Crawl4AI*"
+  pull_request:
+    branches: [main]
+    paths:
+      - ".gitattributes"
+      - "AGENTS.md"
+      - "LICENSING.md"
+      - ".github/workflows/flitz-mandatory-development-tools.yml"
+      - "tools/ci/flitz_mandatory_development_tools.json"
+      - "tools/ci/flitz_mandatory_development_tool_route.py"
+      - "tools/ci/test_flitz_mandatory_development_tool_route.py"
+      - ".agents/skills/caveman/**"
+      - ".agents/skills/cocoindex-code-search/**"
+      - "tools/cocoindex-code-lock.json"
+      - "tools/cocoindex_agent_search.py"
+      - "tools/test_cocoindex_agent_search.py"
+      - "tools/requirements/requirements-cocoindex-code.*"
+      - "tools/crawl4ai_*.py"
+      - "tools/crawl4ai_sites.json"
+      - "tools/test_crawl4ai_*.py"
+      - "tools/requirements/crawl4ai.*"
+      - "third_party/upstream/crawl4ai/**"
+      - "docs/crawl4ai.md"
+      - "docs/security-reviews/crawl4ai-*.md"
+      - ".github/scanner-secret-reviews-crawl4ai*.json"
+      - "docs/licenses/Caveman*"
+      - "docs/licenses/CocoIndex*"
+      - "docs/licenses/Crawl4AI*"
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: "Exact main commit; fixed source intent controls only"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mandatory-development-tool-intent-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  untrusted-pr:
+    name: "Untrusted PR source intent (HOLD)"
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: No candidate checkout or execution
+        shell: bash
+        run: |
+          printf '%s\n' 'FLITZ_MANDATORY_DEVELOPMENT_TOOL_INTENT state=HOLD_UNTRUSTED_PR tool_invoked=NO'
+          exit 78
+
+  current-main-intent:
+    name: "Exact event-bound mandatory development-tool source controls"
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      FLITZ_EXPECTED_HEAD: "${{ github.event_name == 'workflow_dispatch' && inputs.expected_head || '' }}"
+      FLITZ_BEFORE: "${{ github.event.before || '' }}"
+      FLITZ_AFTER: "${{ github.event.after || '' }}"
+      FLITZ_HEAD_COMMIT: "${{ github.event.head_commit.id || '' }}"
+      FLITZ_CREATED: "${{ toJSON(github.event.created) }}"
+      FLITZ_DELETED: "${{ toJSON(github.event.deleted) }}"
+      FLITZ_FORCED: "${{ toJSON(github.event.forced) }}"
+      FLITZ_PUBLIC: "${{ toJSON(github.event.repository.private) == 'false' }}"
+    steps:
+      - name: Admit exact public owner main event
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "${GITHUB_REPOSITORY:-}" in
+            strmt7/FlitzZip|strmt7/FlitzFS) native='^[0-9a-f]{40}$' ;;
+            strmt7/FlitzRAM) native='^[0-9a-f]{64}$' ;;
+            *) exit 78 ;;
+          esac
+          if ! [[ "${GITHUB_REPOSITORY_OWNER:-}" == strmt7 &&
+                  "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 &&
+                  "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_REF_TYPE:-}" == branch &&
+                  "${GITHUB_SERVER_URL:-}" == https://github.com && "${FLITZ_PUBLIC:-}" == true &&
+                  "${GITHUB_RUN_ATTEMPT:-}" == 1 && "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]{0,31}$ &&
+                  "${RUNNER_ENVIRONMENT:-}" == github-hosted && "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 &&
+                  "${ImageVersion:-}" == 20261129.29.1 &&
+                  "${GITHUB_SHA:-}" =~ $native && "${GITHUB_SHA:-}" =~ [1-9a-f] &&
+                  "${GITHUB_WORKFLOW_SHA:-}" == "${GITHUB_SHA:-}" &&
+                  "${GITHUB_WORKFLOW_REF:-}" == "$GITHUB_REPOSITORY/.github/workflows/flitz-mandatory-development-tools.yml@refs/heads/main" ]]; then
+            printf '%s\n' 'FLITZ_MANDATORY_DEVELOPMENT_TOOL_INTENT state=HOLD_EVENT tool_invoked=NO'
+            exit 78
+          fi
+          case "${GITHUB_EVENT_NAME:-}" in
+            push)
+              if ! [[ -z "$FLITZ_EXPECTED_HEAD" && "$FLITZ_BEFORE" =~ $native && "$FLITZ_BEFORE" =~ [1-9a-f] &&
+                      "$FLITZ_AFTER" == "$GITHUB_SHA" && "$FLITZ_HEAD_COMMIT" == "$GITHUB_SHA" &&
+                      "$FLITZ_CREATED" == false && "$FLITZ_DELETED" == false && "$FLITZ_FORCED" == false ]]; then
+                printf '%s\n' 'FLITZ_MANDATORY_DEVELOPMENT_TOOL_INTENT state=HOLD_PUSH_EVENT tool_invoked=NO'
+                exit 78
+              fi
+              ;;
+            workflow_dispatch)
+              test "$FLITZ_EXPECTED_HEAD" = "$GITHUB_SHA" || exit 78
+              ;;
+            *) exit 78 ;;
+          esac
+
+      - name: Check out exact admitted event revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: "${{ github.sha }}"
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Verify fixed shared profile and pure mandatory intent controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" GITHUB_SHA="$GITHUB_SHA" /usr/bin/python3.12 -I -S -B -u - <<'PY'
+          import __future__
+          import errno
+          import fcntl
+          import hashlib
+          import io
+          import json
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+          import types
+          import unittest
+
+          PINS = (
+              (
+                  "flitz_mandatory_development_tools.json", 12784,
+                  "1e24c485cd8ebb6e6dc6e4f2356aca24737c006f1e277b3737af40a7f75895e8",
+                  "2eec7f7e0a78dbb32097ef726e1269a09ca36623",
+                  "5b7501d816039558d8783d05fd5662d1b17dc421de7f90fdb61bf507c9d93633",
+              ),
+              (
+                  "flitz_mandatory_development_tool_route.py", 5106,
+                  "8acb7b493804d9fbd7ba48731a6ab294dbaf98e6893781a66cc3b540a546cacd",
+                  "f3f45e34ffeb010845bc47c546d00261467f4f92",
+                  "db853ba107f276450a505579418d7dae7a93c889ba66f50024b48377809a3ca9",
+              ),
+              (
+                  "test_flitz_mandatory_development_tool_route.py", 6353,
+                  "360c7b053e97cc8a06732274be7572f13db4ec42c3ccffb04b8be53460a8d392",
+                  "f4111f57c1a3773467635ef3cde62904c71856e5",
+                  "7fcd6e8c26c7a5e78453c26d79d4398b26404f118e1ac109dc94290e12dee482",
+              ),
+          )
+          COMMON = (2517, "0003978a6d66f736c376258c9a42d7399f41217f87ebe1b1537e49ac7c431774")
+          STOCK = (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f")
+          METHODS = (
+              "test_crawl4ai_candidate_remains_inactive",
+              "test_exact_common_profile_pin_and_role_order",
+              "test_exact_extent_and_type_refusals",
+              "test_model_source_pin_is_not_model_body_authority",
+              "test_profile_result_mutation_cannot_change_later_route",
+              "test_receipt_locator_never_grants_authority",
+              "test_receipt_scope_is_finite",
+              "test_same_extent_profile_mutation_refused",
+              "test_source_reference_not_actual",
+              "test_three_mandatory_purposes_missing",
+              "test_unrelated_or_untrusted_purpose_refused",
+              "test_untrusted_availability_refused",
+          )
+          OPEN = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+          fds = [None] * 32
+          witnesses = [None] * 32
+          used = 0
+          acquire_unknown = False
+          close_unknown = False
+
+
+          class Hold(ValueError):
+              pass
+
+
+          def need(ok, label):
+              if not ok:
+                  raise Hold(label)
+
+
+          def mark(row):
+              return (
+                  row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid,
+                  row.st_nlink, row.st_size, row.st_mtime_ns, row.st_ctime_ns,
+              )
+
+
+          def own(name, parent=None, directory=False, protected=False):
+              global used, acquire_unknown
+              need(not acquire_unknown and not close_unknown, "FD_ACQUIRE_UNKNOWN")
+              need(used < len(fds), "FD_CAP")
+              flags = OPEN | (os.O_DIRECTORY if directory else 0)
+              slot = used
+              used += 1
+              acquire_unknown = True
+              fd = os.open(name, flags, dir_fd=parent)
+              need(type(fd) is int and fd >= 0, "FD_ACQUIRE_UNKNOWN")
+              for index in range(slot):
+                  need(fds[index] is None or fds[index] != fd, "FD_ACQUIRE_UNKNOWN")
+              fds[slot] = fd
+              acquire_unknown = False
+              held = os.fstat(fd)
+              named = os.stat(name, dir_fd=parent, follow_symlinks=False)
+              initial = mark(held)
+              need(initial == mark(named), "HELD_NAMED")
+              if directory:
+                  need(stat.S_ISDIR(held.st_mode) and not held.st_mode & 0o7000, "DIRECTORY")
+              else:
+                  need(stat.S_ISREG(held.st_mode) and held.st_nlink == 1 and not held.st_mode & 0o7022, "FILE")
+              if protected:
+                  need(
+                      held.st_uid == held.st_gid == 0 and not held.st_mode & 0o7022
+                      and not os.access(name, os.W_OK, dir_fd=parent, effective_ids=True),
+                      "PROTECTED_STOCK",
+                  )
+              witnesses[slot] = (name, parent, initial)
+              return fd, initial
+
+
+          def stable(fd, initial, extent):
+              need(0 < extent <= 16 * 1024**2 and mark(os.fstat(fd)) == initial, "READ_EXTENT")
+              need(os.lseek(fd, 0, os.SEEK_SET) == 0, "READ_SEEK")
+              result = bytearray()
+              while len(result) < extent:
+                  body = os.read(fd, min(65536, extent - len(result)))
+                  need(bool(body), "READ_SHORT")
+                  result.extend(body)
+              need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == initial, "READ_EOF")
+              return bytes(result)
+
+
+          def named_repeat():
+              for index in range(used):
+                  fd = fds[index]
+                  name, parent, initial = witnesses[index]
+                  need(
+                      mark(os.fstat(fd)) == initial
+                      == mark(os.stat(name, dir_fd=parent, follow_symlinks=False)),
+                      "NAMED_REPEAT",
+                  )
+
+
+          def close_all():
+              global close_unknown
+              known = not acquire_unknown and not close_unknown
+              for index in range(used - 1, -1, -1):
+                  fd = fds[index]
+                  if fd is None:
+                      continue
+                  try:
+                      fds[index] = None
+                      os.close(fd)
+                      try:
+                          fcntl.fcntl(fd, fcntl.F_GETFD)
+                      except OSError as err:
+                          if err.errno != errno.EBADF:
+                              known = False
+                      else:
+                          known = False
+                      item = witnesses[index]
+                      if item is not None:
+                          name, parent, initial = item
+                          if mark(os.stat(name, dir_fd=parent, follow_symlinks=False)) != initial:
+                              known = False
+                  except BaseException:
+                      known = False
+                  finally:
+                      fds[index] = None
+              close_unknown = close_unknown or not known
+              return known
+
+
+          def exact_body(raw, extent, strong, native1, native256):
+              header = ("blob " + str(len(raw)) + "\0").encode("ascii")
+              need(
+                  len(raw) == extent and hashlib.sha256(raw).hexdigest() == strong
+                  and hashlib.sha1(header + raw, usedforsecurity=False).hexdigest() == native1
+                  and hashlib.sha256(header + raw).hexdigest() == native256,
+                  "SOURCE_PIN",
+              )
+
+
+          def current_block(raw):
+              heading = b"## Shared development tools (mandatory)\n"
+              need(raw.count(heading) == 1 and b"Use Caveman, CocoIndex or Crawl4AI only when explicitly selected" not in raw, "MANDATORY_BLOCK")
+              start = raw.index(heading)
+              body = raw[start:start + COMMON[0]]
+              need(len(body) == COMMON[0] and hashlib.sha256(body).hexdigest() == COMMON[1], "MANDATORY_BLOCK")
+
+
+          state = "HOLD"
+          label = "UNEXPECTED"
+          count = 0
+          event_head = ""
+          profile_reads = 0
+          try:
+              need(
+                  os.geteuid() == os.getuid() != 0 and os.getegid() == os.getgid() != 0
+                  and tuple(sys.path) == ("/usr/lib/python312.zip", "/usr/lib/python3.12", "/usr/lib/python3.12/lib-dynload")
+                  and sys.flags.isolated == 1 and sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1
+                  and sys.version_info[:2] == (3, 12) and sys.executable == "/usr/bin/python3.12",
+                  "PYTHON_PROFILE",
+              )
+              root, _ = own("/", directory=True, protected=True)
+              usr, _ = own("usr", root, directory=True, protected=True)
+              binfd, _ = own("bin", usr, directory=True, protected=True)
+              pyfd, pymark = own("python3.12", binfd, protected=True)
+              need(stat.S_IMODE(pymark[2]) == 0o755 and pymark[6] == STOCK[0], "PYTHON_STOCK")
+              first = stable(pyfd, pymark, STOCK[0])
+              need(hashlib.sha256(first).hexdigest() == STOCK[1] and first[:6] == b"\x7fELF\x02\x01", "PYTHON_STOCK")
+
+              workspace = os.environ.get("GITHUB_WORKSPACE", "")
+              path = pathlib.PurePosixPath(workspace)
+              need(
+                  path.is_absolute() and str(path) == workspace and 2 <= len(path.parts) <= 16
+                  and all(part not in ("", ".", "..") and re.fullmatch(r"[A-Za-z0-9._-]{1,128}", part) for part in path.parts[1:]),
+                  "WORKSPACE",
+              )
+              parent = root
+              for part in path.parts[1:]:
+                  parent, _ = own(part, parent, directory=True)
+              gitdir, _ = own(".git", parent, directory=True)
+              headfd, hmark = own("HEAD", gitdir)
+              event_head = os.environ.get("GITHUB_SHA", "")
+              need(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", event_head) and any(ch != "0" for ch in event_head), "EVENT_HEAD")
+              need(hmark[6] == len(event_head) + 1, "HEAD_EXTENT")
+              head_raw = stable(headfd, hmark, hmark[6])
+              need(head_raw == (event_head + "\n").encode("ascii"), "CHECKOUT_HEAD")
+              agents, amark = own("AGENTS.md", parent)
+              need(0 < amark[6] <= 65536, "AGENTS_EXTENT")
+              agent_raw = stable(agents, amark, amark[6])
+              current_block(agent_raw)
+              tools, _ = own("tools", parent, directory=True)
+              ci, _ = own("ci", tools, directory=True)
+              captures = []
+              for name, extent, strong, native1, native256 in PINS:
+                  fd, initial = own(name, ci)
+                  need(initial[6] == extent, "SOURCE_EXTENT")
+                  body = stable(fd, initial, extent)
+                  exact_body(body, extent, strong, native1, native256)
+                  captures.append((fd, initial, body))
+              named_repeat()
+
+              # Precompile only the exact pinned original module and unittest. Register
+              # their namespace in memory; no checkout sys.path or source import.
+              base = workspace + "/tools/ci/"
+              module_name = "tools.ci.flitz_mandatory_development_tool_route"
+              test_name = "tools.ci.test_flitz_mandatory_development_tool_route"
+              module_code = compile(captures[1][2], base + PINS[1][0], "exec", dont_inherit=True)
+              test_code = compile(captures[2][2], base + PINS[2][0], "exec", dont_inherit=True)
+              parent_tools = types.ModuleType("tools")
+              parent_ci = types.ModuleType("tools.ci")
+              module = types.ModuleType(module_name)
+              tests = types.ModuleType(test_name)
+              for name, item in (("tools", parent_tools), ("tools.ci", parent_ci), (module_name, module), (test_name, tests)):
+                  need(name not in sys.modules, "MODULE_COLLISION")
+                  sys.modules[name] = item
+              parent_tools.__path__ = []
+              parent_ci.__path__ = []
+              parent_tools.ci = parent_ci
+              parent_ci.flitz_mandatory_development_tool_route = module
+              module.__package__ = tests.__package__ = "tools.ci"
+              module.__file__ = base + PINS[1][0]
+              tests.__file__ = base + PINS[2][0]
+              profile_path = base + PINS[0][0]
+
+              # Only the test's exact sibling profile read is allowed after sealing.
+              # No source/data writes, external process, network or dynamic code.
+              def audit(event, args):
+                  global profile_reads
+                  if event == "open":
+                      name, mode, flags = args
+                      if type(name) is not str or name != profile_path or mode not in ("r", "rb", None) or flags & (
+                          os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND
+                      ):
+                          raise Hold("AUDIT_OPEN")
+                      profile_reads += 1
+                      need(profile_reads == 1, "PROFILE_READ_COUNT")
+                  elif event == "exec":
+                      if args[0] is not module_code and args[0] is not test_code:
+                          raise Hold("AUDIT_EXEC")
+                  elif event == "compile" or event.startswith(("socket.", "subprocess.", "ctypes.")) or event in (
+                      "os.system", "os.exec", "os.posix_spawn", "os.spawn", "os.chdir", "os.mkdir", "os.remove",
+                      "os.rmdir", "os.rename", "os.chmod", "os.chown", "os.link", "os.symlink", "os.truncate",
+                      "sys.settrace", "sys.setprofile", "os.listdir", "os.scandir", "os.walk",
+                      "os.readlink", "os.putenv", "os.unsetenv", "glob.glob", "glob.glob/2",
+                  ):
+                      raise Hold("AUDIT_EXTERNAL")
+
+              sys.addaudithook(audit)
+              exec(module_code, module.__dict__)
+              exec(test_code, tests.__dict__)
+              cls = tests.MandatoryDevelopmentToolRouteTests
+              loader = unittest.TestLoader()
+              need(tuple(loader.getTestCaseNames(cls)) == METHODS, "TEST_ROSTER")
+              suite = loader.loadTestsFromTestCase(cls)
+              result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
+              count = result.testsRun
+              need(profile_reads == 1, "PROFILE_READ_COUNT")
+              need(count == 12 and result.wasSuccessful() and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses, "TEST_RESULT")
+              need(stable(pyfd, pymark, STOCK[0]) == first, "PYTHON_REPEAT")
+              need(stable(headfd, hmark, len(head_raw)) == head_raw, "HEAD_REPEAT")
+              need(stable(agents, amark, amark[6]) == agent_raw, "AGENTS_REPEAT")
+              for fd, initial, body in captures:
+                  need(stable(fd, initial, len(body)) == body, "SOURCE_REPEAT")
+              named_repeat()
+              state = "PASS"
+              label = "EXACT_SOURCE_INTENT"
+          except Hold as err:
+              code = str(err)
+              label = code if re.fullmatch(r"[A-Z_]{1,48}", code) else "UNEXPECTED"
+          except BaseException:
+              label = "UNEXPECTED"
+          known = close_all()
+          if not known:
+              state = "HOLD"
+              label = "CLOSE_UNKNOWN"
+          print("FLITZ_MANDATORY_DEVELOPMENT_TOOL_INTENT " + json.dumps({
+              "state": state, "label": label, "tests": count, "known_close": known,
+              "event_head": event_head if re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", event_head) else "",
+              "profile_sha256": PINS[0][2], "profile_reads": profile_reads,
+              "source_only": True, "tool_invoked": False,
+              "actual_receipt_authenticated": False, "paid_api": False, "control_network": False,
+              "transport_checkout": True, "install": False, "product": False, "scanner": False, "store": False,
+          }, sort_keys=True, separators=(",", ":")))
+          raise SystemExit(0 if state == "PASS" else 78)
+          PY
