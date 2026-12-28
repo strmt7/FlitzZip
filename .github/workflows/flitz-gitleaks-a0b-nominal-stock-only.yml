@@ -621,6 +621,7 @@ jobs:
 
                 def need(ok, code="ELF_GEOMETRY"):
                     if not ok:
+          FLITZ_GITLEAKS_A0B_SOURCE_2: |2
                         raise Refusal(code)
 
                 def nominal_elf(read, _a25, role):
@@ -712,7 +713,6 @@ jobs:
                     )
                     _a26 = [val for tag, val in rows if tag == 5]
                     _a27 = [val for tag, val in rows if tag == 10]
-          FLITZ_GITLEAKS_A0B_SOURCE_2: |2
                     needed = [val for tag, val in rows if tag == 1]
                     sons = [val for tag, val in rows if tag == 14]
                     need(
@@ -847,6 +847,43 @@ jobs:
                             )
                         )
 
+                def cache_path_reason(path, suffix, generic, match_count):
+                    # Lexical finite metadata only. An unmatched cache entry is always
+                    # refused; neither this class nor a nominal ABI flag admits a path.
+                    if type(generic) is not bool or type(match_count) is not int:
+                        return "CACHE_SELECTED_PATH"
+                    prefix = "CACHE_PATH_GENERIC_" if generic else "CACHE_PATH_X64_"
+                    if match_count != 0:
+                        return prefix + "MATCH_COUNT"
+                    if (
+                        type(path) is not bytes or type(suffix) is not bytes
+                        or not 1 <= len(path) <= 1024 or not path.startswith(b"/")
+                        or not all(33 <= c <= 126 for c in path)
+                        or any(component in (b"", b".", b"..") for component in path[1:].split(b"/"))
+                    ):
+                        return prefix + "MALFORMED"
+                    roots = (
+                        (b"/lib/i386-linux-gnu/", "I386_LIB"),
+                        (b"/usr/lib/i386-linux-gnu/", "I386_USR"),
+                        (b"/lib32/", "LIB32"),
+                        (b"/usr/lib32/", "USR_LIB32"),
+                        (b"/libx32/", "LIBX32"),
+                        (b"/usr/libx32/", "USR_LIBX32"),
+                        (b"/lib/", "LIB"),
+                        (b"/usr/lib/", "USR_LIB"),
+                        (b"/lib64/", "LIB64"),
+                        (b"/usr/lib64/", "USR_LIB64"),
+                    )
+                    for root, label in roots:
+                        if path == root + suffix:
+                            return prefix + label
+                    if not path.endswith(b"/" + suffix):
+                        return prefix + "SUFFIX_MISMATCH"
+                    if path.startswith((b"/lib/", b"/usr/lib/", b"/lib64/", b"/usr/lib64/",
+                                        b"/lib32/", b"/usr/lib32/", b"/libx32/", b"/usr/libx32/")):
+                        return prefix + "OTHER_SYSTEM_ROOT"
+                    return prefix + "OTHER_ABSOLUTE"
+
                 def cache_candidates(raw, requested):
                     need(type(raw) is bytes and CACHE_HEADER <= len(raw) <= MIB, "CACHE_BOUND")
                     need(
@@ -947,7 +984,8 @@ jobs:
                             suffix = b"glibc-hwcaps/" + caps[ordinal] + b"/" + name
                             cap = caps[ordinal].decode("ascii")
                         matches = [i for i, root in enumerate(ROOT_DIRS) if path == root + suffix]
-                        need(len(matches) == 1, "CACHE_SELECTED_PATH")
+                        if len(matches) != 1:
+                            raise Refusal(cache_path_reason(path, suffix, generic_libc6, len(matches)))
                         if generic_libc6:
                             # On x86-64 glibc the exact loader predicate admits 0x303,
                             # never generic 0x003. Count this one observed LIBC base
@@ -1038,6 +1076,7 @@ jobs:
                         )
                         for target in ("GLIBC_LOADER", *ROOT_NEEDED[role]):
                             edges.append((role, "ROOT", "BASE", target))
+          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
                             queue.append(target)
                     need(type(libraries) is tuple and 1 <= len(libraries) <= 128, "CLOSURE_ROSTER")
                     roles = {}
@@ -1256,7 +1295,6 @@ jobs:
             HOLD_CAP = 48
             TOTAL_CAP = 256 * MIB
             NOMINAL_ROLE = "UNASSESSED"
-          FLITZ_GITLEAKS_A0B_SOURCE_3: |2
             NOMINAL_PREDICATES = frozenset(
                 (
                     "CACHE_BOUND",
@@ -1290,6 +1328,36 @@ jobs:
                     "CACHE_SELECTED_OSVERSION_NONZERO",
                     "CACHE_SELECTED_HWCAP",
                     "CACHE_SELECTED_PATH",
+                    "CACHE_PATH_GENERIC_MATCH_COUNT",
+                    "CACHE_PATH_X64_MATCH_COUNT",
+                    "CACHE_PATH_GENERIC_MALFORMED",
+                    "CACHE_PATH_X64_MALFORMED",
+                    "CACHE_PATH_GENERIC_I386_LIB",
+                    "CACHE_PATH_X64_I386_LIB",
+                    "CACHE_PATH_GENERIC_I386_USR",
+                    "CACHE_PATH_X64_I386_USR",
+                    "CACHE_PATH_GENERIC_LIB32",
+                    "CACHE_PATH_X64_LIB32",
+                    "CACHE_PATH_GENERIC_USR_LIB32",
+                    "CACHE_PATH_X64_USR_LIB32",
+                    "CACHE_PATH_GENERIC_LIBX32",
+                    "CACHE_PATH_X64_LIBX32",
+                    "CACHE_PATH_GENERIC_USR_LIBX32",
+                    "CACHE_PATH_X64_USR_LIBX32",
+                    "CACHE_PATH_GENERIC_LIB",
+                    "CACHE_PATH_X64_LIB",
+                    "CACHE_PATH_GENERIC_USR_LIB",
+                    "CACHE_PATH_X64_USR_LIB",
+                    "CACHE_PATH_GENERIC_LIB64",
+                    "CACHE_PATH_X64_LIB64",
+                    "CACHE_PATH_GENERIC_USR_LIB64",
+                    "CACHE_PATH_X64_USR_LIB64",
+                    "CACHE_PATH_GENERIC_SUFFIX_MISMATCH",
+                    "CACHE_PATH_X64_SUFFIX_MISMATCH",
+                    "CACHE_PATH_GENERIC_OTHER_SYSTEM_ROOT",
+                    "CACHE_PATH_X64_OTHER_SYSTEM_ROOT",
+                    "CACHE_PATH_GENERIC_OTHER_ABSOLUTE",
+                    "CACHE_PATH_X64_OTHER_ABSOLUTE",
                     "CACHE_STRINGS",
                     "CACHE_STRING_NUL",
                     "CACHE_STRING_OFFSET",
@@ -1505,6 +1573,7 @@ jobs:
 
 
             def package_listing(role, first, second):
+          FLITZ_GITLEAKS_A0B_SOURCE_4: |2
                 parents = parent_rows(first)
                 need(first.parent == second.parent and first != second)
                 seen = []
@@ -1902,14 +1971,15 @@ jobs:
           read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
-          readonly FLITZ_GITLEAKS_A0B_SOURCE_1 FLITZ_GITLEAKS_A0B_SOURCE_2 FLITZ_GITLEAKS_A0B_SOURCE_3
+          readonly FLITZ_GITLEAKS_A0B_SOURCE_1 FLITZ_GITLEAKS_A0B_SOURCE_2 FLITZ_GITLEAKS_A0B_SOURCE_3 FLITZ_GITLEAKS_A0B_SOURCE_4
           actor_digest(){
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 23000 254ad0c44e046d31600161a0d1cac4abe6e5562383efcde5c03910988c7744db
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 22973 f9712543646791d1537a11a7da2813308f08333328708c62bca3046e4295f58b
-          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 23008 d5f123b7b59e6e482edfd389965ec149828ef76c8b4af53d41a9ad36d2dd4505
-          piece_digest "$actor" 68981 febefd4a3457e78416e77fd2bff00773540c229ed3f6edc7d2af6022682abc5c
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_1" 19498 5c3bbcd0fc53b336e5169444daa57155b9c5ab436cdf9a46310c8ed807535433
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_2" 19492 1b735c44efe9b071ac30316e393cda5e927ce71254015273a3824a1cd73d27ee
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_3" 19500 64e465d71dd604b8bf693e537f429b8febdf9093bd848c3b220662ff8a6747d5
+          piece_digest "$FLITZ_GITLEAKS_A0B_SOURCE_4" 13413 6853bb4961fb0be53bedfdc5064e472d24d1be146c89538e8a9d9fd8a6d4d0c7
+          piece_digest "$actor" 71903 4baded9ce5d935250f979dc109d3afa18ff595241e7bf6bb1388e92b8d3e05d5
           }
-          actor="$FLITZ_GITLEAKS_A0B_SOURCE_1$FLITZ_GITLEAKS_A0B_SOURCE_2$FLITZ_GITLEAKS_A0B_SOURCE_3"
+          actor="$FLITZ_GITLEAKS_A0B_SOURCE_1$FLITZ_GITLEAKS_A0B_SOURCE_2$FLITZ_GITLEAKS_A0B_SOURCE_3$FLITZ_GITLEAKS_A0B_SOURCE_4"
           readonly actor
           actor_digest
           rc=0
