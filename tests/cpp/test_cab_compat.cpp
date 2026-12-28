@@ -843,6 +843,55 @@ TEST_CASE(cab_all_truncation_boundaries_preserve_destination) {
     REQUIRE_EQ(read_text_file(output / "file.txt"), "cab payload");
 }
 
+// Purpose: Refuse fixed CAB reads beyond its declared cabinet, even with physical neighbor bytes available.
+// Inputs: A valid stored cabinet and bounded mutations of its reserve descriptor or file-record extent.
+// Outputs: Both trailing byte patterns refuse at the same fixed-read guard; valid trailing bytes stay outside metadata.
+TEST_CASE(cab_fixed_metadata_reads_stay_inside_declared_cabinet) {
+    const auto root = test_temp_dir("cab-fixed-metadata-extents");
+    const auto archive = root / "fixed.cab";
+    write_uncompressed_cab(archive, {{.name = "file.txt", .payload = "cab payload", .attributes = 0xA0U}});
+    const auto valid = read_binary_file(archive);
+    const auto declared = static_cast<std::uint32_t>(valid.size());
+    const auto require_metadata_refusal = [&](std::string_view expected) {
+        bool rejected = false;
+        try {
+            static_cast<void>(flitzzip::scan_cab_metadata(archive));
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_EQ(std::string_view(error.what()), expected);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+
+    for (const auto neighbor : {static_cast<unsigned char>(0U), static_cast<unsigned char>(0xFFU)}) {
+        for (std::uint32_t remaining = 0U; remaining < 4U; ++remaining) {
+            auto bytes = valid;
+            set_cab_field(bytes, 8U, 4U, static_cast<std::uint32_t>(kCabHeaderBytes) + remaining);
+            set_cab_field(bytes, 30U, 2U, 4U);
+            std::fill_n(bytes.begin() + kCabHeaderBytes, 4U, neighbor);
+            write_binary_file(archive, bytes);
+            require_metadata_refusal("CAB reserve-size descriptor extends past cabinet boundary");
+        }
+
+        for (std::uint32_t remaining = 1U; remaining < kCabFileRecordBytes; ++remaining) {
+            auto bytes = valid;
+            set_cab_field(bytes, 16U, 4U, declared - remaining);
+            bytes.insert(bytes.end(), kCabFileRecordBytes, neighbor);
+            write_binary_file(archive, bytes);
+            require_metadata_refusal("CAB file record extends past cabinet boundary");
+        }
+
+        auto bytes = valid;
+        bytes.insert(bytes.end(), kCabFileRecordBytes, neighbor);
+        write_binary_file(archive, bytes);
+        const auto metadata = flitzzip::scan_cab_metadata(archive);
+        REQUIRE_EQ(metadata.entries.size(), 1U);
+        REQUIRE_EQ(metadata.entries.front().path, std::string("file.txt"));
+        REQUIRE_EQ(metadata.entries.front().size, 11U);
+        REQUIRE_EQ(metadata.total_file_bytes, 11U);
+    }
+}
+
 // Purpose: Exercise optional CAB header, folder and CFDATA reserve fields through the actual FDI consumer.
 // Inputs: A valid stored cabinet with distinct opaque bytes inserted into all three reserve regions.
 // Outputs: Exact payload readback and rejection when the header reserve crosses the declared cabinet bound.

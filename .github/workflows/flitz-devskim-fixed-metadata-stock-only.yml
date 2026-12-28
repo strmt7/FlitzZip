@@ -2552,7 +2552,6 @@ jobs:
                 raise Hold()
 
 
-
             SDK_IDNA_ROLES = ("IDNA", "STRINGPREP", "UNICODEDATA_BUILTIN_CP")
             SDK_IDNA_ADD_ORDER = ("IDNA", "STRINGPREP")
             SDK_BASE_STOCK_SHA = "d7ecd744ebaab20228c992634538a87378580624dfe04eeb9a53abab5a8cb662"
@@ -2635,8 +2634,6 @@ jobs:
                 )
                 return {key: stock[key] for key in ("sdkIdnaFiles", "sdkIdnaBytes", "sdkIdnaStableSHA256",
                                                     "sdkIdnaAdded", "sdkIdnaRoles")}
-
-
 
 
             def metadata_stock_projection(stock):
@@ -2856,10 +2853,10 @@ jobs:
           piece_digest "$FLITZ_DEVSKIM_METADATA_CHILD_3" 19495 ea4c196bd74834053f24e446ead690541a3a07aa8a6f0aedf2ec54a5af84ab4f
           piece_digest "$FLITZ_DEVSKIM_METADATA_CHILD_4" 19494 2b1fb3078dc3b7edf6bad734c275c80c6057d30648e3c08efa1511ae5fef250a
           piece_digest "$FLITZ_DEVSKIM_METADATA_CHILD_5" 2877 ff3854de9d1d4f32350c7229b583f3ad5b44dec89a5d8c5de5604c843d42f096
-          piece_digest "$FLITZ_DEVSKIM_METADATA_PARENT_1" 19466 94dcafe80e08bad2b47aa5307d0afcece478a34557bf1d6fda801a60d152ef66
-          piece_digest "$FLITZ_DEVSKIM_METADATA_PARENT_2" 12979 2ac1b3c4dc5d749d32edbc26a17a337f638a8302b368af00e0ee32c0925c60aa
+          piece_digest "$FLITZ_DEVSKIM_METADATA_PARENT_1" 19465 361f9a8c5e8d350c9d3f743ed27608f486b7bd324a461205c1b1bf5b3dc86485
+          piece_digest "$FLITZ_DEVSKIM_METADATA_PARENT_2" 12977 c3a487e45191e4059c7dc390254a8088a3ad739a771d4fe37f4864061e248566
           piece_digest "$child" 80807 7904f1c169b2d87f8066c1c79ecbcde063b24b1f997851a57de8f4ba58594255
-          piece_digest "$parent" 32445 6c73d11a4ec26bc44a07a43e4bf1cfe8251481683b2cd28c8551a7bdf02964f3
+          piece_digest "$parent" 32442 637d6406de1a9fbfbe4667e9f206b03d606e0693c4c149e239660d59ad3f185e
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-devskim-metadata-watchdog-XXXXXXXX") || hold private-stage
