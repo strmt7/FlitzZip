@@ -15,7 +15,7 @@ $script:Owner=[object[]]::new(40)
 for($slotIndex=0;$slotIndex-lt$script:Owner.Length;$slotIndex++){
     $script:Owner[$slotIndex]=[ordered]@{stream=$null;handle=$null;retired=$false}
 }
-$ExpectedBefore='0000000000000000000000000000000000000000'
+$ExpectedBefore='ea9bf1c3f6d1c94a1c9e59ca3c10e96ea5211732'
 function Assert-CleanStock([bool]$Condition) {
     if(!$Condition){throw 'CLEAN_STOCK_FIXED_HOLD'}
 }

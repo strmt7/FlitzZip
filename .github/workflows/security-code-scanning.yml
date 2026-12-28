@@ -551,8 +551,8 @@ jobs:
             import os
             import stat
             import sys
-            
-            
+
+
             def boot_need(ok):
                 if not ok:
                     print(
@@ -562,8 +562,8 @@ jobs:
                         flush=True,
                     )
                     raise SystemExit(78)
-            
-            
+
+
             boot_need(
                 sys.platform == "linux"
                 and tuple(sys.version_info) == (3, 14, 4, "final", 0)
@@ -594,13 +594,13 @@ jobs:
                     stat.S_ISDIR(observed.st_mode) and observed.st_uid == observed.st_gid == 0 and not observed.st_mode & 0o7022
                 )
             boot_need(not os.path.lexists("/usr/lib/python314.zip"))
-            
+
             # Exact selected first-party stock tag source (no supplier import).
             # First-party narrow CP314 glibc x86_64 tag relation; no supplier import.
             # The stock interpreter and same-held ELF role are admitted by an external
             # protected launcher before this code runs. This is not a general tag resolver.
-            
-            
+
+
             def _boot_stock_tag_imports():
                 # Keep these fixed imports after the preceding protected stock gates.
                 # os/stat/sys are already the exact initial module bindings.
@@ -612,10 +612,10 @@ jobs:
                 import struct
                 import sysconfig
                 from dataclasses import dataclass
-            
-            
+
+
             _boot_stock_tag_imports()
-            
+
             EXECUTABLE = "/usr/bin/python3.14"
             INTERPRETERS = frozenset(
                 {
@@ -625,17 +625,17 @@ jobs:
             )
             MAX_EXE = 64 * 1024**2
             SHA = re.compile(r"[a-f0-9]{64}")
-            
-            
+
+
             class Hold(ValueError):
                 """Finite stock tag refusal."""
-            
-            
+
+
             def need(ok, reason):
                 if not ok:
                     raise Hold(reason)
-            
-            
+
+
             @dataclass(frozen=True)
             class HostFacts:
                 version: tuple
@@ -656,8 +656,8 @@ jobs:
                 glibc: str
                 interpreter: bytes
                 manylinux_override: bool
-            
-            
+
+
             def build_tags(facts):
                 need(type(facts) is HostFacts, "HOST_FACTS")
                 need(
@@ -689,7 +689,7 @@ jobs:
                 need(glibc is not None, "HOST_GLIBC")
                 minor = int(glibc.group(1))
                 need(34 <= minor <= 55, "HOST_GLIBC")
-            
+
                 # The locked packaging 26.3 platform preference puts native Linux first.
                 # This original fixed-host matrix uses the published compatibility rules:
                 # stable CP ABI from 3.2 and older glibc 2.x down to the x86_64 floor 2.5.
@@ -712,13 +712,13 @@ jobs:
                 tags += (("cp314", "none", "any"),) + tuple((value, "none", "any") for value in python_compat)
                 need(len(tags) == 31 * minor + 17 and len(tags) == len(set(tags)) and len(tags) <= 2048, "TAG_MATH")
                 return tags
-            
-            
+
+
             def tag_digest(tags):
                 raw = json.dumps(tags, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
                 return hashlib.sha256(raw).hexdigest()
-            
-            
+
+
             def elf_mark(info):
                 return (
                     info.st_dev,
@@ -731,8 +731,8 @@ jobs:
                     info.st_mtime_ns,
                     info.st_ctime_ns,
                 )
-            
-            
+
+
             def held_read(fd, extent, offset, count):
                 need(
                     type(count) is int and type(offset) is int and 0 <= offset <= extent and 0 <= count <= extent - offset,
@@ -744,16 +744,16 @@ jobs:
                     need(type(part) is bytes and 0 < len(part) <= count - len(data), "ELF_READ")
                     data.extend(part)
                 return bytes(data)
-            
-            
+
+
             def held_hash(fd, extent):
                 digest = hashlib.sha256()
                 for offset in range(0, extent, 1024**2):
                     digest.update(held_read(fd, extent, offset, min(1024**2, extent - offset)))
                 need(os.pread(fd, 1, extent) == b"", "ELF_EXTENT")
                 return digest.hexdigest()
-            
-            
+
+
             def parse_interp(header, table, extent):
                 need(type(header) is bytes and len(header) == 64, "ELF_HEADER")
                 ident, kind, machine, version, _, offset, _, _, ehsize, phsize, phnum, *_ = struct.unpack(
@@ -779,8 +779,8 @@ jobs:
                         selected.append((file_offset, size))
                 need(len(selected) == 1, "ELF_INTERP")
                 return selected[0]
-            
-            
+
+
             def held_interpreter(fd, extent, digest):
                 need(type(fd) is int and fd >= 3 and not os.get_inheritable(fd), "ELF_FD")
                 need(
@@ -817,8 +817,8 @@ jobs:
                     "ELF_REPEAT",
                 )
                 return interp
-            
-            
+
+
             def stock_tags(fd, extent, digest):
                 """Actual protected stock CP314 metadata. Caller owns the validated fd/close."""
                 need(
@@ -862,8 +862,8 @@ jobs:
                 tags = build_tags(facts)
                 # This tuple stays private and only feeds exact wheel selection.
                 return tags, {"state": "STOCK_CP314_TAG_RELATION", "tags": len(tags), "tag_sha256": tag_digest(tags)}
-            
-            
+
+
             # Private inert TLS/stock closure only, no registry or PyPI request.
             def _boot_transport_imports():
                 # The original fixed late import order stays after the stock tag source.
@@ -884,13 +884,13 @@ jobs:
                 import urllib.parse
                 import uuid
                 import zipimport
-            
-            
+
+
             _boot_transport_imports()
             # The exact CPython built-in has no additional filesystem stock role.
             boot_need("_signal" in sys.builtin_module_names)
             import _signal
-            
+
             CA = pathlib.Path("/etc/ssl/certs/ca-certificates.crt")
             CACHE = pathlib.Path("/etc/ld.so.cache")
             CONFIG = pathlib.Path("/etc/ssl/openssl.cnf")
@@ -919,8 +919,8 @@ jobs:
                 ("urllib.parse", urllib.parse),
                 ("collections.abc", collections.abc),
             )
-            
-            
+
+
             def bounded_names(path, cap):
                 result = set()
                 with os.scandir(path) as iterator:
@@ -928,8 +928,8 @@ jobs:
                         need(len(result) < cap and entry.name not in result, "ROSTER")
                         result.add(entry.name)
                 return result
-            
-            
+
+
             def fd_roster(expected):
                 names = bounded_names("/proc/self/fd", len(expected) + 1)
                 need(all(re.fullmatch(r"0|[1-9][0-9]{0,2}", name) for name in names), "FD_ROSTER")
@@ -946,12 +946,12 @@ jobs:
                         need(type(flags) is int and (fd < 3 or flags == fcntl.FD_CLOEXEC), "FD_ROSTER")
                         actual.add(fd)
                 need(actual == expected and gone <= 1, "FD_ROSTER")
-            
-            
+
+
             def hook_need(ok):
                 need(ok, "STOCK_HOOKS")
-            
-            
+
+
             def identity_roster():
                 expected = (machinery.BuiltinImporter, machinery.FrozenImporter, machinery.PathFinder)
                 hook_need(len(sys.meta_path) == 3 and all(a is b for a, b in zip(sys.meta_path, expected, strict=True)))
@@ -991,8 +991,8 @@ jobs:
                 hook_need(zipimport.__spec__.origin == "frozen")
                 hook_need(sys.path == STOCK_PATH)
                 return tuple(sys.meta_path), tuple(sys.path_hooks)
-            
-            
+
+
             def stock_cache():
                 cache = dict(sys.path_importer_cache)
                 for path, loader in cache.items():
@@ -1003,14 +1003,14 @@ jobs:
                     )
                 hook_need(type(zipimport._zip_directory_cache) is dict and not zipimport._zip_directory_cache)
                 return cache
-            
-            
+
+
             def cache_matches(before):
                 return set(sys.path_importer_cache) == set(before) and all(
                     sys.path_importer_cache[k] is v for k, v in before.items()
                 )
-            
-            
+
+
             def boundary_repeat():
                 need(tuple(sys.path) == FIXED_SYS_PATH and not os.path.lexists(FIXED_SYS_PATH[0]), "STOCK_PATH")
                 identity_roster()
@@ -1024,8 +1024,8 @@ jobs:
                     need(re.findall(rb"^" + role + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16], "STOCK_PROCESS")
                 need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"], "STOCK_PROCESS")
                 need(bounded_names("/proc/self/task", 1) == {str(os.getpid())}, "STOCK_PROCESS")
-            
-            
+
+
             def protected_dir(path):
                 need(path.is_absolute() and path.resolve(strict=True) == path, "STOCK_PARENT")
                 for parent in (path, *path.parents):
@@ -1034,8 +1034,8 @@ jobs:
                         stat.S_ISDIR(mark.st_mode) and mark.st_uid == mark.st_gid == 0 and not mark.st_mode & 0o7022,
                         "STOCK_PARENT",
                     )
-            
-            
+
+
             def stable_path(path, cap, collect=False):
                 need(path.is_absolute() and (path in STOCK_EXTRA or str(path).startswith("/usr/")), "STOCK_ROLE")
                 need(path.resolve(strict=True) == path, "STOCK_ROLE")
@@ -1078,8 +1078,8 @@ jobs:
                     need(False, "STOCK_CLOSE")
                 need(elf_mark(path.lstat()) == initial, "STOCK_REPEAT")
                 return initial, digest.hexdigest(), bytes(body) if body is not None else None
-            
-            
+
+
             def stock_closure():
                 global STOCK_ORDINAL
                 STOCK_ORDINAL = -1
@@ -1131,13 +1131,13 @@ jobs:
                     need(total <= 192 * 1024**2, "STOCK_TOTAL")
                     out[str(path)] = row[:2]
                 return out, total
-            
-            
+
+
             PACKAGING_PHASE = False
             PACKAGING_STOCK_SEALED = False
             PACKAGING_PERMIT = None
-            
-            
+
+
             def audit(event, args):
                 """The packaging phase permits only the reader's exact next read-open."""
                 global AUDIT_STICKY, AUDIT_PROBE
@@ -1189,7 +1189,7 @@ jobs:
                 except BaseException:
                     AUDIT_STICKY = True
                     raise Hold("AUDIT") from None
-            
+
             def stock_main():
                 global PHASE
                 boundary_repeat()
@@ -1280,8 +1280,8 @@ jobs:
                     "successor": False,
                 }
                 return result, first, ca, tags
-            
-            
+
+
             REFUSALS = frozenset(
                 {
                     "AUDIT",
@@ -1336,10 +1336,10 @@ jobs:
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             TAGS_PIN = (1350, "19e44acea427165acc733d9000e86d3e6ad7ab377cfb165dd3fdc2b7caad53af")
             CA_PIN = (167431, "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698")
-            
+
             def pair(raw):
                 return len(raw), hashlib.sha256(raw).hexdigest()
-            
+
             def body_stock_base_diagnostic(stock, ca):
                 base = (stock["stock_roles"], stock["stock_bytes"], stock["stock_content_sha256"])
                 need(base[0] == BASE_STOCK[0], "BODY_STOCK_BASE_COUNT")
@@ -1359,7 +1359,7 @@ jobs:
                 need(pair(ca) == CA_PIN, "BODY_STOCK_CA_BODY")
                 need(stock["source_and_stock_repeat"] is True, "BODY_STOCK_BASE_REPEAT")
                 need(stock["known_local_close"] is True, "BODY_STOCK_BASE_CLOSE")
-            
+
             # Exact already-reviewed first-party definitions. Not supplier source.
           FLITZ_PACKAGING_CHILD_02: |2
             READER_SOURCE = "\"\"\"Fixed installed packaging source reader, no load or execution.\n\nOnly the caller's independently qualified stock, exact ordinary install\npredecessor, audit and outer watchdog may invoke this private source route.\nThe result is inert held bytes for the separate exact source comparator.\n\"\"\"\nimport errno\nimport os\nimport stat\n\nDIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC\nREAD_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK\nROOT_PARTS = (\"/\", \"home\", \"runner\", \"work\", \"_temp\", \"semgrep\", \"lib\", \"python3.14\", \"site-packages\")\nROOT = \"/home/runner/work/_temp/semgrep/lib/python3.14/site-packages\"\nLAYOUT = (\n    (\"PACKAGE_INIT\", \"PACKAGE\", \"__init__.py\", 494),\n    (\"SRC_ELFFILE\", \"PACKAGE\", \"_elffile.py\", 3236),\n    (\"SRC_MANYLINUX\", \"PACKAGE\", \"_manylinux.py\", 10000),\n    (\"SRC_MUSLLINUX\", \"PACKAGE\", \"_musllinux.py\", 2774),\n    (\"SRC_PARSER\", \"PACKAGE\", \"_parser.py\", 12639),\n    (\"SRC_RANGES\", \"PACKAGE\", \"_ranges.py\", 30850),\n    (\"SRC_TOKENIZER\", \"PACKAGE\", \"_tokenizer.py\", 5573),\n    (\"SRC_MARKERS\", \"PACKAGE\", \"markers.py\", 20554),\n    (\"SRC_REQUIREMENTS\", \"PACKAGE\", \"requirements.py\", 7040),\n    (\"SRC_SPECIFIERS\", \"PACKAGE\", \"specifiers.py\", 52798),\n    (\"SRC_TAGS\", \"PACKAGE\", \"tags.py\", 38302),\n    (\"SRC_UTILS\", \"PACKAGE\", \"utils.py\", 12215),\n    (\"SRC_VERSION\", \"PACKAGE\", \"version.py\", 39040),\n    (\"TERMS_LICENSE\", \"TERMS\", \"LICENSE\", 197),\n    (\"TERMS_LICENSE_APACHE\", \"TERMS\", \"LICENSE.APACHE\", 10174),\n    (\"TERMS_LICENSE_BSD\", \"TERMS\", \"LICENSE.BSD\", 1344),\n)\nTOTAL = 247230\nMAX_OWNERS = 28\nDIR_NAMES = frozenset((*ROOT_PARTS, \"packaging\", \"packaging-26.3.dist-info\", \"licenses\"))\nFILE_NAMES = frozenset(row[2] for row in LAYOUT)\nREASONS = frozenset({\n    \"CONTEXT\", \"AUDIT\", \"OWNER\", \"OPEN_UNKNOWN\", \"DIR_ROLE\", \"FILE_ROLE\",\n    \"ALIAS\", \"MARK\", \"READ\", \"EOF\", \"REPEAT\", \"CLOSE_UNKNOWN\", \"TOTAL\",\n})\n\n\nclass Hold(ValueError):\n    \"\"\"Closed local refusal, no path, body or exception text.\"\"\"\n\n    def __init__(self, reason, ordinal=-1):\n        if type(reason) is not str or reason not in REASONS or type(ordinal) is not int or not -1 <= ordinal < 16:\n            reason, ordinal = \"CONTEXT\", -1\n        self.reason = reason\n        self.ordinal = ordinal\n        super().__init__(reason, ordinal)\n\n\ndef need(ok, reason, ordinal=-1):\n    if ok is not True:\n        raise Hold(reason, ordinal)\n\n\ndef mark(row):\n    return (\n        row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid,\n        row.st_nlink, row.st_size, row.st_ctime_ns, row.st_mtime_ns,\n    )\n\n\ndef fixed_open(name, flags, parent):\n    return (\n        type(name) is str and type(flags) is int\n        and ((flags == DIR_FLAGS and name in DIR_NAMES) or (flags == READ_FLAGS and name in FILE_NAMES))\n        and ((name == \"/\" and flags == DIR_FLAGS and parent is None)\n             or (name != \"/\" and type(parent) is int and parent >= 3))\n    )\n\n\nclass ReadPermit:\n    \"\"\"One exact audit open event; external audit denies all other access.\"\"\"\n\n    def __init__(self):\n        self.active = None\n        self.hit = False\n        self.bad = False\n        self.count = 0\n        self.registered = False\n\n    def register_probe(self, event, args):\n        if not (\n            type(event) is str and event == \"flitz.packaging263.reader.audit_probe\"\n            and type(args) is tuple and len(args) == 2 and type(args[0]) is str\n            and args[0] == \"fixed-packaging263\" and type(args[1]) is int and args[1] == 1\n            and not self.registered and not self.bad and self.active is None and self.count == 0\n        ):\n            self.bad = True\n            raise Hold(\"AUDIT\")\n        self.registered = True\n\n    def arm(self, name, flags, parent):\n        need(\n            self.registered is True and self.bad is False and self.active is None and self.hit is False\n            and type(self.count) is int and 0 <= self.count < MAX_OWNERS,\n            \"AUDIT\",\n        )\n        need(fixed_open(name, flags, parent), \"AUDIT\")\n        self.active = (name, flags)\n\n    def verify(self, event, args):\n        if not (\n            type(event) is str and event == \"open\" and self.active is not None\n            and not self.bad and not self.hit and type(args) is tuple and len(args) == 3\n            and type(args[0]) is str and args[0] == self.active[0]\n            and args[1] is None and type(args[2]) is int and args[2] == self.active[1]\n        ):\n            self.bad = True\n            raise Hold(\"AUDIT\")\n        self.hit = True\n        self.count += 1\n\n    def finish(self):\n        if self.bad or self.active is None or not self.hit:\n            self.bad = True\n            raise Hold(\"AUDIT\")\n        self.active = None\n        self.hit = False\n\n\nclass Owners:\n    \"\"\"Reserve null before acquisition; unknown is sticky, retire known once.\"\"\"\n\n    def __init__(self, open_call, close_call, fstat_call):\n        self.open_call = open_call\n        self.close_call = close_call\n        self.fstat_call = fstat_call\n        self.slots = []\n        self.known = True\n        self.retired = False\n\n    def take(self, name, flags, parent, permit):\n        need(self.known and not self.retired and len(self.slots) < MAX_OWNERS, \"OWNER\")\n        need(fixed_open(name, flags, parent) and type(permit) is ReadPermit, \"OWNER\")\n        need(parent is None or parent in self.slots, \"OWNER\")\n        permit.arm(name, flags, parent)\n        self.slots.append(None)\n        self.known = False\n        try:\n            if parent is None:\n                fd = self.open_call(name, flags)\n            else:\n                fd = self.open_call(name, flags, dir_fd=parent)\n        except BaseException:\n            raise Hold(\"OPEN_UNKNOWN\") from None\n        if type(fd) is not int or fd < 3 or fd in self.slots:\n            raise Hold(\"OPEN_UNKNOWN\")\n        self.slots[-1] = fd\n        self.known = True\n        permit.finish()\n        return fd\n\n    def retire(self):\n        need(not self.retired, \"OWNER\")\n        self.retired = True\n        while self.slots:\n            fd = self.slots.pop()\n            if fd is None:\n                self.known = False\n                continue\n            try:\n                self.close_call(fd)\n            except BaseException:\n                self.known = False\n                continue\n            try:\n                self.fstat_call(fd)\n            except OSError as error:\n                if error.errno != errno.EBADF:\n                    self.known = False\n            except BaseException:\n                self.known = False\n            else:\n                self.known = False\n        return self.known\n\n\ndef check_directory(row, uid):\n    return (\n        type(uid) is int and uid >= 0 and stat.S_ISDIR(row.st_mode)\n        and row.st_uid == uid and (uid != 0 or row.st_gid == 0)\n        and not row.st_mode & 0o7022 and bool(row.st_mode & 0o111)\n        and row.st_dev > 0 and row.st_ino > 0 and row.st_nlink >= 1 and row.st_size >= 0\n    )\n\n\ndef check_file(row, uid, extent):\n    return (\n        type(uid) is int and uid > 0 and type(extent) is int and 0 < extent <= 128 * 1024\n        and stat.S_ISREG(row.st_mode) and row.st_uid == uid and row.st_nlink == 1\n        and not row.st_mode & 0o7022 and row.st_dev > 0 and row.st_ino > 0 and row.st_size == extent\n    )\n\n\ndef read_twice(pread_call, fd, extent, ordinal):\n    need(type(fd) is int and fd >= 3 and type(extent) is int and 0 < extent <= 128 * 1024, \"READ\", ordinal)\n    result = []\n    for _ in range(2):\n        data = bytearray()\n        while len(data) < extent:\n            count = min(65536, extent - len(data))\n            value = pread_call(fd, count, len(data))\n            need(type(value) is bytes and 0 < len(value) <= count, \"READ\", ordinal)\n            data.extend(value)\n        eof = pread_call(fd, 1, extent)\n        need(type(eof) is bytes and eof == b\"\", \"EOF\", ordinal)\n        result.append(bytes(data))\n    need(result[0] == result[1], \"REPEAT\", ordinal)\n    return result[0]\n\n\ndef directory(owners, permit, parent, name, absolute, uid, prior_rows):\n    before = os.lstat(absolute) if parent is None else os.stat(name, dir_fd=parent, follow_symlinks=False)\n    need(check_directory(before, uid), \"DIR_ROLE\")\n    need(all(mark(before)[:2] != row[4][:2] for row in prior_rows), \"ALIAS\")\n    fd = owners.take(name, DIR_FLAGS, parent, permit)\n    after = os.fstat(fd)\n    need(mark(after) == mark(before) and check_directory(after, uid), \"MARK\")\n    return (parent, name, absolute, fd, mark(before))\n\n\ndef regular(owners, permit, parent, name, absolute, uid, extent, ordinal, prior_rows):\n    before = os.stat(name, dir_fd=parent, follow_symlinks=False)\n    need(check_file(before, uid, extent), \"FILE_ROLE\", ordinal)\n    need(all(mark(before)[:2] != row[4][:2] for row in prior_rows), \"ALIAS\", ordinal)\n    fd = owners.take(name, READ_FLAGS, parent, permit)\n    after = os.fstat(fd)\n    need(mark(after) == mark(before) and check_file(after, uid, extent), \"MARK\", ordinal)\n    body = read_twice(os.pread, fd, extent, ordinal)\n    expected = mark(before)\n    need(mark(os.fstat(fd)) == expected == mark(os.stat(name, dir_fd=parent, follow_symlinks=False)),\n         \"REPEAT\", ordinal)\n    return (parent, name, absolute, fd, expected), body\n\n\ndef repeat_rows(rows):\n    for parent, name, absolute, fd, expected in rows:\n        named = os.lstat(absolute) if parent is None else os.stat(name, dir_fd=parent, follow_symlinks=False)\n        need(mark(named) == expected == mark(os.fstat(fd)), \"REPEAT\")\n\n\ndef held_roles(uid, permit):\n    \"\"\"Fixed source only; caller must independently verify stock, audit and FD roster.\"\"\"\n    need(type(uid) is int and uid > 0 and os.getuid() == os.geteuid() == uid, \"CONTEXT\")\n    need(type(permit) is ReadPermit and permit.registered is True and permit.active is None\n         and permit.count == 0 and not permit.hit and not permit.bad, \"AUDIT\")\n    owners = Owners(os.open, os.close, os.fstat)\n    rows = []\n    entries = []\n    reason = \"CONTEXT\"\n    ordinal = -1\n    completed = False\n    try:\n        current = None\n        absolute = \"\"\n        for i, name in enumerate(ROOT_PARTS):\n            absolute = \"/\" if i == 0 else absolute.rstrip(\"/\") + \"/\" + name\n            role = directory(owners, permit, current, name, absolute, 0 if i < 2 else uid, rows)\n            rows.append(role)\n            current = role[3]\n        need(absolute == ROOT, \"CONTEXT\")\n        pkg = directory(owners, permit, current, \"packaging\", ROOT + \"/packaging\", uid, rows)\n        rows.append(pkg)\n        info = directory(\n            owners, permit, current, \"packaging-26.3.dist-info\", ROOT + \"/packaging-26.3.dist-info\", uid, rows,\n        )\n        rows.append(info)\n        lic = directory(owners, permit, info[3], \"licenses\", info[2] + \"/licenses\", uid, rows)\n        rows.append(lic)\n        parents = {\"PACKAGE\": pkg, \"TERMS\": lic}\n        total = 0\n        for ordinal, (label, parent_label, name, extent) in enumerate(LAYOUT):\n            p = parents[parent_label]\n            role, body = regular(owners, permit, p[3], name, p[2] + \"/\" + name, uid, extent, ordinal, rows)\n            rows.append(role)\n            entries.append((label, body))\n            total += len(body)\n        need(total == TOTAL and len(entries) == len(LAYOUT) == 16 and len(rows) == MAX_OWNERS, \"TOTAL\")\n        need(len({row[4][:2] for row in rows}) == len(rows), \"ALIAS\")\n        repeat_rows(rows)\n        need(permit.count == MAX_OWNERS and permit.active is None and not permit.hit and not permit.bad, \"AUDIT\")\n        completed = True\n    except Hold as error:\n        reason, ordinal = error.reason, error.ordinal\n    except (OSError, ValueError, TypeError, OverflowError):\n        reason, ordinal = \"CONTEXT\", -1\n    finally:\n        known = owners.retire()\n    if not known:\n        return None, {\"state\": \"HOLD\", \"reason\": \"CLOSE_UNKNOWN\", \"ordinal\": -1, \"knownClose\": False}\n    if not completed:\n        return None, {\"state\": \"HOLD\", \"reason\": reason, \"ordinal\": ordinal, \"knownClose\": True}\n    try:\n        need(all(mark(os.lstat(row[2])) == row[4] for row in rows), \"REPEAT\")\n    except (Hold, OSError):\n        return None, {\"state\": \"HOLD\", \"reason\": \"REPEAT\", \"ordinal\": -1, \"knownClose\": True}\n    return tuple(entries), {\"state\": \"HELD_SOURCE_CANDIDATE_ONLY\", \"roles\": 16, \"bytes\": TOTAL,\n                            \"knownClose\": True, \"namedHeldRepeat\": True, \"openEvents\": MAX_OWNERS}\n"
@@ -1367,8 +1367,8 @@ jobs:
           FLITZ_PACKAGING_CHILD_03: |2
             CENSUS_SOURCE = "\"\"\"Exact packaging 26.3 source identity census, no IO or imports of packaging.\n\nCaller authority: separately qualified fixed installed-source reader and\nknown-closure stock boundary. A positive receipt identifies only these\nsource bytes and terms; it does not admit a distribution, loader, or tool.\n\"\"\"\nimport hashlib\n\nROOT = \"/home/runner/work/_temp/semgrep/lib/python3.14/site-packages\"\nROLES = (\n    (\n        \"PACKAGE_INIT\",\n        \"packaging/__init__.py\",\n        494,\n        \"6e758cdd0028b2cad74c739b9adc9c9f06f054932306280b878bfe59d39219b5\",\n        \"5a969154fefef91c98d6c42a5a709745ced5d0f8\",\n        \"13fdd3bb6fb0eede01eaf4b642cad2f462a828917abddde67679a5828774bf92\",\n    ),\n    (\n        \"SRC_ELFFILE\",\n        \"packaging/_elffile.py\",\n        3236,\n        \"1f025f54c573f1a85740c4fbd908cc1d1fb0c177c14377ebf5f09d6cd5368780\",\n        \"1ce081d0d2b3f8ff75e5b7f3406b7341bfbc489c\",\n        \"f061a72e4a829ed86b29227a796da0239b188fdf95096715e3ae901c69023c27\",\n    ),\n    (\n        \"SRC_MANYLINUX\",\n        \"packaging/_manylinux.py\",\n        10000,\n        \"5b6e84324c42538ab4cdb148e2430fdba36f04427b0efda55bea083a35fa6136\",\n        \"86de1e6d599dbe5e8426eb130db5e8558cb47d58\",\n        \"f48a10baabcaeb6bcc5f9b63b31c548a60d8a7920d9c806c6a78398da6f2292e\",\n    ),\n    (\n        \"SRC_MUSLLINUX\",\n        \"packaging/_musllinux.py\",\n        2774,\n        \"0328fb827b1170c77df4c107d49be8df8d37262103490a61e8acad8a2f9cadff\",\n        \"74c4136f535085c88902c00f506f0c4ccad67188\",\n        \"19e053a6a6da693df21be1675df33c1f6b9651aa078bfcce66831db668c033a2\",\n    ),\n    (\n        \"SRC_PARSER\",\n        \"packaging/_parser.py\",\n        12639,\n        \"88a348115209327497e453b635e5db099fd592f9335d710c7313b29cdb30c50c\",\n        \"9331b4b4c0120e8d09496ef3e4d4be876fb6c0f1\",\n        \"eca93f59aa01823ccb51604781ddb23e1e5e41e1adf37588093f0c742633e9d0\",\n    ),\n    (\n        \"SRC_RANGES\",\n        \"packaging/_ranges.py\",\n        30850,\n        \"b7b595f2e692aeb3697c545b85c24cbbcb4552f2adc6d9059aa82d0877e816b7\",\n        \"5370ec87e61881a9f290d5764411328366b46dbf\",\n        \"38d57eec464785cfcc4b4af0cd8d02a3ca013684d253fa22ac2e454c92432713\",\n    ),\n    (\n        \"SRC_TOKENIZER\",\n        \"packaging/_tokenizer.py\",\n        5573,\n        \"cc25e57c0d564c89e15073471d6e1c264299ca946fb17c0e1e4af54ef7713ee6\",\n        \"db7cd17fbad29ed096f7fc9a0afc493cc9725b92\",\n        \"4e1f767862fa1dd1101e49e32092b86c9cc507a4bf1d0d45233df3819aefd053\",\n    ),\n    (\n        \"SRC_MARKERS\",\n        \"packaging/markers.py\",\n        20554,\n        \"6cbe860d35d98d2b599e7f0ec73feab124e015711b30be9045e678c92940d9cc\",\n        \"51b60364603fe03e80e61c03cda07964fa474e76\",\n        \"376620ece873b52eb1fe10035c3df3bfb969a434a9ccf7ac8534bdca12a7a290\",\n    ),\n    (\n        \"SRC_REQUIREMENTS\",\n        \"packaging/requirements.py\",\n        7040,\n        \"459476eb2107fe30e6b1310051a5bdb44c7d3b7f78e0e87bada268282cba62f5\",\n        \"adcc8adbb7459a27a30e866e992df019369ca33a\",\n        \"47c32766fedecdcdefaee7112c725f09499e70614e2540a6646951b0e9df24c5\",\n    ),\n    (\n        \"SRC_SPECIFIERS\",\n        \"packaging/specifiers.py\",\n        52798,\n        \"661ad31ddf45ffb861d2626734f4e3d66966029b8fdb79586bb105825d8d9d59\",\n        \"a6a61af424c7a203b16b371b797ee2d08332e0b5\",\n        \"3fa32690e42132c70e134e4c9198ae514227f64d544d37e1a379c2a0466e110e\",\n    ),\n    (\n        \"SRC_TAGS\",\n        \"packaging/tags.py\",\n        38302,\n        \"0e717a082a79620d79cf0321b420df15593c4916fcda03c27cb9d82e07ef5d6e\",\n        \"dd1ea911e17f1bfd2b5c62a10865450059c21413\",\n        \"7681ea51344ea2e4b4f8b2711bf0453a6680ec3c8257adf9574fd9c8e806b5d4\",\n    ),\n    (\n        \"SRC_UTILS\",\n        \"packaging/utils.py\",\n        12215,\n        \"a13742cd9994eeca5adfb0249d126408c478026eb1f48cb97afbf2fe9f28ecc6\",\n        \"2f0ce20744749bcf3aea28177eb764ed2afa7c85\",\n        \"dc6fcf586f192a1f9037e41d3f6c3f52cd8943e4087a02378575f479cd68c1c4\",\n    ),\n    (\n        \"SRC_VERSION\",\n        \"packaging/version.py\",\n        39040,\n        \"558b2fb50fd198c660a4c082f96b8919c565911b6b4b6e07f34b6b60c074be97\",\n        \"5a964bd22fd540dcb5e5f1ef13510346c28800b3\",\n        \"2286383f683a6dd57a4c6a62269187386fa747302dfcb57c4e42592cb02e5f8d\",\n    ),\n    (\n        \"TERMS_LICENSE\",\n        \"packaging-26.3.dist-info/licenses/LICENSE\",\n        197,\n        \"cad1ef5bd340d73e074ba614d26f7deaca5c7940c3d8c34852e65c4909686c48\",\n        \"6f62d44e4ef733c0e713afcd2371fed7f2b3de67\",\n        \"75b2c5103e336ca007f8c3fb7c71741a151c17f9bd26e024c056b8b1badee555\",\n    ),\n    (\n        \"TERMS_LICENSE_APACHE\",\n        \"packaging-26.3.dist-info/licenses/LICENSE.APACHE\",\n        10174,\n        \"0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594\",\n        \"f433b1a53f5b830a205fd2df78e2b34974656c7b\",\n        \"2dca50748417b602de4d2f1a6fec38186cf0752a3d38e0ed6ca2e7c73d295048\",\n    ),\n    (\n        \"TERMS_LICENSE_BSD\",\n        \"packaging-26.3.dist-info/licenses/LICENSE.BSD\",\n        1344,\n        \"b70e7e9b742f1cc6f948b34c16aa39ffece94196364bc88ff0d2180f0028fac5\",\n        \"42ce7b75c92fb01a3f6ed17eea363f756b7da582\",\n        \"45db52c2b6762b375b0d4c1c5331599b12a91850e3bbf9e5870b544fd33e6def\",\n    ),\n)\nTOTAL = 247230\nOWNER_KEYS = frozenset({\n    \"fixedRoot\", \"namedHeldRepeat\", \"sourceRepeat\", \"stockRepeat\",\n    \"singleThreadObservation\", \"knownClose\", \"fdRosterRepeat\",\n    \"noWrite\", \"noNetwork\", \"noSupplierImport\",\n})\nREASONS = frozenset({\"OWNER\", \"ROSTER\", \"ROLE_ORDER\", \"ROLE_EXTENT\", \"ROLE_SHA256\", \"ROLE_FRAME\", \"TOTAL\"})\n\n\nclass Hold(ValueError):\n    \"\"\"Fixed refusal; no caller raw body, path, or digest in exception.\"\"\"\n\n    def __init__(self, reason, ordinal=-1):\n        if (\n            type(reason) is not str\n            or reason not in REASONS\n            or type(ordinal) is not int\n            or not -1 <= ordinal < len(ROLES)\n        ):\n            reason, ordinal = \"ROSTER\", -1\n        self.reason = reason\n        self.ordinal = ordinal\n        super().__init__(reason, ordinal)\n\n\ndef need(ok, reason, ordinal=-1):\n    if ok is not True:\n        raise Hold(reason, ordinal)\n\n\ndef held_pin(body, extent):\n    \"\"\"Pure fixed extent and SHA-256 body and Git framed SHA-256 identity.\"\"\"\n    need(type(extent) is int and 0 < extent <= 128 * 1024, \"ROLE_EXTENT\")\n    need(type(body) is bytes and len(body) == extent, \"ROLE_EXTENT\")\n    strong = hashlib.sha256(body).hexdigest()\n    header = b\"blob \" + str(extent).encode(\"ascii\") + b\"\\0\"\n    native = hashlib.sha256()\n    native.update(header)\n    native.update(body)\n    return strong, native.hexdigest()\n\n\ndef source_identity(entries, owner):\n    \"\"\"No acquisition, installation, filesystem, loader, or execution.\"\"\"\n    need(type(owner) is dict and all(type(key) is str for key in owner), \"OWNER\")\n    need(set(owner) == OWNER_KEYS and all(value is True for value in owner.values()), \"OWNER\")\n    need(type(entries) is tuple and len(entries) == len(ROLES), \"ROSTER\")\n    extent_all = 0\n    for ordinal, (entry, expected) in enumerate(zip(entries, ROLES, strict=True)):\n        label, _path, extent, strong, _native1, native256 = expected\n        need(\n            type(entry) is tuple and len(entry) == 2 and type(entry[0]) is str and entry[0] == label,\n            \"ROLE_ORDER\", ordinal,\n        )\n        body = entry[1]\n        need(type(body) is bytes and len(body) == extent, \"ROLE_EXTENT\", ordinal)\n        actual_strong, actual_native = held_pin(body, extent)\n        need(actual_strong == strong, \"ROLE_SHA256\", ordinal)\n        need(actual_native == native256, \"ROLE_FRAME\", ordinal)\n        extent_all += extent\n    need(extent_all == TOTAL, \"TOTAL\")\n    return {\n        \"state\": \"SOURCE_IDENTITY_ONLY\", \"sourceRoles\": 13, \"termsRoles\": 3,\n        \"matched\": len(ROLES), \"bytes\": extent_all, \"knownClose\": True,\n        \"network\": False, \"supplierImport\": False, \"supplierExecution\": False,\n        \"distribution\": \"UNASSESSED\", \"loaderAuthority\": \"UNASSESSED\", \"successor\": False,\n    }\n\n\ndef finite_hold(error):\n    \"\"\"Project only a finite refusal and its bounded role ordinal.\"\"\"\n    need(type(error) is Hold, \"ROSTER\")\n    need(type(error.reason) is str and error.reason in REASONS, \"ROSTER\")\n    need(type(error.ordinal) is int and -1 <= error.ordinal < len(ROLES), \"ROSTER\")\n    return {\"state\": \"HOLD\", \"reason\": error.reason, \"ordinal\": error.ordinal, \"successor\": False}\n"
             CENSUS_PIN = (8259, "deeb4c599bf7cfc6dad61cde678fbdc789773221db85d2c6695bb4864281288e")
-            
-            
+
+
             def prepare_definitions(source, expected, name):
                 need(type(source) is str and type(expected) is tuple, "PACKAGING_SOURCE")
                 raw = source.encode("utf-8", "strict")
@@ -1376,8 +1376,8 @@ jobs:
                 namespace = {"__name__": name}
                 exec(compile(raw, name, "exec", dont_inherit=True, optimize=0), namespace)
                 return namespace
-            
-            
+
+
             def signal_observation():
                 # Built-in signal support only; no new filesystem source/native role.
                 module = sys.modules.get("_signal")
@@ -1404,8 +1404,8 @@ jobs:
                         kind = "INTERRUPT_BUILTIN"
                     rows.append((number, kind))
                 return tuple(rows)
-            
-            
+
+
             def owner_receipt(local, audit_ok, stock_ok, signal_ok, fd_ok):
                 need(type(local) is dict and set(local) == {
                     "state", "roles", "bytes", "knownClose", "namedHeldRepeat", "openEvents",
@@ -1424,8 +1424,8 @@ jobs:
                     "singleThreadObservation": True, "knownClose": True, "fdRosterRepeat": True,
                     "noWrite": True, "noNetwork": True, "noSupplierImport": True,
                 }
-            
-            
+
+
             READER_HOLD_REASONS = frozenset({"CONTEXT", "AUDIT", "OWNER", "OPEN_UNKNOWN", "DIR_ROLE", "FILE_ROLE",
                                           "ALIAS", "MARK", "READ", "EOF", "REPEAT", "CLOSE_UNKNOWN", "TOTAL"})
             CENSUS_HOLD_REASONS = frozenset({"OWNER", "ROSTER", "ROLE_ORDER", "ROLE_EXTENT", "ROLE_SHA256", "ROLE_FRAME", "TOTAL"})
@@ -1433,8 +1433,8 @@ jobs:
                 "AUDIT", "PACKAGING_SOURCE", "PACKAGING_SIGNAL", "PACKAGING_LOCAL", "PACKAGING_STOCK_REPEAT",
                 "PACKAGING_MODULES", "PACKAGING_UNEXPECTED",
             })
-            
-            
+
+
             def local_hold(row):
                 need(type(row) is dict and set(row) == {"state", "reason", "ordinal", "knownClose"}, "PACKAGING_LOCAL")
                 need(type(row["state"]) is str and row["state"] == "HOLD"
@@ -1442,8 +1442,8 @@ jobs:
                      and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 16
                      and type(row["knownClose"]) is bool, "PACKAGING_LOCAL")
                 return {"state": "HOLD", "reason": row["reason"], "ordinal": row["ordinal"], "knownClose": row["knownClose"]}
-            
-            
+
+
             def finish_receipt(row, stock_repeat, reader_entered):
                 need(type(row) is dict and type(stock_repeat) is bool
                      and type(reader_entered) is bool, "PACKAGING_LOCAL")
@@ -1452,8 +1452,8 @@ jobs:
                     "network": False, "supplierImport": False, "supplierExecution": False,
                     "acquisition": False, "installation": False, "successor": False,
                 }
-            
-            
+
+
             def packaging_main():
                 global PACKAGING_PHASE, PACKAGING_STOCK_SEALED, PACKAGING_PERMIT, PHASE
                 # Deliberately retain exact stock predicates; never infer a new stock pin.
@@ -1532,12 +1532,12 @@ jobs:
                 need(not AUDIT_STICKY and signal_observation() == baseline_signals, "PACKAGING_SIGNAL")
                 fd_roster({0, 1, 2})
                 return finish_receipt(projected, True, reader_entered)
-            
-            
+
+
             BASE_HOLD_REASONS = frozenset(("BODY_STOCK_BASE_COUNT","BODY_STOCK_BASE_BYTES","BODY_STOCK_BASE_CONTENT","BODY_STOCK_PYTHON_BYTES","BODY_STOCK_PYTHON_DIGEST","BODY_STOCK_TAG_COUNT","BODY_STOCK_TAG_DIGEST","BODY_STOCK_CA_BYTES","BODY_STOCK_CA_DIGEST","BODY_STOCK_CA_COUNTS","BODY_STOCK_OPENSSL","BODY_STOCK_CA_BODY","BODY_STOCK_BASE_REPEAT","BODY_STOCK_BASE_CLOSE"))
             PACKAGING_OUTPUT = "FLITZ_PACKAGING263_SOURCE_CENSUS "
-            
-            
+
+
             def terminal():
                 try:
                     row = packaging_main()
@@ -1553,13 +1553,13 @@ jobs:
           FLITZ_PACKAGING_CHILD_04: |2
                 print(PACKAGING_OUTPUT + body, flush=True)
                 return 0 if row["state"] == "SOURCE_IDENTITY_ONLY" else 78
-            
-            
+
+
             if __name__ == "__main__":
                 raise SystemExit(terminal())
           FLITZ_PACKAGING_PARENT_00: |2
             """One direct private no-network packaging installed-source census observer."""
-            
+
             import contextlib
             import errno
             import fcntl
@@ -1574,7 +1574,7 @@ jobs:
             import sys
             import time
             from pathlib import Path
-            
+
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
@@ -1593,25 +1593,25 @@ jobs:
             WALL_SECONDS = 180
             RETIRE_SECONDS = 5
             WAIT_FLAGS = os.WEXITED | os.WNOHANG | os.WNOWAIT
-            
-            
+
+
             class Hold(ValueError):
                 """Fixed refusal; never carry caller text."""
-            
-            
+
+
             class CloseHold(Hold):
                 """Sticky unknown local close."""
-            
-            
+
+
             class DirectUnknown(Hold):
                 """Sticky unknown direct-child relationship or retirement."""
-            
-            
+
+
             def need(ok):
                 if not ok:
                     raise Hold()
-            
-            
+
+
             def mark(row):
                 return (
                     row.st_dev,
@@ -1624,24 +1624,24 @@ jobs:
                     row.st_mtime_ns,
                     row.st_ctime_ns,
                 )
-            
-            
+
+
             def closed(fd):
                 try:
                     fcntl.fcntl(fd, fcntl.F_GETFD)
                 except OSError as error:
                     return error.errno == errno.EBADF
                 return False
-            
-            
+
+
             def close_fd(fd):
                 try:
                     os.close(fd)
                     return closed(fd)
                 except OSError:
                     return False
-            
-            
+
+
             def close_pipe(stream):
                 try:
                     fd = stream.fileno()
@@ -1649,8 +1649,8 @@ jobs:
                     return closed(fd)
                 except (OSError, ValueError):
                     return False
-            
-            
+
+
             def enumerate_fds(cap):
                 names = []
                 with os.scandir("/proc/self/fd") as rows:
@@ -1670,8 +1670,8 @@ jobs:
                         result[fd] = flags, mark(os.fstat(fd))
                 need(vanished <= 1 and {0, 1, 2} <= result.keys())
                 return result
-            
-            
+
+
             def retire_inherited():
                 rows = enumerate_fds(32)
                 extra = {fd: value for fd, value in rows.items() if fd >= 3}
@@ -1689,8 +1689,8 @@ jobs:
                         raise CloseHold()
                 need(set(enumerate_fds(4)) == {0, 1, 2})
                 return counts
-            
-            
+
+
             def startup():
                 need(
                     len(sys.argv) == 2
@@ -1729,8 +1729,8 @@ jobs:
                         names.append(row.name)
                     need(names == [str(os.getpid())])
                 return fixed_stage(sys.argv[1], STAGE)
-            
-            
+
+
             def chain(path, owner_allowed):
                 result = []
                 uidgid = (os.getuid(), os.getgid())
@@ -1747,8 +1747,8 @@ jobs:
                     )
                     result.append((item, mark(st)[:5]))
                 return tuple(result)
-            
-            
+
+
             TRACKED_DIAGNOSTIC_STAGES = frozenset(
                 {
                     "NOT_ENTERED",
@@ -1780,8 +1780,8 @@ jobs:
                     "COMPLETE",
                 }
             )
-            
-            
+
+
             def tracked_stage(diagnostic, stage, ordinal=None):
                 if diagnostic is not None:
                     need(type(diagnostic) is dict and set(diagnostic) == {"ordinal", "stage"})
@@ -1791,8 +1791,8 @@ jobs:
                         diagnostic["ordinal"] = ordinal
                     diagnostic["stage"] = stage
                 return True
-            
-            
+
+
             def read_exact_fd(fd, stamp, pin, deadline, diagnostic=None):
                 tracked_stage(diagnostic, "READ_MARK")
                 need(mark(os.fstat(fd)) == stamp and stamp[6] == pin[0])
@@ -1808,8 +1808,8 @@ jobs:
                 tracked_stage(diagnostic, "READ_STRONG")
                 need(hashlib.sha256(body).hexdigest() == pin[1])
                 return bytes(body)
-            
-            
+
+
             def stock_python(deadline):
                 parents = chain(PYTHON.parent, False)
                 stamp = mark(PYTHON.lstat())
@@ -1835,8 +1835,8 @@ jobs:
                     if not close_fd(fd):
                         raise CloseHold()
                 return parents, stamp
-            
-            
+
+
             def owner_take(owned, slot, path, flags, **options):
                 need(type(slot) is int and 0 <= slot < len(owned) and owned[slot] is None)
                 try:
@@ -1850,8 +1850,8 @@ jobs:
                 owned[slot] = fd
                 need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC and not os.get_inheritable(fd))
                 return fd
-            
-            
+
+
             def source_stage(path, owned, deadline):
                 parents = chain(BASE, True)
                 base_stat = BASE.lstat()
@@ -1885,8 +1885,8 @@ jobs:
                 body = read_exact_fd(owned[2], stamp, SOURCE_PIN, deadline)
                 repeat_source(path, owned, parents, stage_stamp, stamp, body, deadline)
                 return parents, stage_stamp, stamp, body
-            
-            
+
+
             def repeat_source(path, owned, parents, stage_stamp, stamp, body, deadline):
                 need(
                     chain(BASE, True) == parents
@@ -1903,8 +1903,8 @@ jobs:
                         names.append(row.name)
                     need(names == [SOURCE_NAME])
                 need(read_exact_fd(owned[2], stamp, SOURCE_PIN, deadline) == body)
-            
-            
+
+
             def child_status(child, pidfd):
                 try:
                     value = os.waitid(os.P_PIDFD, pidfd, WAIT_FLAGS)
@@ -1915,8 +1915,8 @@ jobs:
                 ):
                     raise DirectUnknown()
                 return value
-            
-            
+
+
             def reap_exact(child, value, deadline):
                 if value is None or time.monotonic() >= deadline:
                     raise DirectUnknown()
@@ -1930,8 +1930,8 @@ jobs:
                 if rc != expected:
                     raise DirectUnknown()
                 return rc
-            
-            
+
+
             def await_status(child, pidfd, deadline):
                 while time.monotonic() < deadline:
                     status = child_status(child, pidfd)
@@ -1939,8 +1939,8 @@ jobs:
                         return status
                     time.sleep(min(0.02, max(0, deadline - time.monotonic())))
                 return None
-            
-            
+
+
             def retire_direct(child, pidfd, force):
                 """Known direct PIDFD only. No process group, numeric signal, or second attempt."""
                 deadline = time.monotonic() + RETIRE_SECONDS
@@ -1951,8 +1951,8 @@ jobs:
                 if status is None:
                     status = await_status(child, pidfd, deadline)
                 return reap_exact(child, status, deadline)
-            
-            
+
+
             def direct(body):
                 """One bounded child; capture is private and no candidate output is evaluated."""
                 receipt = {
@@ -2104,24 +2104,24 @@ jobs:
                 receipt["stdoutBytes"] = len(out)
                 receipt["stderrBytes"] = len(err)
                 return receipt, bytes(out), bytes(err)
-            
-            
+
+
             def strict_pairs(pairs):
                 result = {}
                 for key, value in pairs:
                     need(type(key) is str and key not in result)
                     result[key] = value
                 return result
-            
-            
+
+
             def reject_constant(_value):
                 raise Hold()
-            
-            
+
+
             def exact(row, fields):
                 need(type(row) is dict and set(row) == set(fields))
-            
-            
+
+
             def fixed_stage(raw, pattern):
                 need(type(raw) is str and raw.isascii() and len(raw) <= 128)
                 path = Path(raw)
@@ -2129,13 +2129,13 @@ jobs:
                     str(path) == raw and path.parent == BASE and pattern.fullmatch(path.name) and path.resolve(strict=True) == path
                 )
                 return path
-            
-            
+
+
             CHILD_REASONS = frozenset(("ALIAS","AUDIT","AUDIT_PROBE","BODY_STOCK_BASE_BYTES","BODY_STOCK_BASE_CLOSE","BODY_STOCK_BASE_CONTENT","BODY_STOCK_BASE_COUNT","BODY_STOCK_BASE_REPEAT","BODY_STOCK_CA_BODY","BODY_STOCK_CA_BYTES","BODY_STOCK_CA_COUNTS","BODY_STOCK_CA_DIGEST","BODY_STOCK_OPENSSL","BODY_STOCK_PYTHON_BYTES","BODY_STOCK_PYTHON_DIGEST","BODY_STOCK_TAG_COUNT","BODY_STOCK_TAG_DIGEST","CA_PIN","CA_REPEAT","CA_STORE","CLOSE_UNKNOWN","CONTEXT","DIR_ROLE","ELF_EXTENT","ELF_FD","ELF_HEADER","ELF_INTERP","ELF_PIN","ELF_RANGE","ELF_READ","ELF_REPEAT","ELF_TABLE","EOF","FD_ROSTER","FILE_ROLE","HOST_ABI","HOST_FACTS","HOST_GLIBC","HOST_PLATFORM","MARK","OPEN_UNKNOWN","OWNER","PACKAGING_LOCAL","PACKAGING_MODULES","PACKAGING_SIGNAL","PACKAGING_SOURCE","PACKAGING_STOCK_REPEAT","PACKAGING_UNEXPECTED","READ","REPEAT","ROLE_EXTENT","ROLE_FRAME","ROLE_ORDER","ROLE_SHA256","ROSTER","STOCK_BOOTSTRAP","STOCK_CLOSE","STOCK_EOF","STOCK_FILE","STOCK_HOOKS","STOCK_INTERPRETER","STOCK_LOCATION","STOCK_MAP","STOCK_MODULE","STOCK_OPEN","STOCK_ORIGIN","STOCK_PARENT","STOCK_PATH","STOCK_PRELOAD","STOCK_PROCESS","STOCK_READ","STOCK_REPEAT","STOCK_ROLE","STOCK_ROSTER","STOCK_TLS_MAP","STOCK_TOTAL","STOCK_UID","STOCK_WALL","TAG_MATH","TAG_REPEAT","TLS_VERSION","TOTAL"))
             COMMON = frozenset({"network", "supplierImport", "supplierExecution", "acquisition", "installation", "successor",
                                 "stockRepeat", "readerEntered"})
-            
-            
+
+
             def child_receipt(stdout, stderr, transport):
                 need(type(stdout) is bytes and type(stderr) is bytes and type(transport) is dict)
                 exact(transport, {"created", "retired", "dualEOF", "inputComplete", "knownClose",
@@ -2176,15 +2176,15 @@ jobs:
                          and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 16
                          and type(row["knownClose"]) is bool)
                 return row
-            
-            
+
+
             PARENT_AUDIT_PROBE = False
             PARENT_AUDIT_BAD = False
             PARENT_DIRECT_ALLOWED = False
             PARENT_DIRECT_COUNT = 0
             PARENT_PIPE_AUDITS = []
-            
-            
+
+
             def parent_audit(event, args):
                 global PARENT_AUDIT_PROBE, PARENT_AUDIT_BAD, PARENT_DIRECT_COUNT
                 try:
@@ -2238,8 +2238,8 @@ jobs:
                 except BaseException:
                     PARENT_AUDIT_BAD = True
                     raise Hold() from None
-            
-            
+
+
             def main():
                 global PARENT_DIRECT_ALLOWED
                 phase = "STARTUP"
@@ -2311,8 +2311,8 @@ jobs:
                 need(raw.isascii() and len(raw) <= 2048)
                 print("FLITZ_PACKAGING263_SOURCE_CENSUS_OUTER " + raw, flush=True)
                 return 0 if ok else 78
-            
-            
+
+
             if __name__ == "__main__":
                 raise SystemExit(main())
         run: |
@@ -2375,7 +2375,7 @@ jobs:
           read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
-          
+
           readonly FLITZ_PACKAGING_CHILD_00 FLITZ_PACKAGING_CHILD_01 FLITZ_PACKAGING_CHILD_02 FLITZ_PACKAGING_CHILD_03 FLITZ_PACKAGING_CHILD_04 FLITZ_PACKAGING_PARENT_00 FLITZ_PACKAGING_PARENT_01
           child="$FLITZ_PACKAGING_CHILD_00$FLITZ_PACKAGING_CHILD_01$FLITZ_PACKAGING_CHILD_02$FLITZ_PACKAGING_CHILD_03$FLITZ_PACKAGING_CHILD_04"
           parent="$FLITZ_PACKAGING_PARENT_00$FLITZ_PACKAGING_PARENT_01"

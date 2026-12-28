@@ -333,7 +333,7 @@ jobs:
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
           github.event.after == github.sha &&
-          github.event.before == '0000000000000000000000000000000000000000'
+          github.event.before == 'ea9bf1c3f6d1c94a1c9e59ca3c10e96ea5211732'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         env:
           FLITZ_CLEAN_NATIVE_TRIGGERING: ${{ github.triggering_actor }}
@@ -343,7 +343,7 @@ jobs:
           FLITZ_CLEAN_NATIVE_DELETED: ${{ toJSON(github.event.deleted) }}
           FLITZ_CLEAN_NATIVE_BEFORE: ${{ github.event.before }}
           FLITZ_CLEAN_NATIVE_AFTER: ${{ github.event.after }}
-          FLITZ_CLEAN_NATIVE_EXPECTED: '0000000000000000000000000000000000000000'
+          FLITZ_CLEAN_NATIVE_EXPECTED: 'ea9bf1c3f6d1c94a1c9e59ca3c10e96ea5211732'
           FLITZ_CLEAN_NATIVE_WIM_OUTCOME: ${{ steps.classic_wim_exact.outcome }}
         run: |
           $ErrorActionPreference='Stop'
@@ -376,7 +376,7 @@ jobs:
               $Stream.Position=0
               $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Stream)).ToLowerInvariant()
               Assert-CleanStockWrapper ($Stream.Position-eq18441 -and $Stream.ReadByte()-eq-1 -and
-                  $digest-ceq'c97a36f2c503d9337da6f8648c045534e69777fcf5111cb200a3dde843175284')
+                  $digest-ceq'e0da8633dfa2a986fb7e99ebcd467ff097fa2774cabe7065beaf4892209fbc8e')
               return $digest
           }
           $owner=[ordered]@{stream=$null;handle=$null;unknown=$false;knownClose=$false}
