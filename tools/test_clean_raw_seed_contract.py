@@ -12,6 +12,7 @@ import stat
 import struct
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROLES = {
     "flzip_raw_core.hpp": (
@@ -60,22 +61,39 @@ def pin(body):
 
 def ordinary(st, directory=False):
     mode = stat.S_ISDIR(st.st_mode) if directory else stat.S_ISREG(st.st_mode)
-    return mode and not (
-        getattr(st, "st_file_attributes", 0)
-        & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0)
-    )
+    return mode and not (getattr(st, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0))
 
 
-def mark(st):
-    return (
-        st.st_dev,
-        st.st_ino,
-        st.st_mode,
-        st.st_size,
-        st.st_nlink,
-        st.st_mtime_ns,
-        st.st_ctime_ns,
-    )
+MARK_FIELDS = (
+    "st_dev",
+    "st_ino",
+    "st_mode",
+    "st_size",
+    "st_nlink",
+    "st_mtime_ns",
+    "st_ctime_ns",
+)
+WINDOWS_MARK_FIELDS = ("st_birthtime_ns", "st_file_attributes", "st_reparse_tag")
+
+
+def mark(st, windows=False):
+    fields = MARK_FIELDS + (WINDOWS_MARK_FIELDS if windows else ())
+    return tuple(getattr(st, field) for field in fields)
+
+
+def cross_view(named, held, windows):
+    # CPython 3.13 on Windows returns birthtime in named lstat().st_ctime_ns
+    # but FILE_BASIC_INFO.ChangeTime for held fstat().st_ctime_ns. Compare the
+    # explicit birthtime and every other exact field across those API views;
+    # the complete mark, including ctime, is still compared within each view.
+    a, b = mark(named, windows), mark(held, windows)
+    equal = sum(1 << i for i, (x, y) in enumerate(zip(a, b, strict=True)) if x == y)
+    full = (1 << len(a)) - 1
+    required = full ^ (1 << MARK_FIELDS.index("st_ctime_ns")) if windows else full
+    admitted = (equal & required) == required and ordinary(named) and ordinary(held)
+    if windows:
+        admitted = admitted and named.st_dev != 0 and named.st_ino != 0 and named.st_ctime_ns == named.st_birthtime_ns
+    return admitted, equal, full
 
 
 def read_exact(fd, extent):
@@ -96,19 +114,29 @@ def read_role(name, expected):
     if not ordinary(before) or before.st_nlink != 1 or before.st_size != expected[0]:
         raise ValueError("nonordinary clean source role")
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    windows = os.name == "nt"
+    named_mark = mark(before, windows)
     fd = os.open(path, flags)
     try:
-        if mark(os.fstat(fd)) != mark(before):
+        held = os.fstat(fd)
+        admitted, equal, full = cross_view(before, held, windows)
+        if equal != full or not admitted:
+            print(
+                f"FLITZ_CLEAN_SOURCE_CROSS_VIEW role={tuple(ROLES).index(name)} "
+                f"fields={full.bit_length()} equal_mask={equal} windows={int(windows)} admitted={int(admitted)}"
+            )
+        if not admitted:
             raise ValueError("changed clean source role")
+        held_mark = mark(held, windows)
         first = read_exact(fd, expected[0])
-        if mark(os.fstat(fd)) != mark(before) or os.lseek(fd, 0, os.SEEK_SET):
+        if mark(os.fstat(fd), windows) != held_mark or os.lseek(fd, 0, os.SEEK_SET):
             raise ValueError("changed clean source role")
         second = read_exact(fd, expected[0])
-        if first != second or mark(os.fstat(fd)) != mark(before):
+        if first != second or mark(os.fstat(fd), windows) != held_mark or mark(path.lstat(), windows) != named_mark:
             raise ValueError("changed clean source role")
     finally:
         os.close(fd)
-    if mark(path.lstat()) != mark(before):
+    if mark(path.lstat(), windows) != named_mark:
         raise ValueError("changed named clean source role")
     return first
 
@@ -142,7 +170,7 @@ class CleanRawSeedContracts(unittest.TestCase):
         if {path.name for path in ROOT.iterdir()} != set(ROLES):
             raise ValueError("clean source roster")
         cls.bodies = {name: read_role(name, expected) for name, expected in ROLES.items()}
-        if mark(ROOT.lstat()) != mark(before):
+        if mark(ROOT.lstat(), os.name == "nt") != mark(before, os.name == "nt"):
             raise ValueError("changed clean source root")
         verify_roles(cls.bodies)
 
@@ -160,14 +188,46 @@ class CleanRawSeedContracts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify_roles(bad)
 
+    def test_exact_windows_cross_view_and_posix_marks(self):
+        values = {
+            "st_dev": 17,
+            "st_ino": 29,
+            "st_mode": stat.S_IFREG | 0o600,
+            "st_size": 5,
+            "st_nlink": 1,
+            "st_mtime_ns": 10,
+            "st_ctime_ns": 11,
+            "st_birthtime_ns": 11,
+            "st_file_attributes": 0,
+            "st_reparse_tag": 0,
+        }
+        named = SimpleNamespace(**values)
+        held = SimpleNamespace(**dict(values, st_ctime_ns=13))
+        self.assertEqual(cross_view(named, held, True), (True, 959, 1023))
+        self.assertEqual(cross_view(named, held, False), (False, 63, 127))
+        self.assertNotEqual(mark(named, True), mark(held, True))
+        inconsistent_named = SimpleNamespace(**dict(values, st_ctime_ns=13))
+        self.assertFalse(cross_view(inconsistent_named, held, True)[0])
+        self.assertEqual(cross_view(named, named, False), (True, 127, 127))
+        self.assertEqual(cross_view(named, named, True), (True, 1023, 1023))
+        for field in MARK_FIELDS + WINDOWS_MARK_FIELDS:
+            if field == "st_ctime_ns":
+                continue
+            changed = SimpleNamespace(**dict(values, **{field: values[field] + 1}))
+            self.assertFalse(cross_view(named, changed, True)[0], field)
+        for field in ("st_dev", "st_ino"):
+            unknown = SimpleNamespace(**dict(values, **{field: 0}))
+            self.assertFalse(cross_view(unknown, unknown, True)[0], field)
+        reparse = SimpleNamespace(**dict(values, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT))
+        self.assertFalse(cross_view(reparse, reparse, True)[0])
+
     def test_isolated_static_target_shape(self):
         cmake = self.bodies["CMakeLists.txt"].decode("utf-8", "strict")
         flat = re.sub(r"\s+", " ", cmake)
         self.assertIn("add_library(flitzzip_clean_raw_v1 STATIC ", flat)
         self.assertIn("add_executable(flitzzip_clean_raw_v1_contract ", flat)
         self.assertIn(
-            "target_link_libraries(flitzzip_clean_raw_v1_contract PRIVATE "
-            "flitzzip_clean_raw_v1)",
+            "target_link_libraries(flitzzip_clean_raw_v1_contract PRIVATE flitzzip_clean_raw_v1)",
             flat,
         )
         self.assertIn("add_test(NAME clean_raw_v1_contract ", flat)
