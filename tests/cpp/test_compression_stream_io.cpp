@@ -441,6 +441,95 @@ TEST_CASE(compression_stream_pinned_window_rejects_excess_consumption) {
     REQUIRE_EQ(actual, std::string(reinterpret_cast<const char*>(wire.data()), wire.size()));
 }
 
+// Purpose: Observe a complete large logical window from one held source and
+// prove a refusal in its next window's second bounded native read publishes
+// neither bytes nor logical cursor. A nested reader has independent ownership.
+TEST_CASE(compression_stream_pinned_window_held_large_ranges_and_refusal) {
+    constexpr std::size_t window = 129U * 1024U;
+    constexpr std::size_t guard = 17U;
+    constexpr std::size_t range_bytes = 2U * window + 31U;
+    const auto root = test_temp_dir("compression-stream-held-large-window");
+    const auto path = root / "bounded";
+    const auto sibling = root / "nested";
+    std::vector<unsigned char> wire(guard + range_bytes + guard);
+    std::vector<unsigned char> other(wire.size());
+    for (std::size_t i = 0; i < wire.size(); ++i) {
+        wire[i] = static_cast<unsigned char>((i * 29U + i / 251U) & 0xFFU);
+        other[i] = static_cast<unsigned char>(wire[i] ^ 0xA5U);
+    }
+    write_stream_lock_wire(path, wire);
+    write_stream_lock_wire(sibling, other);
+    const auto payload = std::span(wire).subspan(guard, range_bytes);
+    const auto nested_offset = guard + window + 1U;
+    constexpr std::string_view refusal = "Fixture compressed payload is truncated";
+    std::size_t checkpoints = 0U;
+    const auto checkpoint = [&] {
+        ++checkpoints;
+        flitzzip::PinnedArchiveInputWindow<4U> nested(sibling, "Nested", {},
+                                                      flitzzip::ArchiveInputRange{nested_offset, 5U});
+        std::array<unsigned char, 5U> observed{};
+        nested.read(observed, "Nested read");
+        REQUIRE_TRUE(std::ranges::equal(observed, std::span(other).subspan(nested_offset, observed.size())));
+        REQUIRE_EQ(nested.position(), observed.size());
+        REQUIRE_TRUE(nested.available().empty());
+    };
+    StreamFixtureByteLock blocker;
+    {
+        flitzzip::PinnedArchiveInputWindow<window> input(path, "Fixture", checkpoint,
+                                                         flitzzip::ArchiveInputRange{guard, range_bytes});
+        REQUIRE_TRUE(std::ranges::equal(input.available(), payload.first(window)));
+        REQUIRE_EQ(checkpoints, 0U);
+        input.advance(window);
+        REQUIRE_EQ(input.position(), window);
+        REQUIRE_EQ(input.fetched(), window);
+        REQUIRE_EQ(input.remaining(), range_bytes - window);
+
+        // First 64 KiB of the next logical window can succeed, but its second
+        // exact held chunk overlaps this independent test-owned byte lock.
+        blocker.acquire(path, static_cast<DWORD>(guard + window + 65536U + 3U), 1U);
+        std::array<unsigned char, 11U> destination{};
+        destination.fill(0xD3U);
+        const auto untouched = destination;
+        require_stream_native_error([&] { input.read(std::span(destination).subspan(5U, 1U), "Fixture short read"); },
+                                    refusal);
+        REQUIRE_EQ(destination, untouched);
+        REQUIRE_EQ(checkpoints, 1U);
+        REQUIRE_EQ(input.position(), window);
+        REQUIRE_EQ(input.fetched(), window);
+        REQUIRE_EQ(input.remaining(), range_bytes - window);
+        blocker.require_source_bytes(wire);
+        blocker.release();
+
+        // No retry on this failed owner, no new callback or logical commit.
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            require_stream_native_error([&] { (void)input.available(); }, refusal);
+            REQUIRE_EQ(checkpoints, 1U);
+            REQUIRE_EQ(input.position(), window);
+            REQUIRE_EQ(input.fetched(), window);
+            REQUIRE_EQ(input.remaining(), range_bytes - window);
+            REQUIRE_EQ(destination, untouched);
+        }
+    }
+    require_stream_file_owners_released(path);
+    require_stream_file_owners_released(sibling);
+    {
+        flitzzip::PinnedArchiveInputWindow<window> fresh(path, "Fixture", {},
+                                                         flitzzip::ArchiveInputRange{guard, range_bytes});
+        std::vector<unsigned char> restored(range_bytes);
+        fresh.read(restored, "Fixture retry short read");
+        REQUIRE_TRUE(std::ranges::equal(restored, payload));
+        REQUIRE_EQ(fresh.position(), range_bytes);
+        REQUIRE_EQ(fresh.fetched(), range_bytes);
+        REQUIRE_EQ(fresh.remaining(), 0U);
+        REQUIRE_TRUE(fresh.available().empty());
+    }
+    require_stream_file_owners_released(path);
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(path),
+               std::string(reinterpret_cast<const char*>(wire.data()), wire.size()));
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(sibling),
+               std::string(reinterpret_cast<const char*>(other.data()), other.size()));
+}
+
 // Purpose: Reject actual late source I/O refusal even when an independent Gzip member has a valid decoded prefix.
 // Inputs: Two stored DEFLATE blocks and a lock on their last compressed byte, acquired after stream construction.
 // Outputs: Source preservation, no clean completion, retained terminal failure after unlock and exact new-reader reuse.

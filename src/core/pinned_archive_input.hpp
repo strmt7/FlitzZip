@@ -28,11 +28,19 @@ template <std::size_t WindowBytes = 64U * 1024U> class PinnedArchiveInputWindow 
   public:
     PinnedArchiveInputWindow(const std::filesystem::path& path, std::string_view format, ProgressCheckpoint checkpoint,
                              std::optional<ArchiveInputRange> range = std::nullopt)
-        : source_(pin_source_file(path)), file_(source_.path(), std::ios::binary), format_(format),
-          checkpoint_(std::move(checkpoint)), extent_(range.value_or(ArchiveInputRange{0U, source_.size()})) {
+        : source_(pin_source_file(path)),
+#ifndef _WIN32
+          file_(source_.path(), std::ios::binary),
+#endif
+          format_(format), checkpoint_(std::move(checkpoint)),
+          extent_(range.value_or(ArchiveInputRange{0U, source_.size()})) {
+#ifdef _WIN32
+        source_.require_held_source_current();
+#else
         if (!file_) {
             throw ArchiveError("cannot open " + format_ + " stream: " + path_diagnostic_utf8(path));
         }
+#endif
         if (extent_.offset > source_.size() || extent_.size > source_.size() - extent_.offset) {
             throw ArchiveError(format_ + " input range exceeds the pinned file");
         }
@@ -40,10 +48,12 @@ template <std::size_t WindowBytes = 64U * 1024U> class PinnedArchiveInputWindow 
             if (extent_.offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
                 throw ArchiveError(format_ + " input offset exceeds host stream limits");
             }
+#ifndef _WIN32
             file_.seekg(static_cast<std::streamoff>(extent_.offset), std::ios::beg);
             if (!file_) {
                 throw ArchiveError("cannot seek to " + format_ + " input range");
             }
+#endif
         }
     }
 
@@ -60,18 +70,48 @@ template <std::size_t WindowBytes = 64U * 1024U> class PinnedArchiveInputWindow 
         return size() - position();
     }
 
-    // The span is borrowed until the next refill. Its mutable type accommodates
-    // legacy codec APIs. Treat the bytes as read-only and advance within the span.
+    // The span is borrowed until the next refill attempt. Its mutable type
+    // accommodates legacy codec APIs. Treat the bytes as read-only and advance
+    // within the span. No logical window is published before its exact read.
     std::span<unsigned char> available() {
+#ifdef _WIN32
+        if (read_failed_) {
+            throw ArchiveError(format_ + " compressed payload is truncated");
+        }
+#endif
         if (offset_ == window_size_ && fetched_ < size()) {
             if (fetched_ != 0U && checkpoint_) {
                 checkpoint_();
             }
             const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(window_.size(), size() - fetched_));
+#ifdef _WIN32
+            // The held API accepts at most 64 KiB. Preserve the existing
+            // logical window (including a larger Zstd window) and checkpoint
+            // cadence, committing no cursor until every bounded read succeeds.
+            constexpr std::size_t held_read_limit = 64U * 1024U;
+            auto target = std::span(window_).first(count);
+            auto absolute = extent_.offset + fetched_;
+            try {
+                while (!target.empty()) {
+                    const auto chunk = target.first(std::min(target.size(), held_read_limit));
+                    if (source_.exact_read_at(absolute, chunk) != chunk.size()) {
+                        read_failed_ = true;
+                        throw ArchiveError(format_ + " compressed payload is truncated");
+                    }
+                    absolute += chunk.size();
+                    target = target.subspan(chunk.size());
+                }
+            } catch (const SecurityError&) {
+                read_failed_ = true;
+                // Preserve the established codec stream read-refusal contract.
+                throw ArchiveError(format_ + " compressed payload is truncated");
+            }
+#else
             file_.read(reinterpret_cast<char*>(window_.data()), static_cast<std::streamsize>(count));
             if (!file_ || static_cast<std::size_t>(file_.gcount()) != count) {
                 throw ArchiveError(format_ + " compressed payload is truncated");
             }
+#endif
             fetched_ += count;
             offset_ = 0;
             window_size_ = count;
@@ -103,7 +143,11 @@ template <std::size_t WindowBytes = 64U * 1024U> class PinnedArchiveInputWindow 
 
   private:
     PinnedSourceFile source_;
+#ifndef _WIN32
     std::ifstream file_;
+#else
+    bool read_failed_ = false;
+#endif
     std::string format_;
     ProgressCheckpoint checkpoint_;
     ArchiveInputRange extent_;
