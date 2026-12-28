@@ -93,6 +93,38 @@ void validate_existing_parent_containment(const std::filesystem::path& target, c
 }
 
 #ifdef _WIN32
+// Purpose: Recognize the same reserved DOS base names after conversion to the native Windows path encoding.
+// Inputs: A single complete UTF-16 path component. Outputs: True only for reserved names, with optional extension.
+bool is_windows_reserved_native_name(std::wstring_view name) {
+    const auto base = name.substr(0, name.find(L'.'));
+    if (base.size() < 3U || base.size() > 4U) {
+        return false;
+    }
+    std::array<wchar_t, 4> uppercase{};
+    std::transform(base.begin(), base.end(), uppercase.begin(),
+                   [](wchar_t ch) { return ch >= L'a' && ch <= L'z' ? static_cast<wchar_t>(ch - L'a' + L'A') : ch; });
+    const std::wstring_view folded(uppercase.data(), base.size());
+    if (folded == L"CON" || folded == L"PRN" || folded == L"AUX" || folded == L"NUL") {
+        return true;
+    }
+    if (folded.size() != 4U || (!folded.starts_with(L"COM") && !folded.starts_with(L"LPT"))) {
+        return false;
+    }
+    const auto suffix = folded[3];
+    return (suffix >= L'1' && suffix <= L'9') || suffix == L'\u00b9' || suffix == L'\u00b2' || suffix == L'\u00b3';
+}
+
+// Purpose: Recheck reserved components after host code-page decoding, before collision or destination use.
+// Inputs: The already byte-validated relative path in native representation. Outputs: Throws on a reserved name.
+void validate_native_reserved_components(const std::filesystem::path& relative) {
+    for (const auto& component : relative) {
+        if (is_windows_reserved_native_name(component.native())) {
+            throw SecurityError("archive entry component uses a reserved Windows name: " +
+                                render_untrusted_path_diagnostic(path_diagnostic_utf8(component)));
+        }
+    }
+}
+
 using ArchiveCollisionKey = std::wstring;
 #else
 using ArchiveCollisionKey = std::string;
@@ -118,6 +150,7 @@ ArchiveCollisionKey normalize_archive_collision_key(const std::string& path, Arc
     const auto relative = encoding == ArchivePathEncoding::Utf8
                               ? std::filesystem::path(std::u8string(key.begin(), key.end()))
                               : std::filesystem::path(key);
+    validate_native_reserved_components(relative);
     return relative.native();
 #else
     static_cast<void>(encoding);
@@ -241,6 +274,9 @@ std::filesystem::path safe_join_archive_path(const std::filesystem::path& destin
         encoding == ArchivePathEncoding::Utf8
             ? std::filesystem::path(std::u8string(normalized_archive_path.begin(), normalized_archive_path.end()))
             : std::filesystem::path(normalized_archive_path);
+#ifdef _WIN32
+    validate_native_reserved_components(relative);
+#endif
     const auto target = (root / relative).lexically_normal();
     if (!starts_with_path(target, root)) {
         throw SecurityError("archive entry resolves outside destination root: " +

@@ -886,6 +886,41 @@ TEST_CASE(iso_directory_records_must_not_cross_logical_sector_boundaries) {
     }
 }
 
+// The PVD root record is exactly 34 bytes; the following descriptor field is not its System Use area.
+TEST_CASE(iso_primary_root_record_cannot_extend_into_neighbor_descriptor_fields) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("iso-pvd-root-record-boundary")};
+    const auto archive = root.path / "root-boundary.iso";
+    auto original = iso_boundary_fixture(archive);
+    constexpr std::size_t root_offset = 16U * kTestIsoSectorBytes + 156U;
+    REQUIRE_EQ(original.at(root_offset), 34U);
+    // The following byte belongs to the Volume Set Identifier, not the root record.
+    original.at(root_offset + 34U) = 'V';
+    constexpr std::array<unsigned char, 4> oversized_lengths{35U, 36U, 64U, 255U};
+    constexpr std::string_view diagnostic = "root directory record length exceeds fixed descriptor field";
+    for (const auto length : oversized_lengths) {
+        auto bytes = original;
+        bytes.at(root_offset) = length;
+        write_iso_boundary_bytes(archive, bytes);
+        bool inspection_rejected = false;
+        try {
+            (void)flitzzip::inspect_iso(archive);
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).find(diagnostic) != std::string_view::npos);
+            inspection_rejected = true;
+        }
+        REQUIRE_TRUE(inspection_rejected);
+        require_iso_verify_metadata_failure(archive, diagnostic);
+        require_iso_boundary_rejected(archive, root.path / ("refused-" + std::to_string(length)), diagnostic);
+    }
+    write_iso_boundary_bytes(archive, original);
+    REQUIRE_EQ(flitzzip::inspect_iso(archive).members.size(), 3U);
+    REQUIRE_EQ(flitzzip::verify_iso(archive).entries, 3U);
+    const auto destination = root.path / "accepted";
+    REQUIRE_EQ(flitzzip::extract_iso(archive, destination, false).entries, 3U);
+    REQUIRE_EQ(read_text_file(destination / "ROOT.TXT"), "root payload\n");
+    REQUIRE_EQ(read_text_file(destination / "DIR" / "README"), "nested payload\n");
+}
+
 // Both named files use one multi-window extent. Adding a trailer does not change either file's logical size.
 TEST_CASE(iso_verify_reads_shared_extents_once_and_reaches_the_physical_tail) {
     const flitzzip_test::ScopedTestDirectory root{test_temp_dir("iso-verify-shared-tail")};

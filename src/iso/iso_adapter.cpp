@@ -36,6 +36,7 @@ constexpr std::size_t kIsoSectorBytes = 2048U;
 constexpr std::uint64_t kIsoPrimaryVolumeDescriptorSector = 16U;
 constexpr std::uint64_t kIsoMaxVolumeDescriptors = 64U;
 constexpr std::uint64_t kIsoDirectoryRecordRootOffset = 156U;
+constexpr std::size_t kIsoRootDirectoryRecordBytes = 34U;
 constexpr std::uint8_t kIsoVolumeDescriptorPrimary = 1U;
 constexpr std::uint8_t kIsoVolumeDescriptorTerminator = 255U;
 constexpr std::uint8_t kIsoDirectoryFlag = 0x02U;
@@ -383,6 +384,9 @@ IsoVolume read_iso_volume(std::ifstream& input, std::uint64_t archive_size, cons
             const auto record_length = static_cast<std::size_t>(descriptor[kIsoDirectoryRecordRootOffset]);
             if (record_length == 0U) {
                 throw ArchiveError("ISO root directory record length is invalid");
+            }
+            if (record_length > kIsoRootDirectoryRecordBytes) {
+                throw ArchiveError("ISO root directory record length exceeds fixed descriptor field");
             }
             auto root = parse_iso_directory_record(
                 std::span<const unsigned char>(descriptor.data() + kIsoDirectoryRecordRootOffset, record_length),

@@ -736,6 +736,69 @@ TEST_CASE(path_safety_rejects_reserved_windows_names) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Reject reserved DOS names that become recognizable only after host code-page conversion.
+// Inputs: Exact CP1252 superscript bytes, native conversion controls, and ordinary sibling names.
+// Outputs: Both archive-wide and destination validation reject decoded reserved names without opening them.
+TEST_CASE(path_safety_rejects_host_code_page_reserved_names_after_conversion) {
+    const auto root = test_temp_dir("reserved-host-code-page");
+    const auto require_admitted_or_rejected = [&](const std::string& path, bool should_reject) {
+        bool join_rejected = false;
+        try {
+            (void)flitzzip::safe_join_archive_path(root, path, flitzzip::ArchivePathEncoding::HostCodePage);
+        } catch (const flitzzip::SecurityError&) {
+            join_rejected = true;
+        }
+        REQUIRE_EQ(join_rejected, should_reject);
+
+        const std::array<flitzzip::ArchivePathValidationEntry, 1> entries{{
+            {.path = path, .directory = false, .encoding = flitzzip::ArchivePathEncoding::HostCodePage},
+        }};
+        bool set_rejected = false;
+        try {
+            flitzzip::validate_archive_path_set(entries);
+        } catch (const flitzzip::SecurityError&) {
+            set_rejected = true;
+        }
+        REQUIRE_EQ(set_rejected, should_reject);
+    };
+    for (const auto* path : {"dir/COM0.txt", "dir/LPT0", "dir/com10.txt", "dir/myCON.txt"}) {
+        require_admitted_or_rejected(path, false);
+    }
+    for (const auto* path : {"dir/cOm1.txt", "dir/lPt9", "dir/AuX.txt", "dir/file.", "dir/file "}) {
+        require_admitted_or_rejected(path, true);
+    }
+#ifdef _WIN32
+    const std::array<std::pair<unsigned char, wchar_t>, 3> cp1252_digits{{
+        {0xB9U, L'\u00b9'},
+        {0xB2U, L'\u00b2'},
+        {0xB3U, L'\u00b3'},
+    }};
+    for (const auto& [wire_digit, native_digit] : cp1252_digits) {
+        const auto narrow_digit = static_cast<char>(wire_digit);
+        wchar_t decoded{};
+        REQUIRE_EQ(MultiByteToWideChar(1252U, MB_ERR_INVALID_CHARS, &narrow_digit, 1, &decoded, 1), 1);
+        REQUIRE_EQ(decoded, native_digit);
+        const auto basename = std::string("cOm") + narrow_digit;
+        const auto native_basename = std::wstring(L"cOm") + native_digit;
+        // The narrow filesystem constructor selects the current host encoding. Do not change it for this test.
+        std::filesystem::path converted;
+        try {
+            converted = std::filesystem::path(basename);
+        } catch (const std::filesystem::filesystem_error&) {
+            continue;
+        }
+        if (converted.native() != native_basename) {
+            continue;
+        }
+        require_admitted_or_rejected("dir/" + basename + ".txt", true);
+        require_admitted_or_rejected("dir/lPt" + std::string(1, narrow_digit), true);
+        require_admitted_or_rejected("dir/" + basename + "x.txt", false);
+        require_admitted_or_rejected("dir/my" + basename + ".txt", false);
+    }
+#endif
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify archive path validation rejects Windows absolute, UNC, invalid-character, and trailing-character
 // forms. Inputs: A table of untrusted archive entry names covering Windows path edge cases. Outputs: Throws if any
 // unsafe path is accepted.
