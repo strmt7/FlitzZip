@@ -504,8 +504,8 @@ jobs:
           from unittest import mock
 
           ROLES = {
-              "tools/ci/flitz_gitleaks_boundary.py": (16996, "4710376cc3067bb348c64a84db1d06aeb6748d265fb0dcbf0f7bcc2011e71f68", "77ea081821bc91401fc776b7b96a2ee34a37f66e", "e3ff2bf6d5a6f0906c22425eadb78b7205c6b8536a33da97d8e232b6ebc01866"),
-              "tools/ci/test_flitz_gitleaks_boundary.py": (13820, "aaa16e9aa09af1e076277f1a22f45eb6945b14f59daa8b3b958768cebb937c8a", "7485e9c4916d3758dd100cde9409b44420a7e3fe", "acfdb343fc02e54a48c190ae42de66eb8fb9ccc6c8f7f0178a64b723c3d98f7b"),
+              "tools/ci/flitz_gitleaks_boundary.py": (17753, "6cae47e9db8abee5b75428a955b8fbdf99638fabe6ce297d4d6a39c3c84c3f47", "3ff320789ce210f7095cdc1885b4f53ef4392ce5", "f4f3f0596c663961bfb4811257e5e6e438c6289fcdcf521e6568afa35705d102"),
+              "tools/ci/test_flitz_gitleaks_boundary.py": (14161, "343d50a9a548a8b567f1f4a00c8e5c91ffe8b0ff2e30ac5cd2888c93ec032195", "bc536306e5b976757ca30e45170e5d2839ae47be", "a4eb8344e4bdba5e855df2ab55bd3ef7ef85389614e182e6b36abcf62b956f81"),
           }
           CONFIGS = {
               "strmt7/FlitzZip": (824, "763678e8329a5bcbf2fb5db18ac29bf44489e30ce0d3d7cd7fd61e0975df6e5b", "0674229c039161dd215bccf21ec5611fcd19ac9c", "8623335132d409b36101be92a51c9dab69ba041758855a34f47f26886bfd9ada"),

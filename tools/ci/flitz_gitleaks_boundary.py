@@ -29,8 +29,7 @@ REPO_NATIVE_FORMAT = {
 }
 SUPPLIER_VERSION = "8.30.1"
 SUPPLIER_IMAGE = (
-    "ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:"
-    "b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb"
+    "ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb"
 )
 ZIP_CONFIG_PIN = (824, "763678e8329a5bcbf2fb5db18ac29bf44489e30ce0d3d7cd7fd61e0975df6e5b")
 DEFAULT_CONFIG = b'title = "Flitz shared default secret scan"\n\n[extend]\nuseDefault = true\n'
@@ -142,8 +141,10 @@ def config_ok(repository: str, raw: bytes) -> None:
     rows = rule["allowlists"]
     need(type(rows) is list and len(rows) == 2, "CONFIG_SHAPE")
     for row in rows:
-        need(type(row) is dict and set(row) == {"description", "condition", "regexTarget", "paths", "regexes"},
-             "CONFIG_SHAPE")
+        need(
+            type(row) is dict and set(row) == {"description", "condition", "regexTarget", "paths", "regexes"},
+            "CONFIG_SHAPE",
+        )
         need(row["condition"] == "AND" and row["regexTarget"] == "line", "CONFIG_SHAPE")
         need(type(row["description"]) is str and bool(row["description"]), "CONFIG_SHAPE")
         for key in ("paths", "regexes"):
@@ -242,8 +243,12 @@ def intent_ok(plan: object) -> bool:
         return False
     if not nonce_ok(plan.nonce) or not owner_ok(plan.uid, plan.gid):
         return False
-    if (type(plan.config_identity) is not tuple or len(plan.config_identity) != 2
-            or type(plan.config_identity[0]) is not int or type(plan.config_identity[1]) is not str):
+    if (
+        type(plan.config_identity) is not tuple
+        or len(plan.config_identity) != 2
+        or type(plan.config_identity[0]) is not int
+        or type(plan.config_identity[1]) is not str
+    ):
         return False
     if not all(type(value) is str for value in (plan.stage, plan.container_name, plan.report_leaf, plan.authority)):
         return False
@@ -290,8 +295,24 @@ def bound_json(raw: bytes) -> None:
 
 REQUIRED_FINDING = frozenset(
     {
-        "RuleID", "Description", "StartLine", "EndLine", "StartColumn", "EndColumn", "Match", "Secret", "File",
-        "SymlinkFile", "Commit", "Entropy", "Author", "Email", "Date", "Message", "Tags", "Fingerprint",
+        "RuleID",
+        "Description",
+        "StartLine",
+        "EndLine",
+        "StartColumn",
+        "EndColumn",
+        "Match",
+        "Secret",
+        "File",
+        "SymlinkFile",
+        "Commit",
+        "Entropy",
+        "Author",
+        "Email",
+        "Date",
+        "Message",
+        "Tags",
+        "Fingerprint",
     }
 )
 OPTIONAL_FINDING = frozenset({"Link", "Fragment"})
@@ -310,8 +331,10 @@ def report_count(scope: Scope, raw: bytes) -> int:
         return 0
     need(type(report) is list and len(report) <= MAX_FINDINGS, "REPORT_SHAPE")
     for row in report:
-        need(type(row) is dict and row.keys() >= REQUIRED_FINDING
-             and row.keys() <= REQUIRED_FINDING | OPTIONAL_FINDING, "REPORT_SHAPE")
+        need(
+            type(row) is dict and row.keys() >= REQUIRED_FINDING and row.keys() <= REQUIRED_FINDING | OPTIONAL_FINDING,
+            "REPORT_SHAPE",
+        )
         strings = REQUIRED_FINDING - COORDINATES - {"Tags", "Entropy"}
         need(all(type(row[k]) is str and len(row[k]) <= 1048576 for k in strings), "REPORT_SHAPE")
         need(row["Secret"] == "REDACTED", "REPORT_REDACTION")
@@ -321,12 +344,21 @@ def report_count(scope: Scope, raw: bytes) -> int:
         entropy = row["Entropy"]
         need(type(entropy) in (int, float) and abs(entropy) <= 100 and math.isfinite(entropy), "REPORT_SHAPE")
         tags = row["Tags"]
-        need(tags is None or (type(tags) is list and len(tags) <= MAX_FIELDS
-                             and all(type(value) is str and len(value) <= 4096 for value in tags)), "REPORT_SHAPE")
+        need(
+            tags is None
+            or (
+                type(tags) is list
+                and len(tags) <= MAX_FIELDS
+                and all(type(value) is str and len(value) <= 4096 for value in tags)
+            ),
+            "REPORT_SHAPE",
+        )
         commit = row["Commit"]
         if scope.lane == "git":
-            need(native_hex(commit, NATIVE_WIDTH[scope.native_format]) and any(ch != "0" for ch in commit),
-                 "NATIVE_WIDTH")
+            need(
+                native_hex(commit, NATIVE_WIDTH[scope.native_format]) and any(ch != "0" for ch in commit),
+                "NATIVE_WIDTH",
+            )
         else:
             need(commit == "", "NATIVE_WIDTH")
         if "Link" in row:
@@ -382,24 +414,53 @@ def receipt(plan: Intent, proof: Proof, raw: bytes | None) -> dict[str, object]:
     need(intent_ok(plan), "PLAN")
     scope = plan.scope
     joined = type(proof) is Proof and intent_ok(proof.intent) and proof.intent == plan
-    observed_exit = joined and all(value is True for value in (
-        proof.natural_client_exit, proof.direct_close_known, proof.container_id_join, proof.container_exit_join,
-    ))
+    observed_exit = joined and all(
+        value is True
+        for value in (
+            proof.natural_client_exit,
+            proof.direct_close_known,
+            proof.container_id_join,
+            proof.container_exit_join,
+        )
+    )
     rc = proof.scanner_rc if observed_exit and exact_rc(proof.scanner_rc) else None
     complete = (
-        joined and rc is not None
-        and all(value is True for value in (
-            proof.natural_client_exit, proof.direct_close_known, proof.container_spec_join,
-            proof.container_id_join, proof.container_exit_join, proof.container_removed,
-            proof.stock_repeat, proof.image_repeat,
-            proof.source_repeat, proof.refs_repeat, proof.git_object_closure, proof.git_config_closed,
-            proof.attribute_filters_closed, proof.source_roster_repeat, proof.supplier_lane_coverage,
-            proof.supplier_consumer_retired, proof.config_repeat,
-            proof.ignore_absent_repeat, proof.report_pre_absent, proof.report_roster_repeat,
-            proof.stage_custody, proof.mount_recursive_readonly, proof.report_repeat,
-            proof.report_close_known, proof.bounded_watchdog_retired,
-            proof.nonroot_owner, proof.network_none, proof.no_pull, proof.no_attach_or_log,
-        ))
+        joined
+        and rc is not None
+        and all(
+            value is True
+            for value in (
+                proof.natural_client_exit,
+                proof.direct_close_known,
+                proof.container_spec_join,
+                proof.container_id_join,
+                proof.container_exit_join,
+                proof.container_removed,
+                proof.stock_repeat,
+                proof.image_repeat,
+                proof.source_repeat,
+                proof.refs_repeat,
+                proof.git_object_closure,
+                proof.git_config_closed,
+                proof.attribute_filters_closed,
+                proof.source_roster_repeat,
+                proof.supplier_lane_coverage,
+                proof.supplier_consumer_retired,
+                proof.config_repeat,
+                proof.ignore_absent_repeat,
+                proof.report_pre_absent,
+                proof.report_roster_repeat,
+                proof.stage_custody,
+                proof.mount_recursive_readonly,
+                proof.report_repeat,
+                proof.report_close_known,
+                proof.bounded_watchdog_retired,
+                proof.nonroot_owner,
+                proof.network_none,
+                proof.no_pull,
+                proof.no_attach_or_log,
+            )
+        )
     )
     count = None
     reason, state = "PROOF", "HOLD"
