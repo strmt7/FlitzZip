@@ -95,10 +95,10 @@ function Test-FlitzZipSeparateNativeSanitizerContract {
 }
 
 # Purpose: Select an exact hosted comparison or conservative full contract lane.
-# Inputs: Provider event scalars and a local-only commit-availability observation.
+# Inputs: Provider event scalars and a local-only positive commit-reachability observation.
 # Outputs: A closed route name; a missing prior never means zero checks.
 function Get-FlitzZipComponentComparisonMode {
-    param([string]$ProviderEvent, [string]$Base, [string]$Forced, [bool]$DefaultPush, [bool]$BaseAvailable)
+    param([string]$ProviderEvent, [string]$Base, [string]$Forced, [bool]$DefaultPush, [bool]$BaseReachable)
     if ($ProviderEvent -ceq 'workflow_dispatch') { return 'parent' }
     if ($ProviderEvent -cne 'push' -and $ProviderEvent -cne 'pull_request') { throw 'Invalid component event.' }
     if ($Base -and $Base -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid comparison commit.' }
@@ -112,33 +112,60 @@ function Get-FlitzZipComponentComparisonMode {
     } elseif (-not $Base -or $Base -cmatch '^0{40}$') {
         throw 'Missing pull-request comparison commit.'
     }
-    if ($BaseAvailable) { return 'range' }
+    if ($BaseReachable) { return 'range' }
     return 'full'
 }
 
-# Purpose: Admit only one exact local Git object-metadata response.
-# Inputs: The validated native SHA, exit code and response lines. Outputs: True for commit, false for missing.
-function Test-FlitzZipComponentLocalCommitResponse {
-    param([string]$ComparisonSha, $StatusCode, [object[]]$ResponseLines)
+# Purpose: Admit only a complete bounded list of positively reachable commit IDs.
+# Inputs: Validated comparison/head SHA, exit code and exact Git rev-list lines.
+# Outputs: True only for an exact positively reachable local commit.
+function Test-FlitzZipComponentReachableCommitResponse {
+    param([string]$ComparisonSha, [string]$HeadSha, $StatusCode, [object[]]$ResponseLines)
     if ($ComparisonSha -cnotmatch '^[0-9a-f]{40}$' -or $ComparisonSha -cmatch '^0{40}$' -or
-        $StatusCode -isnot [int] -or $StatusCode -ne 0 -or $ResponseLines.Count -ne 1 -or
-        $ResponseLines[0] -isnot [string]) { throw 'Invalid local comparison response.' }
-    if ($ResponseLines[0] -ceq "$ComparisonSha commit") { return $true }
-    if ($ResponseLines[0] -ceq "$ComparisonSha missing") { return $false }
-    throw 'Invalid local comparison response.'
+        $HeadSha -cnotmatch '^[0-9a-f]{40}$' -or $HeadSha -cmatch '^0{40}$' -or
+        $StatusCode -isnot [int] -or $StatusCode -ne 0 -or
+        $ResponseLines.Count -lt 1 -or $ResponseLines.Count -gt 16384) { throw 'Invalid reachable comparison response.' }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($row in $ResponseLines) {
+        if ($row -isnot [string] -or $row -cnotmatch '^[0-9a-f]{40}$' -or $row -cmatch '^0{40}$' -or
+            -not $seen.Add($row)) { throw 'Invalid reachable comparison response.' }
+    }
+    if (-not $seen.Contains($HeadSha)) { throw 'Current head is absent from reachable comparison response.' }
+    return $seen.Contains($ComparisonSha)
 }
 
-# Purpose: Establish local commit availability only, never fetch a rewritten prior.
-# Inputs: A validated native commit SHA. Outputs: True only for a local commit object.
+# Purpose: Admit only a positively reachable local commit, never fetch a rewritten prior.
+# Inputs: A validated native commit SHA. Outputs: False means not proved reachable, not proof of absence.
 function Test-FlitzZipComponentLocalCommit {
     param([string]$Base)
     if ($Base -cnotmatch '^[0-9a-f]{40}$' -or $Base -cmatch '^0{40}$') { throw 'Invalid local comparison commit.' }
-    # Batch metadata reports a missing object on stdout, not as the expected
-    # native stderr failure that terminates Windows PowerShell 5.1.
     $PSNativeCommandUseErrorActionPreference = $false
-    $kind = @($Base | & git --no-lazy-fetch cat-file '--batch-check=%(objectname) %(objecttype)' 2>$null)
+    $headRows = @(& git --no-lazy-fetch --no-replace-objects rev-parse --verify HEAD 2>&1)
+    if ($LASTEXITCODE -ne 0 -or $headRows.Count -ne 1 -or $headRows[0] -isnot [string] -or
+        $headRows[0] -cnotmatch '^[0-9a-f]{40}$' -or $headRows[0] -cmatch '^0{40}$') {
+        throw 'Invalid local current head.'
+    }
+    # The cap + 1 sentinel cannot authorize a truncated inventory. This uses
+    # native argv only, avoiding the legacy PowerShell stdin transport seam.
+    $reachable = @(& git --no-lazy-fetch --no-replace-objects rev-list --all --max-count=16385 2>&1)
     $status = $LASTEXITCODE
-    return (Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $Base -StatusCode $status -ResponseLines $kind)
+    if (Test-FlitzZipComponentReachableCommitResponse -ComparisonSha $Base -HeadSha $headRows[0] `
+            -StatusCode $status -ResponseLines $reachable) { return $true }
+    # A separate positive object observation can reject an explicit noncommit.
+    # cat-file -e's negative result does not prove absence: the primary
+    # reachable inventory already requires full checks for this comparison.
+    $existence = @(& git --no-lazy-fetch --no-replace-objects cat-file -e $Base 2>&1)
+    $status = $LASTEXITCODE
+    if ($existence.Count -ne 0 -or $status -isnot [int] -or $status -notin @(0, 1)) {
+        throw 'Invalid local object observation.'
+    }
+    if ($status -eq 0) {
+        $kind = @(& git --no-lazy-fetch --no-replace-objects cat-file -t $Base 2>&1)
+        if ($LASTEXITCODE -ne 0 -or $kind.Count -ne 1 -or $kind[0] -isnot [string] -or
+            $kind[0] -cnotin @('commit', 'tree', 'blob', 'tag')) { throw 'Invalid local object type.' }
+        if ($kind[0] -cne 'commit') { throw 'Local comparison object is not a commit.' }
+    }
+    return $false
 }
 
 if ($HostedEvent.IsPresent) {
@@ -152,7 +179,7 @@ if ($HostedEvent.IsPresent) {
         $available = Test-FlitzZipComponentLocalCommit -Base $eventBase
     }
     $mode = Get-FlitzZipComponentComparisonMode -ProviderEvent $EventName -Base $eventBase -Forced $PushForced `
-        -DefaultPush:($PushRef -ceq "refs/heads/$DefaultBranch") -BaseAvailable:$available
+        -DefaultPush:($PushRef -ceq "refs/heads/$DefaultBranch") -BaseReachable:$available
     switch ($mode) {
         'range' { $BaseRef = $eventBase }
         'parent' { $BaseRef = 'HEAD~1' }

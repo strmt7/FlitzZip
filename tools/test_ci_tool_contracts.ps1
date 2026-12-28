@@ -140,7 +140,7 @@ foreach ($case in @(
         @{ Event = 'pull_request'; Base = $validPrior; Forced = 'null'; Default = $false; Local = $false; Wanted = 'full' },
         @{ Event = 'workflow_dispatch'; Base = ''; Forced = 'null'; Default = $false; Local = $false; Wanted = 'parent' })) {
     $mode = Get-FlitzZipComponentComparisonMode -ProviderEvent $case.Event -Base $case.Base -Forced $case.Forced `
-        -DefaultPush:$case.Default -BaseAvailable:$case.Local
+        -DefaultPush:$case.Default -BaseReachable:$case.Local
     if ($mode -cne $case.Wanted) { throw 'Incorrect component comparison mode.' }
 }
 foreach ($case in @(
@@ -151,33 +151,35 @@ foreach ($case in @(
     $refused = $false
     try {
         Get-FlitzZipComponentComparisonMode -ProviderEvent $case.Event -Base $case.Base -Forced $case.Forced `
-            -DefaultPush:$true -BaseAvailable:$false | Out-Null
+            -DefaultPush:$true -BaseReachable:$false | Out-Null
     } catch { $refused = $true }
     if (-not $refused) { throw 'Invalid component comparison metadata was admitted.' }
 }
-# The batch metadata protocol has one exact commit/missing row; unexpected
-# status, identity, type and row shapes cannot select a comparison range.
-if (-not (Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $validPrior -StatusCode 0 -ResponseLines @("$validPrior commit")) -or
-    (Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $validPrior -StatusCode 0 -ResponseLines @("$validPrior missing"))) {
-    throw 'Incorrect local comparison response.'
-}
+# The complete reachable inventory requires the exact current head, unique
+# commit IDs and a bounded positive list; absence only means full checks.
+$headPrior = '2' * 40
+if (-not (Test-FlitzZipComponentReachableCommitResponse -ComparisonSha $validPrior -HeadSha $headPrior `
+        -StatusCode 0 -ResponseLines @($headPrior, $validPrior)) -or
+    (Test-FlitzZipComponentReachableCommitResponse -ComparisonSha $validPrior -HeadSha $headPrior `
+        -StatusCode 0 -ResponseLines @($headPrior))) { throw 'Incorrect reachable comparison response.' }
 foreach ($bad in @(
-        @{ Code = 1; Rows = @("$validPrior missing") },
-        @{ Code = '0'; Rows = @("$validPrior commit") },
+        @{ Code = 1; Rows = @($headPrior) },
+        @{ Code = '0'; Rows = @($headPrior, $validPrior) },
         @{ Code = 0; Rows = @() },
-        @{ Code = 0; Rows = @("$validPrior commit", "$validPrior missing") },
-        @{ Code = 0; Rows = @("$zeroPrior commit") },
-        @{ Code = 0; Rows = @("$validPrior tree") },
-        @{ Code = 0; Rows = @("$validPrior blob") },
-        @{ Code = 0; Rows = @("$validPrior tag") },
-        @{ Code = 0; Rows = @("$validPrior ambiguous") },
-        @{ Code = 0; Rows = @("$validPrior commit ") },
-        @{ Code = 0; Rows = @(1) })) {
+        @{ Code = 0; Rows = @($headPrior, $headPrior) },
+        @{ Code = 0; Rows = @($validPrior) },
+        @{ Code = 0; Rows = @($headPrior, $zeroPrior) },
+        @{ Code = 0; Rows = @($headPrior, 'A' * 40) },
+        @{ Code = 0; Rows = @($headPrior, "$validPrior commit") },
+        @{ Code = 0; Rows = @($headPrior, "$validPrior ") },
+        @{ Code = 0; Rows = @($headPrior, 1) },
+        @{ Code = 0; Rows = @($headPrior) * 16385 })) {
     $refused = $false
     try {
-        Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $validPrior -StatusCode $bad.Code -ResponseLines $bad.Rows | Out-Null
+        Test-FlitzZipComponentReachableCommitResponse -ComparisonSha $validPrior -HeadSha $headPrior `
+            -StatusCode $bad.Code -ResponseLines $bad.Rows | Out-Null
     } catch { $refused = $true }
-    if (-not $refused) { throw 'Invalid local comparison response admitted.' }
+    if (-not $refused) { throw 'Invalid reachable comparison response admitted.' }
 }
 $fullJson = @(& $runner -ChangedPath 'README.md' -FullContracts -PlanOnly) -join [Environment]::NewLine
 $fullParsed = ConvertFrom-Json -InputObject $fullJson
@@ -358,6 +360,11 @@ try {
         $refused = $false
         try { Test-FlitzZipComponentLocalCommit -Base $treeObject[0] | Out-Null } catch { $refused = $true }
         if (-not $refused) { throw 'Noncommit comparison object was admitted.' }
+        $unreachable = @(git -c commit.gpgsign=false commit-tree $treeObject[0] -m 'Unreferenced comparison fixture')
+        if ($LASTEXITCODE -ne 0 -or $unreachable.Count -ne 1 -or $unreachable[0] -cnotmatch '^[0-9a-f]{40}$' -or
+            $unreachable[0] -ceq $present[0] -or $unreachable[0] -ceq $missing) { throw 'Cannot identify unreferenced commit fixture.' }
+        $unreachableAvailable = Test-FlitzZipComponentLocalCommit -Base $unreachable[0]
+        if ($unreachableAvailable -isnot [bool] -or $unreachableAvailable) { throw 'Unreferenced commit selected a comparison range.' }
         foreach ($forced in @('true', 'false')) {
             $eventJson = @(& $runner -HostedEvent -EventName 'push' -PushBase $missing -PushForced $forced `
                     -PushRef 'refs/heads/main' -DefaultBranch 'main' -PlanOnly) -join [Environment]::NewLine
