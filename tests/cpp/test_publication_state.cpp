@@ -341,8 +341,8 @@ TEST_CASE(publication_state_materialization_alias_pair_is_never_merged) {
         REQUIRE_TRUE(alias);
         REQUIRE_EQ(publication_bytes(sentinel), "retain");
     }
-    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination),
-                             std::filesystem::directory_iterator{}), 1);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}),
+               1);
     REQUIRE_EQ(std::filesystem::directory_iterator(destination)->path(), sentinel);
     REQUIRE_EQ(publication_bytes(sentinel), "retain");
     std::filesystem::remove_all(root);

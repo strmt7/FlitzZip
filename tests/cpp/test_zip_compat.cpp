@@ -1312,8 +1312,8 @@ TEST_CASE(zip_materialization_aliases_respect_exact_member_selection) {
     try {
         (void)flitzzip::extract_zip(archive, full, false);
     } catch (const flitzzip::SecurityError& error) {
-        alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
-                std::string_view::npos;
+        alias =
+            std::string_view(error.what()).find("ambiguous Windows leading-space aliases") != std::string_view::npos;
     }
     REQUIRE_TRUE(alias);
     REQUIRE_EQ(read_zip_fixture(sentinel), "retain");
@@ -1325,11 +1325,10 @@ TEST_CASE(zip_materialization_aliases_respect_exact_member_selection) {
         const auto entry = std::filesystem::directory_iterator(output)->path();
         REQUIRE_EQ(entry.filename().string(), name);
         REQUIRE_EQ(read_zip_fixture(entry), bytes);
-        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output),
-                                 std::filesystem::directory_iterator{}), 1);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
     }
 }
-
 
 // Purpose: Recover one healthy ZIPX entry even when an unrelated stored file fails its CRC.
 // Inputs: An independent stored archive with a UTF-8 path and explicit modification time.

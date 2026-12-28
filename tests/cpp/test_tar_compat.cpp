@@ -836,8 +836,8 @@ TEST_CASE(tar_gnu_long_names_preserve_significant_whitespace) {
 // Outputs: Inspection and verification retain both names; plain and filtered restore preserve an existing sentinel.
 TEST_CASE(tar_materialization_alias_pairs_do_not_publish_or_change_inventory) {
     const auto root = test_temp_dir("tar-materialization-aliases");
-    const std::array<std::array<std::string_view, 2>, 3> names{{
-        {"plain.txt", " plain.txt"}, {"dir/a.txt", " dir/b.txt"}, {"before!", " before!/child.txt"}}};
+    const std::array<std::array<std::string_view, 2>, 3> names{
+        {{"plain.txt", " plain.txt"}, {"dir/a.txt", " dir/b.txt"}, {"before!", " before!/child.txt"}}};
     for (std::size_t case_index = 0; case_index < names.size(); ++case_index) {
         const auto work = root / std::to_string(case_index);
         std::filesystem::create_directories(work);

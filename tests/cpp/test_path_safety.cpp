@@ -942,12 +942,16 @@ TEST_CASE(path_safety_materialization_aliases_do_not_change_logical_names) {
     REQUIRE_EQ(flitzzip::normalize_archive_path_key(" nested/ child"), " nested/ child");
     selected({" leading.txt"});
     selected({" nested/a", " nested/b", "nested!", "two words.txt", ".hidden"});
-    selected({"\xC2\xA0" "name", "name"});
+    selected({"\xC2\xA0"
+              "name",
+              "name"});
     selected({"dir/a", "dir/b", "dir!"});
-    for (const auto& names : std::vector<std::vector<std::string>>{
-             {"foo", " foo"}, {" foo", "  foo"}, {"dir/a", " dir/b"},
-             {"dir", "dir!", " dir/file"}, {"parent/dir/a", "parent/ dir/b"},
-             {"dir/a", "dir/a!", "dir/ a/x"}}) {
+    for (const auto& names : std::vector<std::vector<std::string>>{{"foo", " foo"},
+                                                                   {" foo", "  foo"},
+                                                                   {"dir/a", " dir/b"},
+                                                                   {"dir", "dir!", " dir/file"},
+                                                                   {"parent/dir/a", "parent/ dir/b"},
+                                                                   {"dir/a", "dir/a!", "dir/ a/x"}}) {
         std::vector<flitzzip::ArchivePathValidationEntry> logical;
         for (const auto& name : names) {
             logical.push_back({.path = name, .directory = false, .encoding = ArchivePathEncoding::Utf8});
@@ -977,7 +981,6 @@ TEST_CASE(path_safety_materialization_aliases_do_not_change_logical_names) {
     REQUIRE_EQ(leading.filename(), std::filesystem::path(" leading.txt"));
     std::filesystem::remove_all(root);
 }
-
 
 // Purpose: Verify ordinary nested relative paths are accepted and joined safely.
 // Inputs: A destination root and nested archive entry path.

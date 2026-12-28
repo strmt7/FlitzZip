@@ -3634,8 +3634,8 @@ TEST_CASE(flzip_materialization_aliases_respect_exact_member_selection) {
     try {
         (void)flitzzip::extract_flzip(archive, full, options);
     } catch (const flitzzip::SecurityError& error) {
-        alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
-                std::string_view::npos;
+        alias =
+            std::string_view(error.what()).find("ambiguous Windows leading-space aliases") != std::string_view::npos;
     }
     REQUIRE_TRUE(alias);
     {
@@ -3651,8 +3651,8 @@ TEST_CASE(flzip_materialization_aliases_respect_exact_member_selection) {
         REQUIRE_EQ(entry.filename().string(), name);
         std::ifstream input(entry, std::ios::binary);
         REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), bytes);
-        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output),
-                                 std::filesystem::directory_iterator{}), 1);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
     }
     std::filesystem::remove_all(root);
 }

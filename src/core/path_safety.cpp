@@ -189,7 +189,9 @@ bool is_archive_path_descendant(const ArchiveCollisionKey& child, const ArchiveC
 struct MaterializationComponentCursor {
     ArchiveCollisionView remaining;
 
-    bool done() const { return remaining.empty(); }
+    bool done() const {
+        return remaining.empty();
+    }
 
     ArchiveCollisionView next() {
 #ifdef _WIN32
@@ -221,8 +223,7 @@ ArchiveCollisionView materialization_shadow_component(ArchiveCollisionView compo
         return shadow;
     }
     const auto dot = static_cast<ArchiveCollisionKey::value_type>('.');
-    if ((shadow.size() == 1U && shadow[0] == dot) ||
-        (shadow.size() == 2U && shadow[0] == dot && shadow[1] == dot)) {
+    if ((shadow.size() == 1U && shadow[0] == dot) || (shadow.size() == 2U && shadow[0] == dot && shadow[1] == dot)) {
         throw SecurityError("archive materialization component has an unsafe Windows alias");
     }
 #ifdef _WIN32
@@ -269,7 +270,8 @@ bool has_materialization_alias_prefix(ArchiveCollisionView lhs, ArchiveCollision
     while (!left.done() && !right.done()) {
         const auto a = left.next();
         const auto b = right.next();
-        if (compare_archive_collision_keys(materialization_shadow_component(a), materialization_shadow_component(b)) != 0) {
+        if (compare_archive_collision_keys(materialization_shadow_component(a), materialization_shadow_component(b)) !=
+            0) {
             return false;
         }
         if (compare_archive_collision_keys(a, b) != 0) {

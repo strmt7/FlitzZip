@@ -312,7 +312,8 @@ TEST_CASE(flzip_history_public_readers) {
 
 // Purpose: Refuse ambiguous materialization of a complete history while retaining exact selected members.
 // Inputs: The complete independent history fixture with two file names differing by leading ASCII space.
-// Outputs: Full verified inventory still admits all units; full restore preserves the sentinel and either selection succeeds.
+// Outputs: Full verified inventory still admits all units; full restore preserves the sentinel and either selection
+// succeeds.
 TEST_CASE(flzip_history_materialization_aliases_respect_exact_member_selection) {
     ScopedTestDirectory cleanup{test_temp_dir("flzip-history-materialization-aliases")};
     auto fixture = make_fixture();
@@ -334,8 +335,8 @@ TEST_CASE(flzip_history_materialization_aliases_respect_exact_member_selection) 
     try {
         (void)extract_flzip(archive, full, options);
     } catch (const SecurityError& error) {
-        alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
-                std::string_view::npos;
+        alias =
+            std::string_view(error.what()).find("ambiguous Windows leading-space aliases") != std::string_view::npos;
     }
     REQUIRE_TRUE(alias);
     REQUIRE_EQ(read_original(sentinel), "retain");
@@ -347,8 +348,9 @@ TEST_CASE(flzip_history_materialization_aliases_respect_exact_member_selection) 
         const auto entry = std::filesystem::directory_iterator(output / "v1")->path();
         REQUIRE_EQ(entry.filename(), std::filesystem::path(member.path).filename());
         REQUIRE_EQ(read_original(entry), fixture.originals[member.unit]);
-        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output / "v1"),
-                                 std::filesystem::directory_iterator{}), 1);
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(output / "v1"), std::filesystem::directory_iterator{}),
+            1);
     }
 }
 

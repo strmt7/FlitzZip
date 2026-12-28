@@ -292,12 +292,12 @@ TEST_CASE(xar_filename_text_preserves_whitespace_and_entities) {
 TEST_CASE(xar_materialization_alias_pairs_do_not_publish_or_change_inventory) {
     const auto root = test_temp_dir("xar-materialization-aliases");
     const std::string second_fields = "<length>1</length><offset>1</offset><size>1</size>";
-    const std::array<std::string, 2> toc{
-        "<xar><toc>" + stored_xar_entry("plain.txt") + stored_xar_entry("&#32;plain.txt", second_fields) +
-            "</toc></xar>",
-        "<xar><toc><file><name>dir</name><type>directory</type>" + stored_xar_entry("a.txt") +
-            "</file><file><name> dir</name><type>directory</type>" + stored_xar_entry("b.txt", second_fields) +
-            "</file></toc></xar>"};
+    const std::array<std::string, 2> toc{"<xar><toc>" + stored_xar_entry("plain.txt") +
+                                             stored_xar_entry("&#32;plain.txt", second_fields) + "</toc></xar>",
+                                         "<xar><toc><file><name>dir</name><type>directory</type>" +
+                                             stored_xar_entry("a.txt") +
+                                             "</file><file><name> dir</name><type>directory</type>" +
+                                             stored_xar_entry("b.txt", second_fields) + "</file></toc></xar>"};
     const std::array<std::vector<std::string>, 2> expected{
         {{"plain.txt", " plain.txt"}, {"dir", "dir/a.txt", " dir", " dir/b.txt"}}};
     const std::array<unsigned char, 2> heap{'a', 'b'};
@@ -325,7 +325,7 @@ TEST_CASE(xar_materialization_alias_pairs_do_not_publish_or_change_inventory) {
                     {.destination = destination, .validate_before_publish = staged},
                     [&](const flitzzip::ExtractionDestination& target) {
                         (void)flitzzip::extract_archive_as(flitzzip::ArchiveFormat::Xar, archive, target.directory,
-                                                          {.staging = target.staging});
+                                                           {.staging = target.staging});
                     });
             } catch (const flitzzip::SecurityError& error) {
                 alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
@@ -333,8 +333,9 @@ TEST_CASE(xar_materialization_alias_pairs_do_not_publish_or_change_inventory) {
             }
             REQUIRE_TRUE(alias);
             REQUIRE_EQ(read_text_file(sentinel), "retain");
-            REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination),
-                                     std::filesystem::directory_iterator{}), 1);
+            REQUIRE_EQ(
+                std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}),
+                1);
             REQUIRE_EQ(std::filesystem::directory_iterator(destination)->path(), sentinel);
         }
     }
