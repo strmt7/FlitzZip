@@ -30,7 +30,7 @@ jobs:
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha &&
       github.event.after == github.sha &&
-      github.event.before == '533ad4daddfceb6a6a3ec82dc763ea7867b092f0'
+      github.event.before == '0000000000000000000000000000000000000000'
     runs-on: windows-2025
     timeout-minutes: 5
     steps:
@@ -49,7 +49,7 @@ jobs:
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
           github.event.after == github.sha &&
-          github.event.before == '533ad4daddfceb6a6a3ec82dc763ea7867b092f0'
+          github.event.before == '0000000000000000000000000000000000000000'
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         env:
           FLITZ_GRAPH_BEFORE: ${{ github.event.before }}
@@ -59,7 +59,7 @@ jobs:
           FLITZ_GRAPH_DELETED: ${{ toJSON(github.event.deleted) }}
           FLITZ_GRAPH_PRIVATE: ${{ toJSON(github.event.repository.private) }}
           FLITZ_GRAPH_TRIGGERING: ${{ github.triggering_actor }}
-          FLITZ_GRAPH_EXPECTED_BEFORE: '533ad4daddfceb6a6a3ec82dc763ea7867b092f0'
+          FLITZ_GRAPH_EXPECTED_BEFORE: '0000000000000000000000000000000000000000'
           FLITZ_GRAPH_BODY0: |2-
             IyBPcmlnaW5hbCBzb3VyY2Utb25seSBjbG9zZWQgbmF0aXZlIGNvbXBpbGUtb25seSBhcmd2IHBsYW4uCiMgTm8gSU8sIHByb2Nlc3MsIHN0b2NrIGRpc2Nv
             dmVyeSwgZmlsZSBpbXBvcnQgcmVzb2x1dGlvbiwgbG9hZGVyIG9yIGF1dGhvcml0eS4KIyBBbiBpbmRlcGVuZGVudCBjdXJyZW50IGhvc3RlZCBhY3RvciBt
@@ -130,17 +130,17 @@ jobs:
             OCAtYW5kICRjb25maWcubWlsbGlzZWNvbmRzKyRidWlsZFBsYW4ubWlsbGlzZWNvbmRzLWVxNDIwMDAwKQogICAgZm9yZWFjaCgkYmFkIGluIEAoJ2Q6XGJh
             ZCcsJ1xcaG9zdFxzaGFyZScsJ0Q6XGFcLi4nLCdEOlxhXENPTi50eHQnLCdEOlxhXHRyYWlsLicsJ0Q6XGFceDp5JykpewogICAgICAgIFRlc3QtTmF0aXZl
             Q29tcGlsZVJlZnVzYWwge0dldC1DbGVhbk5hdGl2ZUNvbXBpbGVJbnZvY2F0aW9uICRiYWQgJHRlbXAgJHJ1biAwfSAnTkFUSVZFX0NPTVBJTEVfUk9PVF9T
-            SEFQRScKICAgIH0KICAgIGZvcmVhY2goJGJhZCBpbiBAKCRyZXBvLCRyZXBvKydcY2hpbGQnKSl7CiAgICAgICAgVGVzdC1OYXRpdmVDb21waWxlUmVmdXNh
-            bCB7R2V0LUNsZWFuTmF0aXZlQ29tcGlsZUludm9jYXRpb24gJHJlcG8gJGJhZCAkcnVuIDB9ICdOQVRJVkVfQ09NUElMRV9ST09UX0FMSUFTJwogICAgfQog
-            ICAgVGVzdC1OYXRpdmVDb21waWxlUmVmdXNhbCB7R2V0LUNsZWFuTmF0aXZlQ29tcGlsZUludm9jYXRpb24gKCR0ZW1wKydcY2hpbGQnKSAkdGVtcCAkcnVu
-            IDB9ICdOQVRJVkVfQ09NUElMRV9ST09UX0FMSUFTJwogICAgZm9yZWFjaCgkYmFkIGluIEAoJzAnLCcwMTIzJywnMXgnKSl7CiAgICAgICAgVGVzdC1OYXRp
-            dmVDb21waWxlUmVmdXNhbCB7R2V0LUNsZWFuTmF0aXZlQ29tcGlsZUludm9jYXRpb24gJHJlcG8gJHRlbXAgJGJhZCAwfSAnTkFUSVZFX0NPTVBJTEVfUlVO
-            X0lEJwogICAgfQogICAgZm9yZWFjaCgkYmFkIGluIEAoLTEsMikpewogICAgICAgIFRlc3QtTmF0aXZlQ29tcGlsZVJlZnVzYWwge0dldC1DbGVhbk5hdGl2
-            ZUNvbXBpbGVJbnZvY2F0aW9uICRyZXBvICR0ZW1wICRydW4gJGJhZH0gJ05BVElWRV9DT01QSUxFX09SRElOQUwnCiAgICB9CiAgICBUZXN0LU5hdGl2ZUNv
-            bXBpbGVSZWZ1c2FsIHtHZXQtQ2xlYW5OYXRpdmVDb21waWxlSW52b2NhdGlvbiAkcmVwbyAoJ0Q6XCcrKCd4JyoxNzcpKSAkcnVuIDB9ICdOQVRJVkVfQ09N
-            UElMRV9MRUFGX0VYVEVOVCcKICAgIFdyaXRlLU91dHB1dCAnWklQX0NMRUFOX05BVElWRV9BUkdWX1BVUkUgUEFTUyBhcmd2PTIgbGV4aWNhbF9yZWZ1c2Vk
-            PTE1IHN0ZG91dF9jYXA9MTMxMDcyMCBzdGRlcnJfY2FwPTE5NjYwOCBkaXJlY3RfbXM9NDIwMDAwIGZpbGVfb3BlbnM9MCBuYXRpdmU9MCBjYW5kaWRhdGU9
-            MCcKfQo=
+            SEFQRScKICAgIH0KICAgIGZvcmVhY2goJGJhZCBpbiBAKCRyZXBvLCgkcmVwbysnXGNoaWxkJykpKXsKICAgICAgICBUZXN0LU5hdGl2ZUNvbXBpbGVSZWZ1
+            c2FsIHtHZXQtQ2xlYW5OYXRpdmVDb21waWxlSW52b2NhdGlvbiAkcmVwbyAkYmFkICRydW4gMH0gJ05BVElWRV9DT01QSUxFX1JPT1RfQUxJQVMnCiAgICB9
+            CiAgICBUZXN0LU5hdGl2ZUNvbXBpbGVSZWZ1c2FsIHtHZXQtQ2xlYW5OYXRpdmVDb21waWxlSW52b2NhdGlvbiAoJHRlbXArJ1xjaGlsZCcpICR0ZW1wICRy
+            dW4gMH0gJ05BVElWRV9DT01QSUxFX1JPT1RfQUxJQVMnCiAgICBmb3JlYWNoKCRiYWQgaW4gQCgnMCcsJzAxMjMnLCcxeCcpKXsKICAgICAgICBUZXN0LU5h
+            dGl2ZUNvbXBpbGVSZWZ1c2FsIHtHZXQtQ2xlYW5OYXRpdmVDb21waWxlSW52b2NhdGlvbiAkcmVwbyAkdGVtcCAkYmFkIDB9ICdOQVRJVkVfQ09NUElMRV9S
+            VU5fSUQnCiAgICB9CiAgICBmb3JlYWNoKCRiYWQgaW4gQCgtMSwyKSl7CiAgICAgICAgVGVzdC1OYXRpdmVDb21waWxlUmVmdXNhbCB7R2V0LUNsZWFuTmF0
+            aXZlQ29tcGlsZUludm9jYXRpb24gJHJlcG8gJHRlbXAgJHJ1biAkYmFkfSAnTkFUSVZFX0NPTVBJTEVfT1JESU5BTCcKICAgIH0KICAgIFRlc3QtTmF0aXZl
+            Q29tcGlsZVJlZnVzYWwge0dldC1DbGVhbk5hdGl2ZUNvbXBpbGVJbnZvY2F0aW9uICRyZXBvICgnRDpcJysoJ3gnKjE3NykpICRydW4gMH0gJ05BVElWRV9D
+            T01QSUxFX0xFQUZfRVhURU5UJwogICAgV3JpdGUtT3V0cHV0ICdaSVBfQ0xFQU5fTkFUSVZFX0FSR1ZfUFVSRSBQQVNTIGFyZ3Y9MiBsZXhpY2FsX3JlZnVz
+            ZWQ9MTUgc3Rkb3V0X2NhcD0xMzEwNzIwIHN0ZGVycl9jYXA9MTk2NjA4IGRpcmVjdF9tcz00MjAwMDAgZmlsZV9vcGVucz0wIG5hdGl2ZT0wIGNhbmRpZGF0
+            ZT0wJwp9Cg==
           FLITZ_GRAPH_BODY2: |2-
             IyBPcmlnaW5hbCBwdXJlIGJvdW5kZWQgY2xlYW4gbmF0aXZlIGNvbXBpbGUgZ3JhcGggcmVjZWlwdC4KIyBObyBJL08sIHByb2Nlc3MsIGZpbGUgbG9va3Vw
             LCBzaGVsbCwgc3RvY2sgcHJvdmlkZXIsIGNhbmRpZGF0ZSBvciBidWlsZCBhdXRob3JpdHkuClNldC1TdHJpY3RNb2RlIC1WZXJzaW9uIExhdGVzdApmdW5j
@@ -1375,8 +1375,8 @@ jobs:
               $roles=[string[]]::new(8)
               $roles[0]=Read-PureGraphSource -Chunks @($packed[0]) -Lengths @(4560) `
                   -Bytes 3418 -Sha '44b1dc8dfcab07f33c4f9db1aa6263a0ed9eb0b93f122648495b54d8de965964'
-              $roles[1]=Read-PureGraphSource -Chunks @($packed[1]) -Lengths @(4808) `
-                  -Bytes 3605 -Sha '895fb6866c9b17f8c42eeb93a8af9d76a71927beeda7152db955ee1fdd50d36d'
+              $roles[1]=Read-PureGraphSource -Chunks @($packed[1]) -Lengths @(4812) `
+                  -Bytes 3607 -Sha 'de4982986a916ad1cff376bf9b76c5d4ba1eb18186ea7027c1dce75d102b8c98'
               $roles[2]=Read-PureGraphSource -Chunks @($packed[2],$packed[3],$packed[4]) -Lengths @(20000,20000,1888) `
                   -Bytes 31414 -Sha '8c99ea9d4d53cf069edfc64c154cdd0434c9690f49805741669791320650e750'
               $roles[3]=Read-PureGraphSource -Chunks @($packed[5],$packed[6]) -Lengths @(20000,1408) `
