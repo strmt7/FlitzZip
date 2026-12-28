@@ -210,15 +210,63 @@ def chain(path, owner_allowed):
     return tuple(result)
 
 
-def read_exact_fd(fd, stamp, pin, deadline):
+TRACKED_DIAGNOSTIC_STAGES = frozenset(
+    {
+        "NOT_ENTERED",
+        "WITNESS",
+        "ROLE_SHAPE",
+        "ROLE_FIELDS",
+        "CHILD_PIN",
+        "CHAIN",
+        "NAMED_STAT",
+        "FILE_POLICY",
+        "OWNER_ACQUIRE",
+        "READ_MARK",
+        "READ_BODY",
+        "READ_EOF",
+        "READ_STRONG",
+        "REPEAT_NAME",
+        "REPEAT_BODY",
+        "WITNESS_MARK",
+        "WITNESS_NATIVE",
+        "CHILD_BODY",
+        "LOADER_MODULE",
+        "LOADER_TYPE",
+        "LOADER_VERIFIED",
+        "LOADER_NAME",
+        "LOADER_PIN",
+        "LOADER_BODY",
+        "REPEAT_ROSTER",
+        "REPEAT_CHILD",
+        "COMPLETE",
+    }
+)
+
+
+def tracked_stage(diagnostic, stage, ordinal=None):
+    if diagnostic is not None:
+        need(type(diagnostic) is dict and set(diagnostic) == {"ordinal", "stage"})
+        need(stage in TRACKED_DIAGNOSTIC_STAGES)
+        if ordinal is not None:
+            need(type(ordinal) is int and ordinal in (-1, 0, 1))
+            diagnostic["ordinal"] = ordinal
+        diagnostic["stage"] = stage
+    return True
+
+
+def read_exact_fd(fd, stamp, pin, deadline, diagnostic=None):
+    tracked_stage(diagnostic, "READ_MARK")
     need(mark(os.fstat(fd)) == stamp and stamp[6] == pin[0])
     body = bytearray()
+    tracked_stage(diagnostic, "READ_BODY")
     while len(body) < stamp[6]:
         need(time.monotonic() < deadline)
         block = os.pread(fd, min(65536, stamp[6] - len(body)), len(body))
         need(type(block) is bytes and 0 < len(block) <= stamp[6] - len(body))
         body.extend(block)
+    tracked_stage(diagnostic, "READ_EOF")
     need(os.pread(fd, 1, len(body)) == b"" and mark(os.fstat(fd)) == stamp)
+    tracked_stage(diagnostic, "READ_STRONG")
     need(hashlib.sha256(body).hexdigest() == pin[1])
     return bytes(body)
 
@@ -266,9 +314,12 @@ def owner_take(owned, slot, path, flags, **options):
     return fd
 
 
-def inventory_file(owned, slot, path, pin, stock, deadline):
+def inventory_file(owned, slot, path, pin, stock, deadline, diagnostic=None):
+    tracked_stage(diagnostic, "CHAIN")
     parents = chain(path.parent, not stock)
+    tracked_stage(diagnostic, "NAMED_STAT")
     stamp = mark(path.lstat())
+    tracked_stage(diagnostic, "FILE_POLICY")
     need(
         path.resolve(strict=True) == path
         and stat.S_ISREG(stamp[2])
@@ -278,21 +329,25 @@ def inventory_file(owned, slot, path, pin, stock, deadline):
         and stamp[6] == pin[0]
         and (not stock or not os.access(path, os.W_OK, effective_ids=True))
     )
+    tracked_stage(diagnostic, "OWNER_ACQUIRE")
     fd = owner_take(owned, slot, path, READ | os.O_NONBLOCK)
-    raw = read_exact_fd(fd, stamp, pin, deadline)
+    raw = read_exact_fd(fd, stamp, pin, deadline, diagnostic)
     row = (slot, path, pin, stock, parents, stamp, raw)
-    inventory_repeat_file(owned, row, deadline)
+    inventory_repeat_file(owned, row, deadline, diagnostic)
     return row
 
 
-def inventory_repeat_file(owned, row, deadline):
+def inventory_repeat_file(owned, row, deadline, diagnostic=None):
     slot, path, pin, stock, parents, stamp, raw = row
+    tracked_stage(diagnostic, "REPEAT_NAME")
     need(
         chain(path.parent, not stock) == parents
         and path.resolve(strict=True) == path
         and mark(path.lstat()) == mark(os.fstat(owned[slot])) == stamp
-        and read_exact_fd(owned[slot], stamp, pin, deadline) == raw
     )
+    repeated = read_exact_fd(owned[slot], stamp, pin, deadline, diagnostic)
+    tracked_stage(diagnostic, "REPEAT_BODY")
+    need(repeated == raw)
 
 
 # Exact shared first-party loader definition; no filesystem/cache fallback.
@@ -436,7 +491,8 @@ def native_blob(raw):
     return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw, usedforsecurity=False).hexdigest()
 
 
-def parent_loader_matches(row):
+def parent_loader_matches(row, diagnostic=None):
+    tracked_stage(diagnostic, "LOADER_MODULE")
     module = sys.modules.get(__name__)
     carrier = sys.modules.get("__main__")
     loader = getattr(module, "__loader__", None)
@@ -444,22 +500,30 @@ def parent_loader_matches(row):
         __name__ == "flitz_private_wheel_body_parent"
         and type(module) is types.ModuleType
         and type(carrier) is types.ModuleType
+        and tracked_stage(diagnostic, "LOADER_TYPE")
         and type(loader) is getattr(carrier, "ExactHeldSourceLoader", None)
+        and tracked_stage(diagnostic, "LOADER_VERIFIED")
         and loader.verified(module)
+        and tracked_stage(diagnostic, "LOADER_NAME")
         and loader.name == __name__
+        and tracked_stage(diagnostic, "LOADER_PIN")
         and loader.expected == row[2]
+        and tracked_stage(diagnostic, "LOADER_BODY")
         and loader.raw == row[-1]
     )
 
 
-def tracked_transport_sources(owned, witness, child_body, deadline):
+def tracked_transport_sources(owned, witness, child_body, deadline, diagnostic=None):
     # Both first-party tracked roles were held, read twice, and retired by the
     # exact inline carrier before any parent definition was imported.
+    tracked_stage(diagnostic, "WITNESS", -1)
     need(type(witness) is tuple and len(witness) == 2 and len(owned) == 9)
     rows = []
     for slot, path, prior in zip((7, 8), (TRACKED_CHILD_FILE, TRACKED_PARENT_FILE), witness, strict=True):
+        tracked_stage(diagnostic, "ROLE_SHAPE", slot - 7)
         need(type(prior) is tuple and len(prior) == 5 and prior[0] == str(path))
         pin, native, parents, stamp = prior[1:]
+        tracked_stage(diagnostic, "ROLE_FIELDS")
         need(
             type(pin) is tuple
             and len(pin) == 2
@@ -474,30 +538,40 @@ def tracked_transport_sources(owned, witness, child_body, deadline):
             and len(stamp) == 9
         )
         if slot == 7:
+            tracked_stage(diagnostic, "CHILD_PIN")
             need(pin == SOURCE_PIN and native == SOURCE_NATIVE)
-        row = inventory_file(owned, slot, path, pin, False, deadline)
-        need(row[4] == parents and row[5] == stamp and native_blob(row[-1]) == native)
+        row = inventory_file(owned, slot, path, pin, False, deadline, diagnostic)
+        tracked_stage(diagnostic, "WITNESS_MARK")
+        need(row[4] == parents and row[5] == stamp)
+        tracked_stage(diagnostic, "WITNESS_NATIVE")
+        need(native_blob(row[-1]) == native)
         if slot == 7:
+            tracked_stage(diagnostic, "CHILD_BODY")
             need(row[-1] == child_body)
         else:
-            need(parent_loader_matches(row))
+            need(parent_loader_matches(row, diagnostic))
         rows.append(row)
     result = tuple(rows)
-    repeat_tracked_transport(owned, result, deadline)
+    repeat_tracked_transport(owned, result, deadline, diagnostic)
+    tracked_stage(diagnostic, "COMPLETE", -1)
     return result
 
 
-def repeat_tracked_transport(owned, rows, deadline):
+def repeat_tracked_transport(owned, rows, deadline, diagnostic=None):
+    tracked_stage(diagnostic, "REPEAT_ROSTER", -1)
     need(type(rows) is tuple and len(rows) == 2 and (rows[0][0], rows[1][0]) == (7, 8))
+    tracked_stage(diagnostic, "REPEAT_CHILD", 0)
     need(
         rows[0][1] == TRACKED_CHILD_FILE
         and rows[1][1] == TRACKED_PARENT_FILE
         and rows[0][2] == SOURCE_PIN
         and native_blob(rows[0][-1]) == SOURCE_NATIVE
-        and parent_loader_matches(rows[1])
     )
+    tracked_stage(diagnostic, "LOADER_MODULE", 1)
+    need(parent_loader_matches(rows[1], diagnostic))
     for row in rows:
-        inventory_repeat_file(owned, row, deadline)
+        tracked_stage(diagnostic, "REPEAT_NAME", row[0] - 7)
+        inventory_repeat_file(owned, row, deadline, diagnostic)
 
 
 def exact_loaded_namespace(namespace, name, raw, pin):
@@ -1988,6 +2062,7 @@ def main(witness=None):
     phase = "startup"
     owned = [None] * 9
     tracked = None
+    tracked_diagnostic = {"ordinal": -1, "stage": "NOT_ENTERED"}
     held = None
     inventory = None
     inventory_receipt = None
@@ -2012,7 +2087,9 @@ def main(witness=None):
         phase = "source-before"
         parents, stage_stamp, stamp, body = source_stage(path, owned, deadline)
         phase = "tracked-source-before"
-        tracked = tracked_transport_sources(owned, witness, body, time.monotonic() + 30)
+        tracked = tracked_transport_sources(owned, witness, body, time.monotonic() + 30, tracked_diagnostic)
+        # One diagnostic event only, intentionally stop before inventory or direct child.
+        raise Hold()
         public = parent_public_plan(body)
         phase = "inventory-preflight"
         inventory = prepare_inventory(owned, public, time.monotonic() + 30)
@@ -2123,6 +2200,7 @@ def main(witness=None):
         "inventoryRepeat": inventory_repeat,
         "inventory": inventory_summary,
         "inventoryReason": inventory_reason,
+        "trackedDiagnostic": tracked_diagnostic,
         "stockScope": "PROTECTED_PARENT_CP_STRUCT_ZLIB_CHILD_EXACT_BASE_AND_EXTENDED_STOCK",
         "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER",
         "inheritedClasses": inherited,
