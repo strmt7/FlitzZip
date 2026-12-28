@@ -62,16 +62,16 @@ jobs:
           function Get-ParserGateStamp([string]$Path) {
               Assert-ParserPath $Path
               $info = [IO.FileInfo]::new($Path)
-              Assert-ParserGate ($info.Length -eq 14365)
+              Assert-ParserGate ($info.Length -eq 14355)
               return ('{0}|{1}|{2}|{3}' -f $info.Length,$info.CreationTimeUtc.Ticks,$info.LastWriteTimeUtc.Ticks,[int]$info.Attributes)
           }
           function Read-ParserGateSource([IO.FileStream]$Stream) {
-              Assert-ParserGate ($Stream.Length -eq 14365)
+              Assert-ParserGate ($Stream.Length -eq 14355)
               $Stream.Position = 0
-              $bytes = [byte[]]::new(14365)
+              $bytes = [byte[]]::new(14355)
               $Stream.ReadExactly($bytes,0,$bytes.Length)
               Assert-ParserGate ($Stream.ReadByte() -eq -1)
-              Assert-ParserGate ((Get-ParserGateSHA $bytes) -ceq '5B8498EE40CCA9AFBC693502AD58CABE1B0751315B0E15726EDA6AFA7A9DC19B')
+              Assert-ParserGate ((Get-ParserGateSHA $bytes) -ceq '0DE7F09065C8D108C99F2EA28334E3191D9F0E979C84AA8C3AEEB9D0FC06BEF1')
               return ,$bytes
           }
           function Test-ParserGateControl([string]$Text,[bool]$Negative) {
@@ -95,7 +95,7 @@ jobs:
               $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text,$Label,[ref]$tokens,[ref]$errors)
               Assert-ParserGate ($null -ne $ast -and $null -ne $tokens -and $null -ne $errors)
               Assert-ParserGate ($ast.GetType().FullName -ceq 'System.Management.Automation.Language.ScriptBlockAst' -and
-                  $errors.Length -eq 0 -and $tokens.Length -eq 2225)
+                  $errors.Length -eq 0 -and $tokens.Length -eq 2215)
               $prefix = [int[]]::new($Text.Length + 2)
               for ($i=0; $i -lt $Text.Length; $i++) {
                   $prefix[$i+1] = $prefix[$i]
@@ -129,11 +129,11 @@ jobs:
               }
               $ae = $ast.Extent
               Assert-ParserGate ($ae.StartOffset -eq 0 -and $ae.EndOffset -ge 0 -and $ae.EndOffset -le $Text.Length)
-              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 14112)
+              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 14102)
               $sig = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($signature.ToString()))
               $geo = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($geometry.ToString()))
-              Assert-ParserGate ($sig -ceq '6BF61D3F85791345645914422F95FF20938CB1B1C0DEDE2AA84164B6D21F0B15' -and
-                  $geo -ceq '093171FB4308EF49385301ED2330987945C7E75A056E719C9725BFC72496C88B')
+              Assert-ParserGate ($sig -ceq '166DFE7733A0A2AC559F4437D64C2A0B76473A9B896FAD98F25A3D33C04366D6' -and
+                  $geo -ceq 'A3B4470DE7D86077CF427C83E6A21763091A7D6594DEA92F33ECE902F15CACC2')
           }
           $sourceStream = $null
           try {
@@ -162,8 +162,8 @@ jobs:
               $crlf = [Text.Encoding]::ASCII.GetString($body)
               $lf = $crlf.Replace("`r`n","`n")
               Assert-ParserGate (-not $lf.Contains("`r") -and $lf.Replace("`n","`r`n") -ceq $crlf -and
-                  $lf.Length -eq 14112 -and (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($lf))) -ceq
-                  '3C5736ECC61EDB39223F8BBED8AD5A37AC3425C0B023DC46B6E1F7F845B14308')
+                  $lf.Length -eq 14102 -and (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($lf))) -ceq
+                  'E6F24CC97D3C2EC41517FF39496F1C5EE8545AFEE98DF730F007E2D0EC4EDB92')
               Test-ParserGateControl 'throw "FLITZ_PARSE_CONTROL_MUST_NOT_EXECUTE"' $false
               Test-ParserGateControl 'if ($true) {' $true
               Get-ParserGateTarget $lf 'flitz-zip-controller-lf.ps1'
@@ -171,7 +171,7 @@ jobs:
               [byte[]]$again = Read-ParserGateSource $sourceStream
               Assert-ParserGate ((Get-ParserGateStamp $actorPath) -ceq $stamp -and
                   [Convert]::ToBase64String($again) -ceq [Convert]::ToBase64String($body))
-              [Console]::WriteLine('FLITZ_NATIVE_HOST_PARSE_GATE stock_ps=7.6.11 controls=2 forms=2 tokens=2225 errors=0 parity=EXACT metadata_actor=NEXT')
+              [Console]::WriteLine('FLITZ_NATIVE_HOST_PARSE_GATE stock_ps=7.6.11 controls=2 forms=2 tokens=2215 errors=0 parity=EXACT metadata_actor=NEXT')
           } catch {
               if ($null -ne $sourceStream) { $sourceStream.Dispose() }
               [Console]::WriteLine('HOLD native_candidate_host_metadata stage=hosted-parser')

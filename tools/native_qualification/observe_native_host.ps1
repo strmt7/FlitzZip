@@ -51,7 +51,7 @@ function Get-StableFileHash([string]$Path, [long]$Maximum, [long]$Exact = -1) {
     Assert-Condition ($after.Length -eq $extent -and $after.LastWriteTimeUtc.Ticks -eq $stamp)
     [ordered]@{ bytes=$extent; sha256=$digest; stamp=$stamp }
 }
-function Get-AclMetadata([string]$Path) {
+function Get-AclObservation([string]$Path) {
     # Metadata from these fixed group ACEs cannot establish effective
     # access. Do not output raw principals or infer protection.
     $acl = Microsoft.PowerShell.Security\Get-Acl -LiteralPath $Path
@@ -87,7 +87,7 @@ function Get-FixedRole([string]$Role,[string]$Path,[bool]$GetVersion) {
     }
     Assert-Condition (($a -band [IO.FileAttributes]::Directory) -eq 0)
     $one = Get-StableFileHash $Path (128MB)
-    $acl = Get-AclMetadata $Path
+    $acl = Get-AclObservation $Path
     # Authenticode chain/revocation/AIA transport is not yet admitted in
     # this hosted metadata-only cohort. Do not query or disable it here.
     $sig = if ($GetVersion) {
@@ -245,9 +245,9 @@ try {
     }
     # Fixed public role metadata only. No raw host paths, ACL principals,
     # credentials, environment dump, tool command output or candidate bytes.
-    [Console]::WriteLine(($out | ConvertTo-Json -Compress -Depth 9))
+    Write-Output ($out | ConvertTo-Json -Compress -Depth 9)
     exit 0
 } catch {
-    [Console]::WriteLine('HOLD native_candidate_host_metadata stage='+$script:Stage)
+    Write-Output ('HOLD native_candidate_host_metadata stage='+$script:Stage)
     exit 78
 }
