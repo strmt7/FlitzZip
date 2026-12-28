@@ -136,7 +136,7 @@ foreach ($case in @(
         @{ Event = 'pull_request'; Base = $validPrior; Forced = 'null'; Default = $false; Local = $true; Wanted = 'range' },
         @{ Event = 'pull_request'; Base = $validPrior; Forced = 'null'; Default = $false; Local = $false; Wanted = 'full' },
         @{ Event = 'workflow_dispatch'; Base = ''; Forced = 'null'; Default = $false; Local = $false; Wanted = 'parent' })) {
-    $mode = Get-FlitzZipComponentComparisonMode -Event $case.Event -Base $case.Base -Forced $case.Forced `
+    $mode = Get-FlitzZipComponentComparisonMode -ProviderEvent $case.Event -Base $case.Base -Forced $case.Forced `
         -DefaultPush:$case.Default -BaseAvailable:$case.Local
     if ($mode -cne $case.Wanted) { throw 'Incorrect component comparison mode.' }
 }
@@ -147,10 +147,34 @@ foreach ($case in @(
         @{ Event = 'schedule'; Base = $validPrior; Forced = 'false' })) {
     $refused = $false
     try {
-        Get-FlitzZipComponentComparisonMode -Event $case.Event -Base $case.Base -Forced $case.Forced `
+        Get-FlitzZipComponentComparisonMode -ProviderEvent $case.Event -Base $case.Base -Forced $case.Forced `
             -DefaultPush:$true -BaseAvailable:$false | Out-Null
     } catch { $refused = $true }
     if (-not $refused) { throw 'Invalid component comparison metadata was admitted.' }
+}
+# The batch metadata protocol has one exact commit/missing row; unexpected
+# status, identity, type and row shapes cannot select a comparison range.
+if (-not (Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $validPrior -StatusCode 0 -ResponseLines @("$validPrior commit")) -or
+    (Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $validPrior -StatusCode 0 -ResponseLines @("$validPrior missing"))) {
+    throw 'Incorrect local comparison response.'
+}
+foreach ($bad in @(
+        @{ Code = 1; Rows = @("$validPrior missing") },
+        @{ Code = '0'; Rows = @("$validPrior commit") },
+        @{ Code = 0; Rows = @() },
+        @{ Code = 0; Rows = @("$validPrior commit", "$validPrior missing") },
+        @{ Code = 0; Rows = @("$zeroPrior commit") },
+        @{ Code = 0; Rows = @("$validPrior tree") },
+        @{ Code = 0; Rows = @("$validPrior blob") },
+        @{ Code = 0; Rows = @("$validPrior tag") },
+        @{ Code = 0; Rows = @("$validPrior ambiguous") },
+        @{ Code = 0; Rows = @("$validPrior commit ") },
+        @{ Code = 0; Rows = @(1) })) {
+    $refused = $false
+    try {
+        Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $validPrior -StatusCode $bad.Code -ResponseLines $bad.Rows | Out-Null
+    } catch { $refused = $true }
+    if (-not $refused) { throw 'Invalid local comparison response admitted.' }
 }
 $fullJson = @(& $runner -ChangedPath 'README.md' -FullContracts -PlanOnly) -join [Environment]::NewLine
 $fullParsed = ConvertFrom-Json -InputObject $fullJson
@@ -310,6 +334,13 @@ try {
         $missing = 'f' * 40
         if (-not (Test-FlitzZipComponentLocalCommit -Base $present[0]) -or
             (Test-FlitzZipComponentLocalCommit -Base $missing)) { throw 'Incorrect local comparison availability.' }
+        $treeObject = @(git rev-parse 'HEAD^{tree}')
+        if ($LASTEXITCODE -ne 0 -or $treeObject.Count -ne 1 -or $treeObject[0] -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'Cannot identify the local noncommit comparison fixture.'
+        }
+        $refused = $false
+        try { Test-FlitzZipComponentLocalCommit -Base $treeObject[0] | Out-Null } catch { $refused = $true }
+        if (-not $refused) { throw 'Noncommit comparison object was admitted.' }
         foreach ($forced in @('true', 'false')) {
             $eventJson = @(& $runner -HostedEvent -EventName 'push' -PushBase $missing -PushForced $forced `
                     -PushRef 'refs/heads/main' -DefaultBranch 'main' -PlanOnly) -join [Environment]::NewLine

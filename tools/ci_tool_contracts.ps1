@@ -98,11 +98,11 @@ function Test-FlitzZipSeparateNativeSanitizerContract {
 # Inputs: Provider event scalars and a local-only commit-availability observation.
 # Outputs: A closed route name; a missing prior never means zero checks.
 function Get-FlitzZipComponentComparisonMode {
-    param([string]$Event, [string]$Base, [string]$Forced, [bool]$DefaultPush, [bool]$BaseAvailable)
-    if ($Event -ceq 'workflow_dispatch') { return 'parent' }
-    if ($Event -cne 'push' -and $Event -cne 'pull_request') { throw 'Invalid component event.' }
+    param([string]$ProviderEvent, [string]$Base, [string]$Forced, [bool]$DefaultPush, [bool]$BaseAvailable)
+    if ($ProviderEvent -ceq 'workflow_dispatch') { return 'parent' }
+    if ($ProviderEvent -cne 'push' -and $ProviderEvent -cne 'pull_request') { throw 'Invalid component event.' }
     if ($Base -and $Base -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid comparison commit.' }
-    if ($Event -ceq 'push') {
+    if ($ProviderEvent -ceq 'push') {
         if ($Forced -cne 'true' -and $Forced -cne 'false') { throw 'Invalid push force flag.' }
         if ($Forced -ceq 'true') { return 'full' }
         if (-not $Base -or $Base -cmatch '^0{40}$') {
@@ -116,16 +116,29 @@ function Get-FlitzZipComponentComparisonMode {
     return 'full'
 }
 
+# Purpose: Admit only one exact local Git object-metadata response.
+# Inputs: The validated native SHA, exit code and response lines. Outputs: True for commit, false for missing.
+function Test-FlitzZipComponentLocalCommitResponse {
+    param([string]$ComparisonSha, $StatusCode, [object[]]$ResponseLines)
+    if ($ComparisonSha -cnotmatch '^[0-9a-f]{40}$' -or $ComparisonSha -cmatch '^0{40}$' -or
+        $StatusCode -isnot [int] -or $StatusCode -ne 0 -or $ResponseLines.Count -ne 1 -or
+        $ResponseLines[0] -isnot [string]) { throw 'Invalid local comparison response.' }
+    if ($ResponseLines[0] -ceq "$ComparisonSha commit") { return $true }
+    if ($ResponseLines[0] -ceq "$ComparisonSha missing") { return $false }
+    throw 'Invalid local comparison response.'
+}
+
 # Purpose: Establish local commit availability only, never fetch a rewritten prior.
 # Inputs: A validated native commit SHA. Outputs: True only for a local commit object.
 function Test-FlitzZipComponentLocalCommit {
     param([string]$Base)
     if ($Base -cnotmatch '^[0-9a-f]{40}$' -or $Base -cmatch '^0{40}$') { throw 'Invalid local comparison commit.' }
-    # A missing object is the expected negative result of this local probe.
-    # Scope the PowerShell native-command preference to this function only.
+    # Batch metadata reports a missing object on stdout, not as the expected
+    # native stderr failure that terminates Windows PowerShell 5.1.
     $PSNativeCommandUseErrorActionPreference = $false
-    $kind = @(& git --no-lazy-fetch cat-file -t $Base 2>$null)
-    return ($LASTEXITCODE -eq 0 -and $kind.Count -eq 1 -and $kind[0] -ceq 'commit')
+    $kind = @($Base | & git --no-lazy-fetch cat-file '--batch-check=%(objectname) %(objecttype)' 2>$null)
+    $status = $LASTEXITCODE
+    return (Test-FlitzZipComponentLocalCommitResponse -ComparisonSha $Base -StatusCode $status -ResponseLines $kind)
 }
 
 if ($HostedEvent.IsPresent) {
@@ -138,7 +151,7 @@ if ($HostedEvent.IsPresent) {
         $eventBase -cmatch '^[0-9a-f]{40}$' -and $eventBase -cnotmatch '^0{40}$') {
         $available = Test-FlitzZipComponentLocalCommit -Base $eventBase
     }
-    $mode = Get-FlitzZipComponentComparisonMode -Event $EventName -Base $eventBase -Forced $PushForced `
+    $mode = Get-FlitzZipComponentComparisonMode -ProviderEvent $EventName -Base $eventBase -Forced $PushForced `
         -DefaultPush:($PushRef -ceq "refs/heads/$DefaultBranch") -BaseAvailable:$available
     switch ($mode) {
         'range' { $BaseRef = $eventBase }
