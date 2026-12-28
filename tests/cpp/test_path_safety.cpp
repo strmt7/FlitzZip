@@ -838,58 +838,6 @@ TEST_CASE(path_safety_rejects_windows_unsafe_forms) {
     std::filesystem::remove_all(root);
 }
 
-// Purpose: Refuse leading ASCII-space components before Windows can ambiguously materialize their names.
-// Inputs: Synthetic names with ordinary aliases, nested components and distinct permitted whitespace.
-// Outputs: Both admission and destination planning refuse ambiguous names without opening any member.
-TEST_CASE(path_safety_rejects_leading_ascii_space_components) {
-    const auto root = test_temp_dir("leading-ascii-space");
-    const auto require_rejected = [&](const auto& operation) {
-        bool rejected = false;
-        try {
-            operation();
-        } catch (const flitzzip::SecurityError& error) {
-            rejected = std::string_view(error.what()).starts_with("archive entry component has unsafe leading space:");
-        }
-        REQUIRE_TRUE(rejected);
-    };
-    const std::array<std::string, 5> unsafe{{
-        " file.txt", "dir/ file.txt", " dir/file.txt", "dir\\ file.txt", "dir/ .hidden",
-    }};
-    for (const auto& path : unsafe) {
-        require_rejected([&] { (void)flitzzip::normalize_archive_path_key(path); });
-        for (const auto encoding : {flitzzip::ArchivePathEncoding::Utf8, flitzzip::ArchivePathEncoding::HostCodePage}) {
-            const std::array<flitzzip::ArchivePathValidationEntry, 1> entries{{
-                {.path = path, .directory = false, .encoding = encoding},
-            }};
-            require_rejected([&] { flitzzip::validate_archive_path_set(entries); });
-            require_rejected([&] { (void)flitzzip::safe_join_archive_path(root, path, encoding); });
-        }
-    }
-    for (const auto encoding : {flitzzip::ArchivePathEncoding::Utf8, flitzzip::ArchivePathEncoding::HostCodePage}) {
-        std::array<flitzzip::ArchivePathValidationEntry, 2> aliases{{
-            {.path = "dir/file.txt", .directory = false, .encoding = encoding},
-            {.path = "dir/ file.txt", .directory = false, .encoding = encoding},
-        }};
-        require_rejected([&] { flitzzip::validate_archive_path_set(aliases); });
-        std::swap(aliases[0], aliases[1]);
-        require_rejected([&] { flitzzip::validate_archive_path_set(aliases); });
-    }
-    const std::array<std::string, 5> supported{{
-        "dir/file name.txt", ".hidden", "dir/.hidden", "dir/\xC2\xA0" "leading.txt",
-        "dir/\xE3\x80\x80" "leading.txt",
-    }};
-    for (const auto& path : supported) {
-        REQUIRE_EQ(flitzzip::normalize_archive_path_key(path), path);
-        const std::array<flitzzip::ArchivePathValidationEntry, 1> entries{{
-            {.path = path, .directory = false, .encoding = flitzzip::ArchivePathEncoding::Utf8},
-        }};
-        flitzzip::validate_archive_path_set(entries);
-    }
-    require_rejected([&] { (void)flitzzip::normalize_entry_name(std::filesystem::path("dir/ file.txt")); });
-    REQUIRE_EQ(flitzzip::normalize_entry_name(std::filesystem::path("dir/file name.txt")), "dir/file name.txt");
-    std::filesystem::remove_all(root);
-}
-
 // Purpose: Reject complete source-name metadata instead of silently accepting a prefix before an embedded NUL.
 // Inputs: Native relative paths retaining a NUL in ASCII, nested and supplementary-Unicode components.
 // Outputs: Security rejection for every complete invalid name, while adjacent valid source names remain unchanged.

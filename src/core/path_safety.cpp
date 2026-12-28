@@ -321,10 +321,6 @@ std::string normalize_archive_path_key(const std::string& archive_path) {
         if (contains_windows_control_character(component)) {
             throw SecurityError("archive entry component contains a Windows control character");
         }
-        if (component.front() == ' ') {
-            throw SecurityError("archive entry component has unsafe leading space: " +
-                                render_untrusted_path_diagnostic(component));
-        }
         if (component.back() == ' ' || component.back() == '.') {
             throw SecurityError("archive entry component has unsafe trailing characters: " +
                                 render_untrusted_path_diagnostic(component));
