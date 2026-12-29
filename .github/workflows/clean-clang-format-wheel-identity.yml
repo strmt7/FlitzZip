@@ -460,7 +460,7 @@ jobs:
           ) -join ''
           $launcher = @'
           import base64, hashlib, os, sys, types
-          
+
           def source(name, encoded_size, size, strong):
               encoded = os.environ.pop(name, "")
               if len(encoded) != encoded_size:
@@ -469,7 +469,7 @@ jobs:
               if len(body) != size or hashlib.sha256(body).hexdigest() != strong:
                   raise SystemExit(78)
               return body
-          
+
           try:
               policy_body = source("FLITZ_FORMAT_POLICY_B64", 19032, 14274, "b1aee48523192fa6d4de7441ef08ea0393bd8d4faae7e786efd87cb536a0c81c")
               actor_body = source("FLITZ_FORMAT_ACTOR_B64", 20540, 15405, "c9c513e456a9c8c958977681ccfaf6ef212ce63885899699f0d3ad2df7872241")
