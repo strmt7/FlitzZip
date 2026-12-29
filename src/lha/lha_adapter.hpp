@@ -2,11 +2,21 @@
 
 #include "core/archive.hpp"
 
+#include <cstdint>
 #include <filesystem>
 
 namespace flitzzip {
 
 struct ExtractionDestination;
+
+namespace lha_detail {
+
+// Directory payload lengths are not materialized. A regular member must retain the validated decoded length.
+constexpr bool second_pass_length_matches(bool directory, std::uint64_t observed, std::uint64_t validated) noexcept {
+    return directory || observed == validated;
+}
+
+}  // namespace lha_detail
 
 // Purpose: Read back every LHA/LZH member without creating extracted files.
 // Inputs: `archive_path` names the source to pin and `progress_callback` is borrowed synchronously for cancellation.

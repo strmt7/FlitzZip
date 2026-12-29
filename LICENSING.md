@@ -2359,3 +2359,34 @@ limit or consuming a valid prefix. The separately authored development controls
 establish no ownership of upstream compression algorithms, scanner disposition,
 complete native qualification, timeout resolution, package, signing, Store,
 commercial release or fee-free deployment entitlement.
+
+### Original archive restore admission hardening cohort
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following narrowly scoped admission changes and independently
+authored regression controls is designated under the existing
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that the owner
+holds the applicable rights:
+
+- XAR impossible declared DEFLATE table-of-contents capacity admission in
+  `src/xar/xar_adapter.cpp` and `tests/cpp/test_xar_compat.cpp`.
+- LHA second-pass regular-member length consistency in
+  `src/lha/lha_adapter.cpp`, `src/lha/lha_adapter.hpp` and
+  `tests/cpp/test_lha_compat.cpp`.
+- Conservative ASCII DOS device basename alias admission in
+  `src/core/path_safety.cpp` and `tests/cpp/test_path_safety.cpp`.
+- ISO selected nonempty regular-member local-volume admission before
+  materialization in `src/iso/iso_adapter.cpp` and
+  `tests/cpp/test_iso_compat.cpp`.
+
+Earlier source, author attribution, independently applicable grants, historical
+AGPL terms, Miniz, Lhasa and other third-party notices and terms, and factual
+archive-format behavior remain unchanged. Where the AGPL applies to a covered
+modified or combined work, that work as a whole remains governed by those
+terms, without any fee, separate agreement or other restriction on exercise
+of the applicable AGPL rights.
+
+These separate development controls make no ownership claim over upstream
+compression algorithms or factual archive-format rules and establish no scanner
+disposition, complete native qualification, timeout resolution, package,
+signing, Store, commercial release or fee-free deployment entitlement.

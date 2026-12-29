@@ -618,7 +618,7 @@ OperationStats extract_iso_in_context(const std::filesystem::path& archive_path,
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     auto input = open_iso_image(archive_source);
-    const auto scanned = scan_iso(input, archive_source.size(), validation_checkpoint, IsoScanMode::PrimaryTree);
+    const auto scanned = scan_iso(input, archive_source.size(), validation_checkpoint, IsoScanMode::VerifySingleVolume);
     {
         std::vector<ArchiveMaterializationPath> materialization_paths;
         materialization_paths.reserve(scanned.entries.size());

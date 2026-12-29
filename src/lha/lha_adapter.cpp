@@ -452,7 +452,8 @@ void extract_lha_payloads(const PinnedSourceFile& source, const LhaMetadata& met
         const auto& entry = metadata.entries[metadata_index++];
         const auto normalized_path = normalize_archive_path_key(lha_header_path(*header));
         if (normalized_path != entry.path || lha_header_is_directory(*header) != entry.directory ||
-            lha_modification_time(*header) != entry.modified) {
+            lha_modification_time(*header) != entry.modified ||
+            !lha_detail::second_pass_length_matches(entry.directory, header->length, entry.size)) {
             throw ArchiveError("LHA extraction metadata changed between validation and write pass");
         }
 

@@ -1223,6 +1223,55 @@ TEST_CASE(xar_binary_header_failure_matrix_preserves_destination) {
     REQUIRE_EQ(read_text_file(output / "file.txt"), "z");
 }
 
+// Refuse mathematically impossible DEFLATE TOC declarations before reserving decoded storage.
+// An equal upper-bound declaration is admitted to the original exact inflater and still must match its actual extent.
+TEST_CASE(xar_deflate_toc_capacity_refuses_impossible_declarations) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-deflate-toc-capacity")};
+    const auto archive = cleanup.path / "input.xar";
+    const auto output = cleanup.path / "out";
+    // Independently framed zlib: one stored block containing 43 XML bytes and its exact Adler-32.
+    constexpr std::array<unsigned char, 54> encoded{
+        0x78, 0x01, 0x01, 0x2B, 0x00, 0xD4, 0xFF, 0x3C, 0x3F, 0x78, 0x6D, 0x6C, 0x20, 0x76, 0x65,
+        0x72, 0x73, 0x69, 0x6F, 0x6E, 0x3D, 0x22, 0x31, 0x2E, 0x30, 0x22, 0x3F, 0x3E, 0x3C, 0x78,
+        0x61, 0x72, 0x3E, 0x3C, 0x74, 0x6F, 0x63, 0x3E, 0x3C, 0x2F, 0x74, 0x6F, 0x63, 0x3E, 0x3C,
+        0x2F, 0x78, 0x61, 0x72, 0x3E, 0x34, 0x0C, 0x0D, 0xE8,
+    };
+    struct Case {
+        std::uint64_t declared;
+        const char* diagnostic;
+    };
+    constexpr Case cases[] = {
+        {111456U, "inflate XAR TOC"},
+        {111457U, "XAR TOC decoded extent exceeds possible DEFLATE capacity"},
+        {268435456U, "XAR TOC decoded extent exceeds possible DEFLATE capacity"},
+    };
+    for (const auto& fixture : cases) {
+        write_xar_encoded_fixture(archive, encoded, fixture.declared, {}, 0U);
+        const auto expect_rejection = [&](const auto& operation) {
+            bool rejected = false;
+            try {
+                operation();
+            } catch (const flitzzip::ArchiveError& error) {
+                REQUIRE_TRUE(std::string_view(error.what()).find(fixture.diagnostic) != std::string_view::npos);
+                rejected = true;
+            }
+            REQUIRE_TRUE(rejected);
+        };
+        expect_rejection([&] { (void)flitzzip::inspect_xar(archive); });
+        expect_rejection([&] { (void)flitzzip::verify_xar(archive); });
+        require_xar_archive_rejected(archive, output, fixture.diagnostic);
+    }
+
+    const std::array<unsigned char, 1> heap{'z'};
+    write_xar_fixture(archive, "<xar><toc>" + stored_xar_entry("file.txt") + "</toc></xar>", heap);
+    const auto verified = flitzzip::verify_xar(archive);
+    REQUIRE_EQ(verified.entries, 1U);
+    REQUIRE_EQ(verified.output_bytes, 1U);
+    const auto restored = flitzzip::extract_xar(archive, output, true);
+    REQUIRE_EQ(restored.output_bytes, 1U);
+    REQUIRE_EQ(read_text_file(output / "file.txt"), "z");
+}
+
 // Purpose: Verify every strict prefix of a complete compressed XAR fails its two-pass admission.
 // Inputs: An independently framed nested entry with a zlib payload and all byte truncation positions.
 // Outputs: No truncated prefix starts extraction, changes a sentinel or leaves temporary artifacts.

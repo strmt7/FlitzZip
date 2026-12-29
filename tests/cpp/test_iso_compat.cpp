@@ -1048,26 +1048,64 @@ TEST_CASE(iso_verify_requires_a_single_local_volume_and_releases_the_source_on_r
     const auto original = iso_boundary_fixture(archive);
     const auto pvd = sector_offset(kTestIsoPvdSector);
     const auto root_extent = sector_offset(kTestIsoRootSector);
+    const auto require_extract_refusal = [&](std::string_view category) {
+        const auto absent = root.path / "absent";
+        const auto existing = root.path / "existing";
+        const auto refused = [&](const std::filesystem::path& target, bool overwrite) {
+            bool rejected = false;
+            try {
+                (void)flitzzip::extract_iso(archive, target, overwrite);
+            } catch (const flitzzip::ArchiveError& error) {
+                REQUIRE_TRUE(std::string_view(error.what()).find(category) != std::string_view::npos);
+                rejected = true;
+            }
+            REQUIRE_TRUE(rejected);
+        };
+        REQUIRE_TRUE(!std::filesystem::exists(absent));
+        refused(absent, false);
+        REQUIRE_TRUE(!std::filesystem::exists(absent));
+
+        REQUIRE_TRUE(std::filesystem::create_directory(existing));
+        std::ofstream(existing / "ROOT.TXT", std::ios::binary) << "preserve caller data";
+        refused(existing, true);
+        REQUIRE_EQ(read_text_file(existing / "ROOT.TXT"), "preserve caller data");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(existing),
+                                 std::filesystem::directory_iterator{}),
+                   1);
+        std::filesystem::remove_all(existing);
+    };
     for (const auto offset : {pvd + 120U, pvd + 124U, pvd + 156U + 28U, root_extent + 28U, root_extent + 34U + 28U,
                               root_extent + 104U + 28U, sector_offset(kTestIsoDirSector) + 68U + 28U}) {
         auto bytes = original;
         put_both_endian_u16(bytes, offset, 2U);
         write_iso_boundary_bytes(archive, bytes);
-        require_iso_verify_metadata_failure(archive, offset < pvd + 156U ? "single-volume" : "different volume");
+        const auto category = offset < pvd + 156U ? "single-volume" : "different volume";
+        require_iso_verify_metadata_failure(archive, category);
         REQUIRE_EQ(flitzzip::inspect_iso(archive).members.size(), 3U);
+        require_extract_refusal(category);
         bytes[offset + 3U] = 1U;
         write_iso_boundary_bytes(archive, bytes);
         require_iso_verify_metadata_failure(archive, "both-endian field mismatch");
+        REQUIRE_EQ(flitzzip::inspect_iso(archive).members.size(), 3U);
+        require_extract_refusal("both-endian field mismatch");
     }
     auto outside_volume = original;
     put_both_endian_u32(outside_volume, pvd + 80U, kTestIsoPvdSector);
     write_iso_boundary_bytes(archive, outside_volume);
     require_iso_verify_metadata_failure(archive, "primary volume descriptor lies outside");
+    require_extract_refusal("primary volume descriptor lies outside");
     write_iso_boundary_bytes(archive, original);
     const auto stats = flitzzip::verify_iso(archive);
     REQUIRE_EQ(stats.entries, 3U);
     REQUIRE_EQ(stats.output_bytes,
                std::string_view("root payload\n").size() + std::string_view("nested payload\n").size());
+    const auto valid = root.path / "valid";
+    const auto restored = flitzzip::extract_iso(archive, valid, false);
+    REQUIRE_EQ(restored.entries, stats.entries);
+    REQUIRE_EQ(restored.output_bytes, stats.output_bytes);
+    REQUIRE_EQ(read_text_file(valid / "ROOT.TXT"), "root payload\n");
+    REQUIRE_EQ(read_text_file(valid / "DIR" / "README"), "nested payload\n");
+    std::filesystem::remove_all(valid);
     REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root.path), std::filesystem::directory_iterator{}), 1);
     std::filesystem::remove_all(root.path);
 }

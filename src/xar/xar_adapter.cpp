@@ -37,6 +37,9 @@ constexpr std::uint16_t kXarHeaderBytes = 28U;
 constexpr std::uint16_t kXarVersion = 1U;
 constexpr std::size_t kXarBufferBytes = 64U * 1024U;
 constexpr std::uint64_t kMaxXarTocBytes = kMaxArchiveIndexBytes;
+// One DEFLATE literal/length symbol consumes at least one bit and emits at most 258 bytes.
+// Charging every encoded byte, including framing and non-emitting bits, is conservative.
+constexpr std::uint64_t kMaxXarDeflateOutputPerEncodedByte = 8U * 258U;
 constexpr std::uint64_t kMaxXarTotalFileBytes = kMaxPipelineMemoryBytes;
 constexpr std::size_t kMaxXarXmlTagBytes = 1024U;
 constexpr std::size_t kMaxXarScalarTextBytes = 256U;
@@ -44,6 +47,7 @@ constexpr std::uint32_t kMaxXarXmlDepth = kMaxArchivePathComponents + 32U;
 constexpr std::uint64_t kMaxXarXmlElements = static_cast<std::uint64_t>(kMaxArchiveEntries) * 32U;
 
 static_assert(kMaxXarTocBytes <= static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()));
+static_assert(kMaxXarTocBytes <= std::numeric_limits<std::uint64_t>::max() / kMaxXarDeflateOutputPerEncodedByte);
 
 enum class XarEncoding {
     Stored,
@@ -329,6 +333,9 @@ XarHeader read_xar_header(std::ifstream& input, std::uint64_t archive_size) {
         throw ArchiveError("XAR TOC checksum algorithms are limited to none, SHA-1, MD5, SHA-256, and SHA-512");
     }
     header.checksum_algorithm = static_cast<xar_detail::ChecksumAlgorithm>(checksum_id);
+    if (header.toc_uncompressed_size > header.toc_compressed_size * kMaxXarDeflateOutputPerEncodedByte) {
+        throw ArchiveError("XAR TOC decoded extent exceeds possible DEFLATE capacity");
+    }
     return header;
 }
 

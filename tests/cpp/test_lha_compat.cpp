@@ -1179,6 +1179,76 @@ TEST_CASE(lha_reader_preserves_input_errors_and_fragmented_reads) {
     }
 }
 
+// Independently framed memory readers expose two valid regular-member declarations without mutating a pinned file.
+// A second extraction pass must retain the validated decoded length, even when both headers have valid CRCs.
+TEST_CASE(lha_second_pass_regular_length_requires_exact_match) {
+    constexpr std::array<std::array<unsigned char, 35>, 3> wires{{
+        {
+            0x1E, 0xB4, 0x2D, 0x6C, 0x68, 0x30, 0x2D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08, 0x66, 0x69, 0x6C, 0x65, 0x2E, 0x74, 0x78, 0x74,
+            0x00, 0x00, 0x00, 0x00, 0x00,
+        },
+        {
+            0x1E, 0xA6, 0x2D, 0x6C, 0x68, 0x30, 0x2D, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08, 0x66, 0x69, 0x6C, 0x65, 0x2E, 0x74, 0x78, 0x74,
+            0xC0, 0x30, 0x41, 0x00, 0x00,
+        },
+        {
+            0x1E, 0xC9, 0x2D, 0x6C, 0x68, 0x30, 0x2D, 0x02, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x08, 0x66, 0x69, 0x6C, 0x65, 0x2E, 0x74, 0x78, 0x74,
+            0xB0, 0x61, 0x41, 0x42, 0x00,
+        },
+    }};
+    constexpr std::array<std::string_view, 3> payloads{"", "A", "AB"};
+    for (std::size_t index = 0; index < wires.size(); ++index) {
+        auto built = read_failure_lha_member("file.txt", payloads[index]);
+        built.resize(wires[index].size(), 0U);
+        REQUIRE_TRUE(std::equal(built.begin(), built.end(), wires[index].begin(), wires[index].end()));
+    }
+
+    for (std::size_t validated = 0; validated < wires.size(); ++validated) {
+        for (std::size_t observed = 0; observed < wires.size(); ++observed) {
+            LhaMemoryInput prior_input{.bytes = wires[validated]};
+            LhaMemoryInput current_input{.bytes = wires[observed]};
+            LhaMemoryReader prior(prior_input);
+            LhaMemoryReader current(current_input);
+            LHAFileHeader* first = nullptr;
+            LHAFileHeader* second = nullptr;
+            REQUIRE_EQ(lha_reader_next_file(prior.reader.get(), &first), LHA_READ_OK);
+            REQUIRE_EQ(lha_reader_next_file(current.reader.get(), &second), LHA_READ_OK);
+            REQUIRE_TRUE(first != nullptr && second != nullptr);
+            REQUIRE_TRUE(first->filename != nullptr && second->filename != nullptr);
+            REQUIRE_EQ(std::string_view(first->filename), "file.txt");
+            REQUIRE_EQ(std::string_view(second->filename), "file.txt");
+            REQUIRE_TRUE(first->path == nullptr || first->path[0] == '\0');
+            REQUIRE_TRUE(second->path == nullptr || second->path[0] == '\0');
+            REQUIRE_EQ(std::string_view(first->compress_method), "-lh0-");
+            REQUIRE_EQ(std::string_view(second->compress_method), "-lh0-");
+            REQUIRE_TRUE(first->symlink_target == nullptr && second->symlink_target == nullptr);
+            REQUIRE_EQ(first->timestamp, second->timestamp);
+            REQUIRE_EQ(first->extra_flags, second->extra_flags);
+            const auto prior_length = static_cast<std::uint64_t>(first->length);
+            const auto current_length = static_cast<std::uint64_t>(second->length);
+            REQUIRE_EQ(prior_length, static_cast<std::uint64_t>(validated));
+            REQUIRE_EQ(current_length, static_cast<std::uint64_t>(observed));
+            REQUIRE_EQ(flitzzip::lha_detail::second_pass_length_matches(false, current_length, prior_length),
+                       observed == validated);
+            REQUIRE_EQ(lha_reader_check(prior.reader.get(), nullptr, nullptr), 1);
+            REQUIRE_EQ(lha_reader_check(current.reader.get(), nullptr, nullptr), 1);
+            REQUIRE_EQ(lha_reader_next_file(prior.reader.get(), &first), LHA_READ_END);
+            REQUIRE_EQ(lha_reader_next_file(current.reader.get(), &second), LHA_READ_END);
+            REQUIRE_TRUE(first == nullptr && second == nullptr);
+        }
+    }
+    constexpr auto maximum = std::numeric_limits<std::uint64_t>::max();
+    REQUIRE_TRUE(flitzzip::lha_detail::second_pass_length_matches(true, 0U, maximum));
+    REQUIRE_TRUE(flitzzip::lha_detail::second_pass_length_matches(true, maximum, 0U));
+    REQUIRE_TRUE(flitzzip::lha_detail::second_pass_length_matches(false, maximum, maximum));
+    REQUIRE_TRUE(!flitzzip::lha_detail::second_pass_length_matches(false, maximum, 0U));
+    REQUIRE_TRUE(!flitzzip::lha_detail::second_pass_length_matches(false, 0U, maximum));
+    REQUIRE_TRUE(flitzzip::lha_detail::second_pass_length_matches(false, 0U, 0U));
+}
+
 // Purpose: Reject failed compressed-data skips instead of completing a shortened archive.
 // Inputs: Unread payloads, checked skip failures and short physical data without a skip callback.
 // Outputs: Failed skips remain ERROR; complete unread payloads are consumed before a clean END.

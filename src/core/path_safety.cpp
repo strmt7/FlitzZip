@@ -25,21 +25,25 @@ namespace {
 
 // Purpose: Detect Windows-reserved device names in archive path components.
 // Inputs: `name` is a single path component and may include an extension.
-// Outputs: Returns true when the base name is reserved by Windows.
+// Outputs: Returns true for a conservatively reserved DOS-device basename, without rewriting the component.
 bool is_windows_reserved_name(std::string_view name) {
-    const auto base = name.substr(0, name.find('.'));
-    std::array<char, 5> uppercase{};
+    auto base = name.substr(0, name.find('.'));
+    while (!base.empty() && base.back() == ' ') {
+        base.remove_suffix(1U);
+    }
+    std::array<char, 7> uppercase{};
     if (base.size() < 3U || base.size() > uppercase.size()) {
         return false;
     }
     std::transform(base.begin(), base.end(), uppercase.begin(),
-                   [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+                   [](char ch) { return ch >= 'a' && ch <= 'z' ? static_cast<char>(ch - 'a' + 'A') : ch; });
     const std::string_view folded(uppercase.data(), base.size());
     static constexpr std::array reserved = {
         "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
         "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
-    if (std::find(reserved.begin(), reserved.end(), folded) != reserved.end()) {
+    if (folded == "CONIN$" || folded == "CONOUT$" ||
+        std::find(reserved.begin(), reserved.end(), folded) != reserved.end()) {
         return true;
     }
     static constexpr std::array<std::string_view, 3> superscript_digits = {"\xC2\xB9", "\xC2\xB2", "\xC2\xB3"};
@@ -97,15 +101,19 @@ void validate_existing_parent_containment(const std::filesystem::path& target, c
 // Purpose: Recognize the same reserved DOS base names after conversion to the native Windows path encoding.
 // Inputs: A single complete UTF-16 path component. Outputs: True only for reserved names, with optional extension.
 bool is_windows_reserved_native_name(std::wstring_view name) {
-    const auto base = name.substr(0, name.find(L'.'));
-    if (base.size() < 3U || base.size() > 4U) {
+    auto base = name.substr(0, name.find(L'.'));
+    while (!base.empty() && base.back() == L' ') {
+        base.remove_suffix(1U);
+    }
+    if (base.size() < 3U || base.size() > 7U) {
         return false;
     }
-    std::array<wchar_t, 4> uppercase{};
+    std::array<wchar_t, 7> uppercase{};
     std::transform(base.begin(), base.end(), uppercase.begin(),
                    [](wchar_t ch) { return ch >= L'a' && ch <= L'z' ? static_cast<wchar_t>(ch - L'a' + L'A') : ch; });
     const std::wstring_view folded(uppercase.data(), base.size());
-    if (folded == L"CON" || folded == L"PRN" || folded == L"AUX" || folded == L"NUL") {
+    if (folded == L"CON" || folded == L"PRN" || folded == L"AUX" || folded == L"NUL" ||
+        folded == L"CONIN$" || folded == L"CONOUT$") {
         return true;
     }
     if (folded.size() != 4U || (!folded.starts_with(L"COM") && !folded.starts_with(L"LPT"))) {

@@ -736,6 +736,107 @@ TEST_CASE(path_safety_rejects_reserved_windows_names) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Refuse conservative DOS-device basename aliases without opening a device-like path.
+// Inputs: Synthetic names with console aliases, ASCII spaces before extensions, and leading-space shadows.
+// Outputs: Reserved lexical/materialization paths fail, while adjacent ordinary names remain byte-exact.
+TEST_CASE(path_safety_refuses_conservative_dos_device_basename_aliases) {
+    using flitzzip::ArchivePathEncoding;
+    using flitzzip::ArchivePathValidationEntry;
+    using flitzzip::ArchiveMaterializationPath;
+    const auto must_refuse = [](auto&& action) {
+        bool refused = false;
+        try {
+            action();
+        } catch (const flitzzip::SecurityError&) {
+            refused = true;
+        }
+        REQUIRE_TRUE(refused);
+    };
+    const auto logical = [](const std::string& path, ArchivePathEncoding encoding = ArchivePathEncoding::Utf8) {
+        const std::array<ArchivePathValidationEntry, 1> entries{{{.path = path, .encoding = encoding}}};
+        flitzzip::validate_archive_path_set(entries);
+    };
+    const auto materialization = [](const std::string& path) {
+        const std::array<ArchiveMaterializationPath, 1> entries{{{.path = path, .encoding = ArchivePathEncoding::Utf8}}};
+        flitzzip::validate_archive_materialization_paths(entries);
+    };
+    const std::vector<std::string> direct = {
+        "CONIN$",
+        "dir/conin$.log",
+        "dir/cOnIn$ .data",
+        "dir/conout$.txt",
+        "CONIN$ .log",
+        "dir/CoNoUt$   .bin",
+        "NUL .txt",
+        "dir/PrN    .dat",
+        "dir/cOm1 .txt",
+        "AUX .a.b",
+        "LPT9  .log",
+        "dir/COM\xC2\xB9 .txt",
+        "dir/LPT\xC2\xB2  .bin",
+        "dir/COM\xC2\xB3 .txt",
+        "dir/CONIN$/file",
+        "aux .txt/file",
+    };
+    for (const auto& path : direct) {
+        must_refuse([&] { (void)flitzzip::normalize_archive_path_key(path); });
+        must_refuse([&] { logical(path); });
+        must_refuse([&] { materialization(path); });
+    }
+    const std::vector<std::string> shadows = {
+        " CONIN$.txt",
+        "  CONOUT$",
+        " NUL .txt",
+        "dir/ COM1 .txt",
+        "dir/ LPT\xC2\xB2 .bin",
+        "dir/ CONIN$ .txt/child",
+    };
+    for (const auto& path : shadows) {
+        REQUIRE_EQ(flitzzip::normalize_archive_path_key(path), path);
+        logical(path);
+        must_refuse([&] { materialization(path); });
+    }
+    const std::vector<std::string> ordinary = {
+        "file .txt",
+        "CONIN$x",
+        "CONOUT$-notes.txt",
+        "COM0 .txt",
+        "LPT10 .txt",
+        "myNUL .txt",
+        "folder/ CONIN$x",
+        "file.CONOUT$",
+        "LPT\xC2\xB9x .txt",
+        "  normal .txt",
+    };
+    for (const auto& path : ordinary) {
+        REQUIRE_EQ(flitzzip::normalize_archive_path_key(path), path);
+        logical(path);
+        materialization(path);
+    }
+#ifdef _WIN32
+    const std::array<std::pair<unsigned char, wchar_t>, 3> cp1252_digits{{
+        {0xB9U, L'\u00b9'},
+        {0xB2U, L'\u00b2'},
+        {0xB3U, L'\u00b3'},
+    }};
+    for (const auto& [wire_digit, native_digit] : cp1252_digits) {
+        const auto basename = std::string("cOm") + static_cast<char>(wire_digit);
+        std::filesystem::path converted;
+        try {
+            converted = std::filesystem::path(basename);
+        } catch (const std::filesystem::filesystem_error&) {
+            continue;
+        }
+        if (converted.native() != std::wstring(L"cOm") + native_digit) {
+            continue;
+        }
+        // Exercise the current native code-page conversion only; no file or directory is opened.
+        must_refuse([&] { logical("dir/" + basename + " .txt", ArchivePathEncoding::HostCodePage); });
+        logical("dir/" + basename + "x .txt", ArchivePathEncoding::HostCodePage);
+    }
+#endif
+}
+
 // Purpose: Reject reserved DOS names that become recognizable only after host code-page conversion.
 // Inputs: Exact CP1252 superscript bytes, native conversion controls, and ordinary sibling names.
 // Outputs: Both archive-wide and destination validation reject decoded reserved names without opening them.
