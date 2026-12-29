@@ -18,15 +18,21 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
       github.event.repository.private == false &&
+      github.event.repository.visibility == 'public' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.workflow_ref == 'strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-private-inert-materialization.yml@refs/heads/main' &&
+      github.workflow_sha == github.sha &&
       github.run_attempt == 1 &&
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '8803d56f96715fb582940beb5228f94cabc8ec86' &&
+      github.event.before != github.event.after &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -4241,7 +4247,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (180043, "8338187ba689c537fab64d62a897578973115e8e9ef2190f3d49100062e3576d")
+            SOURCE_PIN = (184504, "3862e7f88439a5f5db5df956b60121f8c29d12f34971706ec4eed9658ef1629f")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-sdk-t1-t2-watchdog-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -5627,11 +5633,11 @@ jobs:
           export PATH=/usr/bin:/bin
           [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
           "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
-          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REPOSITORY_OWNER" == strmt7 && "$GITHUB_REF" == refs/heads/main && "$GITHUB_REF_TYPE" == branch &&
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-private-inert-materialization.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
+          "$EXPECTED_PARENT" == 8803d56f96715fb582940beb5228f94cabc8ec86 && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
           protected(){
           local p="$1" u m n
@@ -5689,12 +5695,12 @@ jobs:
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_9" 17993 aecf5ba0ad3e37a07bc12e793afdd96c2e1da7059eefc7921396c73324f3af38
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_10" 17985 d183f91b77a16ef1e3f0ad98d2c199eb7f4b743918f6fe494864ad557e1690da
           piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_11" 4674 41f7cb8b978e75e596abd0eefbfc44ac4d5d7d1ae496710b0d4fd6209240d74d
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 17980 edc9f92b0e395dee353fcdb99856cd55066b7534289f11699f421cefc8987f90
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 17980 8a021890617bd0b3d54263ebc0934f5a4dfa79f41b9de8149d6a62c54e3dca94
           piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 17944 3235183d6c09724f9e4d7697f3f5876360da4c5104d42d0b7665a657f97947d7
           piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_3" 17986 f55ce4ed9eca448800550321edf00c80f3f35aa3a0b1ae5552619a4221c37c94
           piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_4" 15128 188df80f2c7d6a4405a87a2555be011c9bd4fc639856fc273a42da57b7d47609
           piece_digest "$child" 184504 3862e7f88439a5f5db5df956b60121f8c29d12f34971706ec4eed9658ef1629f
-          piece_digest "$parent" 69038 6322f53b47a1401802d1f535c477aca37d40f80892ee1991b81c23562d414499
+          piece_digest "$parent" 69038 2d88fb2b595fb03ca2a091fd8946f4985885a96c52e6e7cdf9d443a7b55c10f5
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-sdk-t1-t2-watchdog-XXXXXXXX") || hold private-stage
