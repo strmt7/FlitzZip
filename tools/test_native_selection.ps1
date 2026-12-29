@@ -161,10 +161,11 @@ Assert-NativeSelection ($ransTestSource.mode -ceq 'component' -and !$ransTestSou
 $wimAdmissionExpected = @('wim_provider_neutral_inventory_preserves_image_paths_sizes_and_times',
     'wim_provider_neutral_inventory_refuses_unsafe_facts_before_provider_callbacks',
     'wim_provider_neutral_inventory_refuses_paths_and_charges_before_publication',
+    'wim_materialization_paths_preserve_logical_names_and_image_namespaces',
     'wim_provider_neutral_inventory_keeps_complete_path_set_and_count_gates')
 $wimAdmission = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_inventory_admission.cpp')
 Assert-NativeSelection ($wimAdmission.mode -ceq 'component' -and !$wimAdmission.requireHip -and
-    (($wimAdmission.tests | Sort-Object) -join '|') -ceq (($wimAdmissionExpected | Sort-Object) -join '|')) 'direct WIM provider admission fixture selects exactly its four CPU cases'
+    (($wimAdmission.tests | Sort-Object) -join '|') -ceq (($wimAdmissionExpected | Sort-Object) -join '|')) 'direct WIM provider admission fixture selects exactly its five CPU cases'
 foreach ($source in @('src/wim/wim_inventory_admission.hpp', 'src/wim/wim_adapter.cpp', 'src/wim/wim_adapter.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "WIM provider inputs retain full native compatibility coverage: $source"
 }
@@ -174,6 +175,7 @@ $classicCandidateExpected = @('wim_classic_candidate_explicit_profile_availabili
     'wim_classic_candidate_raw_restore_and_prepublication_refusals',
     'wim_classic_streamed_candidate_held_read_at_inspect_verify',
     'wim_classic_checked_payload_publication', 'wim_classic_checked_empty_payload_publication',
+    'wim_classic_materialization_alias_pairs_preserve_verification_and_prevent_output',
     'wim_classic_streamed_extraction_candidate_checked_publish', 'wim_classic_streamed_unicode_candidate_held_inspect_verify',
     'wim_classic_streamed_unicode_extraction_candidate_checked_publish',
     'wim_classic_candidate_valid_compressed_metadata_checked_publish',
@@ -183,7 +185,7 @@ $classicCandidateExpected = @('wim_classic_candidate_explicit_profile_availabili
     'wim_classic_streamed_security_references_verification_candidate')
 $classicCandidate = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_classic_candidate.cpp')
 Assert-NativeSelection ($classicCandidate.mode -ceq 'component' -and !$classicCandidate.requireHip -and
-    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact thirteen CPU cases'
+    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact fourteen CPU cases'
 $multiSecurityReference = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_multi_security_reference_candidate.cpp')
 Assert-NativeSelection ($multiSecurityReference.mode -ceq 'component' -and !$multiSecurityReference.requireHip -and
     @($multiSecurityReference.tests).Count -eq 1 -and
