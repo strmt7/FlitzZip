@@ -19,6 +19,10 @@ PRIVATE_FLAGS = (
     "credentialOutput",
 )
 RULES = ("STACK_ADDRESS_ESCAPE", "SUSPICIOUS_ADD_SIZEOF")
+HIGH_SELECTION = "HIGH_SECURITY_SEVERITY"
+HIGH_SCOPE = "OPEN_MAIN_CODEQL_HIGH_SECURITY_ONLY"
+HIGH_MAX_PAGES = 8
+HIGH_MAX_PASS_BYTES = 8 * 1024 * 1024
 TOOLS = ("CODEQL",)
 SECURITY = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE", "OTHER")
 DIAGNOSTIC = ("ERROR", "WARNING", "NOTE", "NONE", "OTHER")
@@ -61,6 +65,7 @@ REASONS = frozenset(
         "OUTPUT_LIMIT",
     )
 )
+HIGH_REASONS = REASONS | frozenset(("HIGH_SECURITY_SCOPE",))
 DUPLICATE_REASONS = frozenset(("ALERT_DUPLICATE_IN_PAGE", "ALERT_DUPLICATE_BETWEEN_PAGES"))
 BASE_CODE_QUERY = {
     "state": "open",
@@ -114,13 +119,14 @@ def job_authority(base, env):
     return sha
 
 
-def bind_codeql_scope(base):
+def bind_codeql_scope(base, *, high_only=False):
     # The loader owns one fresh namespace containing the exact pinned base
     # source. Both URL reconstruction and Link validation read this same query
     # function. The shared count actor's tracked source is not changed.
     original = base["base_query"]
     base["need"](
-        all(
+        type(high_only) is bool
+        and all(
             base[name].__globals__ is base
             for name in ("base_query", "request_path", "link_page", "next_link", "fetch_page")
         )
@@ -133,16 +139,19 @@ def bind_codeql_scope(base):
         query = original(lane)
         base["need"](query == BASE_CODE_QUERY, "AUTHORITY")
         query["tool_name"] = "CodeQL"
+        if high_only:
+            query["severity"] = "high"
         return query
 
     base["base_query"] = scoped_query
 
 
-def hold(reason):
+def hold(reason, *, high_only=False):
+    reasons = HIGH_REASONS if high_only else REASONS
     return {
         "state": "HOLD",
-        "scope": "OPEN_MAIN_CODEQL_ONLY",
-        "reason": reason if reason in REASONS - DUPLICATE_REASONS else "UNEXPECTED",
+        "scope": HIGH_SCOPE if high_only else "OPEN_MAIN_CODEQL_ONLY",
+        "reason": reason if reason in reasons - DUPLICATE_REASONS else "UNEXPECTED",
         **dict.fromkeys(PRIVATE_FLAGS, False),
     }
 
@@ -169,18 +178,27 @@ def exact_rows(values, key_fields, dimensions, max_each):
     return result
 
 
-def group_class(row, fixed_fields):
+def group_class(row, fixed_fields, *, high_only=False):
     need(type(row) is dict and set(row) == fixed_fields)
-    rule = row["rule"]
+    rule = row["selection" if high_only else "rule"]
     sec = row["securitySeverity"]
     diag = row["diagnosticSeverity"]
     relation = row["scanRelation"]
-    need(rule in RULES and sec in SECURITY and diag in DIAGNOSTIC and relation in RELATIONS)
+    rules = (HIGH_SELECTION,) if high_only else RULES
+    need(rule in rules and sec in SECURITY and diag in DIAGNOSTIC and relation in RELATIONS)
+    need(not high_only or sec == "HIGH")
     need(bounded_int(row["count"], 1, MAX_SELECTED))
     return rule, sec, diag, relation
 
 
-def receipt(result, rc, manifest_sha, roster_size):
+def receipt(result, rc, manifest_sha, roster_size, *, high_only=False):
+    need(type(high_only) is bool)
+    scope = HIGH_SCOPE if high_only else "OPEN_MAIN_CODEQL_ONLY"
+    reasons = HIGH_REASONS if high_only else REASONS
+    page_limit = HIGH_MAX_PAGES if high_only else 80
+    byte_limit = HIGH_MAX_PASS_BYTES if high_only else 67108864
+    rules = (HIGH_SELECTION,) if high_only else RULES
+    selection_key = "selection" if high_only else "rule"
     need(type(result) is dict and type(rc) is int and rc in (0, 78))
     need(all(result.get(key) is False for key in PRIVATE_FLAGS))
     need(bounded_int(roster_size, 1, 4000))
@@ -192,14 +210,14 @@ def receipt(result, rc, manifest_sha, roster_size):
     if result.get("state") == "HOLD":
         need(
             rc == 78
-            and result.get("scope") == "OPEN_MAIN_CODEQL_ONLY"
+            and result.get("scope") == scope
             and type(result.get("reason")) is str
-            and result["reason"] in REASONS
+            and result["reason"] in reasons
         )
         extra = {"passOrdinal", "pageOrdinal"} if result["reason"] in DUPLICATE_REASONS else set()
         need(set(result) == {"state", "scope", "reason", *PRIVATE_FLAGS} | extra)
         if extra:
-            need(bounded_int(result["passOrdinal"], 1, 2) and bounded_int(result["pageOrdinal"], 1, 80))
+            need(bounded_int(result["passOrdinal"], 1, 2) and bounded_int(result["pageOrdinal"], 1, page_limit))
             need(result["reason"] != "ALERT_DUPLICATE_BETWEEN_PAGES" or result["pageOrdinal"] >= 2)
         return
     need(result.get("state") == "OBSERVED" and rc == 0)
@@ -229,7 +247,7 @@ def receipt(result, rc, manifest_sha, roster_size):
     )
     need(
         result["repo"] == "ZIP"
-        and result["scope"] == "OPEN_MAIN_CODEQL_ONLY"
+        and result["scope"] == scope
         and result["snapshot"] == "NON_ATOMIC_REPEATED_PRIVATE_CLASS_LOCATOR_MAP"
         and result["manifestSha256"] == manifest_sha
         and result["locatorRosterScope"] == "TRACKED_CONVENTIONAL_CPP_SOURCE"
@@ -239,37 +257,39 @@ def receipt(result, rc, manifest_sha, roster_size):
         and type(result["passes"]) is type(result["http"]) is int
     )
     count = result["count"]
-    need(bounded_int(count, 0, 8000))
+    need(bounded_int(count, 0, MAX_SELECTED if high_only else 8000))
     pages, sizes = result["pages"], result["responseBytes"]
-    need(type(pages) is list and len(pages) == 2 and all(bounded_int(x, 1, 80) for x in pages))
-    need(type(sizes) is list and len(sizes) == 2 and all(bounded_int(x, 2, 67108864) for x in sizes))
+    need(type(pages) is list and len(pages) == 2 and all(bounded_int(x, 1, page_limit) for x in pages))
+    need(type(sizes) is list and len(sizes) == 2 and all(bounded_int(x, 2, byte_limit) for x in sizes))
     need(count <= 100 * min(pages))
     security = exact_rows(result["securitySeverity"], ("tool", "severity"), (TOOLS, SECURITY), count)
     diagnostic = exact_rows(result["diagnosticSeverity"], ("tool", "severity"), (TOOLS, DIAGNOSTIC), count)
     need(sum(security.values()) == sum(diagnostic.values()) == count)
+    need(not high_only or security[("CODEQL", "HIGH")] == count)
     for tool in TOOLS:
         need(sum(security[(tool, sev)] for sev in SECURITY) == sum(diagnostic[(tool, sev)] for sev in DIAGNOSTIC))
     targets = result["targeted"]
-    need(type(targets) is list and len(targets) == len(RULES))
+    need(type(targets) is list and len(targets) == len(rules))
     target_counts = {}
-    for row, rule in zip(targets, RULES, strict=True):
-        need(type(row) is dict and set(row) == {"rule", "count"} and row["rule"] == rule)
+    for row, rule in zip(targets, rules, strict=True):
+        need(type(row) is dict and set(row) == {selection_key, "count"} and row[selection_key] == rule)
         need(bounded_int(row["count"], 0, MAX_SELECTED))
         target_counts[rule] = row["count"]
     need(sum(target_counts.values()) <= min(MAX_SELECTED, sum(security[("CODEQL", x)] for x in SECURITY)))
+    need(not high_only or target_counts[HIGH_SELECTION] == count)
 
     tracked = result["trackedLocators"]
     outside = result["outsideEligibleCounts"]
     need(type(tracked) is list and type(outside) is list and len(tracked) + len(outside) <= MAX_SELECTED)
-    counts = dict.fromkeys(RULES, 0)
+    counts = dict.fromkeys(rules, 0)
     sec_counts = dict.fromkeys(SECURITY, 0)
     diag_counts = dict.fromkeys(DIAGNOSTIC, 0)
-    shared = {"rule", "securitySeverity", "diagnosticSeverity", "scanRelation", "count"}
+    shared = {selection_key, "securitySeverity", "diagnosticSeverity", "scanRelation", "count"}
     for rows, is_tracked in ((tracked, True), (outside, False)):
         previous = None
         for row in rows:
             extra = {"pathOrdinal", "startLine", "endLine", "startColumn", "endColumn"} if is_tracked else set()
-            key = group_class(row, shared | extra)
+            key = group_class(row, shared | extra, high_only=high_only)
             rule, sec, diag, _relation = key
             if is_tracked:
                 ordinal, l1, l2, c1, c2 = (
@@ -298,6 +318,9 @@ def receipt(result, rc, manifest_sha, roster_size):
     need(counts == target_counts)
     need(all(sec_counts[sev] <= security[("CODEQL", sev)] for sev in SECURITY))
     need(all(diag_counts[sev] <= diagnostic[("CODEQL", sev)] for sev in DIAGNOSTIC))
+    if high_only:
+        need(all(sec_counts[sev] == security[("CODEQL", sev)] for sev in SECURITY))
+        need(all(diag_counts[sev] == diagnostic[("CODEQL", sev)] for sev in DIAGNOSTIC))
     need(
         len(
             json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode(
@@ -308,11 +331,13 @@ def receipt(result, rc, manifest_sha, roster_size):
     )
 
 
-def run(base, locator, rows, manifest_sha):
+def run(base, locator, rows, manifest_sha, *, high_only=False):
+    profile = high_only is True
     try:
+        base["need"](type(high_only) is bool, "AUTHORITY")
         current = job_authority(base, os.environ)
         locator["manifest_bind"](base, rows, manifest_sha)
-        bind_codeql_scope(base)
+        bind_codeql_scope(base, high_only=profile)
         token = os.environ.pop(TOKEN_NAME, None)
         base["need"](base["token_ok"](token), "TOKEN")
         context = base["tls_context"](ssl)
@@ -327,17 +352,17 @@ def run(base, locator, rows, manifest_sha):
                 repo, lane, pagination, remaining, deadline, token, connection_factory, time.monotonic
             )
 
-        result = locator["observe"](base, rows, manifest_sha, current, fetch, time.monotonic)
+        result = locator["observe"](base, rows, manifest_sha, current, fetch, time.monotonic, high_only=profile)
     except base["Hold"] as error:
         reason = error.args[0] if len(error.args) == 1 and type(error.args[0]) is str else "UNEXPECTED"
-        result = hold(reason)
+        result = hold(reason, high_only=profile)
     except BaseException:
-        result = hold("UNEXPECTED")
+        result = hold("UNEXPECTED", high_only=profile)
     rc = 0 if result["state"] == "OBSERVED" else 78
     try:
-        receipt(result, rc, manifest_sha, len(rows))
+        receipt(result, rc, manifest_sha, len(rows), high_only=profile)
     except BaseException:
-        result = hold("UNEXPECTED")
+        result = hold("UNEXPECTED", high_only=profile)
         rc = 78
     print(
         "FLITZ_ZIP_HIGH_IMPACT_LOCATORS "

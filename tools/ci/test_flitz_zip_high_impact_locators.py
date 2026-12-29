@@ -288,3 +288,183 @@ def verify(base, observe, canonical):
         "rawPathsOutput": False,
         "rawSnippetsOutput": False,
     }
+
+
+def verify_high(base, observe, canonical):
+    """Use a fresh high-security-only bound base namespace; no API, token or filesystem."""
+    current, prior = "a" * 40, "b" * 40
+    manifest = [["src/a.cpp", "100644", "1" * 40, 100]]
+    manifest_sha = hashlib.sha256(canonical(manifest)).hexdigest()
+
+    def alert(number, path="src/a.cpp", commit=prior):
+        return {
+            "number": number,
+            "state": "open",
+            "tool": {"name": "CodeQL"},
+            "rule": {"id": "private-high-rule", "severity": "warning", "security_severity_level": "high"},
+            "most_recent_instance": {
+                "ref": "refs/heads/main",
+                "state": "open",
+                "commit_sha": commit,
+                "location": {
+                    "path": path,
+                    "start_line": 1,
+                    "end_line": 2,
+                    "start_column": None,
+                    "end_column": None,
+                },
+                "message": {"text": "PRIVATE_HIGH_DATA"},
+            },
+        }
+
+    def raw(values):
+        return json.dumps(values, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+
+    def link(page):
+        query = base["base_query"]("code")
+        assert query["tool_name"] == "CodeQL" and query["severity"] == "high"
+        query["page"] = str(page)
+        return (
+            "<https://api.github.com/repos/strmt7/FlitzZip/code-scanning/alerts?"
+            + urllib.parse.urlencode(query)
+            + '>; rel="next"'
+        )
+
+    def perform(pages, high_only=True):
+        calls = []
+
+        def fetch(repo, lane, pagination, remaining, deadline):
+            assert repo == "strmt7/FlitzZip" and lane == "code" and 0 < remaining <= 8 * 1024 * 1024
+            i = len(calls)
+            assert i < len(pages) and pagination == pages[i][0]
+            calls.append(pagination)
+            return pages[i][1], pages[i][2]
+
+        result = observe(base, manifest, manifest_sha, current, fetch, lambda: 0.0, high_only=high_only)
+        return result, calls
+
+    def two_pass(first, second=None):
+        return [(None, raw(first), None), (None, raw(first if second is None else second), None)]
+
+    positive, refused = 0, 0
+    scope = "OPEN_MAIN_CODEQL_HIGH_SECURITY_ONLY"
+    one = alert(900100001, commit=current)
+    two = alert(900100002, "outside/generated.cpp")
+
+    for pages, count in (
+        (
+            [
+                (None, raw([one]), link(2)),
+                (("page", "2"), raw([two]), None),
+                (None, raw([one]), link(2)),
+                (("page", "2"), raw([two]), None),
+            ],
+            2,
+        ),
+        (two_pass([]), 0),
+        (two_pass([alert(900100001 + n) for n in range(64)]), 64),
+    ):
+        result, calls = perform(pages)
+        assert len(calls) == len(pages)
+        assert result["state"] == "OBSERVED" and result["scope"] == scope and result["count"] == count
+        assert result["targeted"] == [{"selection": "HIGH_SECURITY_SEVERITY", "count": count}]
+        assert {"tool": "CODEQL", "severity": "HIGH", "count": count} in result["securitySeverity"]
+        assert sum(x["count"] for x in result["trackedLocators"] + result["outsideEligibleCounts"]) == count
+        if count == 2:
+            assert result["pages"] == [2, 2] and result["trackedLocators"][0]["pathOrdinal"] == 0
+            assert result["trackedLocators"][0]["scanRelation"] == "CURRENT_SCAN"
+            assert result["outsideEligibleCounts"] == [
+                {
+                    "selection": "HIGH_SECURITY_SEVERITY",
+                    "securitySeverity": "HIGH",
+                    "diagnosticSeverity": "WARNING",
+                    "scanRelation": "PRIOR_SCAN",
+                    "count": 1,
+                }
+            ]
+        elif count == 64:
+            assert len(result["trackedLocators"]) == 1 and result["trackedLocators"][0]["count"] == 64
+        encoded = canonical(result)
+        for prohibited in (
+            b"900100001",
+            b"src/a.cpp",
+            b"outside/generated.cpp",
+            b"private-high-rule",
+            b"PRIVATE_HIGH_DATA",
+            current.encode(),
+            prior.encode(),
+        ):
+            assert prohibited not in encoded
+        positive += 1
+
+    altered_message = copy.deepcopy(one)
+    altered_message["most_recent_instance"]["message"] = {"text": "private-different-message"}
+    result, _ = perform(two_pass([one], [altered_message]))
+    assert result["state"] == "OBSERVED" and result["count"] == 1
+    positive += 1
+
+    def rejects(pages, reason, calls_expected, duplicate=None):
+        nonlocal refused
+        outcome, calls = perform(pages)
+        assert len(calls) == calls_expected
+        assert outcome["state"] == "HOLD" and outcome["scope"] == scope and outcome["reason"] == reason
+        assert "count" not in outcome and "trackedLocators" not in outcome
+        assert all(
+            outcome[k] is False
+            for k in (
+                "alertWrites",
+                "rawAlertIDsOutput",
+                "rawPathOutput",
+                "rawCommitOutput",
+                "snippetsOutput",
+                "messagesOutput",
+                "credentialOutput",
+            )
+        )
+        if duplicate is not None:
+            assert (outcome["passOrdinal"], outcome["pageOrdinal"]) == duplicate
+        refused += 1
+
+    for level in ("critical", "medium", "low", None, "HIGH"):
+        changed = copy.deepcopy(one)
+        changed["rule"]["security_severity_level"] = level
+        rejects(two_pass([changed]), "HIGH_SECURITY_SCOPE", 1)
+    changed = copy.deepcopy(one)
+    changed["rule"]["id"] = None
+    rejects(two_pass([changed]), "HIGH_SECURITY_SCOPE", 1)
+    rejects(two_pass([dict(one, tool={"name": "Other"})]), "TOOL_SCOPE", 1)
+    changed = copy.deepcopy(one)
+    changed["most_recent_instance"]["location"] = None
+    rejects(two_pass([changed]), "LOCATOR_SHAPE", 1)
+    for invalid in (link(2).replace("&severity=high", ""), link(2).replace("severity=high", "severity=medium")):
+        rejects([(None, raw([one]), invalid)], "LINK", 1)
+    rejects(two_pass([one, one]), "ALERT_DUPLICATE_IN_PAGE", 1, (1, 1))
+    rejects(
+        [(None, raw([one]), link(2)), (("page", "2"), raw([one]), None)],
+        "ALERT_DUPLICATE_BETWEEN_PAGES",
+        2,
+        (1, 2),
+    )
+    changed = copy.deepcopy(one)
+    changed["rule"]["id"] = "different-private-high-rule"
+    rejects(two_pass([one], [changed]), "UNSTABLE", 2)
+    changed = copy.deepcopy(two)
+    changed["most_recent_instance"]["location"]["path"] = "outside/changed.cpp"
+    rejects(two_pass([two], [changed]), "UNSTABLE", 2)
+    changed = copy.deepcopy(two)
+    changed["most_recent_instance"]["commit_sha"] = "c" * 40
+    rejects(two_pass([two], [changed]), "UNSTABLE", 2)
+    rejects(two_pass([one], []), "UNSTABLE", 2)
+    rejects(two_pass([alert(900100001 + n) for n in range(65)]), "SELECTED_LIMIT", 1)
+    pages = [
+        (None if i == 1 else ("page", str(i)), raw([alert(900100001 + i)]), link(i + 1))
+        for i in range(1, 9)
+    ]
+    rejects(pages, "PAGE_LIMIT", 8)
+    rejects([(None, b"x" * (8 * 1024 * 1024 + 1), None)], "BYTE_LIMIT", 1)
+    invalid, calls = perform([], high_only=1)
+    assert invalid["state"] == "HOLD" and invalid["reason"] == "AUTHORITY" and not calls
+    refused += 1
+
+    assert positive == 4 and refused == 20
+    return {"highPositive": positive, "highRefused": refused, "actualHTTP": False, "actualToken": False}
