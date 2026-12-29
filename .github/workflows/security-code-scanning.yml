@@ -505,7 +505,7 @@ jobs:
           sarif_file: semgrep-results.sarif
           category: semgrep
       # Dormant no-network inert source census, stock21/stock5 and fixed direct32 registry identity only; always HOLD.
-      - name: Observe exact installed packaging source and fixed stock21/stock5/direct32 identity
+      - name: Observe exact installed packaging source and fixed stock21/stock5/direct32 metadata
         id: packaging_source_census
         if: >-
           always() && !cancelled() &&
@@ -528,7 +528,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '33d2fa0345db20079fc3fc9842b86cc65fe09a6a' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha
         timeout-minutes: 8
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1139,6 +1139,9 @@ jobs:
             STOCK5_PHASE = False
             STOCK5_PERMIT = None
             STOCK5_OWNERS = None
+            MISSING_METADATA_PHASE = False
+            MISSING_METADATA_PERMIT = None
+            MISSING_METADATA_OWNERS = None
 
 
             def audit(event, args):
@@ -1148,6 +1151,10 @@ jobs:
                     need(type(event) is str and type(args) is tuple, "AUDIT")
                     if PACKAGING_STOCK_SEALED and event in {"import", "compile", "exec", "marshal.loads", "marshal.load"}:
                         raise Hold("AUDIT")
+                    if MISSING_METADATA_PHASE:
+                        need(MISSING_METADATA_PERMIT is not None and event == "open", "AUDIT")
+                        MISSING_METADATA_PERMIT.verify(event, args)
+                        return
                     if STOCK5_PHASE:
                         need(STOCK5_PERMIT is not None, "AUDIT")
                         if event == "open":
@@ -1463,6 +1470,30 @@ jobs:
                 return namespace
 
 
+            # Exact original fixed metadata-only model and reader, never supplier source.
+          FLITZ_PACKAGING_CHILD_06: |2
+            MISSING_METADATA_MODEL_SOURCE = "\"\"\"Original finite read-only metadata projection for measured CPython 3.14.4 registry gaps.\n\nThis model never imports or opens a role, and cannot establish runtime or rights\nauthority. Caller must separately repeat the exact BASE92, stock5, no-import\nregistry, ownership and direct process boundaries. No importability or successor\nadmission is returned, even after every exact role matches.\n\"\"\"\nBASE_PIN = (92, 25101676, \"9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560\")\nPYTHON_PIN = (7468968, \"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd\")\nPYTHON_PATH = \"/usr/bin/python3.14\"\nSTOCK21_CLASSES = (\"MISSING\", \"FROZEN\", \"SOURCE\", \"SOURCE\", \"FROZEN\", \"SOURCE\", \"SOURCE\", \"SOURCE\", \"SOURCE\", \"FROZEN\", \"MISSING\", \"SOURCE\", \"FROZEN\", \"MISSING\", \"SOURCE\", \"SOURCE\", \"MISSING\", \"BUILTIN\", \"SOURCE\", \"MISSING\", \"SOURCE\")\nDIRECT32_CLASSES = (4, 4, 11, 11, 1, 4, 0, 2, 1, 2, 2, 0, 0, 2, 1, 0, 4, 11, 2, 1, 2, 4, 4, 4, 2, 0, 2, 0, 4, 2, 2, 2)\n# Primary CPython v3.14.4 source; distro build identity not inferred.\n# _posixsubprocess, select and math are configurable; no native-file fallback.\nBUILTIN_CANDIDATES = (\"_posixsubprocess\", \"_typing\", \"atexit\", \"select\", \"math\", \"_tokenize\", \"_locale\", \"_signal\")\nOPTIONAL = (\"_winapi\", \"_wmi\", \"msvcrt\")\n# Four directly missing source names and eight finite source-dependency candidates.\nSOURCE_ROWS = (\n    (\"locale\", \"/usr/lib/python3.14/locale.py\", 79129, \"0e90907424b4bef150b00feb1bef4687bacb416e6e3f2b463e0758ee34979fe4\"),\n    (\"selectors\", \"/usr/lib/python3.14/selectors.py\", 19457, \"4b8a60cfbb619d080f87dffe1578372e56e8c0ac826f043224a154cf7b77606d\"),\n    (\"signal\", \"/usr/lib/python3.14/signal.py\", 2495, \"0363c964c90ac0b3e515de5749205e6e6454051a1211058375d84d91eab6071a\"),\n    (\"traceback\", \"/usr/lib/python3.14/traceback.py\", 70130, \"c9908c3f04a3b9c87402d0561436dce8e6a9d74fc5cd9d197fadda3112862c79\"),\n    (\"linecache\", \"/usr/lib/python3.14/linecache.py\", 8044, \"692daec68e2a419adf46bafc0eb2f8a2fb36c482183fa1ac47e00fec440f7d7e\"),\n    (\"textwrap\", \"/usr/lib/python3.14/textwrap.py\", 19382, \"7f05d89c983f5aa8cefcff707a9cc561ed60c51fc8a68e2e3ab61cc6dfa84544\"),\n    (\"codeop\", \"/usr/lib/python3.14/codeop.py\", 5902, \"6777d19fa0f88c415d615c78e214ede057dd7507db8494744ca2c53fe9911a3a\"),\n    (\"keyword\", \"/usr/lib/python3.14/keyword.py\", 1073, \"18c2be738c04ad20ad375f6a71db34b3823c7f40b0340f5294d0e89f3c9b093b\"),\n    (\"tokenize\", \"/usr/lib/python3.14/tokenize.py\", 21849, \"65ba1bacdc42e768382208ff27f3001ee77d9d61aafba686c67652d22b84b330\"),\n    (\"token\", \"/usr/lib/python3.14/token.py\", 2584, \"61d4270311099c8a0c0b2e45fb363fd1c4e347a720bcc25f682b63dc28c34234\"),\n    (\"_colorize\", \"/usr/lib/python3.14/_colorize.py\", 11031, \"15db41bec8e25fd1ba81cf234df2cc7446d0fbc10285fda73186176365efd730\"),\n    (\"annotationlib\", \"/usr/lib/python3.14/annotationlib.py\", 43220, \"e0726bf3334247b98070d1eed0a1257c1e27be1fc289aadabf2fd29f6b31b1ff\"),\n)\nMISSING_REQUIRED = (0, 1, 5, 16, 21, 22, 23, 28)\nMISSING21 = (0, 10, 13, 16, 19)\nHEX = \"0123456789abcdef\"\nRECEIPT_KEYS = frozenset((\"baseRepeat\", \"stock5Repeat\", \"registryRepeat\", \"builtinTupleRepeat\",\n                          \"protectedParents\", \"sameHeldReadRepeat\", \"knownClose\", \"fdRosterRepeat\", \"auditOk\"))\nEXTRA = frozenset((\"/etc/ssl/certs/ca-certificates.crt\", \"/etc/ld.so.cache\", \"/etc/ssl/openssl.cnf\"))\nEMPTY = frozenset((\"/usr/lib/python3.14/urllib/__init__.py\",\n                   \"/usr/lib/python3.14/compression/__init__.py\",\n                   \"/usr/lib/python3.14/compression/_common/__init__.py\"))\n\n\nclass Hold(ValueError):\n    \"\"\"Closed first failure; never report raw names, paths, or values.\"\"\"\n\n\ndef need(ok, reason=\"SHAPE\", ordinal=-1):\n    if ok is not True:\n        raise Hold(reason, ordinal)\n\n\ndef integer(value, high=(1 << 64) - 1):\n    return type(value) is int and 0 <= value <= high\n\n\ndef sha(value):\n    return type(value) is str and len(value) == 64 and all(ch in HEX for ch in value)\n\n\ndef stock_path(path):\n    return (type(path) is str and 0 < len(path) <= 512 and path.isascii()\n            and all(32 <= ord(ch) <= 126 for ch in path)\n            and (path.startswith(\"/usr/\") or path in EXTRA)\n            and all(part not in (\"\", \".\", \"..\") for part in path[1:].split(\"/\")))\n\n\ndef row_shape(path, row):\n    return (stock_path(path) and type(row) is tuple and len(row) == 2\n            and type(row[0]) is tuple and len(row[0]) == 9\n            and all(integer(value) for value in row[0]) and sha(row[1])\n            and row[0][0] > 0 and row[0][1] > 0\n            and row[0][2] & 0o170000 == 0o100000 and not row[0][2] & 0o7022\n            and row[0][3] == row[0][4] == 0 and row[0][5] == 1\n            and integer(row[0][6], 64 * 1024**2)\n            and (row[0][6] > 0 or path in EMPTY))\n\n\ndef pin(row):\n    return row[0][6], row[1]\n\n\ndef exact_snapshot(base_pin, stock21, stock5, direct32):\n    # This is deliberately tied to the measured d66 registry census.\n    # A different snapshot requires a separate diagnosis, not automatic adaptation.\n    need(type(base_pin) is tuple and len(base_pin) == 3\n         and type(base_pin[0]) is type(base_pin[1]) is int and sha(base_pin[2])\n         and base_pin == BASE_PIN, \"BASE\")\n    need(type(stock21) is tuple and len(stock21) == 21\n         and all(type(value) is str for value in stock21)\n         and stock21 == STOCK21_CLASSES, \"STOCK21\")\n    need(type(stock5) is tuple and len(stock5) == 5\n         and all(type(value) is str and value == \"MATCH\" for value in stock5), \"STOCK5\")\n    need(type(direct32) is tuple and len(direct32) == 32\n         and all(type(value) is int for value in direct32)\n         and direct32 == DIRECT32_CLASSES, \"DIRECT32\")\n\n\ndef builtin_projection(names_before, names_after):\n    def names_ok(names):\n        return (type(names) is tuple and 1 <= len(names) <= 512\n                and all(type(name) is str and 0 < len(name) <= 128 and name.isascii()\n                        and name.isidentifier() for name in names)\n                and len(set(names)) == len(names))\n    need(names_ok(names_before) and names_ok(names_after)\n         and names_before is names_after, \"BUILTIN_REPEAT\")\n    flags = tuple(name in names_before for name in BUILTIN_CANDIDATES)\n    absent = tuple(name not in names_before for name in OPTIONAL)\n    return flags, absent\n\n\ndef base_shape(base_roles):\n    need(type(base_roles) is dict and len(base_roles) == BASE_PIN[0]\n         and all(row_shape(path, row) for path, row in base_roles.items()), \"BASE_SHAPE\")\n    need(sum(row[0][6] for row in base_roles.values()) == BASE_PIN[1], \"BASE_SHAPE\")\n    identities = tuple(row[0][:2] for row in base_roles.values())\n    need(len(set(identities)) == len(identities), \"BASE_ALIAS\")\n    need(PYTHON_PATH in base_roles and pin(base_roles[PYTHON_PATH]) == PYTHON_PIN, \"BASE_PYTHON\")\n    return frozenset(identities)\n\n\ndef read_plan(base_pin, stock21, stock5, direct32, base_roles):\n    \"\"\"Return only fixed source ordinals absent from separately qualified BASE.\"\"\"\n    exact_snapshot(base_pin, stock21, stock5, direct32)\n    base_shape(base_roles)\n    result = []\n    for ordinal, (_, path, extent, digest) in enumerate(SOURCE_ROWS):\n        if path in base_roles:\n            need(pin(base_roles[path]) == (extent, digest), \"BASE_SOURCE_PIN\", ordinal)\n        else:\n            result.append(ordinal)\n    return tuple(result)\n\n\ndef preflight(base_pin, stock21, stock5, direct32, base_roles, names_before, names_after):\n    \"\"\"Fixed role projection before a separate exact new-source reader.\"\"\"\n    plan = read_plan(base_pin, stock21, stock5, direct32, base_roles)\n    builtin, optional = builtin_projection(names_before, names_after)\n    complete = all(builtin) and all(optional)\n    return {\"state\": \"FIXED_METADATA_PLAN_ONLY\" if complete else \"HOLD\",\n            \"sourceOrdinals\": list(plan) if complete else [],\n            \"builtinCandidates\": list(builtin), \"optionalBuiltinAbsent\": list(optional),\n            \"stockImport\": False, \"supplierImport\": False, \"successor\": False}\n\n\ndef project(base_pin, stock21, stock5, direct32, base_roles,\n            names_before, names_after, held_rows, receipt):\n    # receipt is a projection contract for separately established custody, never\n    # itself evidence that these facts happened.\n    need(type(receipt) is dict and all(type(key) is str for key in receipt)\n         and set(receipt) == RECEIPT_KEYS\n         and all(value is True for value in receipt.values()), \"RECEIPT\")\n    initial = preflight(base_pin, stock21, stock5, direct32, base_roles, names_before, names_after)\n    need(initial[\"state\"] == \"FIXED_METADATA_PLAN_ONLY\", \"BUILTIN_ROLE\")\n    plan = tuple(initial[\"sourceOrdinals\"])\n    builtin, optional = tuple(initial[\"builtinCandidates\"]), tuple(initial[\"optionalBuiltinAbsent\"])\n    need(type(held_rows) is tuple and len(held_rows) == len(plan), \"HELD_COUNT\")\n    identities = set(base_shape(base_roles))\n    classes = [0] * len(SOURCE_ROWS)\n    total = 0\n    for ordinal, entry in zip(plan, held_rows, strict=True):\n        need(type(entry) is tuple and len(entry) == 2\n             and type(entry[0]) is int and entry[0] == ordinal, \"HELD_ORDER\", ordinal)\n        _, path, extent, digest = SOURCE_ROWS[ordinal]\n        row = entry[1]\n        need(row_shape(path, row), \"HELD_SHAPE\", ordinal)\n        need(row[0][:2] not in identities, \"HELD_ALIAS\", ordinal)\n        identities.add(row[0][:2])\n        need(pin(row) == (extent, digest), \"HELD_PIN\", ordinal)\n        classes[ordinal] = 1\n        total += extent\n    need(total <= sum(row[2] for row in SOURCE_ROWS), \"HELD_BYTES\")\n    # Builtin membership is only typed metadata; even exact membership and\n    # source identity do not establish importability or successor authority.\n    return {\"state\": \"STOCK_MISSING_METADATA_ONLY\",\n            \"sourceRoles\": len(SOURCE_ROWS), \"sourceClasses\": classes,\n            \"newHeldCount\": len(plan), \"newHeldBytes\": total,\n            \"builtinCandidates\": list(builtin), \"optionalBuiltinAbsent\": list(optional),\n            \"directRequiredQualified\": 21, \"directOptionalRegistryAbsent\": 3,\n            \"stock21Qualified\": 16, \"stock5Matched\": 5,\n            \"registryGapChanged\": False, \"importabilityQualified\": False,\n            \"sourceImportReady\": False, \"stockImport\": False, \"supplierImport\": False,\n            \"supplierExecution\": False, \"network\": False, \"acquisition\": False,\n            \"installation\": False, \"successor\": False}\n"
+            MISSING_METADATA_MODEL_PIN = (10402, "05c64b7bc983a9859a834522cc2d0f40c60bce73e6d279908ca89a09bbc72a93")
+          FLITZ_PACKAGING_CHILD_07: |2
+            MISSING_METADATA_READER_SOURCE = "\"\"\"Original fixed source-metadata reader for CPython 3.14.4 registry gaps.\n\nThis derives no loader/import/rights authority. The outer caller separately\nestablishes exact stock operations, root-owned protected paths, BASE92, stock5,\nregistry/signal/FD repeat and a fixed numeric subset selected by the pure model.\nNo free-form caller path, no module discovery, no body output or import.\n\"\"\"\nSOURCE_ROWS = (\n    (\"locale\", \"/usr/lib/python3.14/locale.py\", 79129, \"0e90907424b4bef150b00feb1bef4687bacb416e6e3f2b463e0758ee34979fe4\"),\n    (\"selectors\", \"/usr/lib/python3.14/selectors.py\", 19457, \"4b8a60cfbb619d080f87dffe1578372e56e8c0ac826f043224a154cf7b77606d\"),\n    (\"signal\", \"/usr/lib/python3.14/signal.py\", 2495, \"0363c964c90ac0b3e515de5749205e6e6454051a1211058375d84d91eab6071a\"),\n    (\"traceback\", \"/usr/lib/python3.14/traceback.py\", 70130, \"c9908c3f04a3b9c87402d0561436dce8e6a9d74fc5cd9d197fadda3112862c79\"),\n    (\"linecache\", \"/usr/lib/python3.14/linecache.py\", 8044, \"692daec68e2a419adf46bafc0eb2f8a2fb36c482183fa1ac47e00fec440f7d7e\"),\n    (\"textwrap\", \"/usr/lib/python3.14/textwrap.py\", 19382, \"7f05d89c983f5aa8cefcff707a9cc561ed60c51fc8a68e2e3ab61cc6dfa84544\"),\n    (\"codeop\", \"/usr/lib/python3.14/codeop.py\", 5902, \"6777d19fa0f88c415d615c78e214ede057dd7507db8494744ca2c53fe9911a3a\"),\n    (\"keyword\", \"/usr/lib/python3.14/keyword.py\", 1073, \"18c2be738c04ad20ad375f6a71db34b3823c7f40b0340f5294d0e89f3c9b093b\"),\n    (\"tokenize\", \"/usr/lib/python3.14/tokenize.py\", 21849, \"65ba1bacdc42e768382208ff27f3001ee77d9d61aafba686c67652d22b84b330\"),\n    (\"token\", \"/usr/lib/python3.14/token.py\", 2584, \"61d4270311099c8a0c0b2e45fb363fd1c4e347a720bcc25f682b63dc28c34234\"),\n    (\"_colorize\", \"/usr/lib/python3.14/_colorize.py\", 11031, \"15db41bec8e25fd1ba81cf234df2cc7446d0fbc10285fda73186176365efd730\"),\n    (\"annotationlib\", \"/usr/lib/python3.14/annotationlib.py\", 43220, \"e0726bf3334247b98070d1eed0a1257c1e27be1fc289aadabf2fd29f6b31b1ff\"),\n)\nPATHS = tuple(row[1] for row in SOURCE_ROWS)\nCAP = 1024**2\nTOTAL = sum(row[2] for row in SOURCE_ROWS)\nOPEN_FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC\nREASONS = frozenset((\"SHAPE\", \"PLAN\", \"PERMIT\", \"OWNER\", \"OPEN_UNKNOWN\", \"MARK\",\n                     \"READ\", \"READ_BUDGET\", \"EOF\", \"REPEAT\", \"ALIAS\", \"TOTAL\", \"PIN\", \"UNEXPECTED\", \"CLOSE_UNKNOWN\"))\n\n\nclass Hold(ValueError):\n    \"\"\"Finite closed source reader refusal.\"\"\"\n\n\ndef need(ok, reason=\"SHAPE\"):\n    if ok is not True:\n        raise Hold(reason)\n\n\ndef plan_ok(plan):\n    return (type(plan) is tuple and 0 <= len(plan) <= len(PATHS)\n            and all(type(value) is int and 0 <= value < len(PATHS) for value in plan)\n            and tuple(sorted(set(plan))) == plan)\n\n\ndef file_mark(s):\n    return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink, s.st_size,\n            s.st_ctime_ns, s.st_mtime_ns)\n\n\ndef mark_ok(mark):\n    return (type(mark) is tuple and len(mark) == 9\n            and all(type(value) is int and 0 <= value <= (1 << 64) - 1 for value in mark)\n            and mark[0] > 0 and mark[1] > 0 and stat.S_ISREG(mark[2])\n            and not mark[2] & 0o7022 and mark[3] == mark[4] == 0 and mark[5] == 1\n            and 0 < mark[6] <= CAP)\n\n\nclass Permit:\n    \"\"\"One exact next fixed ordinal/path/open. Uncertainty is sticky.\"\"\"\n    def __init__(self, plan):\n        need(plan_ok(plan), \"PLAN\")\n        self.plan = plan\n        self.armed = None\n        self.hit = False\n        self.bad = False\n        self.count = 0\n\n    def arm(self, ordinal, flags):\n        if not (self.armed is None and not self.hit and not self.bad\n                and type(self.count) is int and 0 <= self.count < len(self.plan)\n                and type(ordinal) is int and ordinal == self.plan[self.count]\n                and type(flags) is int and flags == OPEN_FLAGS):\n            self.bad = True\n            raise Hold(\"PERMIT\")\n        self.armed = (ordinal, flags)\n\n    def verify(self, event, args):\n        if not (type(event) is str and event == \"open\" and self.armed is not None\n                and not self.hit and not self.bad and type(args) is tuple and len(args) == 3\n                and type(args[0]) is str and args[0] == PATHS[self.armed[0]]\n                and args[1] is None and type(args[2]) is int and args[2] == self.armed[1]):\n            self.bad = True\n            raise Hold(\"PERMIT\")\n        self.hit = True\n        self.count += 1\n\n    def finish(self):\n        if self.bad or self.armed is None or not self.hit:\n            self.bad = True\n            raise Hold(\"PERMIT\")\n        self.armed = None\n        self.hit = False\n\n\nclass Owners:\n    \"\"\"Retained graph: reserve before acquisition and bind every return immediately.\"\"\"\n    def __init__(self, open_call, close_call, fstat_call):\n        self.open_call = open_call\n        self.close_call = close_call\n        self.fstat_call = fstat_call\n        self.slots = []\n        self.known = True\n        self.retired = False\n        self.retire_attempted = False\n\n    def take(self, ordinal, permit):\n        need(self.known is True and self.retired is False and self.retire_attempted is False\n             and len(self.slots) < len(PATHS) and type(permit) is Permit\n             and type(ordinal) is int and 0 <= ordinal < len(PATHS), \"OWNER\")\n        permit.arm(ordinal, OPEN_FLAGS)\n        self.slots.append(None)\n        self.known = False\n        try:\n            self.slots[-1] = self.open_call(PATHS[ordinal], OPEN_FLAGS)\n        except BaseException:\n            raise Hold(\"OPEN_UNKNOWN\") from None\n        fd = self.slots[-1]\n        if type(fd) is not int or fd < 3 or fd in self.slots[:-1]:\n            raise Hold(\"OPEN_UNKNOWN\")\n        permit.finish()\n        self.known = True\n        return fd\n\n    def retire(self):\n        need(self.retired is False and self.retire_attempted is False, \"OWNER\")\n        self.retire_attempted = True\n        if self.known is not True:\n            return False\n        while self.slots:\n            fd = self.slots[-1]\n            self.known = False\n            if type(fd) is not int or fd < 3:\n                return False\n            try:\n                self.close_call(fd)\n            except BaseException:\n                return False\n            try:\n                self.fstat_call(fd)\n            except OSError as error:\n                if type(error.errno) is not int or error.errno != errno.EBADF:\n                    return False\n            except BaseException:\n                return False\n            else:\n                return False\n            self.slots.pop()\n            self.known = True\n        self.retired = True\n        return True\n\n\ndef digest_one(fd, mark, pread_call):\n    need(type(fd) is int and fd >= 3 and mark_ok(mark), \"MARK\")\n    offset = 0\n    calls = 0\n    limit = (mark[6] + 65535) // 65536 + 8\n    digest = hashlib.sha256()\n    while offset < mark[6]:\n        need(calls < limit, \"READ_BUDGET\")\n        calls += 1\n        wanted = min(65536, mark[6] - offset)\n        body = pread_call(fd, wanted, offset)\n        need(type(body) is bytes and 0 < len(body) <= wanted, \"READ\")\n        digest.update(body)\n        offset += len(body)\n    tail = pread_call(fd, 1, offset)\n    need(type(tail) is bytes and tail == b\"\" and offset == mark[6], \"EOF\")\n    return digest.hexdigest()\n\n\ndef same_mark(actual, expected):\n    return mark_ok(actual) and actual == expected\n\n\ndef read_fixed(plan, preflight, pread_call, named_mark, inheritable, permit, owners, base_identities):\n    \"\"\"Hold only the pure-model subset, exact primary extents/digests, no bodies.\n\n    Production caller retains Owners globally including after unknown return.\n    No successor or additional reader is authorized on any refusal.\n    \"\"\"\n    need(plan_ok(plan) and type(owners) is Owners and type(owners.slots) is list and not owners.slots\n         and owners.known is True and owners.retired is False and owners.retire_attempted is False, \"OWNER\")\n    need(type(permit) is Permit and permit.plan is plan and not permit.bad\n         and permit.count == 0 and permit.armed is None and not permit.hit\n         and type(base_identities) is frozenset and 1 <= len(base_identities) <= 256\n         and all(type(identity) is tuple and len(identity) == 2\n                 and all(type(value) is int and value > 0 for value in identity)\n                 for identity in base_identities), \"SHAPE\")\n    rows = []\n    held = []\n    identities = set(base_identities)\n    ordinal = -1\n    reason = \"COMPLETE\"\n    total = 0\n    try:\n        # Validate all finite fixed marks, exact extents and alias relationships\n        # before the first audited open; no arbitrary fallback.\n        marks = []\n        for ordinal in plan:\n            expected = preflight(ordinal)\n            need(mark_ok(expected) and expected[6] == SOURCE_ROWS[ordinal][2], \"MARK\")\n            need(expected[:2] not in identities, \"ALIAS\")\n            identities.add(expected[:2])\n            total += expected[6]\n            need(total <= TOTAL, \"TOTAL\")\n            marks.append(expected)\n        for ordinal, expected in zip(plan, marks, strict=True):\n            fd = owners.take(ordinal, permit)\n            need(inheritable(fd) is False and same_mark(file_mark(owners.fstat_call(fd)), expected), \"MARK\")\n            digest = digest_one(fd, expected, pread_call)\n            need(digest == SOURCE_ROWS[ordinal][3], \"PIN\")\n            need(digest_one(fd, expected, pread_call) == digest\n                 and same_mark(file_mark(owners.fstat_call(fd)), expected)\n                 and same_mark(named_mark(ordinal), expected), \"REPEAT\")\n            held.append((ordinal, fd, expected, digest))\n            rows.append((ordinal, (expected, digest)))\n        need(permit.count == len(plan) and not permit.bad and permit.armed is None and not permit.hit, \"PERMIT\")\n        for ordinal, fd, expected, digest in held:\n            need(same_mark(file_mark(owners.fstat_call(fd)), expected) and same_mark(named_mark(ordinal), expected)\n                 and digest_one(fd, expected, pread_call) == digest\n                 and same_mark(file_mark(owners.fstat_call(fd)), expected), \"REPEAT\")\n    except Hold as error:\n        reason = error.args[0] if (type(error) is Hold and len(error.args) == 1\n                                  and type(error.args[0]) is str and error.args[0] in REASONS) else \"UNEXPECTED\"\n    except BaseException:\n        reason = \"UNEXPECTED\"\n    known = owners.retire()\n    if not known:\n        reason = \"CLOSE_UNKNOWN\"\n    elif reason == \"COMPLETE\":\n        try:\n            need(all(same_mark(named_mark(index), mark) for index, _fd, mark, _digest in held), \"REPEAT\")\n        except BaseException:\n            reason = \"REPEAT\"\n    if reason != \"COMPLETE\":\n        need(reason in REASONS, \"SHAPE\")\n        return None, {\"state\": \"HOLD\", \"reason\": reason, \"ordinal\": ordinal, \"knownClose\": known}\n    return tuple(rows), {\"state\": \"STOCK_MISSING_HELD_SOURCE_ONLY\", \"roles\": len(plan), \"openEvents\": permit.count,\n                         \"knownClose\": True, \"namedHeldRepeat\": True, \"bytes\": total}\n"
+            MISSING_METADATA_READER_PIN = (11017, "1485bc2e1a710d330e6cf6b64c520bad389622ffa4a09b9fb40fcd5a18d04880")
+
+
+            def prepare_missing_metadata():
+                model_raw = MISSING_METADATA_MODEL_SOURCE.encode("utf-8", "strict")
+                reader_raw = MISSING_METADATA_READER_SOURCE.encode("utf-8", "strict")
+                need(pair(model_raw) == MISSING_METADATA_MODEL_PIN
+                     and pair(reader_raw) == MISSING_METADATA_READER_PIN, "PACKAGING_SOURCE")
+                model = {"__name__": "_flitz_stock_missing_metadata_model"}
+                reader = {"__name__": "_flitz_stock_missing_metadata_reader", "os": os, "stat": stat,
+                          "errno": errno, "hashlib": hashlib}
+                exec(compile(model_raw, "_flitz_stock_missing_metadata_model", "exec", dont_inherit=True, optimize=0), model)
+                exec(compile(reader_raw, "_flitz_stock_missing_metadata_reader", "exec", dont_inherit=True, optimize=0), reader)
+                need(model["SOURCE_ROWS"] == reader["SOURCE_ROWS"] and model["BASE_PIN"] == BASE_STOCK
+                     and len(reader["PATHS"]) == 12 and reader["TOTAL"] == 284296, "PACKAGING_SOURCE")
+                return model, reader
+
+
             PACKAGING_LOCAL_ORDINAL = -1
 
 
@@ -1561,6 +1592,7 @@ jobs:
                      and type(local["roles"]) is int and local["roles"] == 5
                      and type(local["openEvents"]) is int and local["openEvents"] == 5
                      and local["knownClose"] is local["namedHeldRepeat"] is True
+          FLITZ_PACKAGING_CHILD_08: |2
                      and type(local["bytes"]) is int and local["bytes"] == sum(row[1][0][6] for row in rows), 14)
                 try:
                     repeat = {name: stock5_path_mark(name, fixed_paths, reader) for name in fixed_paths}
@@ -1591,11 +1623,189 @@ jobs:
                 codes = [DIRECT32_CODES.index(value) for value in row["classes"]]
                 packaging_local_need(all((value >= 11) == (i in DIRECT32_OPTIONAL_ORDINALS) for i, value in enumerate(codes))
                      and row["requiredQualified"] == sum(value <= 3 for value in codes)
-          FLITZ_PACKAGING_CHILD_06: |2
                      and row["optionalRegistryAbsent"] == codes.count(11)
                      and (row["state"] == "DIRECT32_REGISTRY_IDENTITY_ONLY")
                          == (row["requiredQualified"] == 29 and row["optionalRegistryAbsent"] == 3), 15)
                 return {**row, "classes": codes}
+
+
+            MISSING_METADATA_REASONS = frozenset((
+                "SHAPE", "PLAN", "PERMIT", "OWNER", "OPEN_UNKNOWN", "MARK", "READ", "READ_BUDGET",
+                "EOF", "REPEAT", "ALIAS", "TOTAL", "PIN", "UNEXPECTED", "CLOSE_UNKNOWN", "BASE",
+                "STOCK21", "STOCK5", "DIRECT32", "BUILTIN_REPEAT", "BASE_SHAPE", "BASE_ALIAS",
+                "BASE_PYTHON", "BASE_SOURCE_PIN", "RECEIPT", "HELD_COUNT", "HELD_ORDER",
+                "HELD_SHAPE", "HELD_ALIAS", "HELD_PIN", "HELD_BYTES", "BUILTIN_ROLE", "PREFLIGHT", "AUDIT",
+            ))
+
+
+            def missing_mask(values, count):
+                need(type(values) is list and len(values) == count
+                     and all(type(value) is bool for value in values), "PACKAGING_UNEXPECTED")
+                return sum(int(value) << i for i, value in enumerate(values))
+
+
+            def missing_metadata_hold(reason, ordinal, known, entered, builtin=None, optional=None):
+                need(type(reason) is str and reason in MISSING_METADATA_REASONS
+                     and type(ordinal) is int and -1 <= ordinal < 12
+                     and type(known) is bool and type(entered) is bool
+                     and ((builtin is None and optional is None)
+                          or (type(builtin) is int and 0 <= builtin <= 255
+                              and type(optional) is int and 0 <= optional <= 7)), "PACKAGING_UNEXPECTED")
+                return {"state": "HOLD", "reason": reason, "ordinal": ordinal, "knownClose": known,
+                        "readerEntered": entered, "builtinMask": builtin, "optionalMask": optional}
+
+
+            def missing_metadata_reason(error, kind):
+                args = error.args
+                if (type(error) is kind and type(args) is tuple and len(args) == 2
+                        and type(args[0]) is str and args[0] in MISSING_METADATA_REASONS
+                        and type(args[1]) is int and -1 <= args[1] < 12):
+                    return args
+                return "UNEXPECTED", -1
+
+
+            def missing_metadata_repeat(stock, base_roles, baseline_modules, baseline_hooks, baseline_cache,
+                                        baseline_signals, builtin_names):
+                # May open only the original already-qualified base stock metadata. Any
+                # uncertain stock repeat is conservatively terminal, with no later checks.
+                boundary_repeat()
+                repeat, total = stock_closure()
+                need(repeat == base_roles and total == stock["stock_bytes"] and not AUDIT_STICKY, "PACKAGING_STOCK_REPEAT")
+                need(set(sys.modules) == set(baseline_modules)
+                     and all(sys.modules[name] is value for name, value in baseline_modules.items())
+                     and identity_roster() == baseline_hooks and cache_matches(baseline_cache), "PACKAGING_MODULES")
+                need(signal_observation() == baseline_signals and not AUDIT_STICKY
+                     and sys.builtin_module_names is builtin_names, "PACKAGING_SIGNAL")
+                fd_roster({0, 1, 2})
+                need(pair(READER_SOURCE.encode("utf-8")) == READER_PIN and pair(CENSUS_SOURCE.encode("utf-8")) == CENSUS_PIN
+                     and pair(STOCK21_SOURCE.encode("utf-8")) == STOCK21_PIN
+                     and pair(STOCK5_READER_SOURCE.encode("utf-8")) == STOCK5_READER_PIN
+                     and pair(MISSING_METADATA_MODEL_SOURCE.encode("utf-8")) == MISSING_METADATA_MODEL_PIN
+                     and pair(MISSING_METADATA_READER_SOURCE.encode("utf-8")) == MISSING_METADATA_READER_PIN,
+                     "PACKAGING_SOURCE")
+
+
+            def missing_metadata_path_mark(ordinal, plan, reader):
+                need(type(ordinal) is int and ordinal in plan, "PACKAGING_UNEXPECTED")
+                name = reader["PATHS"][ordinal]
+                path = pathlib.Path(name)
+                need(path.is_absolute() and path.resolve(strict=True) == path, "PACKAGING_UNEXPECTED")
+                protected_dir(path.parent)
+                mark = reader["file_mark"](os.lstat(name))
+                need(reader["mark_ok"](mark) and mark[6] == reader["SOURCE_ROWS"][ordinal][2],
+                     "PACKAGING_UNEXPECTED")
+                return mark
+
+
+            def missing_metadata_observation(model, reader, stock, base_roles, observed, selected, direct,
+                                             baseline_modules, baseline_hooks, baseline_cache, baseline_signals):
+                global MISSING_METADATA_PHASE, MISSING_METADATA_PERMIT, MISSING_METADATA_OWNERS
+                # No automatic adaptation to a different measured snapshot.
+                stock21 = tuple(observed["classes"])
+                stock5 = tuple(selected["classes"])
+                direct32 = tuple(direct["classes"])
+                if not (stock21 == model["STOCK21_CLASSES"] and stock5 == ("MATCH",) * 5
+                        and direct32 == model["DIRECT32_CLASSES"]):
+                    return None, True, True
+                base = (stock["stock_roles"], stock["stock_bytes"], stock["stock_content_sha256"])
+                names = sys.builtin_module_names
+                try:
+                    initial = model["preflight"](base, stock21, stock5, direct32, base_roles,
+                                                names, sys.builtin_module_names)
+                except model["Hold"] as error:
+                    reason, ordinal = missing_metadata_reason(error, model["Hold"])
+                    return missing_metadata_hold(reason, ordinal, True, False), True, True
+                builtin = missing_mask(initial["builtinCandidates"], 8)
+                optional = missing_mask(initial["optionalBuiltinAbsent"], 3)
+                if initial["state"] == "HOLD":
+                    need(initial["sourceOrdinals"] == [] and (builtin != 255 or optional != 7), "PACKAGING_UNEXPECTED")
+                    return missing_metadata_hold("BUILTIN_ROLE", -1, True, False, builtin, optional), True, True
+                need(initial["state"] == "FIXED_METADATA_PLAN_ONLY" and builtin == 255 and optional == 7
+                     and initial["stockImport"] is initial["supplierImport"] is initial["successor"] is False,
+                     "PACKAGING_UNEXPECTED")
+                plan = tuple(initial["sourceOrdinals"])
+                need(reader["plan_ok"](plan) and all(reader["PATHS"][i] not in base_roles for i in plan)
+                     and MISSING_METADATA_PHASE is False and MISSING_METADATA_PERMIT is None
+                     and MISSING_METADATA_OWNERS is None, "PACKAGING_UNEXPECTED")
+                try:
+                    marks = {i: missing_metadata_path_mark(i, plan, reader) for i in plan}
+                    need(not AUDIT_STICKY, "AUDIT")
+                except BaseException:
+                    return missing_metadata_hold("AUDIT" if AUDIT_STICKY else "PREFLIGHT", -1, True, False,
+                                                 builtin, optional), True, False
+                MISSING_METADATA_PERMIT = reader["Permit"](plan)
+                MISSING_METADATA_OWNERS = reader["Owners"](os.open, os.close, os.fstat)
+                identities = frozenset(row[0][:2] for row in base_roles.values())
+                MISSING_METADATA_PHASE = True
+                try:
+                    rows, local = reader["read_fixed"](
+                        plan, lambda ordinal: marks[ordinal], os.pread,
+                        lambda ordinal: reader["file_mark"](os.lstat(reader["PATHS"][ordinal])),
+                        os.get_inheritable, MISSING_METADATA_PERMIT, MISSING_METADATA_OWNERS, identities,
+                    )
+                finally:
+                    if MISSING_METADATA_OWNERS.known is True and MISSING_METADATA_OWNERS.retired is True:
+                        MISSING_METADATA_PHASE = False
+                need(type(local) is dict and type(local.get("knownClose")) is bool, "PACKAGING_UNEXPECTED")
+                if local["knownClose"] is not True:
+                    need(rows is None and MISSING_METADATA_PHASE is True
+                         and MISSING_METADATA_OWNERS.known is False and MISSING_METADATA_OWNERS.retire_attempted is True,
+                         "PACKAGING_UNEXPECTED")
+                    return missing_metadata_hold("CLOSE_UNKNOWN", -1, False, True, builtin, optional), False, False
+                need(MISSING_METADATA_PHASE is False and MISSING_METADATA_OWNERS.known is True
+                     and MISSING_METADATA_OWNERS.retired is True and MISSING_METADATA_OWNERS.retire_attempted is True
+                     and not MISSING_METADATA_OWNERS.slots, "PACKAGING_UNEXPECTED")
+                if AUDIT_STICKY:
+                    return missing_metadata_hold("AUDIT", -1, True, True, builtin, optional), True, False
+                try:
+                    need(all(missing_metadata_path_mark(i, plan, reader) == marks[i] for i in plan), "PACKAGING_UNEXPECTED")
+                    missing_metadata_repeat(stock, base_roles, baseline_modules, baseline_hooks, baseline_cache,
+                                            baseline_signals, names)
+                except BaseException:
+                    # Stock repeat itself may hold uncertain handles. Do not claim close or
+                    # run another check after unknown.
+                    return missing_metadata_hold("AUDIT" if AUDIT_STICKY else "REPEAT", -1, False, True,
+                                                 builtin, optional), False, False
+                if rows is None:
+                    need(set(local) == {"state", "reason", "ordinal", "knownClose"} and local["state"] == "HOLD"
+                         and type(local["reason"]) is str and local["reason"] in reader["REASONS"]
+                         and type(local["ordinal"]) is int and -1 <= local["ordinal"] < 12, "PACKAGING_UNEXPECTED")
+                    return missing_metadata_hold(local["reason"], local["ordinal"], True, True, builtin, optional), True, True
+                need(type(rows) is tuple and len(rows) == len(plan)
+                     and set(local) == {"state", "roles", "openEvents", "knownClose", "namedHeldRepeat", "bytes"}
+                     and local["state"] == "STOCK_MISSING_HELD_SOURCE_ONLY"
+                     and type(local["roles"]) is type(local["openEvents"]) is int
+                     and local["roles"] == local["openEvents"] == len(plan)
+                     and local["knownClose"] is local["namedHeldRepeat"] is True
+                     and type(local["bytes"]) is int
+                     and local["bytes"] == sum(reader["SOURCE_ROWS"][i][2] for i in plan)
+                     and MISSING_METADATA_PERMIT.count == len(plan) and not MISSING_METADATA_PERMIT.bad
+                     and MISSING_METADATA_PERMIT.armed is None and not MISSING_METADATA_PERMIT.hit, "PACKAGING_UNEXPECTED")
+                try:
+                    result = model["project"](base, stock21, stock5, direct32, base_roles,
+                                              names, sys.builtin_module_names, rows, {
+                                                  "baseRepeat": True, "stock5Repeat": True, "registryRepeat": True,
+                                                  "builtinTupleRepeat": True, "protectedParents": True,
+                                                  "sameHeldReadRepeat": True, "knownClose": True,
+                                                  "fdRosterRepeat": True, "auditOk": True,
+                                              })
+                except model["Hold"] as error:
+                    reason, ordinal = missing_metadata_reason(error, model["Hold"])
+                    return missing_metadata_hold(reason, ordinal, True, True, builtin, optional), True, True
+                need(type(result) is dict and result["state"] == "STOCK_MISSING_METADATA_ONLY"
+                     and result["sourceRoles"] == 12 and type(result["sourceClasses"]) is list
+                     and len(result["sourceClasses"]) == 12
+                     and all(type(value) is int and value in (0,1) for value in result["sourceClasses"])
+                     and tuple(i for i, value in enumerate(result["sourceClasses"]) if value) == plan
+                     and result["newHeldCount"] == len(plan) and result["newHeldBytes"] == local["bytes"]
+                     and result["directRequiredQualified"] == 21 and result["directOptionalRegistryAbsent"] == 3
+                     and result["stock21Qualified"] == 16 and result["stock5Matched"] == 5
+                     and all(result[key] is False for key in ("registryGapChanged", "importabilityQualified", "sourceImportReady",
+                             "stockImport", "supplierImport", "supplierExecution", "network", "acquisition", "installation", "successor")),
+                     "PACKAGING_UNEXPECTED")
+                return {"state": "STOCK_MISSING_METADATA_ONLY", "sourceMask": sum(1 << i for i in plan),
+                        "sourceCount": len(plan), "bytes": local["bytes"], "builtinMask": builtin,
+                        "optionalMask": optional, "readerEntered": True, "knownClose": True}, True, True
 
 
             def signal_observation():
@@ -1681,6 +1891,7 @@ jobs:
                 census = prepare_definitions(CENSUS_SOURCE, CENSUS_PIN, "_flitz_fixed_packaging_census")
                 stock21 = prepare_stock21()
                 stock5_reader = prepare_stock5_reader()
+                missing_model, missing_reader = prepare_missing_metadata()
                 stock, base_roles, ca, _tags = stock_main()
                 PACKAGING_STOCK_SEALED = True
                 PHASE = "stock-before"
@@ -1690,6 +1901,7 @@ jobs:
                     # Stock preview already completed exact repeat/close, but the
                     # unchanged qualified pin failed. No reader open or successor.
                     reason = error.args[0] if len(error.args) == 1 and type(error.args[0]) is str else "PACKAGING_UNEXPECTED"
+          FLITZ_PACKAGING_CHILD_09: |2
                     if reason not in BASE_HOLD_REASONS:
                         reason = "PACKAGING_UNEXPECTED"
                     row = {"state": "HOLD", "reason": reason, "ordinal": -1, "knownClose": True}
@@ -1827,6 +2039,16 @@ jobs:
                 need(pair(READER_SOURCE.encode("utf-8")) == READER_PIN and pair(CENSUS_SOURCE.encode("utf-8")) == CENSUS_PIN
                      and pair(STOCK21_SOURCE.encode("utf-8")) == STOCK21_PIN
                      and pair(STOCK5_READER_SOURCE.encode("utf-8")) == STOCK5_READER_PIN, "PACKAGING_SOURCE")
+                PHASE = "missing-metadata"
+                metadata, metadata_close, metadata_repeat = missing_metadata_observation(
+                    missing_model, missing_reader, stock, base_roles, observed, selected, direct,
+                    baseline_modules, baseline_hooks, baseline_cache, baseline_signals,
+                )
+                if metadata is not None:
+                    return finish_receipt({**projected, "state": "SOURCE_IDENTITY_AND_DIRECT32_METADATA_ONLY",
+                                           "sourceIdentityKnownClose": True, "knownClose": metadata_close,
+                                           "stock21": observed, "stock5": selected, "direct32": direct,
+                                           "missingMetadata": metadata}, metadata_repeat, reader_entered)
                 return finish_receipt({**projected, "state": "SOURCE_IDENTITY_AND_DIRECT32_ONLY",
                                        "sourceIdentityKnownClose": True, "stock21": observed, "stock5": selected, "direct32": direct},
                                       True, reader_entered)
@@ -1845,7 +2067,7 @@ jobs:
                         if error.args[0] in REFUSALS | PACKAGING_HOLD_REASONS | BASE_HOLD_REASONS:
                             reason = error.args[0]
                     row = finish_receipt({"state": "HOLD", "reason": reason, "ordinal": PACKAGING_LOCAL_ORDINAL if reason == "PACKAGING_LOCAL" else -1, "knownClose": False},
-                                         False, PHASE in ("reader", "source-repeat", "compare", "stock21", "stock5", "direct32"))
+                                         False, PHASE in ("reader", "source-repeat", "compare", "stock21", "stock5", "direct32", "missing-metadata"))
                 body = json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
                 packaging_local_need(type(body) is str and body.isascii() and len(body) <= 1536, 15)
                 print(PACKAGING_OUTPUT + body, flush=True)
@@ -1876,7 +2098,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (103956, "e56213587345de1f1f096f22e6a9d96984d739e88dee2f7770292b629c9d7dbc")
+            SOURCE_PIN = (139863, "8682e392e64e18fecefd965fd915cdaaee6f05adb2717a3e968c3829bea23fad")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-packaging263-source-[A-Za-z0-9]{8}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2535,6 +2757,87 @@ jobs:
                      and checks[0] == (row["sha256"] == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"))
 
 
+            MISSING_METADATA_EXTENTS = (79129, 19457, 2495, 70130, 8044, 19382, 5902, 1073, 21849, 2584, 11031, 43220)
+            MISSING_METADATA_DIRECT_CLASSES = (4, 4, 11, 11, 1, 4, 0, 2, 1, 2, 2, 0, 0, 2, 1, 0, 4, 11, 2, 1, 2, 4, 4, 4, 2, 0, 2, 0, 4, 2, 2, 2)
+            MISSING_METADATA_STOCK21_CLASSES = ("MISSING", "FROZEN", "SOURCE", "SOURCE", "FROZEN", "SOURCE", "SOURCE", "SOURCE", "SOURCE", "FROZEN", "MISSING", "SOURCE", "FROZEN", "MISSING", "SOURCE", "SOURCE", "MISSING", "BUILTIN", "SOURCE", "MISSING", "SOURCE")
+            MISSING_METADATA_PRE_MODEL = frozenset(("BASE", "STOCK21", "STOCK5", "DIRECT32", "BUILTIN_REPEAT",
+                "BASE_SHAPE", "BASE_ALIAS", "BASE_PYTHON", "BASE_SOURCE_PIN", "UNEXPECTED"))
+            MISSING_METADATA_KNOWN_READER = frozenset(("SHAPE", "PLAN", "PERMIT", "OWNER", "MARK", "READ",
+                "READ_BUDGET", "EOF", "REPEAT", "ALIAS", "TOTAL", "PIN", "UNEXPECTED",
+                "BASE", "STOCK21", "STOCK5", "DIRECT32", "BUILTIN_REPEAT", "BASE_SHAPE", "BASE_ALIAS",
+                "BASE_PYTHON", "BASE_SOURCE_PIN", "RECEIPT", "HELD_COUNT", "HELD_ORDER",
+                "HELD_SHAPE", "HELD_ALIAS", "HELD_PIN", "HELD_BYTES", "BUILTIN_ROLE"))
+
+
+            def missing_metadata_receipt(row, known_close, stock_repeat):
+                need(type(row) is dict and type(row.get("state")) is str
+                     and type(known_close) is bool and type(stock_repeat) is bool)
+                need(type(row.get("knownClose")) is bool and row["knownClose"] is known_close
+                     and type(row.get("readerEntered")) is bool)
+                if row["state"] == "STOCK_MISSING_METADATA_ONLY":
+                    exact(row, {"state", "sourceMask", "sourceCount", "bytes", "builtinMask", "optionalMask",
+                                "readerEntered", "knownClose"})
+                    need(known_close is stock_repeat is row["readerEntered"] is True
+                         and type(row["sourceMask"]) is int and 0 <= row["sourceMask"] < 4096
+                         and type(row["sourceCount"]) is int and row["sourceCount"] == row["sourceMask"].bit_count()
+                         and type(row["bytes"]) is int
+                         and row["bytes"] == sum(extent for i, extent in enumerate(MISSING_METADATA_EXTENTS)
+                                                 if row["sourceMask"] & (1 << i))
+                         and type(row["builtinMask"]) is int and row["builtinMask"] == 255
+                         and type(row["optionalMask"]) is int and row["optionalMask"] == 7)
+                    return
+                exact(row, {"state", "reason", "ordinal", "builtinMask", "optionalMask", "readerEntered", "knownClose"})
+                need(row["state"] == "HOLD" and type(row["reason"]) is str
+                     and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 12)
+                reason, ordinal = row["reason"], row["ordinal"]
+                builtin, optional = row["builtinMask"], row["optionalMask"]
+                if builtin is None or optional is None:
+                    need(builtin is optional is None and row["readerEntered"] is False
+                         and known_close is stock_repeat is True and reason in MISSING_METADATA_PRE_MODEL)
+                    return
+                need(type(builtin) is int and 0 <= builtin <= 255 and type(optional) is int and 0 <= optional <= 7)
+                if row["readerEntered"] is False:
+                    need(known_close is True and ordinal == -1)
+                    if reason == "BUILTIN_ROLE":
+                        need(stock_repeat is True and (builtin != 255 or optional != 7))
+                    else:
+                        need(reason in ("PREFLIGHT", "AUDIT") and builtin == 255 and optional == 7 and stock_repeat is False)
+                    return
+                need(builtin == 255 and optional == 7)
+                if known_close is False:
+                    need(stock_repeat is False and ordinal == -1 and reason in ("CLOSE_UNKNOWN", "REPEAT", "AUDIT"))
+                elif stock_repeat is False:
+                    need(ordinal == -1 and reason == "AUDIT")
+                else:
+                    need(reason in MISSING_METADATA_KNOWN_READER)
+
+
+            def missing_metadata_child_receipt(row, transport):
+                fields = COMMON | {"state", "sourceRoles", "termsRoles", "matched", "bytes", "knownClose",
+                                   "sourceIdentityKnownClose", "distribution", "loaderAuthority", "stock21", "stock5",
+                                   "direct32", "missingMetadata"}
+                exact(row, fields)
+                stock21_receipt(row["stock21"])
+                stock5_receipt(row["stock5"], transport["rc"])
+                direct32_receipt(row["direct32"])
+                need(row["state"] == "SOURCE_IDENTITY_AND_DIRECT32_METADATA_ONLY"
+                     and row["stock21"]["state"] == "HOLD" and row["stock21"]["qualified"] == 16
+                     and row["stock21"]["classes"] == list(MISSING_METADATA_STOCK21_CLASSES)
+                     and row["stock5"]["state"] == "STOCK5_SOURCE_IDENTITY_ONLY"
+                     and row["stock5"]["classes"] == ["MATCH"] * 5 and row["stock5"]["knownClose"] is True
+                     and row["direct32"]["state"] == "HOLD" and row["direct32"]["requiredQualified"] == 21
+                     and row["direct32"]["optionalRegistryAbsent"] == 3
+                     and row["direct32"]["classes"] == list(MISSING_METADATA_DIRECT_CLASSES)
+                     and row["sourceIdentityKnownClose"] is row["readerEntered"] is True
+                     and transport["rc"] == 78
+                     and all(type(row[key]) is int and row[key] == expected for key, expected in {
+                         "sourceRoles": 13, "termsRoles": 3, "matched": 16, "bytes": 247230,
+                     }.items())
+                     and type(row["distribution"]) is str and row["distribution"] == "UNASSESSED"
+                     and type(row["loaderAuthority"]) is str and row["loaderAuthority"] == "UNASSESSED")
+                missing_metadata_receipt(row["missingMetadata"], row["knownClose"], row["stockRepeat"])
+
+
             def child_receipt(stdout, stderr, transport):
                 need(type(stdout) is bytes and type(stderr) is bytes and type(transport) is dict)
                 exact(transport, {"created", "retired", "dualEOF", "inputComplete", "knownClose",
@@ -2557,7 +2860,9 @@ jobs:
                 need(all(row.get(key) is False for key in ("network", "supplierImport", "supplierExecution",
                                                           "acquisition", "installation", "successor")))
                 need(type(row.get("stockRepeat")) is bool and type(row.get("readerEntered")) is bool)
-                if row["state"] in ("SOURCE_IDENTITY_AND_STOCK5_ONLY", "SOURCE_IDENTITY_AND_DIRECT32_ONLY"):
+                if row["state"] == "SOURCE_IDENTITY_AND_DIRECT32_METADATA_ONLY":
+                    missing_metadata_child_receipt(row, transport)
+                elif row["state"] in ("SOURCE_IDENTITY_AND_STOCK5_ONLY", "SOURCE_IDENTITY_AND_DIRECT32_ONLY"):
                     direct = row["state"] == "SOURCE_IDENTITY_AND_DIRECT32_ONLY"
                     fields = COMMON | {"state", "sourceRoles", "termsRoles", "matched", "bytes", "knownClose",
                                        "sourceIdentityKnownClose", "distribution", "loaderAuthority", "stock21", "stock5"}
@@ -2612,6 +2917,7 @@ jobs:
                         return
                     if event == "subprocess.Popen":
                         need(PARENT_DIRECT_ALLOWED and PARENT_DIRECT_COUNT == 0 and len(PARENT_PIPE_AUDITS) == 3 and len(args) == 4)
+          FLITZ_PACKAGING_PARENT_02: |2
                         executable, argv, cwd, env = args
                         need(type(executable) is str and executable == str(PYTHON)
                              and type(argv) is list and all(type(value) is str for value in argv)
@@ -2719,7 +3025,6 @@ jobs:
                 child_repeat = projection is not None and projection["stockRepeat"] is True
                 row = {
                     "state": "HOLD",
-          FLITZ_PACKAGING_PARENT_02: |2
                     "phase": phase, "sourceRepeat": source_repeat, "stockRepeat": stock_repeat,
                     "knownClose": parent_close and child_close, "parentKnownClose": parent_close,
                     "childKnownClose": child_close, "childStockRepeat": child_repeat,
@@ -2753,7 +3058,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 33d2fa0345db20079fc3fc9842b86cc65fe09a6a &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2797,23 +3102,26 @@ jobs:
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
 
-          readonly FLITZ_PACKAGING_CHILD_00 FLITZ_PACKAGING_CHILD_01 FLITZ_PACKAGING_CHILD_02 FLITZ_PACKAGING_CHILD_03 FLITZ_PACKAGING_CHILD_04 FLITZ_PACKAGING_CHILD_05 FLITZ_PACKAGING_CHILD_06 FLITZ_PACKAGING_PARENT_00 FLITZ_PACKAGING_PARENT_01 FLITZ_PACKAGING_PARENT_02
-          child="$FLITZ_PACKAGING_CHILD_00$FLITZ_PACKAGING_CHILD_01$FLITZ_PACKAGING_CHILD_02$FLITZ_PACKAGING_CHILD_03$FLITZ_PACKAGING_CHILD_04$FLITZ_PACKAGING_CHILD_05$FLITZ_PACKAGING_CHILD_06"
+          readonly FLITZ_PACKAGING_CHILD_00 FLITZ_PACKAGING_CHILD_01 FLITZ_PACKAGING_CHILD_02 FLITZ_PACKAGING_CHILD_03 FLITZ_PACKAGING_CHILD_04 FLITZ_PACKAGING_CHILD_05 FLITZ_PACKAGING_CHILD_06 FLITZ_PACKAGING_CHILD_07 FLITZ_PACKAGING_CHILD_08 FLITZ_PACKAGING_CHILD_09 FLITZ_PACKAGING_PARENT_00 FLITZ_PACKAGING_PARENT_01 FLITZ_PACKAGING_PARENT_02
+          child="$FLITZ_PACKAGING_CHILD_00$FLITZ_PACKAGING_CHILD_01$FLITZ_PACKAGING_CHILD_02$FLITZ_PACKAGING_CHILD_03$FLITZ_PACKAGING_CHILD_04$FLITZ_PACKAGING_CHILD_05$FLITZ_PACKAGING_CHILD_06$FLITZ_PACKAGING_CHILD_07$FLITZ_PACKAGING_CHILD_08$FLITZ_PACKAGING_CHILD_09"
           parent="$FLITZ_PACKAGING_PARENT_00$FLITZ_PACKAGING_PARENT_01$FLITZ_PACKAGING_PARENT_02"
           readonly child parent
           source_digests(){
           piece_digest "$FLITZ_PACKAGING_CHILD_00" 17997 c20c653d5e0f0ee61e2750f532649d043506106311eb90c243f2d27a68d7cc0e
-          piece_digest "$FLITZ_PACKAGING_CHILD_01" 15852 e8eb90043ab07e2c73c5b2609ec9dbb6de08e649bff50c3763e2a1eb7dc1196b
+          piece_digest "$FLITZ_PACKAGING_CHILD_01" 16138 cc985cf8f4774af983c92fd132b2d3815f538517c5278fe2d986c6640f04ea34
           piece_digest "$FLITZ_PACKAGING_CHILD_02" 13125 f47579ba4ac97ff0d8ff97439ce6bc150239e3fcdc7001bfeed138bc0c9723df
           piece_digest "$FLITZ_PACKAGING_CHILD_03" 8944 bf0fed9c373ff05f41961adf266ff32b7875eca99fa1191caf0e5603c2dbc240
           piece_digest "$FLITZ_PACKAGING_CHILD_04" 15687 392f673f3bb6f56682b082755c0bf090474539b5d603cd77caf82023fff7f95f
-          piece_digest "$FLITZ_PACKAGING_CHILD_05" 17965 cab692b8d4294209b8ab92245f8c0dfb4b6041eae9bb3d673852f9f6a93081f5
-          piece_digest "$FLITZ_PACKAGING_CHILD_06" 14386 fe2a618c661feae22e9f09b1388093361f186e33153a1ab12ef98ea61b441691
-          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17953 2fba1d0ff8ea6d0eb1655a553b2ad85f7c323f0069a9705cb941a46469d2b10f
-          piece_digest "$FLITZ_PACKAGING_PARENT_01" 17929 1aee471c3f5aa565d82c35b91df023ec94f0f015bd3fc19d165f318c5cad4e2c
-          piece_digest "$FLITZ_PACKAGING_PARENT_02" 882 58a03feced508ecdab601b238bcc726e1604f2cd68b47e00ca9a7a7275c6adcf
-          piece_digest "$child" 103956 e56213587345de1f1f096f22e6a9d96984d739e88dee2f7770292b629c9d7dbc
-          piece_digest "$parent" 36764 83316ddfde0dea14ccd19b12d91fbf5c1c56228fe2241865c143a99b50fe0128
+          piece_digest "$FLITZ_PACKAGING_CHILD_05" 10682 bc800a3d1cab9e6ecc69147692a8a9707b672cf2f97a806804d0d1ed58851716
+          piece_digest "$FLITZ_PACKAGING_CHILD_06" 11045 6d5472e46b4c5db21543347ea8bc951b72b7517f988cf2d8d6706bdbeaa17cfd
+          piece_digest "$FLITZ_PACKAGING_CHILD_07" 17934 cd3e321c30f9960ea54c1880b58670c35a9faf7b32479542797668565955a412
+          piece_digest "$FLITZ_PACKAGING_CHILD_08" 17994 af4bd9eb8a3076b84166f97d629afb18d4a27dbf16ee17b3374f7f6a8e1d491c
+          piece_digest "$FLITZ_PACKAGING_CHILD_09" 10317 b1bdfeaf38690364190aabe783fb28fdb91b4c82102364fffe4610a2ef656bfe
+          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17953 92455ed69de34d478605dd129c65d0965aef1ae006dcda109c1be8f352a2afb4
+          piece_digest "$FLITZ_PACKAGING_PARENT_01" 17973 c3b5407dfdcf841c756ce89220b96ca8527200964a4af2bd9cfa59865a0044dc
+          piece_digest "$FLITZ_PACKAGING_PARENT_02" 6259 41485179ee9825fda47c08d873a8aa86e6f4f7cc4280a2967b6c867e8047cc51
+          piece_digest "$child" 139863 8682e392e64e18fecefd965fd915cdaaee6f05adb2717a3e968c3829bea23fad
+          piece_digest "$parent" 42185 de1a06fdc3100527b59fbe95e7d055a3339a87fe44ca894b1e4ffe5e612831ed
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2939,9 +3247,9 @@ jobs:
           local owner mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r owner mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 103956 ]] || hold private-source
+          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 139863 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == e56213587345de1f1f096f22e6a9d96984d739e88dee2f7770292b629c9d7dbc ]] || hold private-source
+          [[ "$digest" == 8682e392e64e18fecefd965fd915cdaaee6f05adb2717a3e968c3829bea23fad ]] || hold private-source
           }
           stage_source
           rc=0
