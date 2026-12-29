@@ -39,6 +39,7 @@ jobs:
       FLITZ_EXPECTED_HEAD: "${{ github.event_name == 'workflow_dispatch' && inputs.expected_head || '' }}"
     steps:
       - name: Admit exact public main event and protected stock profile
+        id: admit_store_source
         shell: bash
         run: |
           set -euo pipefail
@@ -71,6 +72,7 @@ jobs:
           printf '%s\n' 'FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=ADMITTED_PROVIDER_METADATA source=UNASSESSED scanner=NO package=NO upload=NO'
 
       - name: Check out exact current revision and at most its immediate parent
+        id: checkout_store_source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: "${{ github.sha }}"
@@ -80,6 +82,7 @@ jobs:
           submodules: false
 
       - name: Observe fixed source-only preflight privately
+        id: observe_store_source
         shell: bash
         run: |
           set -euo pipefail
@@ -476,4 +479,318 @@ jobs:
           print(payload,flush=True)
           print("FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=OBSERVED_SOURCE_ONLY tests=126 shipping=SOURCE_RELATION_ONLY release=HOLD nativeCommands="+str(result["nativeCommands"])+
                 " graph=UNASSESSED scanner=NO package=NO upload=NO",flush=True)
+          PY
+
+      - name: Observe fixed reviewed checkout line endings after source refusal
+        if: >-
+          ${{ always() && steps.admit_store_source.outcome == 'success' &&
+              steps.checkout_store_source.outcome == 'success' &&
+              steps.observe_store_source.outcome == 'failure' &&
+              github.repository == 'strmt7/FlitzZip' && github.event_name == 'push' &&
+              github.ref == 'refs/heads/main' && github.run_attempt == 1 &&
+              github.event.before == '05012dc9176f17ea3104ba20b82ac8b655fad9ee' &&
+              github.event.after == github.sha && !github.event.deleted && !github.event.forced }}
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REPOSITORY_OWNER="$GITHUB_REPOSITORY_OWNER" \
+            GITHUB_REF="$GITHUB_REF" GITHUB_REF_TYPE="$GITHUB_REF_TYPE" GITHUB_SERVER_URL="$GITHUB_SERVER_URL" \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" \
+            ImageVersion="$ImageVersion" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+            RUNNER_TRACKING_ID="$RUNNER_TRACKING_ID" /usr/bin/python3.12 -I -S -B -u - <<'PY'
+          # Original refusal-only read-only checkout diagnostic; never shipping authority.
+          import errno
+          import fcntl
+          import hashlib
+          import json
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+          import time
+          
+          PROFILE = (
+              (".gitattributes", "100644", [9777,"f8162949ae475710bcd5e3d2df0ab8e38bf078431d892aed790ba695e00cd41f","e94cc4bf48d2e3bd6fc965c02295a3b6255ddae4","63f8a16af3b8eb43bb39f6ccaa78e48d99c2576e9a3030b29191d428ec639713"], [9979,"ba4fa75324a5d05d108926dca964035344acf70e4fa98c93854b2a4707a2d128","5401aaaa5d5bb7ed607b0a33edc47459d4b97c8f","1b50928b6ab09ae39c1cb9dc611f297ea4d5189f32cba3d2ae5c201f67ba1868"]),
+              ("LICENSE", "100644", [2413,"dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2","129ec85614fa8c7303afb4bf4cd14c599a160091","99997b40fdb0003cc77f75994e3e4c199ff9a35e37bc7c13a573d8b93f7ebdda"], [2460,"0755fbd5d2dd008f2931d4309e1eecb876c0bfc15a4c21c391d8f5034f170cdb","cd1175c4716f6cf3ebf2c36ada73789dac95e1ce","7c2ffc6e7a9ac106ed1349549e1f67927384f47b46717aeb807f3de3f6a87141"]),
+              ("LICENSES/AGPL-3.0-historical-root.txt", "100644", [34495,"30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237","7d84c29129c775713b228afaeba677cba5becfd1","73e9aa1c4882c0a73660b574e019c00eaaeaa1876506e5d95136fe2d3554aee5"], [35156,"3b14013224291d911b00b5ba3d9b9b8097780c8009e42961d5efd551d4d89c1b","95eea60ae28746598804c8c08164099db16cde2b","ec09c988870a68e58a64e62c562ec1aa49e26806c781c8afe4fb37192ad29228"]),
+              ("LICENSES/AGPL-3.0.txt", "100644", [34523,"8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef","0ad25db4bd1d86c452db3f9602ccdbe172438f52","f411c2535762f7fd99c56d45b0942ddc78395144f5f47ea9ddd78814093fb966"], [35184,"6f1e622c82a380075843bb084a7ec3b1f1d12a4a02526d75e78b0924a860aa75","ada1a8176b23b97e70d89300c3f06c3c471bec2c","e252da4973c137f0835dc1ee0810e7c14cffbd4e477bb0fe308cf17e4767f1f7"]),
+              ("LICENSES/Flitz-Noncommercial-1.0.txt", "100644", [5540,"e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722","7dafd828d1f94866e424e72f33587d9e8c20cb66","243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a"], [5572,"f7ebdf1128738af97e02c5e78a1361660606a3cff6acd5057d74c52d6f70f1b3","8741398eb6dac54d7dff89687b15aac82a6bae2b","99f75bec836c69e5e8ee453674bde4b238da2c672c241c44c0e66ea6bb8481c5"]),
+              ("LICENSING.md", "100644", [232023,"649733eb197d2df00e21530f230bd239493a4d1184958b9f1180ffbc76ddced5","b64c5b8412a1444cb67a736fb0c0d3e0fca2ddc5","5a0c35146280fd0b3c72cd9e65e251510bbc86f3979e398d7e310040cd252dbd"], [234319,"0a7d08cce11476de41850ffa21f92061d57b20b1c9672c1485e5b0f10b7dba11","0a8f8425de796a6f9ad9eff5a3b158515850732c","bba45fb220a1cfe55be0d4bb8edb88fa00f441add0aae26fe0edf5d6c092eb9e"]),
+              ("clean_product/CMakeLists.txt", "100644", [5179,"f12a0999c8b2129234395265881a22821e6a28f7def434e97f3ec6b8fa104139","16b8ec3261b4e8a1011eafa48e5ea6c67b926d98","fb9578de54bca74f154ded8241fea40b1fb52918ed49430f46070883a85d280f"], [5285,"a55ba74df5e2a6c1b5099ed85080790089c6547b940c1e6a86425108ffd59192","79d38608418a66b91bc04c959caf27198e014df1","40f1a5fffc6a6fad5e831ee8e6c28593bafbf7c96b9533b39b1f9b0703b8ace6"]),
+              ("clean_product/flzip_raw_core.cpp", "100644", [5691,"75d6cca6777df646063ff74ce5dc1896236798827db46c2c520bf037aa1191dd","aa592ac9b97c87a14cbfbaadf320754e9e5e3f1f","5a60824a13424622ebdc16926cee29391b63486287507054da5e768b6461e8b2"], [5848,"8a910a4c0ef4f81eebeafdb7368b14ef3e5a8d555bbd443cc66dc6455181baec","89e7c9f94cafc7a612e5f45cea2e0b7abec43bc6","d21be3cdc94333ce1251e6f9f21221cacc58d611439331fd4cf9fdbfc4eb204e"]),
+              ("clean_product/flzip_raw_core.hpp", "100644", [1251,"92bb57438f81040e003359f8645c2451e0b4038f2b9c6d63ea17ad18bf547710","a6ce34a8f29921b6e1506dec00dd4b3f35176100","8ed944dddd4124338db37c7f271c1eadbc904ba9ad0ee86b737b256242e2b039"], [1291,"b561647d6a956d03b37f43bcd9f2ab3a059e0ea44a00e1885773c626991d0b4f","cb2442ffd073acb217390c42448b44f49d03c68f","3b1ca5fb2846cdccc183656d921b04edb71e5a1f60f6314f9be02062e24ec27c"]),
+              ("clean_product/flzip_raw_extract.cpp", "100644", [2073,"249f7a95501837711020050d5a8b84667e6a9bdea6c6794b56c78f3a246d8841","7c60cf238a931f375cde5dd718f8844e93f942fc","b566572ee2c6b6900d9ddf3cff43f81b0ac6c0d2907e43bd417e657cf538ce3a"], [2116,"ec07f48142ed78b45062441ffe2e898c799b387be8802e2fa925f4d01b87d3fb","a750c3088dfb5d4cd2d7b53f05a27a7f11028f13","cb5f4f6dee917ab7e2cfee0752e7d035879b7cade50b1fb80566ea8a6fc1560d"]),
+              ("clean_product/flzip_raw_extract.hpp", "100644", [6808,"9d9e00410aaea326a14f17b4216883da87ea42c3d351d6d595b66555c4b9fe22","339a23e509d300ebdc9db33aa27b67ca930ac720","aea6fc9e910b9e54a8971eabd47f3e5102a0000dc81468654b69c5aa82b96fa4"], [7006,"8b32b0c44a861c2a450a467332530c65035fdab03520dada2f8da7a9ac69b27c","5f50f43b2767c647f662bfa65a12c4176b4db410","39a447bfe6c4345a2ba2214364599dcdc6d187142561b4142bf0b8e7bf5f0fdf"]),
+              ("clean_product/flzip_raw_extract_controller.hpp", "100644", [16608,"390c6b427771116163eba67d14eae21a7d7a9c45d395661e427610bb7ad8a872","61216f65ee364e382a14af51b48adc7575fa5a81","4fd7275713e1c882c05851d5de602b2dc0cc3ee58c45d534e57b87ef52cbba40"], [17015,"73f34e9179b4f32a0151ad11761b6e213d7f96efe0035f28f566818c4f45c8a4","2faf37f75fc1f4b9ad7feb00e0397fa6c4ceb0da","cfc4e5e9de2728bb4beab2ee5d49775b26bb821d3d95d9106826f706288d3e99"]),
+              ("clean_product/flzip_raw_multi.cpp", "100644", [15362,"3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1","246d2652aab1e5f1a209ce678f647595d4a6f3e8","9d557de3b6bf542e33844526a5610e513a2976e7a23a1875ff621774e0d7633c"], [15741,"23dfa2979e4d9e0b3f4f6e07655ca1968614e778ec23d0cc4b1d2dd70c86f0f6","bed66e4ee26ea7f1b36617c1cb08a655a005a0a4","fd9da8436b1d16372ec1c086026acb19fe77e052191ba0606fa6bf11b576b4b8"]),
+              ("clean_product/flzip_raw_multi.hpp", "100644", [2451,"60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847","a084e48f5dace8510504e98f32ebc8ebde205bac","3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7"], [2534,"a997f01123428292dc0aab9be93982e02ebb86d3e7200a7eff4c9857dedc0139","27bd4468c96c5506a0ed06ac9de7fbd83ceaada6","bd67f27d701f0ee433fe1dcc1c71e6cf08091acec62f9d9ceb7d8d20ec348ba1"]),
+              ("clean_product_create/CMakeLists.txt", "100644", [4191,"8db099353f6c68b4d5be2d073930b72c4bbedfed284e5b1dc9827fe2fea99f42","39bd6beacc4ab1cdb8d520e5d2a3173029ea8361","2b2bd5be3eadaa19010184f976821b35804588ecf30e114c9cd922e6ef97bd08"], [4271,"f7e88776228ee3db8cdf5798d6f5ac594a4d18e1cb5f51852483e91dd0f460ff","c4ce7b83ac79a2004f7db1b9ff2f339434523c89","29d73842eb0620971c3e944104c2c9d4e9185246d32e3a3225776d37daa8c7ea"]),
+              ("clean_product_create/flzip_raw_create.cpp", "100644", [2195,"f758e1873c906c23d2cfef1180876f7e90e9a60ad3cde0bb3fc6eccf0e1d91cd","44b6a647e5f5d4cb1dc066c627769e2180c5c91e","a92ec03b0d352131e691536b107584e678d7c0704ab2d5fd2baed6f53d27f567"], [2236,"d22020344c36357fabb059f21e36bb4ed5cb6805921faf7f88ecd6f48f5647b2","43947536e3af442b0fb1a8592bb25f2f6f1261cb","5c49add8a71d7a011dd8462481cf56fe1ee4bc1533999cc8103170da646e0912"]),
+              ("clean_product_create/flzip_raw_create.hpp", "100644", [8078,"11ad06eda9417c64e32fd64509d517d0d040e0d648f67e494786f224cf1586f3","017421fae232ea366bf83e86622f02f91c54fdae","9e986a0106e4729d9f06e8ffffadce984f6bb0217ca93e7c9feab489a96048bc"], [8305,"b3c9bcd074be83592d7547e4c09fb7a0b1753bf9557853008caceaa5cb13d0e0","3cd8b4d19396157963a0bd2b2b651c1f2956e110","349c156d2f8f806c746177598e15384aee5ad2789c01e576b60190c87510bd49"]),
+              ("clean_product_create/flzip_raw_create_controller.hpp", "100644", [20703,"951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8","d64deca6bf7e5a16d276f685e268c0e352ca177e","3b2c00088031930b3bd3891f98573ac2fb85b532f79bcf1141d2bef49e2e050e"], [21187,"c73afeef59dae16d97b5dece73419eaf2df642729b60f06c7f0afcf56b25232a","6b3cfe3b9c6f4a6f6a33836c1ba3b4aa74cd900f","110bc453a9ee9d5bc74a0f2769a4571ba381f6bebf9d3dd9e407a3b003076f9d"]),
+              ("docs/third-party.md", "100644", [16215,"f2420942b666e9db73ce526b377817ed3f4efa7565e42a01c288176d97d79494","479104c3e7ee84fcd0c90897d84d5da4af0d683b","91d05415151a9d63b9027952aeafc2489153a2f48a793214939969ad216de0c5"], [16510,"5e87eba252df069801483e0fb4fb1ad2429b2bf725cf9e50c44b40e60c1de8da","4c80562e2976f4a7a69884c60c1ed206abf60c4d","26de0ae68818dd567d63e8a571387fd96a26d09e407a8cdbf156595ab464a782"]),
+              ("resources/licenses/license-notices.json", "100644", [2175,"e781cd4afc470dc762c6db22b99d2299e49944c1bd5cd2a712cf472f53e3de4b","56e729eefdc2e525fdcbc615154f66e520bfc6a2","bd42ce9a87f0db125e8c2086f8959305fea1fb399a66a6cf668c68fcdffc72f0"], [2264,"be770750786f161cb08d4b7f8ac5ca2c2b65e81c3cb01d2db6f931c7da1d0d8e","4ef770b2888be0acc5c5751a419775bc4635e038","b07f6b232772ee3fc467f019a929a2fb24d93a452b4687716222269e338b5aba"]),
+              ("resources/licenses/store-candidate-license-notices.json", "100644", [1646,"d177dabd48d5bc2c8bc23aaf778f3f5ff06361732962508a73c2aa74323ad443","fe6863086470c772f93a50f602f6fee2d5a86f6c","f47670efa28f570c7809e27f55c7435021a859997bfad550a63bf334053b65f6"], [1715,"258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf","87cd4e8cf78b3411e4fb40617cf74e9f864b6fef","b71ed54d633c6244d3ba9f5c904a139fe8f639167603161da1467a9cc4553de7"]),
+              ("resources/store/original-store-candidate-payload-plan.json", "100644", [3477,"48c09034a999ceb5fad0ea4967019a2c29320a5e87b6e5bdf43e47496e3ca57e","0f025643f449b2f3994930a32009fbf993c4fff2","8ab44e5845fbbd59f77c28bc26e8ca3bc6273fb77080a37075db1697ae4296f3"], [3599,"e788613b48afe9a0bc0f29ab69015f7fd50572f191d514fef62fe27a7564b734","3d3511dc9f34d9abd5859aa8f6cc55683356c323","ba2d7e26bc8a0ebc7de7c65192022b2f75a564e60f132fdc45ac6d1b2dc0698c"]),
+              ("resources/store/original-store-classic-candidate-payload-plan.json", "100644", [4278,"add30d39faf28eca15e77fbdf174f217a2d5d0cb9cfd4fe87137b51f33ed287f","a70240f42a6c1dc4d2935565cde8104f74cad41a","1f9831f6cdf8017a8d43fde1325a71f36af95539f9d4b77874f1923461596620"], [4429,"7f523231be0041a0f23533e07c2f0bcec7cf5bb2b503a3af15553216c5fd4660","291c402c626018c45bdbdd699511f60c59270e69","a121487fdd9397c780301887278fde6621176668addc6add66a7427c9bc38385"]),
+              ("tools/ci/flitz_license_provenance.py", "100644", [25352,"37fb8c8e299e232d490df8adaaf0d679ac346088f4e73f4286426eafcba70377","b333af2bdb6a4f6207a1e821aaaff9a8bb1adf02","e7e32ed1be21159e0854fa18739209c0ce74d1164342206ab7402159ad71d4bc"], [26074,"c67a9685525c3d18fc47a860bcc4c3b29ab839007d0659462fe9ca26b214dc4f","15d028783b0325c7d1dc4a0fcf71d8ea112b05aa","fb83a33e7ae04445bf9a58f61ca23a3f467d4b08ef330ae1ea927a26a15f04c8"]),
+          )
+          PARENT = "05012dc9176f17ea3104ba20b82ac8b655fad9ee"
+          PY = pathlib.Path("/usr/bin/python3.12")
+          PY_EXTENT = 8020928
+          PY_SHA = "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+          WORKSPACE = pathlib.Path("/home/runner/work/FlitzZip/FlitzZip")
+          TEMP = pathlib.Path("/home/runner/work/_temp")
+          STOCK = ["/usr/lib/python312.zip", "/usr/lib/python3.12", "/usr/lib/python3.12/lib-dynload"]
+          ROLE_CAP = 2 * 1024**2
+          ROSTER_CAP = 8 * 1024**2
+          LIMIT = 60.0
+          started = time.monotonic()
+          phase = "HOST"
+          ordinal = 0
+          owner = {"fd": None, "pending": False, "closed": 0}
+          identities = set()
+          classes = []
+          total = 0
+          sticky = False
+          audit_count = 0
+          allowed = set()
+          
+          class Hold(Exception):
+              pass
+          
+          def need(good, reason):
+              if not good:
+                  raise Hold(reason)
+          
+          def within():
+              need(time.monotonic() - started < LIMIT, "DEADLINE")
+          
+          def pin(raw):
+              framed = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+              return [len(raw), hashlib.sha256(raw).hexdigest(),
+                      hashlib.sha1(framed, usedforsecurity=False).hexdigest(),
+                      hashlib.sha256(framed).hexdigest()]
+          
+          def classify(raw, lf, crlf):
+              actual = pin(raw)
+              if actual == lf:
+                  return "LF"
+              if actual == crlf:
+                  return "CRLF"
+              return "OTHER"
+          
+          def pure():
+              base = b"a\nb\n"
+              crlf = b"a\r\nb\r\n"
+              lf_pin, crlf_pin = pin(base), pin(crlf)
+              for raw, expected in ((base, "LF"), (crlf, "CRLF"), (b"a\nc\n", "OTHER"),
+                                    (b"a\r\nb\n", "OTHER"), (b"a\rb\n", "OTHER"),
+                                    (b"a\nb\n\n", "OTHER"), (b"", "OTHER")):
+                  need(classify(raw, lf_pin, crlf_pin) == expected, "PURE")
+              same = b"same-no-newline"
+              need(classify(same, pin(same), pin(same)) == "LF", "PURE")
+          
+          def audit(event, args):
+              global sticky, audit_count
+              if event == "flitz.store.checkout.diag":
+                  if audit_count != 0 or args != ("fixed-public-role24",):
+                      sticky = True
+                      raise Hold("AUDIT")
+                  audit_count = 1
+                  return
+              deny = event.startswith(("socket.", "ctypes.", "subprocess.")) or event in {
+                  "os.chdir", "os.chmod", "os.chown", "os.exec", "os.fork", "os.forkpty", "os.kill",
+                  "os.killpg", "os.link", "os.mkdir", "os.posix_spawn", "os.remove", "os.rename",
+                  "os.rmdir", "os.symlink", "os.system", "os.truncate", "os.utime", "os.setxattr",
+                  "os.removexattr", "shutil.copyfile", "shutil.copymode", "shutil.copystat",
+                  "shutil.rmtree", "tempfile.mkstemp", "tempfile.mkdtemp",
+              }
+              if event == "open":
+                  if len(args) != 3:
+                      deny = True
+                  else:
+                      path, mode, flags = args
+                      permitted = os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+                      deny = (type(path) is not str or path not in allowed or
+                              type(flags) is not int or (flags & ~permitted) != 0 or
+                              (type(mode) is str and any(c in mode for c in "wax+")))
+              if event == "fcntl.fcntl":
+                  deny = len(args) != 3 or args[1] != fcntl.F_GETFD
+              if deny:
+                  sticky = True
+                  raise Hold("AUDIT")
+          
+          def mark(s):
+              return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink,
+                      s.st_size, s.st_ctime_ns, s.st_mtime_ns)
+          
+          def chain(path):
+              need(path.is_absolute() and ".." not in path.parts, "PATH")
+              result = []
+              for p in reversed(path.parents):
+                  m = p.lstat()
+                  need(stat.S_ISDIR(m.st_mode) and not stat.S_ISLNK(m.st_mode), "CHAIN")
+                  result.append(mark(m))
+              need(not path.is_symlink() and path.resolve(strict=True) == path, "PATH")
+              return tuple(result)
+          
+          def exact(fd, extent):
+              data = bytearray()
+              while len(data) < extent:
+                  within()
+                  part = os.pread(fd, min(65536, extent - len(data)), len(data))
+                  need(0 < len(part) <= extent - len(data), "BODY_READ")
+                  data.extend(part)
+              need(os.pread(fd, 1, extent) == b"", "BODY_EOF")
+              return bytes(data)
+          
+          def read_held(path, cap, stock=False):
+              within()
+              need(owner["fd"] is None and not owner["pending"] and str(path) in allowed, "OWNER")
+              ancestors = chain(path)
+              a = path.lstat()
+              m = mark(a)
+              need(stat.S_ISREG(a.st_mode) and a.st_nlink == 1 and not stat.S_ISLNK(a.st_mode), "MODE")
+              if stock:
+                  need(a.st_uid == a.st_gid == 0 and not a.st_mode & 0o7022 and not os.access(path, os.W_OK),
+                       "STOCK_MODE")
+                  for p in path.parents:
+                      q = p.lstat()
+                      need(q.st_uid == q.st_gid == 0 and not q.st_mode & 0o7022 and not os.access(p, os.W_OK),
+                           "STOCK_MODE")
+              else:
+                  need(a.st_uid == os.geteuid() and not a.st_mode & 0o133, "MODE")
+              need(0 <= a.st_size <= cap, "EXTENT")
+              need(m[:2] not in identities, "ALIAS")
+              owner["pending"] = True
+              owner["fd"] = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+              fd = owner["fd"]
+              need(type(fd) is int and fd >= 3 and mark(os.fstat(fd)) == m == mark(path.lstat()), "OPEN")
+              owner["pending"] = False
+              identities.add(m[:2])
+              raw = exact(fd, a.st_size)
+              need(mark(os.fstat(fd)) == m == mark(path.lstat()) and chain(path) == ancestors, "REPEAT")
+              need(exact(fd, a.st_size) == raw and mark(os.fstat(fd)) == m == mark(path.lstat())
+                   and chain(path) == ancestors, "REPEAT")
+              owner["pending"] = True
+              os.close(fd)
+              try:
+                  fcntl.fcntl(fd, fcntl.F_GETFD)
+              except OSError as error:
+                  need(error.errno == errno.EBADF, "CLOSE")
+              else:
+                  raise Hold("CLOSE")
+              owner["fd"] = None
+              owner["pending"] = False
+              owner["closed"] += 1
+              need(mark(path.lstat()) == m and chain(path) == ancestors, "POST")
+              within()
+              return raw
+          
+          def unique(pairs):
+              value = {}
+              for key, entry in pairs:
+                  need(key not in value, "EVENT")
+                  value[key] = entry
+              return value
+          
+          def nonfinite(_value):
+              raise Hold("EVENT")
+          
+          def run():
+              global phase, ordinal, total
+              env = os.environ
+              head = env.get("GITHUB_SHA", "")
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize == 0
+                   and sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 12, 3)
+                   and sys.platform == "linux" and os.uname().machine == "x86_64"
+                   and sys.executable == str(PY) and pathlib.Path("/proc/self/exe").resolve(strict=True) == PY
+                   and os.getuid() == os.geteuid() > 0 and os.getgid() == os.getegid() > 0 and sys.path == STOCK,
+                   "HOST")
+              need(env.get("GITHUB_REPOSITORY") == "strmt7/FlitzZip" and env.get("GITHUB_REPOSITORY_OWNER") == "strmt7"
+                   and env.get("GITHUB_REF") == "refs/heads/main" and env.get("GITHUB_REF_TYPE") == "branch"
+                   and env.get("GITHUB_SERVER_URL") == "https://github.com" and env.get("GITHUB_EVENT_NAME") == "push"
+                   and env.get("GITHUB_RUN_ATTEMPT") == "1" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                   and env.get("RUNNER_OS") == "Linux" and env.get("RUNNER_ARCH") == "X64"
+                   and env.get("ImageVersion") == "20261129.29.1" and env.get("GITHUB_WORKFLOW_SHA") == head
+                   and env.get("GITHUB_WORKFLOW_REF") == "strmt7/FlitzZip/.github/workflows/flitz-store-preflight.yml@refs/heads/main"
+                   and re.fullmatch(r"[0-9a-f]{40}", head) is not None and head != "0" * 40 and head != PARENT
+                   and re.fullmatch(r"[1-9][0-9]{0,31}", env.get("GITHUB_RUN_ID", "")) is not None
+                   and env.get("GITHUB_WORKSPACE") == str(WORKSPACE) and env.get("RUNNER_TEMP") == str(TEMP), "EVENT")
+              event = pathlib.Path(env.get("GITHUB_EVENT_PATH", ""))
+              git_head = WORKSPACE / ".git" / "HEAD"
+              need(event.is_absolute() and event.is_relative_to(TEMP) and ".." not in event.parts, "EVENT")
+              names = tuple(row[0] for row in PROFILE)
+              need(len(names) == 24 and names == tuple(sorted(set(names))) and
+                   sum(row[2][0] for row in PROFILE) == 462504, "PROFILE")
+              for path, mode, lf, crlf in PROFILE:
+                  need(mode == "100644" and path and not path.startswith("/") and all(q and q not in (".", "..") for q in path.split("/"))
+                       and type(lf) is list and type(crlf) is list and len(lf) == len(crlf) == 4
+                       and 0 < lf[0] <= crlf[0] <= ROLE_CAP, "PROFILE")
+                  for row in (lf, crlf):
+                      need(all(type(v) is str and re.fullmatch(r"[0-9a-f]{%d}" % n, v) is not None
+                               for v, n in zip(row[1:], (64, 40, 64), strict=True)), "PROFILE")
+              allowed.update(str(p) for p in (PY, event, git_head, *(WORKSPACE / n for n in names)))
+              sys.addaudithook(audit)
+              sys.audit("flitz.store.checkout.diag", "fixed-public-role24")
+              need(audit_count == 1 and not sticky, "AUDIT")
+              phase = "PURE"
+              pure()
+              phase = "STOCK"
+              raw = read_held(PY, PY_EXTENT, stock=True)
+              need(len(raw) == PY_EXTENT and hashlib.sha256(raw).hexdigest() == PY_SHA, "STOCK_PIN")
+              del raw
+              phase = "EVENT"
+              event_raw = read_held(event, 2 * 1024**2)
+              item = json.loads(event_raw.decode("utf-8", "strict"), object_pairs_hook=unique, parse_constant=nonfinite)
+              need(type(item) is dict and item.get("ref") == "refs/heads/main" and
+                   item.get("before") == PARENT and item.get("after") == head and
+                   item.get("created") is False and item.get("deleted") is False and item.get("forced") is False and
+                   item.get("repository", {}).get("id") == 1269047288 and
+                   item.get("repository", {}).get("full_name") == "strmt7/FlitzZip", "EVENT")
+              phase = "HEAD"
+              need(read_held(git_head, 64) == (head + "\n").encode("ascii"), "HEAD")
+              phase = "ROLE"
+              for i, (path, _mode, lf, crlf) in enumerate(PROFILE, 1):
+                  ordinal = i
+                  raw = read_held(WORKSPACE / path, min(ROLE_CAP, ROSTER_CAP - total))
+                  total += len(raw)
+                  kind = classify(raw, lf, crlf)
+                  classes.append((i, kind, len(raw)))
+                  del raw
+              need(len(classes) == 24 and ordinal == 24 and owner["closed"] == 27 and audit_count == 1 and not sticky and
+                   owner["fd"] is None and not owner["pending"] and total <= ROSTER_CAP, "FINAL")
+              summary = ",".join(str(i) + ":" + kind + ":" + str(extent) for i, kind, extent in classes)
+              need(len(summary) <= 1024 and all(kind in ("LF", "CRLF", "OTHER") for _, kind, _ in classes), "FINAL")
+              print("FLITZ_STORE_CHECKOUT_DIAGNOSTIC_R0 state=OBSERVED_ONLY roles=24 lf=" +
+                    str(sum(kind == "LF" for _, kind, _ in classes)) + " crlf=" +
+                    str(sum(kind == "CRLF" for _, kind, _ in classes)) + " other=" +
+                    str(sum(kind == "OTHER" for _, kind, _ in classes)) + " readBytes=" + str(total * 2) +
+                    " closed=27 pure=8 audit=1 rows=" + summary +
+                    " shipping=HOLD title=UNASSESSED package=NO scanner=NO upload=NO sourceWrite=NO raw=NO")
+              return 0
+          
+          try:
+              result = run()
+          except Exception as error:
+              codes = {"HOST", "EVENT", "PROFILE", "PURE", "OWNER", "PATH", "CHAIN", "MODE", "STOCK_MODE",
+                       "EXTENT", "ALIAS", "OPEN", "BODY_READ", "BODY_EOF", "REPEAT", "CLOSE", "POST",
+                       "DEADLINE", "STOCK_PIN", "HEAD", "AUDIT", "FINAL"}
+              code = str(error) if type(error) is Hold and str(error) in codes else "MANAGED_UNKNOWN"
+              print("FLITZ_STORE_CHECKOUT_DIAGNOSTIC_R0 state=HOLD phase=" + phase + " reason=" + code +
+                    " ordinal=" + str(ordinal) + " completed=" + str(len(classes)) +
+                    " closed=" + str(owner["closed"]) + " ownerUnknown=" +
+                    str(owner["fd"] is not None or owner["pending"]).lower() +
+                    " shipping=HOLD title=UNASSESSED package=NO scanner=NO upload=NO sourceWrite=NO raw=NO")
+              result = 78
+          raise SystemExit(result)
           PY
