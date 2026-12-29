@@ -16,6 +16,7 @@ jobs:
   registry-metadata:
     name: "Protected fixed private registry metadata only"
     if: >-
+      false &&
       github.event_name == 'push' &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
@@ -31,7 +32,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '85ff151845bc2832ace2f128412ea1f9849e301e' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
       github.event.before != github.event.after &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
@@ -40,6 +41,7 @@ jobs:
     steps:
       - name: Observe exact two private registry pack shapes and hashes only
         if: >-
+          false &&
           github.event_name == 'push' &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
@@ -55,7 +57,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '85ff151845bc2832ace2f128412ea1f9849e301e' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.before != github.event.after &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -977,6 +979,7 @@ jobs:
             # not changed or reused as an activated observer.
             REGISTRY_ACTIVE = None
             REGISTRY_ATTEMPTED = False
+            BASELINE_DIAGNOSTIC = None
             REGISTRY_ADD_SOURCE_PINS = {
                 "/usr/lib/python3.14/ipaddress.py": (81162, "4cba28ab40dc34c685950535cf9adf6251bee5b63c82eed1f315d93853d4eaca"),
                 "/usr/lib/python3.14/encodings/idna.py": (13248, "ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"),
@@ -1303,8 +1306,73 @@ jobs:
                         "rawRulePersistence": False, "scanner": False, "redistribution": False}
 
 
+            BASELINE_ROLE_PINS = (
+                ("/usr/bin/python3.14", 7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"),
+                ("/etc/ssl/certs/ca-certificates.crt", 167431, "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"),
+                ("/usr/lib/python3.14/http/client.py", 58615, "3fb2bf964bf8553a404bffdc47d2483832fb402128021bab650c452fc5b41bbb"),
+                ("/usr/lib/python3.14/socket.py", 37275, "6d223ec9cbaff437546a1bfadd8bfc5c8044a8e61962bf32f81d6eb9967787e4"),
+                ("/usr/lib/python3.14/ssl.py", 52715, "21d28174e953bcfd042b328676c52584fcd8b4f0457a4db582b7f0acd78854d5"),
+                ("/usr/lib/python3.14/hashlib.py", 9459, "88fa624821fbdee7eb2ef87c2437b207afe328cf117c7463367e2db5eb1af492"),
+                ("/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so", 236736,
+                 "30e58b21c24fcb76c313eeaee6d52e4fa90360e418a60710facd997cf23a0ed5"),
+                ("/usr/lib/python3.14/lib-dynload/_hashlib.cpython-314-x86_64-linux-gnu.so", 64448,
+                 "ff2748b3baada531de09c9b7317b0b9cf037b713898eb9a86f18fc3a5a510e89"),
+            )
+            BASELINE_METADATA_PATHS = ("/etc/ld.so.cache", "/etc/ssl/openssl.cnf")
+
+
+            def baseline_diagnostic(content, total, ca_extent, ca_sha, counts, openssl):
+                def pin_shape(value):
+                    return (type(value) is tuple and len(value) == 2 and type(value[0]) is int
+                            and 0 <= value[0] <= 64 * 1024**2 and type(value[1]) is str
+                            and re.fullmatch(r"[a-f0-9]{64}", value[1]) is not None)
+
+                need(type(content) is dict and 1 <= len(content) <= 256
+                     and all(type(key) is str and pin_shape(value) for key, value in content.items())
+                     and type(total) is int and 0 < total <= 192 * 1024**2
+                     and sum(row[0] for row in content.values()) == total
+                     and type(ca_extent) is int and 0 < ca_extent <= 4 * 1024**2
+                     and pin_shape((ca_extent, ca_sha))
+                     and type(counts) is dict and set(counts) == {"x509", "x509_ca", "crl"}
+                     and all(type(v) is int and 0 <= v <= 4096 for v in counts.values())
+                     and counts["x509"] >= counts["x509_ca"] > 0
+                     and type(openssl) is str and re.fullmatch(r"[A-Za-z0-9 ._+()-]{1,128}", openssl) is not None,
+                     "CAPTURE_BASELINE")
+                content_digest = hashlib.sha256(
+                    json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
+                ).hexdigest()
+                roles = []
+                for ordinal, (path, old_extent, old_digest) in enumerate(BASELINE_ROLE_PINS):
+                    value = content.get(path)
+                    roles.append({"ordinal": ordinal, "bytes": value[0] if value is not None else None,
+                                  "sha256": value[1] if value is not None else None,
+                                  "match": value == (old_extent, old_digest)})
+                local_metadata = []
+                for ordinal, path in enumerate(BASELINE_METADATA_PATHS):
+                    value = content.get(path)
+                    need(pin_shape(value) and value[0] > 0, "CAPTURE_BASELINE")
+                    local_metadata.append({"ordinal": ordinal, "bytes": value[0], "sha256": value[1]})
+                need(content.get(BASELINE_ROLE_PINS[1][0]) == (ca_extent, ca_sha), "CA_REPEAT")
+                return {
+                    "stockRoles": len(content), "stockBytes": total, "stockContentSHA256": content_digest,
+                    "caBytes": ca_extent, "caSHA256": ca_sha, "caCounts": dict(counts),
+                    "opensslSHA256": hashlib.sha256(openssl.encode("ascii")).hexdigest(),
+                    "checks": {
+                        "roles": len(content) == 92,
+                        "bytes": total == 25101676,
+                        "content": content_digest == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560",
+                        "caExtent": ca_extent == 167431,
+                        "caDigest": ca_sha == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698",
+                        "caCounts": counts == {"x509": 112, "x509_ca": 112, "crl": 0},
+                        "openssl": openssl == "OpenSSL 3.5.5 27 Jan 2026",
+                    },
+                    "fixedPathRolePins": roles, "fixedLocalMetadata": local_metadata,
+                    "matchesNotAdmission": True, "rawPathOutput": False, "rawBodyOutput": False,
+                }
+
+
             def main():
-                global PHASE
+                global PHASE, BASELINE_DIAGNOSTIC
                 boundary_repeat()
                 fd_roster({0, 1, 2})
                 sys.addaudithook(audit)
@@ -1372,81 +1440,11 @@ jobs:
                 canonical = json.dumps(first, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
                 content = {path: (row[0][6], row[1]) for path, row in first.items()}
                 content_raw = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
-                # The unchanged prior baseline must match the earlier same-image actual
-                # content roster before adding only the capture-specific imports.
-                need(len(first) == 92 and total == 25101676
-                     and hashlib.sha256(content_raw).hexdigest() == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"
-                     and len(ca) == 167431 and ca_sha == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"
-                     and counts == {"x509": 112, "x509_ca": 112, "crl": 0}
-                     and ssl.OPENSSL_VERSION == "OpenSSL 3.5.5 27 Jan 2026", "CAPTURE_BASELINE")
-                baseline_roles = len(first)
-                baseline_bytes = total
-                baseline_content_sha = hashlib.sha256(content_raw).hexdigest()
-                PHASE = "capture-bindings"
-                import threading
-                import typing
-
-                bindings = capture_bindings(threading, typing)
-                need(len(bindings) == 18 and all(callable(value) for value in bindings), "CAPTURE_BINDING")
-                capture_constructor(context)
-                fd_roster({0, 1, 2})
-                expanded, expanded_total = stock_closure()
-                need(all(path in expanded and expanded[path] == row for path, row in first.items())
-                     and len(expanded) >= baseline_roles and expanded_total >= baseline_bytes
-                     and all(sys.modules.get(name) is module for name, module in module_roster.items()),
-                     "CAPTURE_BASELINE")
-                expanded_modules = dict(sys.modules)
-                expanded_hooks, expanded_cache = identity_roster(), stock_cache()
-                expanded_repeat, repeat_total = stock_closure()
-                roles = capture_roles(expanded, threading, typing)
-                need(expanded_repeat == expanded and repeat_total == expanded_total
-                     and roles == capture_roles(expanded_repeat, threading, typing)
-                     and all(a is b for a, b in zip(bindings, capture_bindings(threading, typing), strict=True))
-                     and set(sys.modules) == set(expanded_modules)
-                     and all(sys.modules[name] is module for name, module in expanded_modules.items())
-                     and identity_roster() == expanded_hooks and cache_matches(expanded_cache)
-                     and not AUDIT_STICKY and AUDIT_PROBE == 1, "CAPTURE_BINDING")
-                ca_last, sha_last, body_last = stable_path(CA, 4 * 1024**2, collect=True)
-                need((ca_last, sha_last, body_last) == (ca_mark, ca_sha, ca)
-                     and time.monotonic() < DEADLINE, "CA_REPEAT")
-                fd_roster({0, 1, 2})
-                first, total = expanded, expanded_total
-                canonical = json.dumps(first, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
-                content = {path: (row[0][6], row[1]) for path, row in first.items()}
-                content_raw = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
-                PHASE = "registry"
-                registry = registry_body(first, total, ca, ca_mark, ca_sha, context, bindings, threading, typing)
-                result = {
-                    "state": "PRIVATE_REGISTRY_SHAPE_METADATA_ONLY",
-                    **registry,
-                    "capture_baseline_roles": baseline_roles,
-                    "capture_baseline_bytes": baseline_bytes,
-                    "capture_baseline_content_sha256": baseline_content_sha,
-                    "capture_added_roles": len(first) - baseline_roles,
-                    "capture_roles": roles,
-                    "capture_bindings": len(bindings),
-                    "capture_constructor_closed": True,
-                    "capture_tls_verified": True,
-                    "stock_roles": len(first),
-                    "stock_bytes": total,
-                    "stock_sha256": hashlib.sha256(canonical).hexdigest(),
-                    "stock_content_sha256": hashlib.sha256(content_raw).hexdigest(),
-                    "python": "3.14.4",
-                    "python_bytes": exe_mark[6],
-                    "python_sha256": exe_sha,
-                    "tags": receipt["tags"],
-                    "tag_sha256": receipt["tag_sha256"],
-                    "ca_bytes": len(ca),
-                    "ca_sha256": ca_sha,
-                    "ca_count": counts,
-                    "openssl": ssl.OPENSSL_VERSION,
-                    "source_and_stock_repeat": True,
-                    "known_local_close": True,
-                    "network_attempted": REGISTRY_ATTEMPTED,
-                    "supplier_execution": False,
-                    "successor": False,
-                }
-                print("FLITZ_PRIVATE_REGISTRY " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True), flush=True)
+                # This distinct diagnostic must stop before any capture-specific import,
+                # registry operation, endpoint lookup or supplier action, even if all
+                # historical baseline predicates now match.
+                BASELINE_DIAGNOSTIC = baseline_diagnostic(content, total, len(ca), ca_sha, counts, ssl.OPENSSL_VERSION)
+                raise Hold("CAPTURE_BASELINE_DIAGNOSTIC")
 
 
             REFUSALS = frozenset({
@@ -1456,6 +1454,7 @@ jobs:
                 "CA_REPEAT",
                 "CA_STORE",
                 "CAPTURE_BASELINE",
+                "CAPTURE_BASELINE_DIAGNOSTIC",
                 "CAPTURE_BINDING",
                 "CAPTURE_OWNER",
                 "CAPTURE_ROLE",
@@ -1514,7 +1513,7 @@ jobs:
                 main()
             except BaseException as error:
                 reason = str(error) if type(error) is Hold and str(error) in REFUSALS else "UNEXPECTED"
-                print("FLITZ_PRIVATE_REGISTRY " + json.dumps({
+                row = {
                     "state": "HOLD",
                     "phase": PHASE if PHASE in ("boundary", "stock-tag", "stock-ca", "stock-closure", "capture-bindings", "registry") else "unknown",
                     "reason": reason,
@@ -1522,7 +1521,10 @@ jobs:
                     "network_attempted": REGISTRY_ATTEMPTED,
                     "supplier_execution": False,
                     "successor": False,
-                }, sort_keys=True, separators=(",", ":")), flush=True)
+                }
+                if reason == "CAPTURE_BASELINE_DIAGNOSTIC" and type(BASELINE_DIAGNOSTIC) is dict:
+                    row["baseline"] = BASELINE_DIAGNOSTIC
+                print("FLITZ_PRIVATE_REGISTRY " + json.dumps(row, sort_keys=True, separators=(",", ":")), flush=True)
                 raise SystemExit(78)
           FLITZ_REGISTRY_PARENT_SOURCE: |2
             """One private fixed registry child, exact source/stock and direct PIDFD retirement."""
@@ -1546,7 +1548,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (99209, "a22ad5f50dcc83ecf925cfc8c8017c54fd24a078d7076c6a8a5ea439292bc633")
+            SOURCE_PIN = (99701, "7b3e141a4284d02ccab6f1c8d080eab6259e9f1ddde93cc56a09d2d833deb985")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-private-registry-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -1985,6 +1987,7 @@ jobs:
                 "CA_REPEAT",
                 "CA_STORE",
                 "CAPTURE_BASELINE",
+                "CAPTURE_BASELINE_DIAGNOSTIC",
                 "CAPTURE_BINDING",
                 "CAPTURE_OWNER",
                 "CAPTURE_ROLE",
@@ -2072,93 +2075,84 @@ jobs:
                 return rows
 
 
+            BASELINE_EXPECTED_ROLE_PINS = (
+                (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"),
+                (167431, "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"),
+                (58615, "3fb2bf964bf8553a404bffdc47d2483832fb402128021bab650c452fc5b41bbb"),
+                (37275, "6d223ec9cbaff437546a1bfadd8bfc5c8044a8e61962bf32f81d6eb9967787e4"),
+                (52715, "21d28174e953bcfd042b328676c52584fcd8b4f0457a4db582b7f0acd78854d5"),
+                (9459, "88fa624821fbdee7eb2ef87c2437b207afe328cf117c7463367e2db5eb1af492"),
+                (236736, "30e58b21c24fcb76c313eeaee6d52e4fa90360e418a60710facd997cf23a0ed5"),
+                (64448, "ff2748b3baada531de09c9b7317b0b9cf037b713898eb9a86f18fc3a5a510e89"),
+            )
+
+
+            def checked_baseline(row, final_ordinal):
+                exact(row, {"stockRoles", "stockBytes", "stockContentSHA256", "caBytes", "caSHA256", "caCounts",
+                            "opensslSHA256", "checks", "fixedPathRolePins", "fixedLocalMetadata",
+                            "matchesNotAdmission", "rawPathOutput", "rawBodyOutput"})
+                need(type(row["stockRoles"]) is int and 1 <= row["stockRoles"] <= 256
+                     and type(final_ordinal) is int and final_ordinal == row["stockRoles"] - 1
+                     and type(row["stockBytes"]) is int and 0 < row["stockBytes"] <= 192 * MIB
+                     and type(row["caBytes"]) is int and 0 < row["caBytes"] <= 4 * MIB
+                     and all(type(row[k]) is str and HEX.fullmatch(row[k]) for k in (
+                         "stockContentSHA256", "caSHA256", "opensslSHA256"))
+                     and row["matchesNotAdmission"] is True and row["rawPathOutput"] is row["rawBodyOutput"] is False)
+                counts = row["caCounts"]
+                exact(counts, {"x509", "x509_ca", "crl"})
+                need(all(type(v) is int and 0 <= v <= 4096 for v in counts.values())
+                     and counts["x509"] >= counts["x509_ca"] > 0)
+                expected = {
+                    "roles": row["stockRoles"] == 92,
+                    "bytes": row["stockBytes"] == 25101676,
+                    "content": row["stockContentSHA256"] == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560",
+                    "caExtent": row["caBytes"] == 167431,
+                    "caDigest": row["caSHA256"] == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698",
+                    "caCounts": counts == {"x509": 112, "x509_ca": 112, "crl": 0},
+                    "openssl": row["opensslSHA256"] == hashlib.sha256(b"OpenSSL 3.5.5 27 Jan 2026").hexdigest(),
+                }
+                exact(row["checks"], expected)
+                need(all(type(row["checks"][k]) is bool and row["checks"][k] is v for k, v in expected.items()))
+                roles = row["fixedPathRolePins"]
+                need(type(roles) is list and len(roles) == len(BASELINE_EXPECTED_ROLE_PINS))
+                for ordinal, (value, wanted) in enumerate(zip(roles, BASELINE_EXPECTED_ROLE_PINS, strict=True)):
+                    exact(value, {"ordinal", "bytes", "sha256", "match"})
+                    need(type(value["ordinal"]) is int and value["ordinal"] == ordinal and type(value["match"]) is bool)
+                    extent, sha = value["bytes"], value["sha256"]
+                    need((extent is None and sha is None) or
+                         (type(extent) is int and 0 <= extent <= 64 * MIB and type(sha) is str and HEX.fullmatch(sha)))
+                    need(value["match"] is ((extent, sha) == wanted))
+                need((roles[1]["bytes"], roles[1]["sha256"]) == (row["caBytes"], row["caSHA256"]))
+                metadata = row["fixedLocalMetadata"]
+                need(type(metadata) is list and len(metadata) == 2)
+                for ordinal, value in enumerate(metadata):
+                    exact(value, {"ordinal", "bytes", "sha256"})
+                    need(type(value["ordinal"]) is int and value["ordinal"] == ordinal
+                         and type(value["bytes"]) is int and 0 < value["bytes"] <= MIB
+                         and type(value["sha256"]) is str and HEX.fullmatch(value["sha256"]))
+                return row
+
+
             def child_projection(stdout, stderr, direct_result):
                 need(
                     direct_result["created"] is True and direct_result["retired"] is True and direct_result["dualEOF"] is True
                     and direct_result["inputComplete"] is True and direct_result["knownClose"] is True
-                    and direct_result["cause"] == "NATURAL" and direct_result["rc"] in (0, 78)
+                    and direct_result["cause"] == "NATURAL" and direct_result["rc"] == 78
                     and direct_result["stdoutBytes"] == len(stdout) and direct_result["stderrBytes"] == len(stderr) == 0
                     and 0 < len(stdout) <= OUT_CAP and stdout.count(b"\n") == 1 and stdout.endswith(b"\n")
                     and stdout.startswith(PREFIX)
                 )
                 row = json.loads(stdout[len(PREFIX):-1].decode("ascii"), object_pairs_hook=strict_pairs, parse_constant=reject_constant)
                 need(type(row) is dict)
-                need(type(row.get("network_attempted")) is bool and row.get("supplier_execution") is False
+                need(row.get("network_attempted") is False and row.get("supplier_execution") is False
                      and row.get("successor") is False)
-                if direct_result["rc"] == 78:
-                    exact(row, HOLD_FIELDS)
-                    need(
-                        row["state"] == "HOLD" and row["phase"] in HOLD_PHASES and row["reason"] in HOLD_REASONS
-                        and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 256
-                        and (row["network_attempted"] is False or row["phase"] == "registry")
-                    )
-                    return row
-                exact(row, CHILD_FIELDS)
-                need(
-                    row["state"] == "PRIVATE_REGISTRY_SHAPE_METADATA_ONLY" and row["python"] == "3.14.4"
-                    and row["network_attempted"] is True
-                    and (row["python_bytes"], row["python_sha256"]) == PYTHON_PIN
-                    and row["source_and_stock_repeat"] is True and row["known_local_close"] is True
-                    and type(row["stock_roles"]) is int and row["stock_roles"] == 93
-                    and type(row["stock_bytes"]) is int and row["stock_bytes"] == 25236954
-                    and row["stock_content_sha256"] == "c8b67321dc030e3ed6846e2f67f81bc4e877a806dc627ca65ff55710c338d972"
-                    and type(row["tags"]) is int and row["tags"] in {31 * minor + 17 for minor in range(34, 56)}
-                    and type(row["ca_bytes"]) is int and 0 < row["ca_bytes"] <= 4 * MIB
-                    and all(type(row[key]) is str and HEX.fullmatch(row[key]) for key in
-                            ("stock_sha256", "stock_content_sha256", "python_sha256", "tag_sha256", "ca_sha256"))
-                    and type(row["openssl"]) is str and re.fullmatch(r"[A-Za-z0-9 ._+()-]{1,128}", row["openssl"])
-                )
-                counts = row["ca_count"]
-                exact(counts, {"x509", "x509_ca", "crl"})
-                need(all(type(value) is int and 0 <= value <= 4096 for value in counts.values()))
-                need(counts == {"x509": 112, "x509_ca": 112, "crl": 0})
-                need(
-                    type(row["capture_baseline_roles"]) is int and row["capture_baseline_roles"] == 92
-                    and type(row["capture_baseline_bytes"]) is int and row["capture_baseline_bytes"] == 25101676
-                    and row["capture_baseline_content_sha256"] == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"
-                    and type(row["capture_added_roles"]) is int and 0 <= row["capture_added_roles"] <= 164
-                    and row["stock_roles"] == 92 + row["capture_added_roles"]
-                    and row["stock_bytes"] >= 25101676
-                    and row["ca_bytes"] == 167431
-                    and row["ca_sha256"] == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"
-                    and row["openssl"] == "OpenSSL 3.5.5 27 Jan 2026"
-                    and type(row["capture_bindings"]) is int and row["capture_bindings"] == 18
-                    and row["capture_constructor_closed"] is True and row["capture_tls_verified"] is True
-                )
-                names = ("http.client", "socket", "ssl", "time", "threading", "typing",
-                         "hashlib", "_ssl", "_socket", "_thread", "_hashlib")
-                roles = row["capture_roles"]
-                need(type(roles) is list and len(roles) == len(names))
-                for role, name in zip(roles, names, strict=True):
-                    exact(role, {"role", "origin", "bytes", "sha256"})
-                    need(role["role"] == name and role["origin"] in ("FILE", "BUILTIN", "FROZEN"))
-                    if role["origin"] == "FILE":
-                        need(type(role["bytes"]) is int and 0 < role["bytes"] <= 64 * MIB
-                             and type(role["sha256"]) is str and HEX.fullmatch(role["sha256"]) is not None)
-                    else:
-                        need(role["bytes"] is None and role["sha256"] is None)
-                need(type(row["registryAddedRoles"]) is int and 0 <= row["registryAddedRoles"] <= 3
-                     and type(row["registryStockRoles"]) is int and row["registryStockRoles"] == 93 + row["registryAddedRoles"]
-                     and type(row["registryStockBytes"]) is int
-                     and type(row["registryStockContentSHA256"]) is str
-                     and HEX.fullmatch(row["registryStockContentSHA256"]) is not None
-                     and type(row["registryHttpMethods"]) is int and row["registryHttpMethods"] == 33
-                     and type(row["registryDirectRoles"]) is int and row["registryDirectRoles"] == 21
-                     and row["registryCodecVerified"] is True and row["registryUnicodeBuiltin"] is True
-                     and row["rules"] == row["rights"] == "UNASSESSED"
-                     and row["rawRuleOutput"] is row["rawRulePersistence"] is row["scanner"] is row["redistribution"] is False)
-                added_extents = (81162, 13248, 12917)
-                possible = {25236954 + sum(extent for i, extent in enumerate(added_extents) if mask & (1 << i))
-                            for mask in range(8) if mask.bit_count() == row["registryAddedRoles"]}
-                need(row["registryStockBytes"] in possible)
-                gate = row["registryGate"]
-                expected_gate = {"paths": 2, "dnsCalls": 2, "connects": 2, "sends": 2,
-                                 "knownLocalPythonClose": True, "noFallback": True, "rawAddressesOutput": False,
-                                 "rawHeadersOutput": False, "credentials": False, "redirects": False,
-                                 "proxy": False, "osAuditExhaustiveness": False}
-                exact(gate, expected_gate)
-                need(all(type(gate[key]) is type(value) and gate[key] == value for key, value in expected_gate.items()))
-                checked_packs(row["packMetadata"])
+                diagnostic = row.get("reason") == "CAPTURE_BASELINE_DIAGNOSTIC"
+                exact(row, HOLD_FIELDS | {"baseline"} if diagnostic else HOLD_FIELDS)
+                need(row["state"] == "HOLD" and row["phase"] in HOLD_PHASES and row["phase"] != "registry"
+                     and row["reason"] in HOLD_REASONS and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 256)
+                if diagnostic:
+                    need(row["phase"] == "stock-closure")
+                    checked_baseline(row["baseline"], row["ordinal"])
                 return row
 
 
@@ -2249,7 +2243,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-registry-freeze-metadata.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 85ff151845bc2832ace2f128412ea1f9849e301e && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2297,8 +2291,8 @@ jobs:
           parent="$FLITZ_REGISTRY_PARENT_SOURCE"
           readonly child parent
           source_digests(){
-          piece_digest "$child" 99209 a22ad5f50dcc83ecf925cfc8c8017c54fd24a078d7076c6a8a5ea439292bc633
-          piece_digest "$parent" 29500 87186fb13620ee774fd8bb40d12f933b476977d00e2bcf572712394688e21d9a
+          piece_digest "$child" 99701 7b3e141a4284d02ccab6f1c8d080eab6259e9f1ddde93cc56a09d2d833deb985
+          piece_digest "$parent" 28687 ff0f04995578b862109716322cac32f30a0b628ed5ed2ab2f7c751e7de894aef
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-private-registry-XXXXXXXX") || hold private-stage
@@ -2315,9 +2309,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 99209 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 99701 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == a22ad5f50dcc83ecf925cfc8c8017c54fd24a078d7076c6a8a5ea439292bc633 ]] || hold private-source
+          [[ "$digest" == 7b3e141a4284d02ccab6f1c8d080eab6259e9f1ddde93cc56a09d2d833deb985 ]] || hold private-source
           }
           stage_source
           rc=0
@@ -2325,5 +2319,5 @@ jobs:
           source_digests
           stage_source
           shell_maps
-          [[ "$rc" == 0 ]] || hold direct
-          printf '%s\n' 'FLITZ_PRIVATE_REGISTRY_OUTER OBSERVATION_COMPLETE network=TWO_FIXED_HTTPS supplierExecute=NO rawRuleOutput=NO successor=NO'
+          [[ "$rc" == 78 ]] || hold direct
+          hold direct
