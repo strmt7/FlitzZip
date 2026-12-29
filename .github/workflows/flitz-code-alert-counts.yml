@@ -1,0 +1,865 @@
+name: Flitz read-only code scanning alert counts
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/flitz-code-alert-counts.yml
+      - tools/ci/flitz_code_alert_counts.py
+      - tools/ci/test_flitz_code_alert_counts.py
+
+permissions: {}
+
+concurrency:
+  group: flitz-code-alert-counts-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source-contract:
+    name: Verify the shared count-only source
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository_owner == 'strmt7' &&
+      (github.repository == 'strmt7/FlitzZip' ||
+       github.repository == 'strmt7/FlitzFS' ||
+       github.repository == 'strmt7/FlitzRAM') &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.workflow_ref == format('{0}/.github/workflows/flitz-code-alert-counts.yml@refs/heads/main', github.repository) &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == 1 &&
+      github.event.repository.private == false &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.after == github.sha
+    permissions:
+      contents: read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the current first-party source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact source and fake controls without an alert token
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          /usr/bin/python3 -I -S -B - <<'PY'
+          import ast
+          import errno
+          import hashlib
+          import json
+          import math
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+          import urllib.parse
+
+          def need(ok):
+              if ok is not True:
+                  raise ValueError("fixed alert counts source contract")
+
+          def mark(value):
+              return (value.st_dev, value.st_ino, value.st_mode, value.st_nlink, value.st_uid, value.st_gid,
+                      value.st_size, value.st_mtime_ns, value.st_ctime_ns)
+
+          READ_SLOT = {"fd": None, "phase": "EMPTY"}
+
+          def read_held(path, before, size, ops=os):
+              need(READ_SLOT["phase"] in ("EMPTY", "RETIRED") and READ_SLOT["fd"] is None)
+              need(type(size) is int and 0 <= size <= 65536 and before.st_size == size
+                   and stat.S_ISREG(before.st_mode) and before.st_nlink == 1)
+              READ_SLOT["phase"] = "RESERVED"
+              descriptor = ops.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+              READ_SLOT["fd"] = descriptor
+              need(type(descriptor) is int and 0 <= descriptor <= 2147483647)
+              need(mark(ops.fstat(descriptor)) == mark(before))
+              READ_SLOT["phase"] = "HELD"
+
+              def read_exact():
+                  need(ops.lseek(descriptor, 0, os.SEEK_SET) == 0)
+                  data = bytearray()
+                  remaining_calls = (size + 65535) // 65536 + 8
+                  while len(data) < size:
+                      need(remaining_calls > 0)
+                      remaining_calls -= 1
+                      extent = min(65536, size - len(data))
+                      part = ops.read(descriptor, extent)
+                      need(type(part) is bytes and 0 < len(part) <= extent)
+                      data.extend(part)
+                  tail = ops.read(descriptor, 1)
+                  need(type(tail) is bytes and tail == b"")
+                  return bytes(data)
+
+              raw = read_exact()
+              need(raw == read_exact() and mark(ops.fstat(descriptor)) == mark(before) == mark(ops.lstat(path)))
+              READ_SLOT["phase"] = "CLOSING"
+              ops.close(descriptor)
+              try:
+                  ops.fstat(descriptor)
+              except OSError as error:
+                  need(error.errno == errno.EBADF)
+              else:
+                  need(False)
+              READ_SLOT["fd"] = None
+              READ_SLOT["phase"] = "RETIRED"
+              need(mark(ops.lstat(path)) == mark(before))
+              return raw
+
+          def read_role(root, name, size, digest):
+              path = root / name
+              need(path.resolve(strict=True) == path)
+              before = path.lstat()
+              need(stat.S_ISREG(before.st_mode) and before.st_nlink == 1 and before.st_size == size)
+              raw = read_held(path, before, size)
+              need(digest is None or hashlib.sha256(raw).hexdigest() == digest)
+              return raw
+
+          try:
+              root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+              need(root == pathlib.Path.cwd() == root.resolve(strict=True))
+              need("FLITZ_ALERT_COUNT_TOKEN" not in os.environ)
+              actor = read_role(root, "tools/ci/flitz_code_alert_counts.py", 18773,
+                                "9927b0d59adaa8ec6c836406e97e2600b250a0535b57d3d93b34a19178cf49fb")
+              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 20551,
+                                "8a4121ed82d9c9e42dd21541ce40b96ff11ab6a27f5a9b3185ad97b5ef06c0af")
+              workflow_name = ".github/workflows/flitz-code-alert-counts.yml"
+              workflow_size = (root / workflow_name).lstat().st_size
+              need(0 < workflow_size <= 65536)
+              workflow = read_role(root, workflow_name, workflow_size, None)
+              pieces = (actor[:9943], actor[9943:])
+              expected = ((9943, "18d15a504b79906a72a09393eb2dabd1de31efd4d48e7590d343c3241651ff2c"),
+                          (8830, "af911f0adf15bf1782f2289693d9a5fe863cccb746f53b44d13511ecad4942e6"))
+              for ordinal, (piece, (extent, digest)) in enumerate(zip(pieces, expected)):
+                  need(len(piece) == extent and hashlib.sha256(piece).hexdigest() == digest)
+                  literal = f"          FLITZ_ALERT_COUNT_SOURCE_{ordinal:02d}: |2\n".encode("ascii") + b"".join(
+                      b"            " + line if line.strip() else line for line in piece.splitlines(keepends=True)
+                  )
+                  need(workflow.count(literal) == 1)
+              actor_tree = ast.parse(actor)
+              test_tree = ast.parse(tests)
+              need(sum(1 for _ in ast.walk(actor_tree)) == 3694)
+              need(sum(1 for _ in ast.walk(test_tree)) == 3715)
+              body = [node for node in actor_tree.body if type(node) not in (ast.Import, ast.ImportFrom, ast.If)]
+              test_body = [node for node in test_tree.body if type(node) is ast.FunctionDef]
+              need(len(test_body) == 1 and test_body[0].name == "verify")
+              scope = {"__name__":"flitz_alert_counts_contract","json":json,"math":math,"re":re,"urllib":urllib}
+              controls = {"__name__":"flitz_alert_counts_fixture"}
+              blocked = []
+              def audit(event, _args):
+                  if event == "open" or event.startswith("socket.") or event in (
+                          "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "ctypes.dlopen"):
+                      blocked.append(True)
+                      raise RuntimeError("actual operation forbidden in alert counts fixture")
+              sys.addaudithook(audit)
+              exec(compile(ast.Module(body=body,type_ignores=[]),"flitz-alert-counts-contract","exec"),scope)
+              scope.pop("main")
+              exec(compile(ast.Module(body=test_body,type_ignores=[]),"flitz-alert-counts-fixture","exec"),controls)
+              result = controls["verify"](scope,json,urllib)
+              need(not blocked and result == {"authorityPositive":3,"routeChecks":6,"countControls":5,
+                  "transportPositive":2,"refusals":163,"pageCap":80,"actualHTTP":False,"actualToken":False,
+                  "scanner":False,"writes":False,"detailsOutput":False})
+              print("FLITZ_CODE_ALERT_COUNTS_SOURCE_CONTRACT PASS authority=3 routes=6 controls=5 transport=2 refusals=163 actualHTTP=NO")
+          except BaseException:
+              print("FLITZ_CODE_ALERT_COUNTS_SOURCE_CONTRACT HOLD actualHTTP=NO")
+              raise SystemExit(78) from None
+          PY
+
+  observed-counts:
+    name: Observe read-only main code scanning alerts
+    needs: source-contract
+    if: >-
+      false &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository_owner == 'strmt7' &&
+      (github.repository == 'strmt7/FlitzZip' ||
+       github.repository == 'strmt7/FlitzFS' ||
+       github.repository == 'strmt7/FlitzRAM') &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.workflow_ref == format('{0}/.github/workflows/flitz-code-alert-counts.yml@refs/heads/main', github.repository) &&
+      github.workflow_sha == github.sha &&
+      github.run_attempt == 1 &&
+      github.event.repository.private == false &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.after == github.sha &&
+      github.event.before != github.event.after &&
+      github.event.before == (github.repository == 'strmt7/FlitzRAM' &&
+        '0000000000000000000000000000000000000000000000000000000000000000' ||
+        '0000000000000000000000000000000000000000') &&
+      needs.source-contract.result == 'success'
+    permissions:
+      security-events: read # Read open main-branch code scanning counts only.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Observe only stable repeated count classes
+        if: >-
+          false &&
+          github.event.before == (github.repository == 'strmt7/FlitzRAM' &&
+            '0000000000000000000000000000000000000000000000000000000000000000' ||
+            '0000000000000000000000000000000000000000') &&
+          github.event.before != github.event.after
+        shell: bash
+        env:
+          FLITZ_ALERT_COUNT_TOKEN: ${{ github.token }}
+          FLITZ_ALERT_COUNT_PUBLIC: ${{ github.event.repository.private == false }}
+          FLITZ_ALERT_COUNT_CREATED: ${{ github.event.created }}
+          FLITZ_ALERT_COUNT_DELETED: ${{ github.event.deleted }}
+          FLITZ_ALERT_COUNT_FORCED: ${{ github.event.forced }}
+          FLITZ_ALERT_COUNT_BEFORE: ${{ github.event.before }}
+          FLITZ_ALERT_COUNT_REQUIRED_PARENT: ${{ github.repository == 'strmt7/FlitzRAM' && '0000000000000000000000000000000000000000000000000000000000000000' || '0000000000000000000000000000000000000000' }}
+          FLITZ_ALERT_COUNT_AFTER: ${{ github.event.after }}
+          FLITZ_ALERT_COUNT_SOURCE_00: |2
+            """Original read-only GitHub main code alert counts; Dependabot unassessed."""
+
+            import http.client
+            import json
+            import math
+            import os
+            import re
+            import ssl
+            import time
+            import urllib.parse
+
+            API_HOST = "api.github.com"
+            API_VERSION = "2026-03-10"
+            REPOSITORIES = {"strmt7/FlitzZip": (1269047288, "ZIP"), "strmt7/FlitzFS": (1449269445, "FS"),
+                            "strmt7/FlitzRAM": (1494726194, "RAM")}
+            LANES = {"code": "code-scanning/alerts"}
+            PAGE_SIZE = 100
+            MAX_PAGES = 80
+            MAX_ALERTS = 8000
+            MAX_PAGE_BYTES = 4 * 1024 * 1024
+            MAX_PASS_BYTES = 64 * 1024 * 1024
+            MAX_LINK = 8192
+            MAX_CURSOR = 512
+            MAX_SECONDS = 240
+            TOKEN_ENV = "FLITZ_ALERT_COUNT_TOKEN"
+            # A returned HTTP graph whose retirement is uncertain is retained through
+            # process terminal. Managed interpreter teardown itself is not qualified.
+            RETAINED_TRANSPORT = None
+            REASON_CODES = frozenset(("AUTHORITY", "TOKEN", "PATH", "LINK", "PAGINATION", "PAGE_LIMIT", "ALERT_LIMIT",
+                "BYTE_LIMIT", "DEADLINE", "HTTP_AUTH", "HTTP_FORBIDDEN", "HTTP_NOT_FOUND", "HTTP_RATE",
+                "HTTP_UNAVAILABLE", "HTTP_REDIRECT", "HTTP_OTHER", "HTTP_HEADER", "HTTP_LENGTH",
+                "TRANSPORT", "CLOSE_UNKNOWN", "JSON", "JSON_DEPTH", "ALERT_SHAPE", "ALERT_DUPLICATE",
+                "MAIN_REF", "UNSTABLE", "UNEXPECTED"))
+
+
+            class Hold(ValueError):
+                pass
+
+
+            def need(ok, reason):
+                if ok is not True:
+                    raise Hold(reason)
+
+
+            def repo_ok(repo):
+                need(type(repo) is str and repo in REPOSITORIES, "AUTHORITY")
+
+
+            def lane_ok(lane):
+                need(type(lane) is str and lane in LANES, "PATH")
+
+
+            def base_query(lane):
+                lane_ok(lane)
+                entries = [("state", "open"), ("per_page", str(PAGE_SIZE)), ("sort", "created"), ("direction", "asc"),
+                           ("ref", "refs/heads/main")]
+                return dict(entries)
+
+
+            def pagination_ok(value):
+                if value is None:
+                    return True
+                if type(value) is not tuple or len(value) != 2 or type(value[1]) is not str:
+                    return False
+                key, text = value
+                if key == "page":
+                    return (1 <= len(text) <= 3 and text.isascii() and text.isdigit()
+                            and text[0] != "0" and 1 <= int(text) <= MAX_PAGES + 1)
+                if key in ("after", "before"):
+                    return (0 < len(text) <= MAX_CURSOR and text.isascii()
+                            and re.fullmatch(r"[A-Za-z0-9._~+/:=-]+", text) is not None)
+                return False
+
+
+            def request_path(repo, lane, pagination):
+                repo_ok(repo)
+                lane_ok(lane)
+                need(pagination_ok(pagination) and (pagination is None or pagination[0] != "before"), "PAGINATION")
+                query = base_query(lane)
+                if pagination is not None:
+                    query[pagination[0]] = pagination[1]
+                return "/repos/" + repo + "/" + LANES[lane] + "?" + urllib.parse.urlencode(query)
+
+
+            def link_page(repo, lane, url):
+                repo_ok(repo)
+                lane_ok(lane)
+                need(type(url) is str and 0 < len(url) <= MAX_LINK and url.isascii()
+                     and all(33 <= ord(c) <= 126 for c in url)
+                     and url.startswith("https://" + API_HOST + "/")
+                     and re.search(r"%(?![0-9A-Fa-f]{2})", url) is None, "LINK")
+                result = urllib.parse.urlsplit(url)
+                need(result.scheme == "https" and result.netloc == API_HOST and not result.fragment
+                     and result.path in ("/repos/" + repo + "/" + LANES[lane],
+                                         "/repositories/" + str(REPOSITORIES[repo][0]) + "/" + LANES[lane]), "LINK")
+                try:
+                    pairs = urllib.parse.parse_qsl(result.query, keep_blank_values=True, strict_parsing=True,
+                                                   encoding="ascii", errors="strict", max_num_fields=8)
+                except (ValueError, UnicodeError):
+                    raise Hold("LINK") from None
+                query = {}
+                for key, value in pairs:
+                    need(key not in query, "LINK")
+                    query[key] = value
+                base = base_query(lane)
+                need(all(query.get(key) == value for key, value in base.items()), "LINK")
+                extra = set(query) - set(base)
+                need(len(extra) == 1, "LINK")
+                key = next(iter(extra))
+                output = (key, query[key])
+                need(pagination_ok(output), "LINK")
+                return output
+
+
+            def next_link(repo, lane, header):
+                if header is None:
+                    return None
+                need(type(header) is str and 0 < len(header) <= MAX_LINK and header.isascii(), "LINK")
+                rows = {}
+                for item in header.split(","):
+                    match = re.fullmatch(r'\s*<([^<>]+)>;\s*rel="(next|prev|first|last)"\s*', item)
+                    need(match is not None, "LINK")
+                    url, rel = match.groups()
+                    need(rel not in rows, "LINK")
+                    page = link_page(repo, lane, url)
+                    need(rel != "next" or page[0] in ("page", "after"), "LINK")
+                    rows[rel] = page
+                return rows.get("next")
+
+
+            def unique_pairs(items):
+                result = {}
+                for key, value in items:
+                    need(type(key) is str and key not in result, "JSON")
+                    result[key] = value
+                return result
+
+
+            def bounded_int(value):
+                need(type(value) is str and len(value) <= 20, "JSON")
+                return int(value)
+
+
+            def bounded_float(value):
+                need(type(value) is str and len(value) <= 64, "JSON")
+                number = float(value)
+                need(math.isfinite(number), "JSON")
+                return number
+
+
+            def bad_constant(_value):
+                raise Hold("JSON")
+
+
+            def json_depth(raw):
+                depth = 0
+                quoted = escaped = False
+                for byte in raw:
+                    if quoted:
+                        if escaped:
+                            escaped = False
+                        elif byte == 92:
+                            escaped = True
+                        elif byte == 34:
+                            quoted = False
+                    elif byte == 34:
+                        quoted = True
+                    elif byte in (91, 123):
+                        depth += 1
+                        need(depth <= 40, "JSON_DEPTH")
+                    elif byte in (93, 125):
+                        depth -= 1
+                        need(depth >= 0, "JSON")
+                need(depth == 0 and not quoted and not escaped, "JSON")
+
+
+            def alert_ids(lane, raw):
+                lane_ok(lane)
+                need(type(raw) is bytes and 0 < len(raw) <= MAX_PAGE_BYTES, "BYTE_LIMIT")
+                json_depth(raw)
+                try:
+                    rows = json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique_pairs, parse_int=bounded_int,
+                                      parse_float=bounded_float, parse_constant=bad_constant)
+                except Hold:
+                    raise
+                except (UnicodeError, ValueError, RecursionError, OverflowError):
+                    raise Hold("JSON") from None
+                need(type(rows) is list and len(rows) <= PAGE_SIZE, "ALERT_SHAPE")
+                ids = set()
+                for row in rows:
+                    need(type(row) is dict and type(row.get("number")) is int and 0 < row["number"] < 2**63
+                         and row.get("state") == "open", "ALERT_SHAPE")
+                    instance = row.get("most_recent_instance")
+                    need(type(instance) is dict and instance.get("ref") == "refs/heads/main", "MAIN_REF")
+                    need(row["number"] not in ids, "ALERT_DUPLICATE")
+                    ids.add(row["number"])
+                return ids
+
+
+            def http_status(status):
+                need(type(status) is int, "HTTP_OTHER")
+                if status == 200:
+                    return
+                if status == 401:
+                    raise Hold("HTTP_AUTH")
+                if status == 403:
+                    raise Hold("HTTP_FORBIDDEN")
+                if status == 404:
+                    raise Hold("HTTP_NOT_FOUND")
+                if status == 429:
+                    raise Hold("HTTP_RATE")
+                if status in (500, 502, 503, 504):
+                    raise Hold("HTTP_UNAVAILABLE")
+                if 300 <= status <= 399:
+                    raise Hold("HTTP_REDIRECT")
+                raise Hold("HTTP_OTHER")
+
+
+            def header_value(response, name):
+                values = [value for key, value in response.getheaders() if key.lower() == name.lower()]
+                need(len(values) <= 1 and all(type(value) is str and len(value) <= MAX_LINK for value in values),
+                     "HTTP_HEADER")
+                return values[0] if values else None
+
+
+            def token_ok(token):
+                return (type(token) is str and 16 <= len(token) <= 512 and token.isascii()
+                        and all(33 <= ord(c) <= 126 for c in token))
+
+
+            def fetch_page(repo, lane, pagination, remaining, deadline, token, connection_factory, clock):
+                # This function is not a generic HTTP client. Endpoint, method, host and
+                # query are determined by the fixed repository/lane/typed pagination.
+                need(token_ok(token), "TOKEN")
+                need(type(remaining) is int and 0 < remaining <= MAX_PASS_BYTES, "BYTE_LIMIT")
+                timeout = min(10.0, deadline - clock())
+                need(timeout > 0.0, "DEADLINE")
+                path = request_path(repo, lane, pagination)
+                cap = min(remaining, MAX_PAGE_BYTES)
+                global RETAINED_TRANSPORT
+                need(RETAINED_TRANSPORT is None, "CLOSE_UNKNOWN")
+                graph = {"connection": None, "response": None, "owner": None, "known": True,
+                         "connectionReturned": False, "responseReturned": False, "closeAttempted": False, "retired": False}
+                RETAINED_TRANSPORT = graph
+                try:
+                    # Primary CPython http.client ownership: getresponse detaches the
+                    # response if will_close, otherwise retains it in the connection.
+                    # Bind every raw return immediately to the already-reserved graph,
+                    # before validation or use. Unreturned internal objects remain
+                    # unassessed; returned objects stay retained on any uncertainty.
+                    try:
+                        graph["connection"] = connection_factory(API_HOST, timeout)
+                        graph["connectionReturned"] = True
+                        connection = graph["connection"]
+                        connection.request("GET", path, headers={"Accept": "application/vnd.github+json",
+                            "X-GitHub-Api-Version": API_VERSION, "Authorization": "Bearer " + token,
+                            "User-Agent": "Flitz-read-only-alert-counts/1", "Accept-Encoding": "identity",
+                            "Connection": "close"})
+                        graph["response"] = connection.getresponse()
+                        graph["responseReturned"] = True
+                        response = graph["response"]
+                        closes = response.will_close
+                        need(type(closes) is bool, "CLOSE_UNKNOWN")
+                        graph["owner"] = response if closes else connection
+                    except BaseException:
+                        graph["known"] = False
+                        raise Hold("CLOSE_UNKNOWN") from None
+                    http_status(response.status)  # No error body or redirect target is read.
+                    content_type = header_value(response, "Content-Type")
+                    need(type(content_type) is str and content_type.split(";", 1)[0].strip().lower() in
+          FLITZ_ALERT_COUNT_SOURCE_01: |2
+                         ("application/json", "application/vnd.github+json"), "HTTP_HEADER")
+                    encoding = header_value(response, "Content-Encoding")
+                    need(encoding in (None, "identity"), "HTTP_HEADER")
+                    length = header_value(response, "Content-Length")
+                    if length is not None:
+                        need(1 <= len(length) <= 10 and length.isascii() and length.isdigit(), "HTTP_LENGTH")
+                        need(0 < int(length) <= cap, "BYTE_LIMIT")
+                    link = header_value(response, "Link")
+                    data = bytearray()
+                    while True:
+                        need(clock() < deadline, "DEADLINE")
+                        requested = min(65536, cap + 1 - len(data))
+                        need(requested > 0, "BYTE_LIMIT")
+                        try:
+                            chunk = response.read(requested)
+                        except BaseException:
+                            # The stock read can close the underlying fp at EOF. Unknown
+                            # internal close: retain terminal HOLD and no explicit retry.
+                            graph["known"] = False
+                            raise Hold("CLOSE_UNKNOWN") from None
+                        if type(chunk) is not bytes or len(chunk) > requested:
+                            graph["known"] = False
+                            raise Hold("CLOSE_UNKNOWN")
+                        if not chunk:
+                            break
+                        data.extend(chunk)
+                        need(len(data) <= cap, "BYTE_LIMIT")
+                    need(clock() < deadline, "DEADLINE")
+                    need(length is None or len(data) == int(length), "HTTP_LENGTH")
+                    return bytes(data), link
+                except Hold:
+                    raise
+                except BaseException:
+                    graph["known"] = False
+                    raise Hold("CLOSE_UNKNOWN") from None
+                finally:
+                    if graph["known"] is True:
+                        if (graph["owner"] is None or graph["connectionReturned"] is not True
+                                or graph["responseReturned"] is not True or graph["closeAttempted"] is not False):
+                            graph["known"] = False
+                            raise Hold("CLOSE_UNKNOWN")
+                        graph["closeAttempted"] = True
+                        try:
+                            graph["owner"].close()
+                        except BaseException:
+                            graph["known"] = False
+                            raise Hold("CLOSE_UNKNOWN") from None
+                        graph["retired"] = True
+                        RETAINED_TRANSPORT = None
+
+
+            def pass_once(repo, lane, fetch, deadline, clock):
+                repo_ok(repo)
+                lane_ok(lane)
+                pagination = None
+                tokens = set()
+                observed = set()
+                total_bytes = 0
+                for page in range(1, MAX_PAGES + 1):
+                    need(clock() < deadline, "DEADLINE")
+                    need(total_bytes < MAX_PASS_BYTES, "BYTE_LIMIT")
+                    raw, link = fetch(repo, lane, pagination, MAX_PASS_BYTES - total_bytes, deadline)
+                    need(type(raw) is bytes, "JSON")
+                    total_bytes += len(raw)
+                    need(total_bytes <= MAX_PASS_BYTES, "BYTE_LIMIT")
+                    ids = alert_ids(lane, raw)
+                    need(not (observed & ids), "ALERT_DUPLICATE")
+                    observed.update(ids)
+                    need(len(observed) <= MAX_ALERTS, "ALERT_LIMIT")
+                    next_page = next_link(repo, lane, link)
+                    if next_page is None:
+                        return observed, page, total_bytes
+                    need(bool(ids) and next_page not in tokens, "PAGINATION")
+                    if pagination is not None:
+                        need(next_page[0] == pagination[0], "PAGINATION")
+                        if next_page[0] == "page":
+                            need(int(next_page[1]) == int(pagination[1]) + 1, "PAGINATION")
+                    elif next_page[0] == "page":
+                        need(next_page[1] == "2", "PAGINATION")
+                    tokens.add(next_page)
+                    pagination = next_page
+                raise Hold("PAGE_LIMIT")
+
+
+            def lane_count(repo, lane, fetch, deadline, clock):
+                first, p1, b1 = pass_once(repo, lane, fetch, deadline, clock)
+                second, p2, b2 = pass_once(repo, lane, fetch, deadline, clock)
+                need(first == second, "UNSTABLE")
+                # Exact repeated ID-set equality is a stability check, not an atomic
+                # snapshot. IDs and response contents never leave this function.
+                return {"state": "STABLE_OPEN_COUNT", "count": len(first), "passes": 2, "pages": [p1, p2],
+                        "responseBytes": [b1, b2], "http": 200}
+
+
+            def hold_row(reason):
+                return {"state": "HOLD", "reason": reason if reason in REASON_CODES else "UNEXPECTED"}
+
+
+            def observe(repo, fetch, clock):
+                repo_ok(repo)
+                deadline = clock() + MAX_SECONDS
+                try:
+                    code = lane_count(repo, "code", fetch, deadline, clock)
+                except Hold as error:
+                    reason = error.args[0] if len(error.args) == 1 and type(error.args[0]) is str else "UNEXPECTED"
+                    code = hold_row(reason)
+                except BaseException:
+                    code = hold_row("UNEXPECTED")
+                complete = code["state"] == "STABLE_OPEN_COUNT"
+                return {"state": "OBSERVED" if complete else "HOLD", "repo": REPOSITORIES[repo][1],
+                        "code": code, "dependabot": {"state": "UNASSESSED"},
+                        "codeScope": "OPEN_MAIN", "dependabotScope": "UNASSESSED",
+                        "snapshot": "NON_ATOMIC_REPEATED_IDS", "coverage": "UNASSESSED",
+                        "alertWrites": False, "detailsOutput": False, "credentialOutput": False}
+
+
+            def job_authority(environ):
+                repo = environ.get("GITHUB_REPOSITORY")
+                repo_ok(repo)
+                width = 64 if repo == "strmt7/FlitzRAM" else 40
+                need(environ.get("GITHUB_REPOSITORY_OWNER") == "strmt7"
+                     and environ.get("GITHUB_REF") == "refs/heads/main"
+                     and environ.get("GITHUB_REF_TYPE") == "branch"
+                     and environ.get("GITHUB_API_URL") == "https://" + API_HOST
+                     and environ.get("GITHUB_SERVER_URL") == "https://github.com"
+                     and environ.get("GITHUB_RUN_ATTEMPT") == "1"
+                     and environ.get("GITHUB_EVENT_NAME") == "push"
+                     and environ.get("GITHUB_ACTOR") == "strmt7"
+                     and environ.get("GITHUB_TRIGGERING_ACTOR") == "strmt7"
+                     and environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                     and environ.get("RUNNER_OS") == "Linux"
+                     and environ.get("RUNNER_ARCH") == "X64"
+                     and environ.get("GITHUB_WORKFLOW_REF") ==
+                         repo + "/.github/workflows/flitz-code-alert-counts.yml@refs/heads/main"
+                     and environ.get("FLITZ_ALERT_COUNT_PUBLIC") == "true"
+                     and environ.get("FLITZ_ALERT_COUNT_CREATED") == "false"
+                     and environ.get("FLITZ_ALERT_COUNT_DELETED") == "false"
+                     and environ.get("FLITZ_ALERT_COUNT_FORCED") == "false", "AUTHORITY")
+                before = environ.get("FLITZ_ALERT_COUNT_BEFORE")
+                required = environ.get("FLITZ_ALERT_COUNT_REQUIRED_PARENT")
+                after = environ.get("FLITZ_ALERT_COUNT_AFTER")
+                sha = environ.get("GITHUB_SHA")
+                workflow_sha = environ.get("GITHUB_WORKFLOW_SHA")
+                need(all(type(value) is str and len(value) == width and value != "0" * width
+                         and all(char in "0123456789abcdef" for char in value)
+                         for value in (before, required, after, sha, workflow_sha)), "AUTHORITY")
+                need(before == required and after == sha == workflow_sha and before != after, "AUTHORITY")
+                return repo
+
+
+            def main():
+                try:
+                    repo = job_authority(os.environ)
+                    token = os.environ.pop(TOKEN_ENV, None)
+                    need(token_ok(token), "TOKEN")
+                    # No proxy, redirects, ambient CA overrides, external transport, token
+                    # retrieval, subprocess, package installation, or API mutation.
+                    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+                    context.load_verify_locations(cafile="/etc/ssl/certs/ca-certificates.crt")
+                    need(context.check_hostname is True and context.verify_mode == ssl.CERT_REQUIRED, "TRANSPORT")
+
+                    def connection_factory(host, timeout):
+                        need(host == API_HOST, "PATH")
+                        return http.client.HTTPSConnection(API_HOST, port=443, timeout=timeout, context=context)
+
+                    def fetch(repo_, lane, pagination, remaining, deadline):
+                        need(repo_ == repo, "AUTHORITY")
+                        return fetch_page(repo, lane, pagination, remaining, deadline, token,
+                                          connection_factory, time.monotonic)
+                    result = observe(repo, fetch, time.monotonic)
+                except Hold as error:
+                    reason = error.args[0] if len(error.args) == 1 and type(error.args[0]) is str else "UNEXPECTED"
+                    result = {"state": "HOLD", "reason": hold_row(reason)["reason"],
+                              "dependabot": {"state": "UNASSESSED"}, "dependabotScope": "UNASSESSED",
+                              "coverage": "UNASSESSED", "alertWrites": False, "detailsOutput": False, "credentialOutput": False}
+                except BaseException:
+                    result = {"state": "HOLD", "reason": "UNEXPECTED",
+                              "dependabot": {"state": "UNASSESSED"}, "dependabotScope": "UNASSESSED",
+                              "coverage": "UNASSESSED", "alertWrites": False, "detailsOutput": False, "credentialOutput": False}
+                print("FLITZ_CODE_ALERT_COUNTS " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
+                      flush=True)
+                return 0 if result["state"] == "OBSERVED" else 78
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
+        run: |
+          set -euo pipefail
+          set +x
+          set +a
+          umask 077
+          ulimit -f 128
+          unset flitz_alert_count_saved_token flitz_alert_count_saved_source_00 flitz_alert_count_saved_source_01
+          flitz_alert_count_saved_token=${FLITZ_ALERT_COUNT_TOKEN-}
+          flitz_alert_count_saved_source_00=${FLITZ_ALERT_COUNT_SOURCE_00-}
+          flitz_alert_count_saved_source_01=${FLITZ_ALERT_COUNT_SOURCE_01-}
+          export -n flitz_alert_count_saved_token flitz_alert_count_saved_source_00 flitz_alert_count_saved_source_01
+          unset FLITZ_ALERT_COUNT_TOKEN FLITZ_ALERT_COUNT_SOURCE_00 FLITZ_ALERT_COUNT_SOURCE_01
+          private=$(/usr/bin/mktemp -d "$RUNNER_TEMP/flitz-code-alert-counts-XXXXXXXX")
+          [[ "$private" == "$RUNNER_TEMP"/flitz-code-alert-counts-* && -d "$private" && ! -L "$private" ]]
+          rc=0
+          FLITZ_ALERT_COUNT_TOKEN="$flitz_alert_count_saved_token" \
+          FLITZ_ALERT_COUNT_SOURCE_00="$flitz_alert_count_saved_source_00" \
+          FLITZ_ALERT_COUNT_SOURCE_01="$flitz_alert_count_saved_source_01" \
+          /usr/bin/python3 -I -S -B - >"$private/stdout" 2>"$private/stderr" <<'PY' || rc=$?
+          import hashlib
+          import os
+          pieces = []
+          expected = ((9943, "18d15a504b79906a72a09393eb2dabd1de31efd4d48e7590d343c3241651ff2c"),
+                      (8830, "af911f0adf15bf1782f2289693d9a5fe863cccb746f53b44d13511ecad4942e6"))
+          for ordinal, (extent, digest) in enumerate(expected):
+              source = os.environ.pop(f"FLITZ_ALERT_COUNT_SOURCE_{ordinal:02d}", None)
+              if type(source) is not str:
+                  print("FLITZ_CODE_ALERT_COUNTS HOLD source=UNAVAILABLE dependabot=UNASSESSED")
+                  raise SystemExit(78)
+              body = source.encode("utf-8")
+              if len(body) != extent or hashlib.sha256(body).hexdigest() != digest:
+                  print("FLITZ_CODE_ALERT_COUNTS HOLD source=IDENTITY dependabot=UNASSESSED")
+                  raise SystemExit(78)
+              pieces.append(body)
+          raw = b"".join(pieces)
+          if any(key.startswith("FLITZ_ALERT_COUNT_SOURCE") for key in os.environ) or len(raw) != 18773 or hashlib.sha256(raw).hexdigest() != (
+                  "9927b0d59adaa8ec6c836406e97e2600b250a0535b57d3d93b34a19178cf49fb"):
+              print("FLITZ_CODE_ALERT_COUNTS HOLD source=IDENTITY dependabot=UNASSESSED")
+              raise SystemExit(78)
+          exec(compile(raw, "flitz-code-alert-counts-reviewed-source", "exec"), {"__name__":"__main__"})
+          PY
+          unset flitz_alert_count_saved_token flitz_alert_count_saved_source_00 flitz_alert_count_saved_source_01
+          # Only a validated closed aggregate receipt reaches a public log. Neither
+          # raw stdout nor stderr (including any managed teardown diagnostic) is shown.
+          # The separate validator never inherits the alert token.
+          /usr/bin/python3 -I -S -B - "$private" "$rc" <<'PY'
+          import errno
+          import json
+          import os
+          import pathlib
+          import re
+          import stat
+          import sys
+
+          def need(ok):
+              if ok is not True:
+                  raise ValueError("fixed closed alert-count receipt")
+
+          def mark(value):
+              return (value.st_dev, value.st_ino, value.st_mode, value.st_nlink, value.st_uid, value.st_gid,
+                      value.st_size, value.st_mtime_ns, value.st_ctime_ns)
+
+          READ_SLOT = {"fd": None, "phase": "EMPTY"}
+
+          def read_held(path, before, size, ops=os):
+              need(READ_SLOT["phase"] in ("EMPTY", "RETIRED") and READ_SLOT["fd"] is None)
+              need(type(size) is int and 0 <= size <= 65536 and before.st_size == size
+                   and stat.S_ISREG(before.st_mode) and before.st_nlink == 1)
+              READ_SLOT["phase"] = "RESERVED"
+              descriptor = ops.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+              READ_SLOT["fd"] = descriptor
+              need(type(descriptor) is int and 0 <= descriptor <= 2147483647)
+              need(mark(ops.fstat(descriptor)) == mark(before))
+              READ_SLOT["phase"] = "HELD"
+
+              def read_exact():
+                  need(ops.lseek(descriptor, 0, os.SEEK_SET) == 0)
+                  data = bytearray()
+                  remaining_calls = (size + 65535) // 65536 + 8
+                  while len(data) < size:
+                      need(remaining_calls > 0)
+                      remaining_calls -= 1
+                      extent = min(65536, size - len(data))
+                      part = ops.read(descriptor, extent)
+                      need(type(part) is bytes and 0 < len(part) <= extent)
+                      data.extend(part)
+                  tail = ops.read(descriptor, 1)
+                  need(type(tail) is bytes and tail == b"")
+                  return bytes(data)
+
+              raw = read_exact()
+              need(raw == read_exact() and mark(ops.fstat(descriptor)) == mark(before) == mark(ops.lstat(path)))
+              READ_SLOT["phase"] = "CLOSING"
+              ops.close(descriptor)
+              try:
+                  ops.fstat(descriptor)
+              except OSError as error:
+                  need(error.errno == errno.EBADF)
+              else:
+                  need(False)
+              READ_SLOT["fd"] = None
+              READ_SLOT["phase"] = "RETIRED"
+              need(mark(ops.lstat(path)) == mark(before))
+              return raw
+
+          def file_role(path):
+              value = path.lstat()
+              need(stat.S_ISREG(value.st_mode) and value.st_nlink == 1 and value.st_uid == os.geteuid()
+                   and stat.S_IMODE(value.st_mode) == 0o600 and path.resolve(strict=True) == path)
+              return value
+
+          def unique(items):
+              result = {}
+              for key, value in items:
+                  need(type(key) is str and key not in result)
+                  result[key] = value
+              return result
+
+          def lane(row):
+              need(type(row) is dict and type(row.get("state")) is str)
+              if row["state"] == "HOLD":
+                  need(set(row) == {"state","reason"} and type(row["reason"]) is str and row["reason"] in reasons)
+                  return
+              need(row["state"] == "STABLE_OPEN_COUNT" and set(row) == {
+                  "state","count","passes","pages","responseBytes","http"})
+              need(type(row["count"]) is int and 0 <= row["count"] <= 8000 and row["passes"] == 2 and row["http"] == 200
+                   and type(row["passes"]) is type(row["http"]) is int)
+              need(type(row["pages"]) is list and len(row["pages"]) == 2
+                   and all(type(value) is int and 1 <= value <= 80 for value in row["pages"]))
+              need(row["count"] <= 100 * min(row["pages"]))
+              need(type(row["responseBytes"]) is list and len(row["responseBytes"]) == 2
+                   and all(type(value) is int and 2 <= value <= 67108864 for value in row["responseBytes"]))
+
+          reasons = {"AUTHORITY","TOKEN","PATH","LINK","PAGINATION","PAGE_LIMIT","ALERT_LIMIT","BYTE_LIMIT",
+              "DEADLINE","HTTP_AUTH","HTTP_FORBIDDEN","HTTP_NOT_FOUND","HTTP_RATE","HTTP_UNAVAILABLE",
+              "HTTP_REDIRECT","HTTP_OTHER","HTTP_HEADER","HTTP_LENGTH","TRANSPORT","CLOSE_UNKNOWN","JSON",
+              "JSON_DEPTH","ALERT_SHAPE","ALERT_DUPLICATE","MAIN_REF","UNSTABLE","UNEXPECTED"}
+          def receipt(result, rc, expected_repo):
+              need(type(result) is dict and all(result.get(key) is False for key in
+                   ("alertWrites","detailsOutput","credentialOutput")) and result.get("coverage") == "UNASSESSED")
+              need(result.get("dependabot") == {"state":"UNASSESSED"}
+                   and result.get("dependabotScope") == "UNASSESSED")
+              if set(result) == {"state","reason","dependabot","dependabotScope","coverage",
+                                 "alertWrites","detailsOutput","credentialOutput"}:
+                  need(result["state"] == "HOLD" and rc == "78" and type(result["reason"]) is str
+                       and result["reason"] in reasons)
+              else:
+                  need(set(result) == {"state","repo","code","dependabot","codeScope","dependabotScope",
+                       "snapshot","coverage","alertWrites","detailsOutput","credentialOutput"})
+                  need(result["repo"] == expected_repo and result["codeScope"] == "OPEN_MAIN"
+                       and result["snapshot"] == "NON_ATOMIC_REPEATED_IDS")
+                  lane(result["code"])
+                  complete = result["code"]["state"] == "STABLE_OPEN_COUNT"
+                  need(result["state"] == ("OBSERVED" if complete else "HOLD") and rc == ("0" if complete else "78"))
+
+          try:
+              private, rc = pathlib.Path(sys.argv[1]), sys.argv[2]
+              base = pathlib.Path(os.environ["RUNNER_TEMP"])
+              need("FLITZ_ALERT_COUNT_TOKEN" not in os.environ
+                   and not any(key.startswith("FLITZ_ALERT_COUNT_SOURCE") for key in os.environ))
+              need(rc in ("0","78") and private.parent == base and private.resolve(strict=True) == private
+                   and re.fullmatch(r"flitz-code-alert-counts-[A-Za-z0-9]{8}", private.name) is not None)
+              root = private.lstat()
+              need(stat.S_ISDIR(root.st_mode) and stat.S_IMODE(root.st_mode) == 0o700 and root.st_uid == os.geteuid())
+              need({entry.name for entry in private.iterdir()} == {"stdout","stderr"})
+              err = file_role(private / "stderr")
+              need(err.st_size == 0)
+              path = private / "stdout"
+              before = file_role(path)
+              need(0 < before.st_size <= 4096)
+              raw = read_held(path, before, before.st_size)
+              need(mark(file_role(private / "stderr")) == mark(err))
+              prefix = b"FLITZ_CODE_ALERT_COUNTS "
+              need(raw.isascii() and raw.startswith(prefix) and raw.endswith(b"\n") and raw.count(b"\n") == 1)
+              result = json.loads(raw[len(prefix):-1], object_pairs_hook=unique)
+              repos = {"strmt7/FlitzZip":"ZIP","strmt7/FlitzFS":"FS","strmt7/FlitzRAM":"RAM"}
+              receipt(result, rc, repos[os.environ["GITHUB_REPOSITORY"]])
+              print("FLITZ_CODE_ALERT_COUNTS " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+          except BaseException:
+              print("FLITZ_CODE_ALERT_COUNTS_WRAPPER HOLD closed_receipt=UNASSESSED coverage=UNASSESSED dependabot=UNASSESSED")
+              raise SystemExit(78) from None
+          raise SystemExit(int(rc))
+          PY
