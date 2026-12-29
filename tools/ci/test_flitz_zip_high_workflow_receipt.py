@@ -77,8 +77,13 @@ def verify_workflow_authority(base, carrier):
         profile_refused += 1
         assert base["base_query"]("code") == carrier["BASE_CODE_QUERY"]
     assert authorities == 26 and profile_refused == 3
-    return {"authorityPositive": 1, "authorityRefusals": authorities, "profileRefusals": profile_refused,
-            "actualHTTP": False, "actualToken": False}
+    return {
+        "authorityPositive": 1,
+        "authorityRefusals": authorities,
+        "profileRefusals": profile_refused,
+        "actualHTTP": False,
+        "actualToken": False,
+    }
 
 
 def verify_high(base, locator, carrier, manifest_sha):
