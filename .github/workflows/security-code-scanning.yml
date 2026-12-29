@@ -244,8 +244,8 @@ jobs:
                4afadf1f1c4de79f31e43c3531c067f44fc54fd6 59306 \
                fc4b7fae0f6befbc0b973db1322dccbcfdce99491a8924565a75f32fc85ecf57 &&
              admit_label_body "$known_managed_label_path" \
-               0992f80a8c53e5bf15e92ae279c67eba9e11ce61 49510 \
-               c9dd396b82f805bcc9f1ec7d130f69c3aa574639aa8e509d451a9f93d50caa60; then
+               556c05db0b706583d31cc85fed29c2141d6d9043 49510 \
+               10708eda2a73cd79b359119168393a0d02b706d380edaf30d211464e243bd937; then
             label_admitted=true
           fi
           if [[ "$label_admitted" != true ]]; then
