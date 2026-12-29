@@ -487,6 +487,75 @@ TEST_CASE(cab_invalid_encoding_and_mixed_collisions_reject_before_output) {
     }
 }
 
+// Purpose: Preserve logical CAB names and refuse ambiguous selected output before any member publication.
+// Inputs: Stored mixed-encoding aliases, implicit-directory aliases and an independent significant-space member.
+// Outputs: Verification and inventory succeed; direct/staged aliases refuse; exact single name and bytes are preserved.
+TEST_CASE(cab_materialization_alias_pairs_preserve_verification_and_prevent_output) {
+    const auto root = test_temp_dir("cab-materialization-aliases");
+    const std::vector<std::vector<CabFixtureEntry>> cases{
+        {{.name = "plain.txt", .payload = "a"}, {.name = " plain.txt", .payload = "b", .attributes = 0xA0U}},
+        {{.name = "dir/one.txt", .payload = "a", .attributes = 0xA0U}, {.name = " dir/two.txt", .payload = "b"}},
+        {{.name = " parent", .payload = "a"}, {.name = "parent/child.txt", .payload = "b", .attributes = 0xA0U}},
+    };
+    for (std::size_t index = 0; index < cases.size(); ++index) {
+        const auto case_root = root / std::to_string(index);
+        std::filesystem::create_directories(case_root);
+        const auto archive = case_root / "pair.cab";
+        write_uncompressed_cab(archive, cases[index]);
+        const auto inventory = flitzzip::inspect_cab(archive);
+        REQUIRE_EQ(inventory.members.size(), 2U);
+        REQUIRE_EQ(inventory.members[0].path, cases[index][0].name);
+        REQUIRE_EQ(inventory.members[1].path, cases[index][1].name);
+        const auto verified = flitzzip::verify_cab(archive);
+        REQUIRE_EQ(verified.entries, 2U);
+        REQUIRE_EQ(verified.output_bytes, 2U);
+        const auto extract = [&](const flitzzip::ExtractionDestination& target) {
+            (void)flitzzip::extract_cab_in_context(archive, target, {});
+        };
+        const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+            bool alias = false;
+            try {
+                flitzzip::ExtractionPublicationOptions options{};
+                options.destination = output;
+                options.overwrite = true;
+                options.validate_before_publish = staged;
+                flitzzip::extract_with_publication_context(options, extract);
+            } catch (const flitzzip::SecurityError& error) {
+                const auto message = std::string_view(error.what());
+                alias = message.find("ambiguous Windows leading-space aliases") != std::string_view::npos;
+            }
+            REQUIRE_TRUE(alias);
+        };
+        const auto absent = case_root / "absent";
+        require_refusal(absent, false);
+        REQUIRE_TRUE(!std::filesystem::exists(absent));
+        for (const bool staged : {false, true}) {
+            const auto output = case_root / (staged ? "staged" : "direct");
+            std::filesystem::create_directories(output);
+            const auto sentinel = output / "plain.txt";
+            std::ofstream(sentinel) << "retain";
+            require_refusal(output, staged);
+            REQUIRE_EQ(read_text_file(sentinel), "retain");
+            const std::filesystem::directory_iterator end;
+            const auto entries = std::distance(std::filesystem::directory_iterator(output), end);
+            REQUIRE_EQ(entries, 1);
+            REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+        }
+    }
+    const auto single = root / "single.cab";
+    write_uncompressed_cab(single, {{.name = " leading.txt", .payload = "exact", .attributes = 0xA0U}});
+    const auto positive = root / "positive";
+    const auto inventory = flitzzip::inspect_cab(single);
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members[0].path, " leading.txt");
+    REQUIRE_EQ(flitzzip::extract_cab(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " leading.txt");
+    REQUIRE_EQ(read_text_file(std::filesystem::path{flitzzip::windows_api_path(entry)}), "exact");
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify CAB extraction rejects traversal paths before output.
 // Inputs: A CAB whose member name attempts to escape the extraction root.
 // Outputs: Throws `SecurityError` and creates no output files.

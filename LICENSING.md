@@ -1948,3 +1948,15 @@ transaction facade uses existing documented ordinary wire identifiers and admits
 only. It does not incorporate or re-designate supplier components, assert title or commercial distribution rights,
 change the default archive method, establish native filesystem, crash durability or tool qualification, dismiss
 findings, enable Store packaging, signing, installation, submission or release, or confer new wire-method authority.
+
+### Original CAB selected-path materialization admission
+
+Only newly authored copyrightable original expression owned by Efstratios Mitridis in the bounded CAB
+materialization admission change in `src/cab/cab_adapter.cpp` and the corresponding directed regression in
+`tests/cpp/test_cab_compat.cpp` is designated under the existing Flitz Noncommercial Source License 1.0, solely
+to the extent he holds the applicable rights. All earlier grants, upstream notices and the existing CAB source
+lineage remain intact. The change validates the complete selected output path roster with the existing declared
+name encodings before destination member creation, without rewriting significant logical names or changing CAB
+inspection, verification, supported format coverage or defaults. It does not incorporate or re-designate any
+supplier code, assert title or commercial distribution rights, qualify native Windows FDI, dismiss findings,
+or authorize Store packaging, signing, installation, submission or release.

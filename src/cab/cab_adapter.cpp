@@ -24,6 +24,7 @@
 #include <string_view>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -589,6 +590,15 @@ OperationStats extract_cab_in_context(const std::filesystem::path& archive_path,
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = output.staging ? scan_cab_metadata(archive_source.path(), validation_checkpoint)
                                          : decode_cab_without_output(archive_source.path(), validation_checkpoint);
+    {
+        std::vector<ArchiveMaterializationPath> materialization_paths;
+        materialization_paths.reserve(metadata.entries.size());
+        for (const auto& entry : metadata.entries) {
+            invoke_archive_checkpoint(validation_checkpoint);
+            materialization_paths.push_back({.path = entry.path, .encoding = entry.encoding});
+        }
+        validate_archive_materialization_paths(materialization_paths);
+    }
 
     create_verified_directories(output.directory);
 
