@@ -3,6 +3,7 @@
 #include "test_text_transfer_progress.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "hqx/hqx_adapter.hpp"
 
@@ -617,4 +618,53 @@ TEST_CASE(hqx_transfer_before_publication) {
 
 TEST_CASE(hqx_transfer_bounded_callbacks) {
     require_hqx_transfer_progress(flitzzip_test::TextTransferCheck::BoundedCallbacks);
+}
+
+// Purpose: Reject an unsafe selected metadata alias before creating an absent destination.
+// Inputs: A complete invented fixture with a leading-space reserved alias, an existing sentinel,
+// and a positive complete fixture with a legitimate significant leading space.
+TEST_CASE(hqx_metadata_alias_refusal_preserves_absent_destination) {
+    const auto root = test_temp_dir("hqx-metadata-alias-admission");
+    const auto archive = root / "input.hqx";
+    const auto missing = root / "absent" / "out";
+    const auto existing = root / "existing";
+    const std::vector<unsigned char> original{'o', 'l', 'd'};
+    const std::vector<unsigned char> payload{'A', 'B', 'C'};
+    std::filesystem::create_directories(existing);
+    write_binary_file(existing / "sentinel.txt", original);
+    write_text_file(archive, make_hqx_fixture(" CON.txt", payload));
+
+    const auto expect_alias_refusal = [&](const std::filesystem::path& output) {
+        bool rejected = false;
+        try {
+            (void)flitzzip::extract_hqx_file(archive, output, true);
+        } catch (const flitzzip::SecurityError& error) {
+            rejected = std::string(error.what()).find("reserved Windows alias") != std::string::npos;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    expect_alias_refusal(missing);
+    const bool absent_chain_preserved = !std::filesystem::exists(root / "absent");
+    expect_alias_refusal(existing);
+    REQUIRE_EQ(read_binary_file(existing / "sentinel.txt"), original);
+    REQUIRE_EQ(count_regular_files(existing), 1U);
+
+    write_text_file(archive, make_hqx_fixture(" leading.txt", payload));
+    const auto positive = root / "positive";
+    const auto result = flitzzip::extract_hqx_file(archive, positive, false);
+    REQUIRE_EQ(result.output_bytes, payload.size());
+    {
+        const auto first = std::filesystem::directory_iterator(positive);
+        REQUIRE_TRUE(first != std::filesystem::directory_iterator{});
+        REQUIRE_EQ(first->path().filename().string(), " leading.txt");
+#ifdef _WIN32
+        const auto actual = std::filesystem::path(flitzzip::windows_api_path(first->path()));
+#else
+        const auto actual = first->path();
+#endif
+        REQUIRE_EQ(read_binary_file(actual), payload);
+    }
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+    REQUIRE_TRUE(absent_chain_preserved);
 }

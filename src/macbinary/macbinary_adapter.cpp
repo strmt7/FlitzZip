@@ -253,6 +253,9 @@ OperationStats extract_macbinary_file(const std::filesystem::path& requested_arc
     const auto raw_header = read_macbinary_header(input);
     const auto header = parse_macbinary_header(raw_header, archive_size);
 
+    const std::array paths{
+        ArchiveMaterializationPath{.path = header.entry_name, .encoding = ArchivePathEncoding::HostCodePage}};
+    validate_archive_materialization_paths(paths);
     create_verified_directories(destination);
     const auto target = safe_join_archive_path(destination, header.entry_name);
     if (!overwrite && std::filesystem::exists(target)) {

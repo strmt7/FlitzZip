@@ -407,9 +407,11 @@ OperationStats extract_base64_file(const std::filesystem::path& requested_archiv
         throw ArchiveError("cannot open Base64 archive: " + path_diagnostic_utf8(archive_path));
     }
     const auto header = read_base64_header_or_reset(input, archive_path);
-    create_verified_directories(destination);
     // Raw names originate from the native filesystem; only wrapped names are legacy encoded metadata.
     const auto name_encoding = header.wrapped ? ArchivePathEncoding::HostCodePage : ArchivePathEncoding::Utf8;
+    const std::array paths{ArchiveMaterializationPath{.path = *header.entry_name, .encoding = name_encoding}};
+    validate_archive_materialization_paths(paths);
+    create_verified_directories(destination);
     const auto target = safe_join_archive_path(destination, *header.entry_name, name_encoding);
     if (!overwrite && std::filesystem::exists(target)) {
         throw SecurityError("refusing to overwrite existing Base64 extraction target: " + path_diagnostic_utf8(target));

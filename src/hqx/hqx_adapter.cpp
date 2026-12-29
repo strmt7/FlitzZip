@@ -254,6 +254,9 @@ class HqxExtractParser {
     // Inputs: Uses `destination_`, `entry_name_`, and `overwrite_`.
     // Outputs: Opens `output_` under a private temp path or throws before final-file publication.
     void open_output_target() {
+        const std::array paths{
+            ArchiveMaterializationPath{.path = entry_name_, .encoding = ArchivePathEncoding::HostCodePage}};
+        validate_archive_materialization_paths(paths);
         create_verified_directories(destination_);
         target_ = safe_join_archive_path(destination_, entry_name_);
         if (!overwrite_ && std::filesystem::exists(target_)) {

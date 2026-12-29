@@ -314,6 +314,9 @@ OperationStats extract_xxe_file(const std::filesystem::path& requested_archive,
         throw ArchiveError("cannot open XXE archive: " + path_diagnostic_utf8(archive_path));
     }
     const auto header = read_xxe_header(input);
+    const std::array paths{
+        ArchiveMaterializationPath{.path = header.entry_name, .encoding = ArchivePathEncoding::HostCodePage}};
+    validate_archive_materialization_paths(paths);
     create_verified_directories(destination);
     const auto target = safe_join_archive_path(destination, header.entry_name);
     if (!overwrite && std::filesystem::exists(target)) {

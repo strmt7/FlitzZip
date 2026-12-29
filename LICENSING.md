@@ -2007,3 +2007,24 @@ Only the newly authored copyrightable original expression owned by Efstratios Mi
 ### Original compressed RPM decoded scratch custody
 
 Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the bounded non-publishing decoded scratch refinement in `src/core/file_publish.hpp`, `src/core/file_publish.cpp`, and `src/rpm/rpm_adapter.cpp`, in the directed controls in `tests/cpp/test_rpm_compat.cpp`, and in the local dated note `docs/security-reviews/rpm-decoded-scratch-custody.md`, is designated under the existing Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights. Earlier publication, decoder and test lineage, factual interfaces, author attribution, independently applicable grants, and third-party notices and terms remain unchanged. The new source is limited to private decoded payload custody without creating an absent requested destination before admission. This does not claim general race-free publication, native Windows qualification, full decoder or product verification, scanner or advisory disposition, third-party title, redistribution rights, Store packaging, signing, installation, submission, fee entitlement, or release authority.
+
+### Original single metadata-name extraction admission refinements
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the bounded extraction-order refinements in
+`src/base64/base64_adapter.cpp`, `src/hqx/hqx_adapter.cpp`,
+`src/macbinary/macbinary_adapter.cpp`, `src/uue/uue_adapter.cpp`,
+`src/xxe/xxe_adapter.cpp`, and the separately authored regression coverage in
+`tests/cpp/test_base64_compat.cpp`, `tests/cpp/test_hqx_compat.cpp`,
+`tests/cpp/test_macbinary_compat.cpp`, `tests/cpp/test_uue_compat.cpp` and
+`tests/cpp/test_xxe_compat.cpp` is designated under the existing
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that the owner
+holds the applicable rights. Prior source, independently applicable grants,
+attribution, format specifications, external tools and notices remain
+unchanged. Selected metadata paths are checked before creating the
+requested destination, without rewriting names or changing the existing
+post-creation containment check. Invented direct portable fixtures establish
+the selected leading-space alias refusal and positive significant-name
+behavior under the measured portable source closure only; this does not
+grant third-party title, commercial distribution, native Windows, Store,
+signing, release or fee-free deployment rights.
