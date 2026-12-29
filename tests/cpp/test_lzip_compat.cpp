@@ -593,6 +593,72 @@ void require_lzip_fixture_rejected(const std::vector<unsigned char>& bytes, cons
     }
 }
 
+// Missing or nonzero initial range bytes are invalid regardless of the legal
+// dictionary size. Check first and subsequent members and both overwrite policies.
+TEST_CASE(lzip_invalid_initial_range_byte_preserves_existing_output) {
+    const auto root = test_temp_dir("lzip-range-prefix");
+    for (const auto code : std::array<unsigned char, 3>{12U, 29U, 253U}) {
+        std::vector<unsigned char> malformed{'L', 'Z', 'I', 'P', 1U, code};
+        for (const bool nonzero : {false, true}) {
+            if (nonzero) {
+                malformed.push_back(255U);
+            }
+            const auto* diagnostic = nonzero ? "lzip LZMA decode failed: lzip LZMA payload is malformed"
+                                             : "lzip LZMA payload ended before EOS marker";
+            require_lzip_fixture_rejected(malformed, root, diagnostic);
+            auto concatenated = single_lzip_bytes();
+            concatenated.insert(concatenated.end(), malformed.begin(), malformed.end());
+            require_lzip_fixture_rejected(concatenated, root, diagnostic);
+        }
+    }
+    std::filesystem::remove_all(root);
+}
+
+// The six-byte member header ends exactly at the input-buffer boundary. The
+// next held refill must observe, but not consume, a valid initial range byte.
+TEST_CASE(lzip_initial_range_byte_at_exact_input_refill_boundary) {
+    const auto root = test_temp_dir("lzip-range-prefix-boundary");
+    constexpr std::size_t small_members = 803U;
+    constexpr std::size_t large_members = 8U;
+    constexpr std::size_t boundary = 65536U;
+    static_assert(small_members * kSingleFileLzipFixture.size() + large_members * kWindowTransferLzipFixture.size() +
+                      6U ==
+                  boundary);
+    std::vector<unsigned char> prefix;
+    std::string expected;
+    for (std::size_t index = 0; index < small_members; ++index) {
+        prefix.insert(prefix.end(), kSingleFileLzipFixture.begin(), kSingleFileLzipFixture.end());
+        expected.append(kSingleFileLzipPayload);
+    }
+    const auto large_payload = flitzzip_test::decoded_transfer_fixture_payload();
+    for (std::size_t index = 0; index < large_members; ++index) {
+        prefix.insert(prefix.end(), kWindowTransferLzipFixture.begin(), kWindowTransferLzipFixture.end());
+        expected.append(large_payload);
+    }
+    REQUIRE_EQ(prefix.size(), boundary - 6U);
+    REQUIRE_EQ(expected.size(), static_cast<std::size_t>(1607529U));
+
+    auto valid = prefix;
+    valid.insert(valid.end(), kSingleFileLzipFixture.begin(), kSingleFileLzipFixture.end());
+    expected.append(kSingleFileLzipPayload);
+    const auto archive = root / "valid.lz";
+    write_binary_file(archive, valid);
+    const auto destination = root / "valid-output";
+    const auto stats = flitzzip::extract_lzip_file(archive, destination, false);
+    REQUIRE_EQ(stats.input_bytes, static_cast<std::uint64_t>(valid.size()));
+    REQUIRE_EQ(stats.output_bytes, static_cast<std::uint64_t>(expected.size()));
+    REQUIRE_EQ(read_text_file(destination / "valid"), expected);
+
+    auto malformed = prefix;
+    const std::array<unsigned char, 6> bad_header{'L', 'Z', 'I', 'P', 1U, 29U};
+    malformed.insert(malformed.end(), bad_header.begin(), bad_header.end());
+    REQUIRE_EQ(malformed.size(), boundary);
+    require_lzip_fixture_rejected(malformed, root, "lzip LZMA payload ended before EOS marker");
+    malformed.push_back(255U);
+    require_lzip_fixture_rejected(malformed, root, "lzip LZMA decode failed: lzip LZMA payload is malformed");
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Reject every incomplete member boundary, including late failures after valid decoded bytes.
 // Inputs: Every strict prefix of an independent member, alone and following one complete nonempty member.
 // Outputs: Never publishes partial data or replaces an existing output, even after decoding a complete first member.

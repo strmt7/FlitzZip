@@ -334,6 +334,14 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
         }
 
         const auto dictionary_size = decode_lzip_dictionary_size(header[5]);
+        // The range-decoder's first byte must exist and be zero. Reject exactly
+        // these already-invalid inputs before allocating a potentially large dictionary.
+        if (!refill_input_if_needed()) {
+            throw ArchiveError("lzip LZMA payload ended before EOS marker");
+        }
+        if (input_buffer_[input_position_] != 0U) {
+            throw_on_lzip_lzma_error(SZ_ERROR_DATA, "lzip LZMA decode failed");
+        }
         decoder_ = std::make_unique<ScopedLzipDecoder>(lzip_lzma_properties(dictionary_size), allocation_budget_);
         current_crc32_ = 0;
         current_output_size_ = 0;

@@ -2338,3 +2338,24 @@ combined work, the work as a whole, including these changes, remains
 available under those terms. This designation does not limit or condition
 exercise of any rights under the AGPL, add any fee or other restriction to
 those rights, or establish a separate proprietary shipping entitlement.
+
+### Original LZIP initial range-prefix admission
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the early, non-consuming LZIP range-prefix admission and directed
+regression controls in `src/lzip/lzip_stream.cpp` and
+`tests/cpp/test_lzip_compat.cpp` is designated under the existing
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that the owner
+holds the applicable rights. Earlier source, author attribution, independently
+applicable grants, historical AGPL terms, LZMA SDK and other third-party
+notices and terms, and factual archive-format behavior remain unchanged.
+Where the AGPL applies to a covered modified or combined work, that work as
+a whole remains governed by those terms, without any fee, separate agreement
+or other restriction on exercise of the applicable AGPL rights.
+
+This change rejects missing or invalid initial range-coded payload bytes before
+allocation of the corresponding member dictionary, without adding a dictionary
+limit or consuming a valid prefix. The separately authored development controls
+establish no ownership of upstream compression algorithms, scanner disposition,
+complete native qualification, timeout resolution, package, signing, Store,
+commercial release or fee-free deployment entitlement.
