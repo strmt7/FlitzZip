@@ -2,6 +2,8 @@
 
 No CMake/native execution, filesystem creation, package, legacy linkage, or
 retail/default claim. Existing clean Raw source helpers are deliberately reused.
+Role pins use their exact extent, body SHA-256, and framed Git SHA-256;
+this held-byte test does not assert legacy Git object addresses.
 """
 
 import binascii
@@ -21,79 +23,66 @@ CREATE_ROLES = {
     "CMakeLists.txt": (
         4159,
         "e00cac5f5ef5084a4d1dfd7292485188354cab4e5905d028500ef32647d647f3",
-        "de8a1698ff0675d67169b2a647c78ff0c720401d",
         "f457f8b762e1ad8bdfb9fb353c7ed258928838bb49dc223c0bdb209857f102fd",
     ),
     "README.md": (
         5425,
         "b760f2b6286f246b5c1857a074a9138c5037619535589f131438b8414e933a2a",
-        "5ec9d0267af8122a14d12104572d8acc1c80da3f",
         "b7275b7ce86fa35dc118f07d2b3a938efac8fb2ef5ef5c0da3af1db33bb2b298",
     ),
     "flzip_raw_create.hpp": (
         8078,
         "11ad06eda9417c64e32fd64509d517d0d040e0d648f67e494786f224cf1586f3",
-        "017421fae232ea366bf83e86622f02f91c54fdae",
         "9e986a0106e4729d9f06e8ffffadce984f6bb0217ca93e7c9feab489a96048bc",
     ),
     "flzip_raw_create.cpp": (
         20359,
         "6eb0da9384e94f45d1d90a15e501cc1d84a4a47526affb5a618dcc17d677c43a",
-        "0a761b06ac4328b7843bb80d1c80d1bddee6ad6c",
         "973058880f848fe9ca4fe8eebcb8a6fc1175a92f052c18df3b9b2d5646afa9ca",
     ),
     "flzip_raw_create_contract.cpp": (
         27402,
         "1132b2ddeeba4a0252d6ea65e6d42c1a56adc70a1a83f1c04f2cf1c20066ac4f",
-        "19b8e7d0685e8ce222afbbc1a305acb789c51d61",
         "0a4f02a2bab8e9f14e28ca075efc370e5d81e76e27cb551b4155c5dfb52b70e5",
     ),
     "flzip_raw_create_native_shape.hpp": (
         38615,
         "5c06f219cab4435bd1f074761e0cb6c8861c95b116b427f8f8b275d3e7865790",
-        "0bc81a1b266dfab5685965686cec3f2af52edb1a",
         "85759e11c69e65bc83cc1d48d382b17e3cd98051414b932b7eb4f216075622d8",
     ),
     "flzip_raw_create_native_shape_contract.cpp": (
         43606,
         "8ae3640b4e7b8e82c025aa2f92d5866f4411f9ca9caa71abeeb783268804ed6c",
-        "3811b0462e2545e19398e9753a4302bdf4025d97",
         "4e51784e3f7c1afdc64d319325a4c3779d7fc8c69e654532e09d9ff9b5809af6",
     ),
     "flzip_raw_create_win32_records.hpp": (
         9562,
         "aee5131971d2fe4e4d9994e27465f60a43cdf5506d37545e7ee5afba91e08262",
-        "61deed082a1ed229f6764c15f6aa264ee640e326",
         "dbb58720a61c7509d1f40ac2a72694cc37473b4608c9a4684c72240df58caf23",
     ),
     "flzip_raw_create_win32_records_contract.cpp": (
         10771,
         "fcf0d80555c3d1505aba98a81658a5ef88d162584d6a80e472bd5c7240896139",
-        "710f158df4cfacc80439b7462a25fcc4d9d7e197",
         "1bc3b6214483bcbe8caffbb4c3c9a8c295faa38a2aad19725ace0ec6b7dbf0c3",
     ),
     "flzip_raw_create_win32_owner_policy.hpp": (
         26120,
         "f3f2eeabec8896204099707c9274b6075201975c0830e372ef1d0f992cb57cfb",
-        "ae285664dcc494ced20cd89b4ee997c38de3e013",
         "5d135ebbdc96aab3b75fea150218d098f9cd5f7e7867a4c76e3fffd6c4f05237",
     ),
     "flzip_raw_create_win32_owner_policy_contract.cpp": (
         24706,
         "1f74a20cd01c609a112e0b829a218c54d265ad46db756eb009a7018130b82ffa",
-        "74a625988a025bcc9076eeda542a03971cadb06e",
         "02895ec110fd81079511e5331f86a24c348d12d822f4b7dcea36170aaa2ecc0f",
     ),
     "flzip_raw_create_win32_transport.hpp": (
         29462,
         "e6d819ed21bb1622ce583a028bdf24949cc2acc75c967316af6831973f91e482",
-        "be89dc495ebd2516a3cb278f4d12dd62dd0a388a",
         "3553fd3d0ebbc26f407eeaf177e42bde1404774770f543305e734e6f7ea39b13",
     ),
     "flzip_raw_create_win32_transport_compile_contract.cpp": (
         1449,
         "24e9278b8d7e9f5e6be659ed6c8e9d25d2790decc77dac751af634349df94376",
-        "5b2186d5ade863ec282dddbadd1f88b53c523c03",
         "97178ebd83709db9bd22c25f7284d6aa36a1717d0328f46a1f1c4cf5b9623edc",
     ),
 }
@@ -101,13 +90,11 @@ RAW_ROLES = {
     "flzip_raw_multi.hpp": (
         2451,
         "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847",
-        "a084e48f5dace8510504e98f32ebc8ebde205bac",
         "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7",
     ),
     "flzip_raw_multi.cpp": (
         15362,
         "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1",
-        "246d2652aab1e5f1a209ce678f647595d4a6f3e8",
         "9d557de3b6bf542e33844526a5610e513a2976e7a23a1875ff621774e0d7633c",
     ),
 }
@@ -175,6 +162,7 @@ class CleanArchiveCreateContracts(unittest.TestCase):
             {**self.create, "extra.cpp": b""},
             {name: value for name, value in self.create.items() if name != "README.md"},
             {**self.create, "README.md": self.create["README.md"] + b"x"},
+            {**self.create, "README.md": bytes((self.create["README.md"][0] ^ 1,)) + self.create["README.md"][1:]},
         ):
             with self.assertRaises(ValueError):
                 verify_role_set(malformed, CREATE_ROLES)

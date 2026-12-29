@@ -2,6 +2,8 @@
 
 No native compiler, package, legacy executable, scanner or installation runs.
 The v1 and fixed ordinary v3 fixtures follow the existing documented wire.
+Role pins bind exact extent, body SHA-256, and framed Git SHA-256 only;
+this held-byte test does not assert legacy Git object addresses.
 """
 
 import binascii
@@ -18,121 +20,101 @@ ROLES = {
     "flzip_raw_core.hpp": (
         1251,
         "92bb57438f81040e003359f8645c2451e0b4038f2b9c6d63ea17ad18bf547710",
-        "a6ce34a8f29921b6e1506dec00dd4b3f35176100",
         "8ed944dddd4124338db37c7f271c1eadbc904ba9ad0ee86b737b256242e2b039",
     ),
     "flzip_raw_core.cpp": (
         5691,
         "75d6cca6777df646063ff74ce5dc1896236798827db46c2c520bf037aa1191dd",
-        "aa592ac9b97c87a14cbfbaadf320754e9e5e3f1f",
         "5a60824a13424622ebdc16926cee29391b63486287507054da5e768b6461e8b2",
     ),
     "flzip_raw_contract.cpp": (
         5617,
         "66eee43a583df63d050f6a410af6a520e429e99d5a4705730f8ee270a2d2dd25",
-        "b66056ccf32f6881dddb908b00be4e11890e1926",
         "5c20e7a1096d8a9b3fc95b6a4bfc62d448182bf4bef564fda6a1e5cc992f9bc1",
     ),
     "CMakeLists.txt": (
         5146,
         "75bd0b0eb2328c2bdb34acffca7c3c8cbc3a7d193f20b459b4378d45454add1a",
-        "db739e3afea0c63f3b210cdb228f3907d5b395b1",
         "5d3df5b9056dfe9aa644a0642acb3c8209d56db02f2b6b4acddb39eed007f58e",
     ),
     "README.md": (
         8581,
         "caace664c76a21b4b0e63b235df1fb8cdeb4a1fcd2abbe4718edbb975ed17f0d",
-        "78a3592a39fe4ccffc7c11e47f5fea0bc81e043c",
         "9080d9a05165b25e2d548181807ff5a15bb28e06b2315a0338f92005c3494a33",
     ),
     "flzip_raw_v3_fixture_restore.hpp": (
         2738,
         "7e60eb3aedb69afd9e0e7000913557769e8758a4cacb953b2128610c539f2a9b",
-        "f40701bab1edb3418c80d267143f0ac63b632cbb",
         "300d8b8c37788e38206eaa8f251f8c5da113f7d1557fce04680a71bce105b124",
     ),
     "flzip_raw_cross_contract.cpp": (
         8744,
         "5603b08dcbb08f57021be7dc9d57042fe4cca31b7deaf871146a70d655e21bb9",
-        "d18957f767b56f5a54197b5011061c18860b4450",
         "b59b1863c907b8fa9a99861788c33ad7855f464a279df34b3adb5b187df563c7",
     ),
     "flzip_raw_multi.cpp": (
         15362,
         "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1",
-        "246d2652aab1e5f1a209ce678f647595d4a6f3e8",
         "9d557de3b6bf542e33844526a5610e513a2976e7a23a1875ff621774e0d7633c",
     ),
     "flzip_raw_multi.hpp": (
         2451,
         "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847",
-        "a084e48f5dace8510504e98f32ebc8ebde205bac",
         "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7",
     ),
     "flzip_raw_multi_contract.cpp": (
         17465,
         "8542f9bdd9301ec1b52cae53a009466ed86df3a3801f329e9f8e86cbb525f525",
-        "1d706e0fa0e0fbe4cde722c03dcd80e650f5662f",
         "f2ce71c4191bb5d20df33f39dd51098456cff1769f1b96012e02cff309bad5a2",
     ),
     "flzip_raw_extract.cpp": (
         15739,
         "315f4c2acc194207bcd3b28bd2af09ae00f5357f6549df9e968cedda801caa91",
-        "a8093d9b3bc30f6366c3c12de41b2c8fe717c066",
         "a622b1d2808ccbca758a0f78630cbbaa33c3609c4f0126e26d1d37fbc33382ea",
     ),
     "flzip_raw_extract.hpp": (
         6808,
         "9d9e00410aaea326a14f17b4216883da87ea42c3d351d6d595b66555c4b9fe22",
-        "339a23e509d300ebdc9db33aa27b67ca930ac720",
         "aea6fc9e910b9e54a8971eabd47f3e5102a0000dc81468654b69c5aa82b96fa4",
     ),
     "flzip_raw_extract_contract.cpp": (
         35994,
         "d64ac19b2e82db006dd7c539d0833d30da8b7124f90b23b12afc9d21c25ce4ac",
-        "e64a9d3c8c369f00ec6f11507e8d7f13f39ad02e",
         "a4548c77b9b40ebda787f384da9191a470161a6524173abf16e7cf5a9d353296",
     ),
     "flzip_raw_extract_native_tree.hpp": (
         32053,
         "8e407976b941c292cd03020fb0fa1d6f97d79853990e3f10bf5171f49add0eb6",
-        "3e8df6af1a08c93b09b6cb8be6fdd6b3db3bcf92",
         "fb0bd03c4cf051845f69c10cd30ec0ba64f07f4d7c05563e83eda82544b47792",
     ),
     "flzip_raw_extract_native_tree_contract.cpp": (
         22362,
         "5224a2199408a621f03eeef3c87c2443d18965a42dd6d23fed9730596111b7ae",
-        "27c07e249ac840cacb1a6001bf5fe3b0463c59f8",
         "91bc08fbe90b1420626d70b08dbd298aa2dc88fe9ad8ac1f6b5f8171988a013d",
     ),
     "flzip_raw_extract_win32_directory_records.hpp": (
         6856,
         "a1a6586a47b06b70a2a8b20075df6e4266dd23ddfc1e5ecf2b2ce7f536f5d912",
-        "1b2ceec16ed3140e849bfc6683dd4c3bbf6f88a0",
         "e37fb7250fa36139173ae89c25e02bafdeeff0b04ab196b8ad469e6bbb4c569e",
     ),
     "flzip_raw_extract_win32_directory_records_contract.cpp": (
         8155,
         "4d513b74744aab41c2e2b74fabbb48846845d78464825c8e17290005022a8eee",
-        "1670120bc059035cc35f038a63e8ab7a03be7a6a",
         "c9a5d468b5d1b452494c5befdcffac8367821c75c22904337ac75bc41ada6839",
     ),
     "flzip_raw_extract_win32_transport.hpp": (
         22917,
         "d0f5c768f39be5ab1fafe2d80b1da71303b811e08adc8547e84af0a6bf3a7903",
-        "d1056185d387f78e06d15f96380f9488516c71d7",
         "52f503543b64f7feebf6fc0653ca0f6067de63d78c2afc904f95789788024d61",
     ),
     "flzip_raw_extract_win32_hosted_parent.hpp": (
         21558,
         "c2b0f054cc134c9d7e4c40886f4bff63b87cc422d398cb36244a03fd4eb1f9ed",
-        "42c3b3e76631e37b5e35180be28ed0d4bae40096",
         "4f993fe98bde407f4faee8f710c9ade41d876e0b64764c2836db04266cc29dee",
     ),
     "flzip_raw_extract_win32_hosted_fixture.cpp": (
         13590,
         "dfc7bcd8784ca7cfd0bc1987f9c684f8dc80e9321e3eae0c028328377b94b345",
-        "ce88541b34f68679f6ebeffe7970ccd75de795d9",
         "c583de9ebf4afc13a8782a2f0b2a61d5197f7af01da9465e9ab59e2f854ef3c1",
     ),
 }
@@ -144,7 +126,6 @@ def pin(body):
     return (
         len(body),
         hashlib.sha256(body).hexdigest(),
-        hashlib.sha1(frame, usedforsecurity=False).hexdigest(),
         hashlib.sha256(frame).hexdigest(),
     )
 
@@ -268,12 +249,25 @@ class CleanRawSeedContracts(unittest.TestCase):
         verify_roles(self.bodies)
         self.assertEqual(len(self.bodies), 20)
 
+    def test_strong_pin_known_answer(self):
+        self.assertEqual(
+            pin(b"abc"),
+            (
+                3,
+                "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+                "c1cf6e465077930e88dc5136641d402f72a229ddd996f627d60e9639eaba35a6",
+            ),
+        )
+
     def test_refuse_missing_extra_tampered(self):
         missing = dict(self.bodies)
         del missing["flzip_raw_core.hpp"]
         extra = dict(self.bodies, foreign=b"")
         changed = dict(self.bodies)
         changed["flzip_raw_core.cpp"] += b"\n"
+        changed_same = dict(self.bodies)
+        body = changed_same["flzip_raw_core.cpp"]
+        changed_same["flzip_raw_core.cpp"] = bytes((body[0] ^ 1,)) + body[1:]
         changed_cross = dict(self.bodies)
         changed_cross["flzip_raw_v3_fixture_restore.hpp"] += b"\n"
         changed_multi = dict(self.bodies)
@@ -282,7 +276,16 @@ class CleanRawSeedContracts(unittest.TestCase):
         changed_extract["flzip_raw_extract.cpp"] += b"\n"
         changed_native = dict(self.bodies)
         changed_native["flzip_raw_extract_win32_transport.hpp"] += b"\n"
-        for bad in (missing, extra, changed, changed_cross, changed_multi, changed_extract, changed_native):
+        for bad in (
+            missing,
+            extra,
+            changed,
+            changed_same,
+            changed_cross,
+            changed_multi,
+            changed_extract,
+            changed_native,
+        ):
             with self.assertRaises(ValueError):
                 verify_roles(bad)
 
