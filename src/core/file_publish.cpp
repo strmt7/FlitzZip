@@ -933,7 +933,7 @@ namespace {
 // Existing publication uses create_missing_parent=true. Decoded scratch
 // must pin an existing parent and may never create it if it disappears.
 ReservedFilePublishTarget reserve_file_publish_target_impl(const std::filesystem::path& target,
-                                                            bool create_missing_parent) {
+                                                           bool create_missing_parent) {
     const auto absolute_target = normalized_absolute_path(target);
     if (absolute_target.filename().empty()) {
         throw SecurityError("publication target does not name a file");

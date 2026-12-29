@@ -753,8 +753,8 @@ TEST_CASE(rpm_compressed_failure_preserves_missing_destination_chain) {
         write_rpm_bytes(payload, fixture.bytes.first(fixture.bytes.size() - 1U));
         write_rpm_fixture(archive, payload, fixture.name);
         const auto original = read_binary_file(archive);
-        const auto before = std::distance(std::filesystem::directory_iterator(root),
-                                          std::filesystem::directory_iterator{});
+        const auto before =
+            std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{});
         bool refused = false;
         try {
             (void)flitzzip::extract_rpm(archive, destination, false);
@@ -823,14 +823,13 @@ TEST_CASE(rpm_compressed_alias_pair_preserves_missing_destination_chain) {
     REQUIRE_EQ(flitzzip::verify_rpm(archive, flitzzip::ArchivePathEncoding::Utf8).entries, 2U);
 
     const auto absent = root / "absent";
-    const auto before = std::distance(std::filesystem::directory_iterator(root),
-                                      std::filesystem::directory_iterator{});
+    const auto before = std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{});
     bool refused = false;
     try {
         (void)flitzzip::extract_rpm(archive, absent / "nested" / "out", false);
     } catch (const flitzzip::SecurityError& error) {
-        refused = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
-                  std::string_view::npos;
+        refused =
+            std::string_view(error.what()).find("ambiguous Windows leading-space aliases") != std::string_view::npos;
     }
     REQUIRE_TRUE(refused);
     REQUIRE_TRUE(!std::filesystem::exists(absent));
@@ -840,8 +839,7 @@ TEST_CASE(rpm_compressed_alias_pair_preserves_missing_destination_chain) {
     const auto single = root / "single.gz";
     {
         flitzzip::GzipOutputStream output(single);
-        output.write(reinterpret_cast<const char*>(following.data()),
-                     static_cast<std::streamsize>(following.size()));
+        output.write(reinterpret_cast<const char*>(following.data()), static_cast<std::streamsize>(following.size()));
         REQUIRE_TRUE(output.good());
         output.close();
     }
