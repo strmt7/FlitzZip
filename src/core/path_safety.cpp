@@ -112,8 +112,8 @@ bool is_windows_reserved_native_name(std::wstring_view name) {
     std::transform(base.begin(), base.end(), uppercase.begin(),
                    [](wchar_t ch) { return ch >= L'a' && ch <= L'z' ? static_cast<wchar_t>(ch - L'a' + L'A') : ch; });
     const std::wstring_view folded(uppercase.data(), base.size());
-    if (folded == L"CON" || folded == L"PRN" || folded == L"AUX" || folded == L"NUL" ||
-        folded == L"CONIN$" || folded == L"CONOUT$") {
+    if (folded == L"CON" || folded == L"PRN" || folded == L"AUX" || folded == L"NUL" || folded == L"CONIN$" ||
+        folded == L"CONOUT$") {
         return true;
     }
     if (folded.size() != 4U || (!folded.starts_with(L"COM") && !folded.starts_with(L"LPT"))) {

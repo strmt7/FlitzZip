@@ -1069,8 +1069,7 @@ TEST_CASE(iso_verify_requires_a_single_local_volume_and_releases_the_source_on_r
         std::ofstream(existing / "ROOT.TXT", std::ios::binary) << "preserve caller data";
         refused(existing, true);
         REQUIRE_EQ(read_text_file(existing / "ROOT.TXT"), "preserve caller data");
-        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(existing),
-                                 std::filesystem::directory_iterator{}),
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(existing), std::filesystem::directory_iterator{}),
                    1);
         std::filesystem::remove_all(existing);
     };

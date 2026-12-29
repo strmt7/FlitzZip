@@ -740,9 +740,9 @@ TEST_CASE(path_safety_rejects_reserved_windows_names) {
 // Inputs: Synthetic names with console aliases, ASCII spaces before extensions, and leading-space shadows.
 // Outputs: Reserved lexical/materialization paths fail, while adjacent ordinary names remain byte-exact.
 TEST_CASE(path_safety_refuses_conservative_dos_device_basename_aliases) {
+    using flitzzip::ArchiveMaterializationPath;
     using flitzzip::ArchivePathEncoding;
     using flitzzip::ArchivePathValidationEntry;
-    using flitzzip::ArchiveMaterializationPath;
     const auto must_refuse = [](auto&& action) {
         bool refused = false;
         try {
@@ -757,7 +757,8 @@ TEST_CASE(path_safety_refuses_conservative_dos_device_basename_aliases) {
         flitzzip::validate_archive_path_set(entries);
     };
     const auto materialization = [](const std::string& path) {
-        const std::array<ArchiveMaterializationPath, 1> entries{{{.path = path, .encoding = ArchivePathEncoding::Utf8}}};
+        const std::array<ArchiveMaterializationPath, 1> entries{
+            {{.path = path, .encoding = ArchivePathEncoding::Utf8}}};
         flitzzip::validate_archive_materialization_paths(entries);
     };
     const std::vector<std::string> direct = {
@@ -784,12 +785,7 @@ TEST_CASE(path_safety_refuses_conservative_dos_device_basename_aliases) {
         must_refuse([&] { materialization(path); });
     }
     const std::vector<std::string> shadows = {
-        " CONIN$.txt",
-        "  CONOUT$",
-        " NUL .txt",
-        "dir/ COM1 .txt",
-        "dir/ LPT\xC2\xB2 .bin",
-        "dir/ CONIN$ .txt/child",
+        " CONIN$.txt", "  CONOUT$", " NUL .txt", "dir/ COM1 .txt", "dir/ LPT\xC2\xB2 .bin", "dir/ CONIN$ .txt/child",
     };
     for (const auto& path : shadows) {
         REQUIRE_EQ(flitzzip::normalize_archive_path_key(path), path);
@@ -797,16 +793,8 @@ TEST_CASE(path_safety_refuses_conservative_dos_device_basename_aliases) {
         must_refuse([&] { materialization(path); });
     }
     const std::vector<std::string> ordinary = {
-        "file .txt",
-        "CONIN$x",
-        "CONOUT$-notes.txt",
-        "COM0 .txt",
-        "LPT10 .txt",
-        "myNUL .txt",
-        "folder/ CONIN$x",
-        "file.CONOUT$",
-        "LPT\xC2\xB9x .txt",
-        "  normal .txt",
+        "file .txt",  "CONIN$x",         "CONOUT$-notes.txt", "COM0 .txt",         "LPT10 .txt",
+        "myNUL .txt", "folder/ CONIN$x", "file.CONOUT$",      "LPT\xC2\xB9x .txt", "  normal .txt",
     };
     for (const auto& path : ordinary) {
         REQUIRE_EQ(flitzzip::normalize_archive_path_key(path), path);
