@@ -265,8 +265,9 @@ TEST_CASE(arc_extracts_unpacked_files) {
 TEST_CASE(arc_materialization_alias_pairs_preserve_verification_and_prevent_output) {
     const auto root = test_temp_dir("arc-materialization-aliases");
     const auto archive = root / "pair.arc";
-    write_binary_file(archive, make_arc_archive({{.name = "plain.txt", .payload = {'a'}},
-                                                 {.name = " plain.txt", .payload = {'b'}}}));
+    write_binary_file(
+        archive, make_arc_archive({{.name = "plain.txt", .payload = {'a'}},
+                                   {.name = " plain.txt", .payload = {'b'}}}));
     const auto verified = flitzzip::verify_arc(archive);
     REQUIRE_EQ(verified.entries, 2U);
     REQUIRE_EQ(verified.output_bytes, 2U);
@@ -274,11 +275,11 @@ TEST_CASE(arc_materialization_alias_pairs_preserve_verification_and_prevent_outp
     const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
         bool alias = false;
         try {
-            flitzzip::extract_with_publication_context(
-                {.destination = output, .validate_before_publish = staged},
-                [&](const flitzzip::ExtractionDestination& target) {
-                    (void)flitzzip::extract_arc(archive, target.directory, target.overwrite);
-                });
+            flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                       [&](const flitzzip::ExtractionDestination& target) {
+                                                           (void)flitzzip::extract_arc(archive, target.directory,
+                                                                                       target.overwrite);
+                                                       });
         } catch (const flitzzip::SecurityError& error) {
             alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
                     std::string_view::npos;

@@ -333,14 +333,12 @@ TEST_CASE(iso_materialization_alias_pairs_preserve_inventory_and_prevent_output)
         append_iso_directory_record(image, kTestIsoRootSector, cursor,
                                     make_iso_record(kTestIsoRootSector, kTestIsoSectorBytes, 2U, {1U}));
         if (pair) {
-            append_iso_directory_record(
-                image, kTestIsoRootSector, cursor,
-                make_iso_record(kTestIsoRootFileSector, 1U, 0U, iso_identifier("PLAIN.TXT;1")));
+            append_iso_directory_record(image, kTestIsoRootSector, cursor,
+                                        make_iso_record(kTestIsoRootFileSector, 1U, 0U, iso_identifier("PLAIN.TXT;1")));
             write_iso_payload(image, kTestIsoRootFileSector, "a");
         }
-        append_iso_directory_record(
-            image, kTestIsoRootSector, cursor,
-            make_iso_record(kTestIsoNestedFileSector, 1U, 0U, iso_identifier(" PLAIN.TXT;1")));
+        append_iso_directory_record(image, kTestIsoRootSector, cursor,
+                                    make_iso_record(kTestIsoNestedFileSector, 1U, 0U, iso_identifier(" PLAIN.TXT;1")));
         write_iso_payload(image, kTestIsoNestedFileSector, "b");
         std::ofstream output(path, std::ios::binary);
         output.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
@@ -355,11 +353,10 @@ TEST_CASE(iso_materialization_alias_pairs_preserve_inventory_and_prevent_output)
     const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
         bool alias = false;
         try {
-            flitzzip::extract_with_publication_context(
-                {.destination = output, .validate_before_publish = staged},
-                [&](const flitzzip::ExtractionDestination& target) {
-                    (void)flitzzip::extract_iso_in_context(archive, target, {});
-                });
+            flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                       [&](const flitzzip::ExtractionDestination& target) {
+                                                           (void)flitzzip::extract_iso_in_context(archive, target, {});
+                                                       });
         } catch (const flitzzip::SecurityError& error) {
             alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
                     std::string_view::npos;

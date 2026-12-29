@@ -598,11 +598,11 @@ TEST_CASE(ar_materialization_alias_pairs_preserve_inventory_and_prevent_output) 
     const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
         bool alias = false;
         try {
-            flitzzip::extract_with_publication_context(
-                {.destination = output, .validate_before_publish = staged},
-                [&](const flitzzip::ExtractionDestination& target) {
-                    (void)flitzzip::extract_ar(archive, target.directory, target.overwrite);
-                });
+            flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                       [&](const flitzzip::ExtractionDestination& target) {
+                                                           (void)flitzzip::extract_ar(archive, target.directory,
+                                                                                      target.overwrite);
+                                                       });
         } catch (const flitzzip::SecurityError& error) {
             alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
                     std::string_view::npos;

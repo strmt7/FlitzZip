@@ -329,11 +329,10 @@ TEST_CASE(arj_materialization_directory_aliases_preserve_verification_and_preven
     const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
         bool alias = false;
         try {
-            flitzzip::extract_with_publication_context(
-                {.destination = output, .validate_before_publish = staged},
-                [&](const flitzzip::ExtractionDestination& target) {
-                    (void)flitzzip::extract_arj_in_context(archive, target, {});
-                });
+            flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                       [&](const flitzzip::ExtractionDestination& target) {
+                                                           (void)flitzzip::extract_arj_in_context(archive, target, {});
+                                                       });
         } catch (const flitzzip::SecurityError& error) {
             alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
                     std::string_view::npos;
