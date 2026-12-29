@@ -56,7 +56,9 @@ def verify_workflow_authority(base, carrier):
         authorities += 1
 
     changed = dict(env)
-    changed["GITHUB_WORKFLOW_REF"] = "strmt7/FlitzZip/.github/workflows/flitz-zip-high-impact-locators.yml@refs/heads/main"
+    changed["GITHUB_WORKFLOW_REF"] = (
+        "strmt7/FlitzZip/.github/workflows/flitz-zip-high-impact-locators.yml@refs/heads/main"
+    )
     try:
         carrier["job_authority"](base, changed)
     except base["Hold"] as error:

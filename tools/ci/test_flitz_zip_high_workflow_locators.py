@@ -183,7 +183,8 @@ def verify_high(base, observe, canonical):
     return {"highPositive": positive, "highRefused": refused, "actualHTTP": False, "actualToken": False}
 
 
-PREREG = {'scope': 'Distinct privacy-only workflow/composite action YAML tracked ordinal; self carrier excluded exactly; '
+PREREG = {'scope': 'Distinct privacy-only workflow/composite action YAML tracked ordinal; '
+          'self carrier excluded exactly; '
           'no actual alert path or body; invented prereg before source',
  'carrier': '.github/workflows/flitz-zip-high-workflow-locators.yml',
  'scopeLabel': 'TRACKED_WORKFLOW_ACTION_YAML_EXCLUDING_CARRIER',
