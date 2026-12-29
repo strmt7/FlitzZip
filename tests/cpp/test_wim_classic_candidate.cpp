@@ -581,6 +581,135 @@ TEST_CASE(wim_classic_checked_empty_payload_publication) {
     require_unchanged_legacy_module(initial_module);
 }
 
+TEST_CASE(wim_classic_materialization_alias_pairs_preserve_verification_and_prevent_output) {
+    using Backend = flitzzip::WimReadBackend;
+    struct Profile {
+        Backend inspect;
+        Backend extract;
+    };
+    constexpr std::array<Profile, 3> profiles{{
+        {Backend::OriginalClassicCandidate, Backend::OriginalClassicCandidate},
+        {Backend::OriginalClassicStreamedCandidate, Backend::OriginalClassicStreamedExtractionCandidate},
+        {Backend::OriginalClassicStreamedUnicodeCandidate, Backend::OriginalClassicStreamedUnicodeExtractionCandidate},
+    }};
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+    const auto reservation = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                   "flitzzip-wim-materialization-alias-test");
+    const auto root = reservation.directory;
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    const Bytes first{0x61U};
+    const Bytes second{0x62U};
+    constexpr auto time = UINT64_C(132537600000000000);
+    const auto make = [&](std::size_t which) {
+        wim::RawWriteImage image;
+        image.guid[0] = 0x57U;
+        image.guid[1] = static_cast<wim::Byte>(which + 1U);
+        image.name = "Materialization path fixture";
+        image.root_filetimes = {time, time, time};
+        if (which == 0U) {
+            image.entries = {
+                {.path = "plain.txt", .directory = false, .filetimes = {time, time, time}, .bytes = first},
+                {.path = " plain.txt", .directory = false, .filetimes = {time, time, time}, .bytes = second},
+            };
+        } else if (which == 1U) {
+            image.entries = {
+                {.path = "dir", .directory = true, .filetimes = {time, time, time}, .bytes = {}},
+                {.path = "dir/one.txt", .directory = false, .filetimes = {time, time, time}, .bytes = first},
+                {.path = " dir", .directory = true, .filetimes = {time, time, time}, .bytes = {}},
+                {.path = " dir/two.txt", .directory = false, .filetimes = {time, time, time}, .bytes = second},
+            };
+        } else {
+            REQUIRE_EQ(which, 2U);
+            image.entries = {
+                {.path = " leading.txt", .directory = false, .filetimes = {time, time, time}, .bytes = second},
+            };
+        }
+        return wim::write_raw_image(image);
+    };
+    const std::array<std::vector<std::string>, 2> names{{
+        {"plain.txt", " plain.txt"},
+        {"dir", "dir/one.txt", " dir", " dir/two.txt"},
+    }};
+    for (std::size_t which = 0; which < names.size(); ++which) {
+        const auto archive = root / ("alias-" + std::to_string(which) + ".wim");
+        const auto bytes = make(which);
+        write_owned_classic_fixture(archive, bytes);
+        for (std::size_t lane = 0; lane < profiles.size(); ++lane) {
+            const auto profile = profiles[lane];
+            const auto inventory = flitzzip::inspect_wim_with_backend(archive, {}, profile.inspect);
+            REQUIRE_EQ(inventory.members.size(), names[which].size());
+            for (const auto& name : names[which]) {
+                REQUIRE_TRUE(std::ranges::any_of(inventory.members, [&](const auto& row) { return row.path == name; }));
+            }
+            const auto verified = flitzzip::verify_wim_with_backend(archive, {}, profile.inspect);
+            REQUIRE_EQ(verified.entries, names[which].size());
+            REQUIRE_EQ(verified.output_bytes, 2U);
+            const auto extract = [&](const flitzzip::ExtractionDestination& target) {
+                (void)flitzzip::extract_wim_in_context_with_backend(archive, target, {}, profile.extract);
+            };
+            const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+                bool alias = false;
+                try {
+                    flitzzip::ExtractionPublicationOptions options{};
+                    options.destination = output;
+                    options.overwrite = true;
+                    options.validate_before_publish = staged;
+                    flitzzip::extract_with_publication_context(options, extract);
+                } catch (const flitzzip::SecurityError& error) {
+                    const auto message = std::string_view(error.what());
+                    alias = message.find("ambiguous Windows leading-space aliases") != std::string_view::npos;
+                }
+                REQUIRE_TRUE(alias);
+            };
+            const auto prefix = "case-" + std::to_string(which) + "-" + std::to_string(lane);
+            const auto absent = root / (prefix + "-absent");
+            require_refusal(absent, false);
+            REQUIRE_TRUE(!std::filesystem::exists(absent));
+            for (const bool staged : {false, true}) {
+                const auto output = root / (prefix + (staged ? "-staged" : "-direct"));
+                flitzzip::create_verified_directories(output);
+                const auto sentinel = output / "plain.txt";
+                write_owned_classic_fixture(sentinel, first);
+                require_refusal(output, staged);
+                REQUIRE_EQ(read_small_classic_file(sentinel, first.size()), "a");
+                const std::filesystem::directory_iterator end;
+                const auto count = std::distance(std::filesystem::directory_iterator(output), end);
+                REQUIRE_EQ(count, 1);
+                REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+            }
+        }
+        REQUIRE_EQ(read_small_classic_file(archive, bytes.size()),
+                   std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    }
+    const auto single = root / "single.wim";
+    const auto single_bytes = make(2U);
+    write_owned_classic_fixture(single, single_bytes);
+    for (std::size_t lane = 0; lane < profiles.size(); ++lane) {
+        const auto profile = profiles[lane];
+        const auto inventory = flitzzip::inspect_wim_with_backend(single, {}, profile.inspect);
+        REQUIRE_EQ(inventory.members.size(), 1U);
+        REQUIRE_EQ(inventory.members[0].path, " leading.txt");
+        const auto output = root / ("positive-" + std::to_string(lane));
+        REQUIRE_EQ(flitzzip::extract_wim_with_backend(single, output, false, {}, profile.extract).entries, 1U);
+        const auto entry = std::filesystem::directory_iterator(output)->path();
+        REQUIRE_EQ(entry.filename().string(), " leading.txt");
+        REQUIRE_EQ(read_small_classic_file(std::filesystem::path{flitzzip::windows_api_path(entry)}, 1U), "b");
+        const std::filesystem::directory_iterator end;
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), end), 1);
+    }
+#else
+    const auto absent = root / "absent.wim";
+    const auto output = root / "absent-output";
+    for (const auto& profile : profiles) {
+        require_archive_refusal(
+            [&] { (void)flitzzip::extract_wim_with_backend(absent, output, false, {}, profile.extract); },
+            "classic WIM candidate is not built");
+    }
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+#endif
+    require_unchanged_legacy_module(initial_module);
+}
+
 TEST_CASE(wim_classic_streamed_extraction_candidate_checked_publish) {
     constexpr auto extraction = flitzzip::WimReadBackend::OriginalClassicStreamedExtractionCandidate;
     const auto initial_module = GetModuleHandleW(L"libwim-15.dll");

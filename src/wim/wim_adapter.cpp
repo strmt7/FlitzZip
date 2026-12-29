@@ -2638,6 +2638,7 @@ OperationStats publish_wim_restore(const PinnedSourceFile& archive_source, const
                                    const WimMetadata& metadata, std::chrono::steady_clock::time_point started,
                                    const ProgressCheckpoint& validation_checkpoint,
                                    const ProgressCallback& progress_callback, StageImages&& stage_images) {
+    wim_detail::validate_wim_materialization_paths(metadata, validation_checkpoint);
     auto timestamps =
         collect_archive_directory_timestamps(metadata.entries, output, &WimEntry::output_path, validation_checkpoint);
     create_verified_directories(output.directory);
@@ -2674,6 +2675,7 @@ OperationStats publish_streamed_classic_restore(const PinnedSourceFile& archive_
         throw ArchiveError(std::string("classic streamed extraction proof binding refused: ") + error.what());
     }
     require_streamed_archive_current(archive_source);
+    wim_detail::validate_wim_materialization_paths(session.metadata, validation_checkpoint);
     auto timestamps = collect_archive_directory_timestamps(session.metadata.entries, output, &WimEntry::output_path,
                                                            validation_checkpoint);
     require_streamed_archive_current(archive_source);
@@ -2723,6 +2725,7 @@ publish_streamed_unicode_restore_shared(const PinnedSourceFile& archive_source, 
     require_unicode_extraction_fixed_root(output.directory);
     require_streamed_archive_current(archive_source);
     validate_session();
+    wim_detail::validate_wim_materialization_paths(metadata, validation_checkpoint);
     auto timestamps =
         collect_archive_directory_timestamps(metadata.entries, output, &WimEntry::output_path, validation_checkpoint);
     require_unicode_extraction_fixed_root(output.directory);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/archive_stream_progress.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
 #include "core/resource_limit_checks.hpp"
@@ -77,6 +78,22 @@ inline std::string wim_output_path(std::uint32_t image, const std::string& sourc
         throw ArchiveError("WIM output path exceeds FlitzZip path length limit");
     }
     return prefix + source_path;
+}
+
+// Purpose: Validate only the complete selected WIM output roster before filesystem materialization.
+// Inputs: The provider-neutral metadata already owns every normalized UTF-8 output path; checkpoint may cancel.
+// Outputs: Rejects ambiguous leading-space materialization aliases without altering logical inspection names.
+inline void validate_wim_materialization_paths(const WimMetadata& metadata, const ProgressCheckpoint& checkpoint) {
+    if (metadata.entries.size() > kMaxArchiveEntries) {
+        throw SecurityError("archive materialization path count exceeds FlitzZip resource limits");
+    }
+    std::vector<ArchiveMaterializationPath> materialization_paths;
+    materialization_paths.reserve(metadata.entries.size());
+    for (const auto& entry : metadata.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        materialization_paths.push_back({.path = entry.output_path, .encoding = ArchivePathEncoding::Utf8});
+    }
+    validate_archive_materialization_paths(materialization_paths);
 }
 
 // Provider facts must represent the exact current entry. The four synchronous

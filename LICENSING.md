@@ -1972,3 +1972,18 @@ Only newly authored copyrightable original expression owned by Efstratios Mitrid
 ### ZIP shared Store correctness routing
 
 Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the exact third-role routing changes to `tools/native_test_selection.ps1`, `tools/flitzzip_verification.psm1`, `tools/native_build_provenance.py`, `tools/test_native_build_provenance.py`, `tools/lint.ps1`, `tools/test_lint_routing.ps1`, `.github/workflows/component-contracts.yml`, `.github/workflows/windows-ci.yml`, `tools/test_verification_selector.ps1`, `tools/test_native_ci.ps1`, `tools/test_native_selection.ps1` is subject to the applicable owner-original source terms, to the extent those rights are held. Previously authored expression, citations, notices, provenance and independently applicable grants remain unchanged. The additional provider-owner control is a separate synthetic correctness executable admitted against its exact build receipt and does not establish an actual Store provider, production lifetime behavior, catalogue, purchase, licence, offline retail terms, commercial binary rights, eligibility, distribution, signing, submission or release authority.
+
+### Original WIM selected-path materialization admission
+
+Only newly authored copyrightable original expression owned by Efstratios Mitridis in the bounded WIM
+materialization admission change in `src/wim/wim_inventory_admission.hpp` and `src/wim/wim_adapter.cpp`,
+corresponding directed regressions in `tests/cpp/test_wim_inventory_admission.cpp` and
+`tests/cpp/test_wim_classic_candidate.cpp`, and the narrow test-roster additions in
+`.github/workflows/wim-classic-candidate-ci.yml`, is designated under the existing Flitz Noncommercial
+Source License 1.0, solely to the extent he holds the applicable rights. All earlier grants, upstream notices and
+existing WIM source lineage remain intact. The change validates the complete selected output-path roster,
+including the existing per-image output prefixes, before destination member creation without rewriting
+significant logical names or changing WIM inspection, verification, supported format coverage or defaults.
+It does not incorporate or re-designate any supplier code, assert title or commercial distribution rights,
+qualify native WIM restoration, dismiss findings, or authorize Store packaging, signing, installation,
+submission or release.

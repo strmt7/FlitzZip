@@ -171,7 +171,8 @@ jobs:
               'wim_classic_streamed_ordinary_attributes_verification_candidate',
               'wim_classic_streamed_ordinary_attributes_payload_candidate',
               'wim_classic_streamed_security_references_verification_candidate',
-              'wim_classic_streamed_multi_image_security_references_verification_candidate'
+              'wim_classic_streamed_multi_image_security_references_verification_candidate',
+              'wim_classic_materialization_alias_pairs_preserve_verification_and_prevent_output'
           )
           foreach ($name in $tests) {
             $lines = @(& $exe.FullName ("=" + $name))
@@ -250,7 +251,8 @@ jobs:
                     'wim_classic_streamed_ordinary_attributes_verification_candidate',
                     'wim_classic_streamed_ordinary_attributes_payload_candidate',
                     'wim_classic_streamed_security_references_verification_candidate',
-                    'wim_classic_streamed_multi_image_security_references_verification_candidate') -and
+                    'wim_classic_streamed_multi_image_security_references_verification_candidate',
+                    'wim_classic_materialization_alias_pairs_preserve_verification_and_prevent_output') -and
                 @($lines | Where-Object { $_ -ceq
                     'FLITZ_WIM_CLASSIC_CANDIDATE_MODULE before=ABSENT after=ABSENT' }).Count -ne 1) {
               throw 'HOLD: original classic WIM test loaded the legacy runtime.'
@@ -309,11 +311,11 @@ jobs:
           }
           Test-ExactCheckout
           Write-Output ("FLITZ_WIM_CLASSIC_CANDIDATE_CI_OK commit=$($env:GITHUB_SHA) " +
-              'tests=16 legacy_module_absent=14 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
+              'tests=17 legacy_module_absent=15 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
               'checked_publication=1 checked_empty_publication=1 streamed_extraction=1 ' +
               'compressed_xpress=1 streamed_unicode_verify=1 streamed_unicode_extraction=1 valid_compressed_metadata=1 ' +
               'multi_image_verify=1 ordinary_attributes_verify=1 ordinary_attributes_payload=1 security_references_verify=1 ' +
-              'multi_security_references_verify=1 cpu=YES')
+              'multi_security_references_verify=1 materialization_alias=1 cpu=YES')
           Write-Output ("test_executable_sha256=$digest test_executable_bytes=$size " +
                         'engineering_only=YES production_receipt=NO packaging=NO retail=NO install=NO binary_upload=NO')
       - name: Observe fixed clean compile stock metadata only

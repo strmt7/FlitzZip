@@ -169,6 +169,66 @@ TEST_CASE(wim_provider_neutral_inventory_refuses_paths_and_charges_before_public
         "WIM uncompressed payload byte count overflows");
 }
 
+TEST_CASE(wim_materialization_paths_preserve_logical_names_and_image_namespaces) {
+    const auto check = [](const AdmissionFixture& fixture, bool expect_alias) {
+        flitzzip::validate_archive_path_set(fixture.validation);
+        std::size_t checkpoints = 0;
+        bool alias = false;
+        try {
+            flitzzip::wim_detail::validate_wim_materialization_paths(fixture.metadata, [&] { ++checkpoints; });
+        } catch (const flitzzip::SecurityError& error) {
+            const auto message = std::string_view(error.what());
+            alias = message.find("ambiguous Windows leading-space aliases") != std::string_view::npos;
+        }
+        REQUIRE_EQ(alias, expect_alias);
+        REQUIRE_EQ(checkpoints, fixture.metadata.entries.size());
+        for (std::size_t i = 0; i < fixture.metadata.entries.size(); ++i) {
+            REQUIRE_EQ(fixture.metadata.entries[i].output_path, fixture.validation[i].path);
+            REQUIRE_EQ(fixture.metadata.entries[i].directory, fixture.validation[i].directory);
+        }
+        flitzzip::validate_archive_path_set(fixture.validation);
+    };
+
+    AdmissionFixture leaf;
+    leaf.metadata.image_count = 1U;
+    leaf.record(1U, false, 1U, regular, present, "plain.txt", 1U);
+    leaf.record(1U, false, 1U, regular, present, " plain.txt", 1U);
+    REQUIRE_EQ(leaf.metadata.entries[1].source_path, " plain.txt");
+    check(leaf, true);
+
+    AdmissionFixture nested;
+    nested.metadata.image_count = 1U;
+    nested.record(1U, false, 1U, directory, present, "dir", 0U);
+    nested.record(1U, false, 2U, regular, present, "dir/one.txt", 1U);
+    nested.record(1U, false, 1U, directory, present, " dir", 0U);
+    nested.record(1U, false, 2U, regular, present, " dir/two.txt", 1U);
+    check(nested, true);
+
+    AdmissionFixture same_image;
+    same_image.metadata.image_count = 2U;
+    same_image.record(1U, true, 1U, regular, present, "plain.txt", 1U);
+    same_image.record(1U, true, 1U, regular, present, " plain.txt", 1U);
+    same_image.record(2U, true, 1U, regular, present, "other.txt", 1U);
+    REQUIRE_EQ(same_image.metadata.entries[1].output_path, "image-1/ plain.txt");
+    check(same_image, true);
+
+    AdmissionFixture separate_images;
+    separate_images.metadata.image_count = 2U;
+    separate_images.record(1U, true, 1U, regular, present, " plain.txt", 1U);
+    separate_images.record(2U, true, 1U, regular, present, "plain.txt", 1U);
+    REQUIRE_EQ(separate_images.metadata.entries[0].output_path, "image-1/ plain.txt");
+    REQUIRE_EQ(separate_images.metadata.entries[1].output_path, "image-2/plain.txt");
+    check(separate_images, false);
+
+    AdmissionFixture positive;
+    positive.metadata.image_count = 1U;
+    positive.record(1U, false, 1U, regular, present, " leading.txt", 1U);
+    positive.record(1U, false, 1U, regular, present, "two words.txt", 1U);
+    check(positive, false);
+    REQUIRE_EQ(positive.metadata.entries[0].source_path, " leading.txt");
+    REQUIRE_EQ(positive.metadata.entries[0].output_path, " leading.txt");
+}
+
 TEST_CASE(wim_provider_neutral_inventory_keeps_complete_path_set_and_count_gates) {
     AdmissionFixture fixture;
     fixture.metadata.image_count = 1U;
