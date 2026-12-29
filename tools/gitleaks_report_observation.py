@@ -321,6 +321,19 @@ GIT_CONTEXT_REASONS = frozenset(
         ),
     )
 )
+GIT_COMMAND_CLASSES = (
+    "HEAD_VERIFY",
+    "OBJECT_FORMAT",
+    "SHALLOW_STATE",
+    "HISTORY_VERIFY",
+    "ANCESTRY",
+    "TREE_MEMBER",
+    "INDEX_MEMBER",
+)
+GIT_NATURAL_CLASSES = ("EXIT_1", "EXIT_128", "EXIT_129", "EXIT_OTHER", "SIGNAL", "OTHER")
+GIT_COMMAND_REASONS = frozenset(
+    f"LOCATOR_GIT_COMMAND_{role}_{category}" for role in GIT_COMMAND_CLASSES for category in GIT_NATURAL_CLASSES
+)
 LOCATOR_REASONS = frozenset(
     (
         "LOCATOR_COUNT",
@@ -345,6 +358,7 @@ LOCATOR_REASONS = frozenset(
         "LOCATOR_UNCLASSIFIED",
         "REPORT_UNASSESSED",
         *GIT_CONTEXT_REASONS,
+        *GIT_COMMAND_REASONS,
     )
 )
 REASONS = frozenset(
@@ -1038,35 +1052,57 @@ def worktree_metadata(root: Path, relative: str) -> tuple:
     return tuple(result)
 
 
-def git_args(args: tuple[str, ...]) -> None:
+def git_args(args: tuple[str, ...]) -> str:
     locator_need(type(args) is tuple and all(type(value) is str for value in args), "LOCATOR_GIT_COMMAND")
-    if args in (
-        ("rev-parse", "--verify", "HEAD^{commit}"),
-        ("rev-parse", "--show-object-format"),
-        ("rev-parse", "--is-shallow-repository"),
-    ):
-        return
+    if args == ("rev-parse", "--verify", "HEAD^{commit}"):
+        return "HEAD_VERIFY"
+    if args == ("rev-parse", "--show-object-format"):
+        return "OBJECT_FORMAT"
+    if args == ("rev-parse", "--is-shallow-repository"):
+        return "SHALLOW_STATE"
     if len(args) == 3 and args[:2] == ("rev-parse", "--verify"):
         locator_need(args[2].endswith("^{commit}"), "LOCATOR_GIT_COMMAND")
         native_commit(args[2][:-9])
-        return
+        return "HISTORY_VERIFY"
     if len(args) == 4 and args[:2] == ("merge-base", "--is-ancestor"):
         native_commit(args[2])
         native_commit(args[3])
-        return
+        return "ANCESTRY"
     if len(args) == 7 and args[:4] == ("ls-tree", "-r", "-z", "--full-tree") and args[5] == "--":
         native_commit(args[4])
         locator_need(locator_path(args[6]) == args[6], "LOCATOR_GIT_COMMAND")
-        return
+        return "TREE_MEMBER"
     if len(args) == 5 and args[:4] == ("ls-files", "--stage", "-z", "--"):
         locator_need(locator_path(args[4]) == args[4], "LOCATOR_GIT_COMMAND")
-        return
+        return "INDEX_MEMBER"
     raise LocatorRefusal("LOCATOR_GIT_COMMAND")
+
+
+def git_natural_reason(role: str, rc: int) -> str | None:
+    # Nonzero natural exit status remains a refusal. Only finite fixed classes
+    # are emitted; arguments, paths, commits, stderr and report rows stay private.
+    locator_need(role in GIT_COMMAND_CLASSES, "LOCATOR_GIT_COMMAND")
+    if type(rc) is int and rc == 0:
+        return None
+    if type(rc) is int:
+        if rc in (1, 128, 129):
+            category = f"EXIT_{rc}"
+        elif 1 <= rc <= 255:
+            category = "EXIT_OTHER"
+        elif -255 <= rc < 0:
+            category = "SIGNAL"
+        else:
+            category = "OTHER"
+    else:
+        category = "OTHER"
+    code = f"LOCATOR_GIT_COMMAND_{role}_{category}"
+    locator_need(code in GIT_COMMAND_REASONS, "LOCATOR_GIT_COMMAND")
+    return code
 
 
 def git_output(root: Path, context: tuple, stock: tuple, args: tuple[str, ...], deadline: float) -> bytes:
     """One direct read-only Git child, privately bounded stdout and known retirement."""
-    git_args(args)
+    command_role = git_args(args)
     locator_need(
         hasattr(os, "pidfd_open") and hasattr(signal, "pidfd_send_signal") and time.monotonic() < deadline,
         "LOCATOR_GIT_DEADLINE",
@@ -1116,7 +1152,8 @@ def git_output(root: Path, context: tuple, stock: tuple, args: tuple[str, ...], 
         locator_need(remaining > 0, "LOCATOR_GIT_DEADLINE")
         rc = child.wait(timeout=remaining)
         natural = True
-        locator_need(rc == 0, "LOCATOR_GIT_COMMAND")
+        reason = git_natural_reason(command_role, rc)
+        locator_need(reason is None, reason or "LOCATOR_GIT_COMMAND")
     except subprocess.TimeoutExpired:
         raise LocatorRefusal("LOCATOR_GIT_DEADLINE") from None
     finally:

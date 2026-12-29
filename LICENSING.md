@@ -2097,3 +2097,29 @@ ACL or security modification, or evidence of exclusive title. Any one-event
 hosted observation and later compiler-only qualification require separate
 explicit source, custody and current authority. No commercial redistribution,
 release, signing, fee-free deployment or hardware qualification is granted.
+
+
+### Original bounded high-impact read-only locator and Git command diagnostics
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the separately introduced
+`.github/workflows/flitz-zip-high-impact-locators.yml`,
+`tools/ci/flitz_zip_high_impact_locators.py`,
+`tools/ci/test_flitz_zip_high_impact_locators.py`,
+`tools/ci/flitz_zip_high_impact_receipt.py`,
+`tools/ci/test_flitz_zip_high_impact_receipt.py`, the original selection and
+manifest representation in `tools/ci/flitz_zip_high_impact_manifest.json`,
+and the new finite natural Git command failure classification and invented
+controls in `tools/gitleaks_report_observation.py` and
+`tools/test_gitleaks_report_observation.py` is designated under the existing
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that the project
+owner holds the applicable rights. The manifest contains eligible tracked
+conventional source-role metadata; underlying source, attribution, Git
+identities, external scanner and service interfaces, prior grants and all
+independent supplier terms remain unaffected. The dormant locator observes
+only repeated open-main rule, severity and eligible source-ordinal classes;
+it does not establish an atomic snapshot, whole security coverage,
+Dependabot status, credential validity, alert disposition or advisory closure.
+Neither diagnostic writes or suppresses alerts, publishes raw alert identifiers,
+locations, messages or credentials, or grants commercial title, native or Store
+qualification, signing, release or fee-free deployment rights.

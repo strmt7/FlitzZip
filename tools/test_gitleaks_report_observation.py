@@ -481,16 +481,16 @@ class GitleaksLocatorTests(unittest.TestCase):
                 observer.index_member(body, self.PATH, expected)
 
     def test_native_command_closed_shapes(self) -> None:
-        for args in (
-            ("rev-parse", "--verify", "HEAD^{commit}"),
-            ("rev-parse", "--show-object-format"),
-            ("rev-parse", "--is-shallow-repository"),
-            ("rev-parse", "--verify", self.HISTORY + "^{commit}"),
-            ("merge-base", "--is-ancestor", self.HISTORY, self.EVENT),
-            ("ls-tree", "-r", "-z", "--full-tree", self.EVENT, "--", self.PATH),
-            ("ls-files", "--stage", "-z", "--", self.PATH),
+        for args, expected in (
+            (("rev-parse", "--verify", "HEAD^{commit}"), "HEAD_VERIFY"),
+            (("rev-parse", "--show-object-format"), "OBJECT_FORMAT"),
+            (("rev-parse", "--is-shallow-repository"), "SHALLOW_STATE"),
+            (("rev-parse", "--verify", self.HISTORY + "^{commit}"), "HISTORY_VERIFY"),
+            (("merge-base", "--is-ancestor", self.HISTORY, self.EVENT), "ANCESTRY"),
+            (("ls-tree", "-r", "-z", "--full-tree", self.EVENT, "--", self.PATH), "TREE_MEMBER"),
+            (("ls-files", "--stage", "-z", "--", self.PATH), "INDEX_MEMBER"),
         ):
-            observer.git_args(args)
+            self.assertEqual(observer.git_args(args), expected)
         for args in (
             ("fetch",),
             ("show", self.EVENT),
@@ -503,6 +503,34 @@ class GitleaksLocatorTests(unittest.TestCase):
         ):
             with self.assertRaises(observer.LocatorRefusal):
                 observer.git_args(args)
+
+    def test_native_command_natural_exit_classes(self) -> None:
+        categories = (
+            (1, "EXIT_1"),
+            (128, "EXIT_128"),
+            (129, "EXIT_129"),
+            (2, "EXIT_OTHER"),
+            (255, "EXIT_OTHER"),
+            (-9, "SIGNAL"),
+            (256, "OTHER"),
+            (-256, "OTHER"),
+            (None, "OTHER"),
+            (False, "OTHER"),
+            (True, "OTHER"),
+            (0.0, "OTHER"),
+        )
+        reasons = set()
+        for role in observer.GIT_COMMAND_CLASSES:
+            self.assertIsNone(observer.git_natural_reason(role, 0))
+            for rc, category in categories:
+                expected = f"LOCATOR_GIT_COMMAND_{role}_{category}"
+                self.assertEqual(observer.git_natural_reason(role, rc), expected)
+                self.assertEqual(observer.LocatorRefusal(expected).code, expected)
+                reasons.add(expected)
+        self.assertEqual(reasons, observer.GIT_COMMAND_REASONS)
+        self.assertEqual(len(reasons), 42)
+        with self.assertRaises(observer.LocatorRefusal):
+            observer.git_natural_reason("PRIVATE_INVALID_CLASS", 1)
 
     def test_exact_native_query_sequence_and_history_refusals(self) -> None:
         for lane in observer.REPORTS:

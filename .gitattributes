@@ -173,3 +173,11 @@ docs/STORE_WACK_READINESS.md text eol=lf
 /.github/workflows/flitz-code-alert-counts.yml text eol=lf
 /tools/ci/flitz_code_alert_counts.py text eol=lf
 /tools/ci/test_flitz_code_alert_counts.py text eol=lf
+
+# Original bounded high-impact code alert locator source (exact LF).
+/.github/workflows/flitz-zip-high-impact-locators.yml text eol=lf
+/tools/ci/flitz_zip_high_impact_locators.py text eol=lf
+/tools/ci/flitz_zip_high_impact_manifest.json text eol=lf
+/tools/ci/flitz_zip_high_impact_receipt.py text eol=lf
+/tools/ci/test_flitz_zip_high_impact_locators.py text eol=lf
+/tools/ci/test_flitz_zip_high_impact_receipt.py text eol=lf
