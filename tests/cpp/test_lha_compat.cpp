@@ -419,7 +419,7 @@ std::size_t pm2_fixture_read(void* buffer, std::size_t length, void* context) {
 // Inputs: A complete or truncated field sequence and a small explicit output limit.
 // Outputs: Every decoded byte and proof subsequent read attempts make no further callback.
 std::vector<unsigned char> read_pm2_fixture(std::span<const unsigned char> bytes, std::size_t declared_size,
-                                           std::size_t chunk) {
+                                            std::size_t chunk) {
     REQUIRE_TRUE(declared_size <= 33024U);
     REQUIRE_TRUE(chunk > 0U);
     Pm2FixtureInput input{.bytes = bytes, .chunk = chunk};
