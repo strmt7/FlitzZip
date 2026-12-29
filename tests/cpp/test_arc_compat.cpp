@@ -259,6 +259,56 @@ TEST_CASE(arc_extracts_unpacked_files) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Reject ambiguous ARC output aliases without changing complete logical verification.
+// Inputs: Two independently framed stored entries and a separate single leading-space member.
+// Outputs: Both payloads verify; direct and staged extraction refuse the pair and preserve the exact single name.
+TEST_CASE(arc_materialization_alias_pairs_preserve_verification_and_prevent_output) {
+    const auto root = test_temp_dir("arc-materialization-aliases");
+    const auto archive = root / "pair.arc";
+    write_binary_file(archive, make_arc_archive({{.name = "plain.txt", .payload = {'a'}},
+                                                 {.name = " plain.txt", .payload = {'b'}}}));
+    const auto verified = flitzzip::verify_arc(archive);
+    REQUIRE_EQ(verified.entries, 2U);
+    REQUIRE_EQ(verified.output_bytes, 2U);
+    const auto absent = root / "absent";
+    const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+        bool alias = false;
+        try {
+            flitzzip::extract_with_publication_context(
+                {.destination = output, .validate_before_publish = staged},
+                [&](const flitzzip::ExtractionDestination& target) {
+                    (void)flitzzip::extract_arc(archive, target.directory, target.overwrite);
+                });
+        } catch (const flitzzip::SecurityError& error) {
+            alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                    std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+    };
+    require_refusal(absent, false);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        std::filesystem::create_directories(output);
+        const auto sentinel = output / "existing.txt";
+        std::ofstream(sentinel) << "retain";
+        require_refusal(output, staged);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+    }
+    const auto single = root / "single.arc";
+    write_binary_file(single, make_arc_archive({{.name = " leading.txt", .payload = {'b'}}}));
+    const auto positive = root / "positive";
+    REQUIRE_EQ(flitzzip::extract_arc(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " leading.txt");
+    REQUIRE_EQ(read_text_file(entry), "b");
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Retain one ARC source identity across its metadata and payload passes.
 // Inputs: An independently framed stored entry. Outputs: Exact bytes, real sharing refusal and failure recovery.
 TEST_CASE(archive_source_session_arc) {

@@ -310,6 +310,60 @@ TEST_CASE(arj_extracts_stored_files_and_directories) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Reject ambiguous selected ARJ directory aliases before creating output or applying timestamps.
+// Inputs: Separate directory records and stored files below each, plus a single leading-space member.
+// Outputs: Complete verification succeeds; pair restoration refuses and the exact single name remains restorable.
+TEST_CASE(arj_materialization_directory_aliases_preserve_verification_and_prevent_output) {
+    const auto root = test_temp_dir("arj-materialization-aliases");
+    const auto archive = root / "pair.arj";
+    write_binary_file(archive, make_arj_archive({
+                                   {.name = "dir", .payload = {}, .file_type = 3},
+                                   {.name = "dir/a.txt", .payload = {'a'}},
+                                   {.name = " dir", .payload = {}, .file_type = 3},
+                                   {.name = " dir/b.txt", .payload = {'b'}},
+                               }));
+    const auto verified = flitzzip::verify_arj(archive);
+    REQUIRE_EQ(verified.entries, 4U);
+    REQUIRE_EQ(verified.output_bytes, 2U);
+    const auto absent = root / "absent";
+    const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+        bool alias = false;
+        try {
+            flitzzip::extract_with_publication_context(
+                {.destination = output, .validate_before_publish = staged},
+                [&](const flitzzip::ExtractionDestination& target) {
+                    (void)flitzzip::extract_arj_in_context(archive, target, {});
+                });
+        } catch (const flitzzip::SecurityError& error) {
+            alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                    std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+    };
+    require_refusal(absent, false);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        std::filesystem::create_directories(output);
+        const auto sentinel = output / "existing.txt";
+        std::ofstream(sentinel) << "retain";
+        require_refusal(output, staged);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+    }
+    const auto single = root / "single.arj";
+    write_binary_file(single, make_arj_archive({{.name = " leading.txt", .payload = {'b'}}}));
+    const auto positive = root / "positive";
+    REQUIRE_EQ(flitzzip::extract_arj(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " leading.txt");
+    REQUIRE_EQ(read_text_file(entry), "b");
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Retain one ARJ source identity across its metadata and payload passes.
 // Inputs: An independently framed stored entry. Outputs: Exact bytes, real sharing refusal and failure recovery.
 TEST_CASE(archive_source_session_arj) {

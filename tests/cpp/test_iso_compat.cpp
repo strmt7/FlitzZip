@@ -318,6 +318,78 @@ TEST_CASE(iso_extraction_reads_basic_iso9660_files_and_directories) {
     flitzzip_test::export_compat_fixture(archive, output);
 }
 
+// Purpose: Preserve previously accepted noncanonical leading-space identifiers while refusing ambiguous restore.
+// Inputs: A bounded primary-tree fixture with two distinct names and a separate single-name image.
+// Outputs: Logical inspection/verification retain the original identifiers; selected alias pairs create no output.
+TEST_CASE(iso_materialization_alias_pairs_preserve_inventory_and_prevent_output) {
+    const auto root = test_temp_dir("iso-materialization-aliases");
+    const auto archive = root / "pair.iso";
+    const auto write_image = [&](const std::filesystem::path& path, bool pair) {
+        std::vector<unsigned char> image(32U * kTestIsoSectorBytes, 0U);
+        const auto directory = make_iso_record(kTestIsoRootSector, kTestIsoSectorBytes, 2U, {0U});
+        write_iso_descriptors(image, directory);
+        std::size_t cursor = 0U;
+        append_iso_directory_record(image, kTestIsoRootSector, cursor, directory);
+        append_iso_directory_record(image, kTestIsoRootSector, cursor,
+                                    make_iso_record(kTestIsoRootSector, kTestIsoSectorBytes, 2U, {1U}));
+        if (pair) {
+            append_iso_directory_record(
+                image, kTestIsoRootSector, cursor,
+                make_iso_record(kTestIsoRootFileSector, 1U, 0U, iso_identifier("PLAIN.TXT;1")));
+            write_iso_payload(image, kTestIsoRootFileSector, "a");
+        }
+        append_iso_directory_record(
+            image, kTestIsoRootSector, cursor,
+            make_iso_record(kTestIsoNestedFileSector, 1U, 0U, iso_identifier(" PLAIN.TXT;1")));
+        write_iso_payload(image, kTestIsoNestedFileSector, "b");
+        std::ofstream output(path, std::ios::binary);
+        output.write(reinterpret_cast<const char*>(image.data()), static_cast<std::streamsize>(image.size()));
+    };
+    write_image(archive, true);
+    const auto inventory = flitzzip::inspect_iso(archive);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "PLAIN.TXT");
+    REQUIRE_EQ(inventory.members[1].path, " PLAIN.TXT");
+    REQUIRE_EQ(flitzzip::verify_iso(archive).entries, 2U);
+    const auto absent = root / "absent";
+    const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+        bool alias = false;
+        try {
+            flitzzip::extract_with_publication_context(
+                {.destination = output, .validate_before_publish = staged},
+                [&](const flitzzip::ExtractionDestination& target) {
+                    (void)flitzzip::extract_iso_in_context(archive, target, {});
+                });
+        } catch (const flitzzip::SecurityError& error) {
+            alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                    std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+    };
+    require_refusal(absent, false);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        std::filesystem::create_directories(output);
+        const auto sentinel = output / "existing.txt";
+        std::ofstream(sentinel) << "retain";
+        require_refusal(output, staged);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+    }
+    const auto single = root / "single.iso";
+    write_image(single, false);
+    const auto positive = root / "positive";
+    REQUIRE_EQ(flitzzip::extract_iso(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " PLAIN.TXT");
+    REQUIRE_EQ(read_text_file(entry), "b");
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+}
+
 // Interrupt primary-volume inspection, then inventory the same file after releasing the source session.
 TEST_CASE(iso_inspection_reports_primary_records_and_releases_source) {
     const auto root = test_temp_dir("iso-inspection");

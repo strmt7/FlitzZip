@@ -619,6 +619,15 @@ OperationStats extract_iso_in_context(const std::filesystem::path& archive_path,
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     auto input = open_iso_image(archive_source);
     const auto scanned = scan_iso(input, archive_source.size(), validation_checkpoint, IsoScanMode::PrimaryTree);
+    {
+        std::vector<ArchiveMaterializationPath> materialization_paths;
+        materialization_paths.reserve(scanned.entries.size());
+        for (const auto& entry : scanned.entries) {
+            invoke_archive_checkpoint(validation_checkpoint);
+            materialization_paths.push_back({.path = entry.path});
+        }
+        validate_archive_materialization_paths(materialization_paths);
+    }
     auto timestamps =
         collect_archive_directory_timestamps(scanned.entries, output, &IsoEntryMetadata::path, validation_checkpoint);
     create_verified_directories(output.directory);

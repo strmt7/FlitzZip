@@ -651,6 +651,15 @@ OperationStats extract_ar(const std::filesystem::path& archive_path, const std::
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto scanned = scan_ar(archive_source, encoding, validation_checkpoint);
+    {
+        std::vector<ArchiveMaterializationPath> materialization_paths;
+        materialization_paths.reserve(scanned.entries.size());
+        for (const auto& entry : scanned.entries) {
+            invoke_archive_checkpoint(validation_checkpoint);
+            materialization_paths.push_back({.path = entry.path, .encoding = ArchivePathEncoding::Utf8});
+        }
+        validate_archive_materialization_paths(materialization_paths);
+    }
     create_verified_directories(destination);
 
     std::ifstream input(archive_source.path(), std::ios::binary);

@@ -576,6 +576,63 @@ TEST_CASE(ar_legacy_member_names_all_layouts) {
     }
 }
 
+// Purpose: Preserve logical BSD names and reject ambiguous selected materialization before any file output.
+// Inputs: A complete two-member archive and an independently framed single leading-space member.
+// Outputs: Verified inventory retains both names; multi-member restore refuses while a single exact name survives.
+TEST_CASE(ar_materialization_alias_pairs_preserve_inventory_and_prevent_output) {
+    const auto root = test_temp_dir("ar-materialization-aliases");
+    const auto archive = root / "pair.ar";
+    {
+        std::ofstream stream(archive, std::ios::binary);
+        stream.write("!<arch>\n", 8);
+        write_bsd_ar_member(stream, "plain.txt", "a");
+        write_bsd_ar_member(stream, " plain.txt", "b");
+    }
+    const auto encoding = flitzzip::ArchivePathEncoding::Utf8;
+    const auto inventory = flitzzip::inspect_ar(archive, encoding);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "plain.txt");
+    REQUIRE_EQ(inventory.members[1].path, " plain.txt");
+    REQUIRE_EQ(flitzzip::verify_ar(archive, encoding).entries, 2U);
+    const auto absent = root / "absent";
+    const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+        bool alias = false;
+        try {
+            flitzzip::extract_with_publication_context(
+                {.destination = output, .validate_before_publish = staged},
+                [&](const flitzzip::ExtractionDestination& target) {
+                    (void)flitzzip::extract_ar(archive, target.directory, target.overwrite);
+                });
+        } catch (const flitzzip::SecurityError& error) {
+            alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                    std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+    };
+    require_refusal(absent, false);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        std::filesystem::create_directories(output);
+        const auto sentinel = output / "existing.txt";
+        std::ofstream(sentinel) << "retain";
+        require_refusal(output, staged);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+    }
+    const auto single = root / "single.ar";
+    write_one_bsd_ar_archive(single, " leading.txt", "b");
+    const auto positive = root / "positive";
+    REQUIRE_EQ(flitzzip::extract_ar(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " leading.txt");
+    REQUIRE_EQ(read_text_file(entry), "b");
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Reject malformed default-encoding metadata during the complete AR preflight.
 // Inputs: A valid first member followed by a truncated UTF-8 BSD name.
 // Outputs: Requires ArchiveError before the destination exists, including for the earlier valid member.
