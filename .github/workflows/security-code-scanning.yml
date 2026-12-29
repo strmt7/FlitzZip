@@ -528,7 +528,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '680e580dbb9aa9f8b74df602bc0b42a0e28d5b1a' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha
         timeout-minutes: 8
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1353,6 +1353,52 @@ jobs:
             def pair(raw):
                 return len(raw), hashlib.sha256(raw).hexdigest()
 
+            def base_differential(stock, base_roles, ca):
+                """Failure-only aggregate projection; no IO, paths or successor authority."""
+                need(type(base_roles) is dict and len(base_roles) == stock["stock_roles"] == 92
+                     and type(stock["stock_bytes"]) is int and 0 < stock["stock_bytes"] <= 192 * 1024**2
+                     and stock["stock_bytes"] != BASE_STOCK[1], "PACKAGING_UNEXPECTED")
+                groups = [{} for _ in range(6)]
+                for path, row in base_roles.items():
+                    need(type(path) is str and type(row) is tuple and len(row) == 2
+                         and type(row[0]) is tuple and len(row[0]) == 9
+                         and type(row[0][6]) is int and 0 <= row[0][6] <= 64 * 1024**2
+                         and type(row[1]) is str and re.fullmatch(r"[0-9a-f]{64}", row[1]) is not None,
+                         "PACKAGING_UNEXPECTED")
+                    # Fixed special roles, Python source, then all remaining protected
+                    # stock roles (including mapped native libraries, not an ELF claim).
+                    group = (0 if path == EXECUTABLE else 1 if path == str(CA) else
+                             2 if path == str(CACHE) else 3 if path == str(CONFIG) else
+                             4 if path.startswith("/usr/lib/python3.14/") and path.endswith(".py") else 5)
+                    need(group != 5 or path.startswith("/usr/"), "PACKAGING_UNEXPECTED")
+                    groups[group][path] = (row[0][6], row[1])
+
+                def content_digest(rows):
+                    raw = json.dumps(rows, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
+                    return hashlib.sha256(raw).hexdigest()
+
+                all_rows = {path: value for group in groups for path, value in group.items()}
+                digest = content_digest(all_rows)
+                rows = [[len(group), sum(value[0] for value in group.values()), content_digest(group)]
+                        for group in groups]
+                need(len(all_rows) == sum(row[0] for row in rows) == 92
+                     and all(row[0] == 1 for row in rows[:4])
+                     and sum(row[1] for row in rows) == stock["stock_bytes"]
+                     and digest == stock["stock_content_sha256"], "PACKAGING_UNEXPECTED")
+                checks = [
+                    digest == BASE_STOCK[2],
+                    stock["python_bytes"] == PYTHON_PIN[0], stock["python_sha256"] == PYTHON_PIN[1],
+                    stock["tags"] == TAGS_PIN[0], stock["tag_sha256"] == TAGS_PIN[1],
+                    stock["ca_bytes"] == CA_PIN[0], stock["ca_sha256"] == CA_PIN[1],
+                    stock["ca_count"] == {"x509": 112, "x509_ca": 112, "crl": 0},
+                    stock["openssl"] == "OpenSSL 3.5.5 27 Jan 2026", pair(ca) == CA_PIN,
+                    stock["source_and_stock_repeat"] is True, stock["known_local_close"] is True,
+                ]
+                need(checks[-2:] == [True, True], "PACKAGING_UNEXPECTED")
+                return {"roles": 92, "bytes": stock["stock_bytes"], "sha256": digest,
+                        "groups": rows, "checks": checks}
+
+
             def body_stock_base_diagnostic(stock, ca):
                 base = (stock["stock_roles"], stock["stock_bytes"], stock["stock_content_sha256"])
                 need(base[0] == BASE_STOCK[0], "BODY_STOCK_BASE_COUNT")
@@ -1646,8 +1692,10 @@ jobs:
                     reason = error.args[0] if len(error.args) == 1 and type(error.args[0]) is str else "PACKAGING_UNEXPECTED"
                     if reason not in BASE_HOLD_REASONS:
                         reason = "PACKAGING_UNEXPECTED"
-                    return finish_receipt({"state": "HOLD", "reason": reason, "ordinal": -1, "knownClose": True},
-                                          True, False)
+                    row = {"state": "HOLD", "reason": reason, "ordinal": -1, "knownClose": True}
+                    if reason == "BODY_STOCK_BASE_BYTES":
+                        row["baseDifferential"] = base_differential(stock, base_roles, ca)
+                    return finish_receipt(row, True, False)
                 import_signals = sys.modules.get("_signal")
                 need(import_signals is not None, "PACKAGING_SIGNAL")
                 baseline_signals = signal_observation()
@@ -1828,7 +1876,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (101131, "8081821b36b1722ec7151fad8d7a1df964d773788ed48756dbd8b9c69b8a438b")
+            SOURCE_PIN = (103956, "e56213587345de1f1f096f22e6a9d96984d739e88dee2f7770292b629c9d7dbc")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-packaging263-source-[A-Za-z0-9]{8}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2464,6 +2512,29 @@ jobs:
                          == (row["requiredQualified"] == 29 and row["optionalRegistryAbsent"] == 3))
 
 
+            def base_differential_receipt(row):
+                exact(row, {"roles", "bytes", "sha256", "groups", "checks"})
+                need(type(row["roles"]) is int and row["roles"] == 92
+                     and type(row["bytes"]) is int and 0 < row["bytes"] <= 192 * 1024**2
+                     and row["bytes"] != 25101676
+                     and type(row["sha256"]) is str and re.fullmatch(r"[0-9a-f]{64}", row["sha256"]) is not None)
+                groups = row["groups"]
+                need(type(groups) is list and len(groups) == 6)
+                for group in groups:
+                    need(type(group) is list and len(group) == 3
+                         and type(group[0]) is int and 0 <= group[0] <= 92
+                         and type(group[1]) is int and 0 <= group[1] <= 192 * 1024**2
+                         and type(group[2]) is str and re.fullmatch(r"[0-9a-f]{64}", group[2]) is not None
+                         and (group[0] != 0 or group[1] == 0))
+                need(all(group[0] == 1 for group in groups[:4])
+                     and sum(group[0] for group in groups) == 92
+                     and sum(group[1] for group in groups) == row["bytes"])
+                checks = row["checks"]
+                need(type(checks) is list and len(checks) == 12 and all(type(value) is bool for value in checks)
+                     and checks[-2:] == [True, True]
+                     and checks[0] == (row["sha256"] == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"))
+
+
             def child_receipt(stdout, stderr, transport):
                 need(type(stdout) is bytes and type(stderr) is bytes and type(transport) is dict)
                 exact(transport, {"created", "retired", "dualEOF", "inputComplete", "knownClose",
@@ -2509,7 +2580,13 @@ jobs:
                         and type(row["loaderAuthority"]) is str and row["loaderAuthority"] == "UNASSESSED"
                     )
                 else:
-                    exact(row, COMMON | {"state", "reason", "ordinal", "knownClose"})
+                    differential = row.get("reason") == "BODY_STOCK_BASE_BYTES"
+                    exact(row, COMMON | {"state", "reason", "ordinal", "knownClose"}
+                          | ({"baseDifferential"} if differential else set()))
+                    if differential:
+                        need(row["ordinal"] == -1 and row["knownClose"] is row["stockRepeat"] is True
+                             and row["readerEntered"] is False)
+                        base_differential_receipt(row["baseDifferential"])
                     need(transport["rc"] == 78 and row["state"] == "HOLD"
                          and type(row["reason"]) is str and row["reason"] in CHILD_REASONS
                          and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 16
@@ -2642,6 +2719,7 @@ jobs:
                 child_repeat = projection is not None and projection["stockRepeat"] is True
                 row = {
                     "state": "HOLD",
+          FLITZ_PACKAGING_PARENT_02: |2
                     "phase": phase, "sourceRepeat": source_repeat, "stockRepeat": stock_repeat,
                     "knownClose": parent_close and child_close, "parentKnownClose": parent_close,
                     "childKnownClose": child_close, "childStockRepeat": child_repeat,
@@ -2675,7 +2753,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 680e580dbb9aa9f8b74df602bc0b42a0e28d5b1a &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2719,22 +2797,23 @@ jobs:
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
 
-          readonly FLITZ_PACKAGING_CHILD_00 FLITZ_PACKAGING_CHILD_01 FLITZ_PACKAGING_CHILD_02 FLITZ_PACKAGING_CHILD_03 FLITZ_PACKAGING_CHILD_04 FLITZ_PACKAGING_CHILD_05 FLITZ_PACKAGING_CHILD_06 FLITZ_PACKAGING_PARENT_00 FLITZ_PACKAGING_PARENT_01
+          readonly FLITZ_PACKAGING_CHILD_00 FLITZ_PACKAGING_CHILD_01 FLITZ_PACKAGING_CHILD_02 FLITZ_PACKAGING_CHILD_03 FLITZ_PACKAGING_CHILD_04 FLITZ_PACKAGING_CHILD_05 FLITZ_PACKAGING_CHILD_06 FLITZ_PACKAGING_PARENT_00 FLITZ_PACKAGING_PARENT_01 FLITZ_PACKAGING_PARENT_02
           child="$FLITZ_PACKAGING_CHILD_00$FLITZ_PACKAGING_CHILD_01$FLITZ_PACKAGING_CHILD_02$FLITZ_PACKAGING_CHILD_03$FLITZ_PACKAGING_CHILD_04$FLITZ_PACKAGING_CHILD_05$FLITZ_PACKAGING_CHILD_06"
-          parent="$FLITZ_PACKAGING_PARENT_00$FLITZ_PACKAGING_PARENT_01"
+          parent="$FLITZ_PACKAGING_PARENT_00$FLITZ_PACKAGING_PARENT_01$FLITZ_PACKAGING_PARENT_02"
           readonly child parent
           source_digests(){
           piece_digest "$FLITZ_PACKAGING_CHILD_00" 17997 c20c653d5e0f0ee61e2750f532649d043506106311eb90c243f2d27a68d7cc0e
-          piece_digest "$FLITZ_PACKAGING_CHILD_01" 13140 75b88383edf76de0963c97cd309351085e310104443522dc0657d35422b51a7c
+          piece_digest "$FLITZ_PACKAGING_CHILD_01" 15852 e8eb90043ab07e2c73c5b2609ec9dbb6de08e649bff50c3763e2a1eb7dc1196b
           piece_digest "$FLITZ_PACKAGING_CHILD_02" 13125 f47579ba4ac97ff0d8ff97439ce6bc150239e3fcdc7001bfeed138bc0c9723df
           piece_digest "$FLITZ_PACKAGING_CHILD_03" 8944 bf0fed9c373ff05f41961adf266ff32b7875eca99fa1191caf0e5603c2dbc240
           piece_digest "$FLITZ_PACKAGING_CHILD_04" 15687 392f673f3bb6f56682b082755c0bf090474539b5d603cd77caf82023fff7f95f
           piece_digest "$FLITZ_PACKAGING_CHILD_05" 17965 cab692b8d4294209b8ab92245f8c0dfb4b6041eae9bb3d673852f9f6a93081f5
-          piece_digest "$FLITZ_PACKAGING_CHILD_06" 14273 71ef33e8ff5713159d8a94bab4c2c247d1760d0aa8cb37eab258ce8a84fe6ccf
-          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17953 08de7c3949ed23023cb54a55f19a7ea991f44811527b0857bb76494c195be0c7
-          piece_digest "$FLITZ_PACKAGING_PARENT_01" 17178 a346869e6083037e5fe94ddd5a15c107f47796813fe356ea26a26e04d763b13b
-          piece_digest "$child" 101131 8081821b36b1722ec7151fad8d7a1df964d773788ed48756dbd8b9c69b8a438b
-          piece_digest "$parent" 35131 07617c6b7d2cfb4d9f1154e202358f9496a03e484d643e50b99014b809b2f7ea
+          piece_digest "$FLITZ_PACKAGING_CHILD_06" 14386 fe2a618c661feae22e9f09b1388093361f186e33153a1ab12ef98ea61b441691
+          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17953 2fba1d0ff8ea6d0eb1655a553b2ad85f7c323f0069a9705cb941a46469d2b10f
+          piece_digest "$FLITZ_PACKAGING_PARENT_01" 17929 1aee471c3f5aa565d82c35b91df023ec94f0f015bd3fc19d165f318c5cad4e2c
+          piece_digest "$FLITZ_PACKAGING_PARENT_02" 882 58a03feced508ecdab601b238bcc726e1604f2cd68b47e00ca9a7a7275c6adcf
+          piece_digest "$child" 103956 e56213587345de1f1f096f22e6a9d96984d739e88dee2f7770292b629c9d7dbc
+          piece_digest "$parent" 36764 83316ddfde0dea14ccd19b12d91fbf5c1c56228fe2241865c143a99b50fe0128
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -2860,9 +2939,9 @@ jobs:
           local owner mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r owner mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 101131 ]] || hold private-source
+          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 103956 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 8081821b36b1722ec7151fad8d7a1df964d773788ed48756dbd8b9c69b8a438b ]] || hold private-source
+          [[ "$digest" == e56213587345de1f1f096f22e6a9d96984d739e88dee2f7770292b629c9d7dbc ]] || hold private-source
           }
           stage_source
           rc=0
