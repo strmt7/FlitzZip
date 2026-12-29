@@ -94,7 +94,7 @@ jobs:
               $f.Refresh()
               Need-Parse ($f.Exists -and (Same-ParsePath $f.FullName $Path) -and
                   ($f.Attributes -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint)) -eq 0 -and
-                  $f.Length -eq 134284) 'LEAF'
+                  $f.Length -eq 134250) 'LEAF'
               return ($f.FullName+'|'+$f.Length+'|'+[int]$f.Attributes+'|'+$f.CreationTimeUtc.Ticks+'|'+$f.LastWriteTimeUtc.Ticks)
           }
           function Read-Parse([IO.FileStream]$Held,[int]$Count) {
@@ -210,9 +210,9 @@ jobs:
               $reserved=$true
               $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
               $reserved=$false
-              $one=Read-Parse $stream 134284
+              $one=Read-Parse $stream 134250
               $readCount++
-              $two=Read-Parse $stream 134284
+              $two=Read-Parse $stream 134250
               $readCount++
               Need-Parse ((Same-ParseBytes $one $two) -and (Exact-Parse (Hex-Parse $one) (Hex-Parse $two)) -and
                   (Exact-Parse $mark (Mark-Parse $path)) -and (Exact-Parse $chain (Chain-Parse $paths))) 'REPEAT'
@@ -306,7 +306,6 @@ jobs:
     name: Observe fixed SDK and PE source metadata without native calls
     needs: source-contract
     if: >-
-      false &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
       github.event_name == 'push' &&
@@ -320,7 +319,7 @@ jobs:
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == 'c908451c36918c5ce10213676aa6fb6876daf54f' &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
       github.workflow_sha == github.sha &&
@@ -336,7 +335,6 @@ jobs:
     steps:
       - name: Observe fixed same-image source witness and stock identity
         if: >-
-          false &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
           github.event_name == 'push' &&
@@ -350,7 +348,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == 'c908451c36918c5ce10213676aa6fb6876daf54f' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -365,7 +363,7 @@ jobs:
           FLITZ_ZIP_STOCK_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_STOCK_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_STOCK_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_STOCK_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ZIP_STOCK_REQUIRED_PARENT: 'c908451c36918c5ce10213676aa6fb6876daf54f'
         run: |
           # Original FlitzZip hosted StageB1 SDK and PE read-only source witness.
           # No native FileID call, loader, compiler, writes, checkout, token or supplier acquisition.
