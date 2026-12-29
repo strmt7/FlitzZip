@@ -2195,3 +2195,28 @@ stock qualification. Any later one-event observation and compiler-only
 or native adapter qualification require independent current authority and
 custody. No third-party title, commercial distribution, signing, release,
 fee-free deployment or hardware qualification is granted.
+
+### Original bounded HIGH workflow and composite action alert locator
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the separately introduced
+`.github/workflows/flitz-zip-high-workflow-locators.yml`,
+`tools/ci/flitz_zip_high_workflow_locators.py`,
+`tools/ci/flitz_zip_high_workflow_receipt.py`,
+`tools/ci/test_flitz_zip_high_workflow_locators.py`,
+`tools/ci/test_flitz_zip_high_workflow_receipt.py`, and the separately
+generated `tools/ci/flitz_zip_high_workflow_manifest.json` source index is
+designated under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely
+to the extent that the owner holds the applicable rights. The manifest
+records tracked path, mode, native object identity and extent; it makes no
+claim of rights in the indexed material. All prior source, attribution,
+notices, independently applicable grants, historical AGPL terms, standards,
+tool terms, supplier and external service terms remain unchanged. The
+distinct strict-dormant route defines a bounded, read-only HIGH-security
+CodeQL observation of open main alerts, with a tracked workflow and
+composite-action YAML ordinal scope that explicitly excludes its own
+carrier. It emits no raw alert identity, path, source excerpt, message,
+scan commit or credential. No findings are dismissed or suppressed.
+Observation, scanner coverage, Dependabot, third-party title, commercial
+distribution, release, signing, Store approval, fee-free deployment and
+native or hardware qualification are not granted or established.
