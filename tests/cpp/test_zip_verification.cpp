@@ -926,11 +926,8 @@ TEST_CASE(zip_restore_checks_selected_empty_local_headers_before_output) {
 // Outputs: Complete inventory, verify and restore remain exact, including empty file/directory and member selection.
 TEST_CASE(zip_restore_preserves_selected_empty_header_compatible_formats) {
     const std::vector<std::pair<std::string_view, std::size_t>> cases{
-        {kDescriptorEmptyWire, 0U},
-        {kZip64DescriptorEmptyWire, 0U},
-        {kZip64DescriptorEmptyWire, 4096U},
-        {kZip64EmptyWire, 0U},
-        {kZip64EmptyWire, 4096U},
+        {kDescriptorEmptyWire, 0U}, {kZip64DescriptorEmptyWire, 0U}, {kZip64DescriptorEmptyWire, 4096U},
+        {kZip64EmptyWire, 0U}, {kZip64EmptyWire, 4096U},
     };
     for (const auto& [hex, prefix] : cases) {
         flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-empty-header-valid")};
