@@ -47,7 +47,7 @@ $expected = @('CMakeLists.txt', 'cmake/WriteRuntimeIdentity.cmake',
     'tests/cmake/test_zstd_legacy_patch.cmake', 'tools/fixture.cmake',
     'tests/fixture/CMakeLists.txt', 'clean_product/CMakeLists.txt', 'clean_product_create/CMakeLists.txt',
     'research/clean_archive_compression/CMakeLists.txt',
-    'research/clean_raw_fill/CMakeLists.txt')
+    'research/clean_raw_fill/CMakeLists.txt', 'research/clean_archive_transactions/CMakeLists.txt')
 $excluded = @('third_party/vendor/CMakeLists.txt', 'third_party/vendor/file.cmake', 'docs/guide.md')
 $selected = @(Get-LintTargetFile -ChangedPath ($expected + $excluded) `
     -AllPathspec $allPathspec -FilePattern $filePattern)
@@ -134,6 +134,7 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'clean_product/flzip_raw_cross_contract.cpp', 'clean_product/flzip_raw_multi.hpp',
     'clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi_contract.cpp',
     'clean_product/flzip_raw_extract.hpp', 'clean_product/flzip_raw_extract.cpp',
+    'clean_product/flzip_raw_extract_controller.hpp',
     'clean_product/flzip_raw_extract_contract.cpp',
     'clean_product/flzip_raw_extract_native_tree.hpp',
     'clean_product/flzip_raw_extract_native_tree_contract.cpp',
@@ -143,6 +144,7 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'clean_product/flzip_raw_extract_win32_hosted_parent.hpp',
     'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
     'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
+    'clean_product_create/flzip_raw_create_controller.hpp',
     'clean_product_create/flzip_raw_create_contract.cpp', 'clean_product_create/flzip_raw_create_native_shape.hpp',
     'clean_product_create/flzip_raw_create_native_shape_contract.cpp',
     'clean_product_create/flzip_raw_create_win32_records.hpp',
@@ -156,7 +158,13 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'research/clean_archive_compression/flzip_compression_plan_contract.cpp',
     'research/clean_raw_fill/flzip_raw_fill.hpp',
     'research/clean_raw_fill/flzip_raw_fill.cpp',
-    'research/clean_raw_fill/flzip_raw_fill_contract.cpp') + $sharedCpp
+    'research/clean_raw_fill/flzip_raw_fill_contract.cpp',
+    'research/clean_archive_transactions/flzip_decoded_roster.hpp',
+    'research/clean_archive_transactions/flzip_decoded_roster.cpp',
+    'research/clean_archive_transactions/flzip_decoded_roster_contract.cpp',
+    'research/clean_archive_transactions/flzip_fill_transactions.hpp',
+    'research/clean_archive_transactions/flzip_fill_transactions.cpp',
+    'research/clean_archive_transactions/flzip_fill_transactions_contract.cpp') + $sharedCpp
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
     'Clean_Product/flzip_raw_core.cpp', 'Clean_Product/flzip_raw_cross_contract.cpp',
@@ -182,6 +190,9 @@ $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party
     'clean_product_create/Flzip_raw_create_win32_transport_compile_contract.cpp',
     'clean_product_create/flzip_raw_create_win32_transport_contract.cpp',
     'clean_product_create/flzip_raw_create_win32_records.cpp', 'clean_product_create/README.md',
+    'clean_product/Flzip_raw_extract_controller.hpp', 'clean_product_create/Flzip_raw_create_controller.hpp',
+    'research/clean_archive_transactions/foreign.hpp', 'Research/clean_archive_transactions/flzip_fill_transactions.cpp',
+    'research/clean_archive_transactions/Flzip_decoded_roster.hpp', 'research/clean_archive_transactions/README.md',
     'research/common_cpu_block/foreign.hpp', 'Research/common_cpu_block/block_codec_v1.hpp',
     'research/common_cpu_block/Block_codec_v1.cpp', 'research/common_cpu_block/README.md')))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
@@ -214,6 +225,7 @@ $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.
     'clean_product/flzip_raw_cross_contract.cpp', 'clean_product/flzip_raw_multi.hpp',
     'clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi_contract.cpp',
     'clean_product/flzip_raw_extract.hpp', 'clean_product/flzip_raw_extract.cpp',
+    'clean_product/flzip_raw_extract_controller.hpp',
     'clean_product/flzip_raw_extract_contract.cpp',
     'clean_product/flzip_raw_extract_native_tree.hpp',
     'clean_product/flzip_raw_extract_native_tree_contract.cpp',
@@ -223,6 +235,7 @@ $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.
     'clean_product/flzip_raw_extract_win32_hosted_parent.hpp',
     'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
     'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
+    'clean_product_create/flzip_raw_create_controller.hpp',
     'clean_product_create/flzip_raw_create_contract.cpp', 'clean_product_create/flzip_raw_create_native_shape.hpp',
     'clean_product_create/flzip_raw_create_native_shape_contract.cpp',
     'clean_product_create/flzip_raw_create_win32_records.hpp',
@@ -236,7 +249,13 @@ $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.
     'research/clean_archive_compression/flzip_compression_plan_contract.cpp',
     'research/clean_raw_fill/flzip_raw_fill.hpp',
     'research/clean_raw_fill/flzip_raw_fill.cpp',
-    'research/clean_raw_fill/flzip_raw_fill_contract.cpp')
+    'research/clean_raw_fill/flzip_raw_fill_contract.cpp',
+    'research/clean_archive_transactions/flzip_decoded_roster.hpp',
+    'research/clean_archive_transactions/flzip_decoded_roster.cpp',
+    'research/clean_archive_transactions/flzip_decoded_roster_contract.cpp',
+    'research/clean_archive_transactions/flzip_fill_transactions.hpp',
+    'research/clean_archive_transactions/flzip_fill_transactions.cpp',
+    'research/clean_archive_transactions/flzip_fill_transactions_contract.cpp')
 $allOwnedCpp = @(Select-FlitzZipCppLintFile -Path @(Get-TrackedLintFile -Pathspec $cppSpecs))
 foreach ($cleanPath in ($cleanCpp + $sharedCpp)) {
     if ($cleanPath -cnotin $cppSpecs -or $cleanPath -cnotin $allOwnedCpp) {

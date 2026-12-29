@@ -37,7 +37,7 @@ add_executable(flitzzip_clean_raw_v1_multi_contract
 target_link_libraries(flitzzip_clean_raw_v1_multi_contract PRIVATE
   flitzzip_clean_raw_v1_multi)
 add_library(flitzzip_clean_raw_v1_extract STATIC
-  flzip_raw_extract.cpp flzip_raw_extract.hpp)
+  flzip_raw_extract.cpp flzip_raw_extract.hpp flzip_raw_extract_controller.hpp)
 target_link_libraries(flitzzip_clean_raw_v1_extract PUBLIC
   flitzzip_clean_raw_v1_multi)
 add_executable(flitzzip_clean_raw_v1_extract_contract

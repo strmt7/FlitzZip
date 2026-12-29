@@ -217,7 +217,7 @@ MAX_TOTAL = 512 * 1024
 MAX_DIRS = 7
 # These two separately qualified ZIP source roots are not shared codec roles.
 # Only their exact ordinary directory names are admitted at the research root.
-ZIP_OWNED_RESEARCH_SIBLINGS = frozenset(("clean_archive_compression", "clean_raw_fill"))
+ZIP_OWNED_RESEARCH_SIBLINGS = frozenset(("clean_archive_compression", "clean_raw_fill", "clean_archive_transactions"))
 
 
 def pin(body):
@@ -493,7 +493,14 @@ class SharedCommonCpuBlockContracts(unittest.TestCase):
         self.assertEqual(len(roster()), 7)
         self.assertEqual(
             roster()["research"],
-            {"common_cpu_block", "decimal_lane", "private_app_cpu", "clean_archive_compression", "clean_raw_fill"},
+            {
+                "common_cpu_block",
+                "decimal_lane",
+                "private_app_cpu",
+                "clean_archive_compression",
+                "clean_raw_fill",
+                "clean_archive_transactions",
+            },
         )
         directory = SimpleNamespace(st_mode=stat.S_IFDIR | 0o500, st_file_attributes=0)
         for sibling in ZIP_OWNED_RESEARCH_SIBLINGS:

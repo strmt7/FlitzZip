@@ -129,7 +129,8 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product/flzip_raw_v3_fixture_restore.hpp', 'clean_product/flzip_raw_cross_contract.cpp',
         'clean_product/flzip_raw_multi.hpp', 'clean_product/flzip_raw_multi.cpp',
         'clean_product/flzip_raw_multi_contract.cpp', 'clean_product/flzip_raw_extract.hpp',
-        'clean_product/flzip_raw_extract.cpp', 'clean_product/flzip_raw_extract_contract.cpp',
+        'clean_product/flzip_raw_extract.cpp', 'clean_product/flzip_raw_extract_controller.hpp',
+        'clean_product/flzip_raw_extract_contract.cpp',
         'clean_product/flzip_raw_extract_native_tree.hpp',
         'clean_product/flzip_raw_extract_native_tree_contract.cpp',
         'clean_product/flzip_raw_extract_win32_directory_records.hpp',
@@ -139,6 +140,7 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product/flzip_raw_extract_win32_hosted_fixture.cpp',
         'clean_product/README.md', 'clean_product_create/CMakeLists.txt', 'clean_product_create/README.md',
         'clean_product_create/flzip_raw_create.hpp', 'clean_product_create/flzip_raw_create.cpp',
+        'clean_product_create/flzip_raw_create_controller.hpp',
         'clean_product_create/flzip_raw_create_contract.cpp', 'clean_product_create/flzip_raw_create_native_shape.hpp',
         'clean_product_create/flzip_raw_create_native_shape_contract.cpp',
         'clean_product_create/flzip_raw_create_win32_records.hpp',
@@ -156,7 +158,15 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'research/clean_raw_fill/README.md',
         'research/clean_raw_fill/flzip_raw_fill.hpp',
         'research/clean_raw_fill/flzip_raw_fill.cpp',
-        'research/clean_raw_fill/flzip_raw_fill_contract.cpp')) {
+        'research/clean_raw_fill/flzip_raw_fill_contract.cpp',
+        'research/clean_archive_transactions/CMakeLists.txt',
+        'research/clean_archive_transactions/README.md',
+        'research/clean_archive_transactions/flzip_decoded_roster.hpp',
+        'research/clean_archive_transactions/flzip_decoded_roster.cpp',
+        'research/clean_archive_transactions/flzip_decoded_roster_contract.cpp',
+        'research/clean_archive_transactions/flzip_fill_transactions.hpp',
+        'research/clean_archive_transactions/flzip_fill_transactions.cpp',
+        'research/clean_archive_transactions/flzip_fill_transactions_contract.cpp')) {
     $cleanPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanPath)
     Assert-Selector (-not $cleanPlan.scope.requiresClassificationReview -and
         $cleanPlan.scope.touchesCleanRawSeed -and $cleanPlan.scope.touchesLintSurface -and
@@ -218,7 +228,10 @@ foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_ra
         'research/clean_archive_compression/foreign.hpp', 'Research/clean_archive_compression/flzip_compression_plan.cpp',
         'research/clean_archive_compression/Flzip_compression_plan.cpp', 'research/clean_archive_compression',
         'research/clean_raw_fill/foreign.hpp', 'Research/clean_raw_fill/flzip_raw_fill.cpp',
-        'research/clean_raw_fill/Flzip_raw_fill.cpp', 'research/clean_raw_fill')) {
+        'research/clean_raw_fill/Flzip_raw_fill.cpp', 'research/clean_raw_fill',
+        'clean_product/Flzip_raw_extract_controller.hpp', 'clean_product_create/Flzip_raw_create_controller.hpp',
+        'research/clean_archive_transactions/foreign.hpp', 'Research/clean_archive_transactions/flzip_fill_transactions.cpp',
+        'research/clean_archive_transactions/Flzip_decoded_roster.hpp', 'research/clean_archive_transactions')) {
     $unknownClean = Get-FlitzZipVerificationScope -ChangedPath @($foreignClean)
     Assert-Selector ($unknownClean.requiresClassificationReview -and
         $foreignClean -cin $unknownClean.unknownPaths -and -not $unknownClean.touchesCleanRawSeed) "Unreviewed clean source stays HOLD: $foreignClean"
@@ -383,6 +396,22 @@ foreach ($first in @($rawFillExact, $rawFillAlias)) {
     catch {
         if ($_.Exception.Message -like '*Classify these changed paths*' -and
             $_.Exception.Message.Contains($rawFillAlias)) { $rejectedClean = $true }
+        else { throw }
+    }
+    Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"
+}
+$transactionExact = 'research/clean_archive_transactions/flzip_fill_transactions.cpp'
+$transactionAlias = 'Research/clean_archive_transactions/flzip_fill_transactions.cpp'
+foreach ($first in @($transactionExact, $transactionAlias)) {
+    $second = if ($first -ceq $transactionExact) { $transactionAlias } else { $transactionExact }
+    $mixedClean = Get-FlitzZipVerificationScope -ChangedPath @($first, $second)
+    Assert-Selector ($mixedClean.pathCount -eq 2 -and $mixedClean.touchesCleanRawSeed -and
+        $mixedClean.requiresClassificationReview -and $transactionAlias -cin $mixedClean.unknownPaths) "Mixed exact and case alias stays HOLD in either order: $first"
+    $rejectedClean = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath @($first, $second) | Out-Null }
+    catch {
+        if ($_.Exception.Message -like '*Classify these changed paths*' -and
+            $_.Exception.Message.Contains($transactionAlias)) { $rejectedClean = $true }
         else { throw }
     }
     Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"

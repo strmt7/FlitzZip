@@ -33,9 +33,9 @@ ROLES = {
         "5c20e7a1096d8a9b3fc95b6a4bfc62d448182bf4bef564fda6a1e5cc992f9bc1",
     ),
     "CMakeLists.txt": (
-        5146,
-        "75bd0b0eb2328c2bdb34acffca7c3c8cbc3a7d193f20b459b4378d45454add1a",
-        "5d3df5b9056dfe9aa644a0642acb3c8209d56db02f2b6b4acddb39eed007f58e",
+        5179,
+        "f12a0999c8b2129234395265881a22821e6a28f7def434e97f3ec6b8fa104139",
+        "fb9578de54bca74f154ded8241fea40b1fb52918ed49430f46070883a85d280f",
     ),
     "README.md": (
         8581,
@@ -68,9 +68,14 @@ ROLES = {
         "f2ce71c4191bb5d20df33f39dd51098456cff1769f1b96012e02cff309bad5a2",
     ),
     "flzip_raw_extract.cpp": (
-        15739,
-        "315f4c2acc194207bcd3b28bd2af09ae00f5357f6549df9e968cedda801caa91",
-        "a622b1d2808ccbca758a0f78630cbbaa33c3609c4f0126e26d1d37fbc33382ea",
+        2073,
+        "249f7a95501837711020050d5a8b84667e6a9bdea6c6794b56c78f3a246d8841",
+        "b566572ee2c6b6900d9ddf3cff43f81b0ac6c0d2907e43bd417e657cf538ce3a",
+    ),
+    "flzip_raw_extract_controller.hpp": (
+        16608,
+        "390c6b427771116163eba67d14eae21a7d7a9c45d395661e427610bb7ad8a872",
+        "4fd7275713e1c882c05851d5de602b2dc0cc3ee58c45d534e57b87ef52cbba40",
     ),
     "flzip_raw_extract.hpp": (
         6808,
@@ -247,7 +252,7 @@ class CleanRawSeedContracts(unittest.TestCase):
 
     def test_exact_source_roster(self):
         verify_roles(self.bodies)
-        self.assertEqual(len(self.bodies), 20)
+        self.assertEqual(len(self.bodies), 21)
 
     def test_strong_pin_known_answer(self):
         self.assertEqual(
@@ -369,7 +374,10 @@ class CleanRawSeedContracts(unittest.TestCase):
         for name in ("flzip_raw_multi.cpp", "flzip_raw_multi_contract.cpp"):
             self.assertEqual(re.findall(pattern, self.bodies[name], re.M), [b"flzip_raw_multi.hpp"])
         self.assertEqual(re.findall(pattern, self.bodies["flzip_raw_extract.hpp"], re.M), [b"flzip_raw_multi.hpp"])
-        for name in ("flzip_raw_extract.cpp", "flzip_raw_extract_contract.cpp"):
+        self.assertEqual(
+            re.findall(pattern, self.bodies["flzip_raw_extract.cpp"], re.M), [b"flzip_raw_extract_controller.hpp"]
+        )
+        for name in ("flzip_raw_extract_controller.hpp", "flzip_raw_extract_contract.cpp"):
             self.assertEqual(re.findall(pattern, self.bodies[name], re.M), [b"flzip_raw_extract.hpp"])
         native_edges = {
             "flzip_raw_extract_native_tree.hpp": [b"flzip_raw_extract.hpp"],
@@ -457,7 +465,8 @@ class CleanRawSeedContracts(unittest.TestCase):
         cmake = self.bodies["CMakeLists.txt"].decode("utf-8", "strict")
         flat = re.sub(r"\s+", " ", cmake)
         self.assertIn(
-            "add_library(flitzzip_clean_raw_v1_extract STATIC flzip_raw_extract.cpp flzip_raw_extract.hpp)",
+            "add_library(flitzzip_clean_raw_v1_extract STATIC flzip_raw_extract.cpp "
+            "flzip_raw_extract.hpp flzip_raw_extract_controller.hpp)",
             flat,
         )
         self.assertIn(

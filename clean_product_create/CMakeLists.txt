@@ -31,7 +31,7 @@ target_include_directories(flitzzip_clean_create_raw_multi PUBLIC
   "${create_raw}")
 target_compile_features(flitzzip_clean_create_raw_multi PUBLIC cxx_std_20)
 add_library(flitzzip_clean_create_controller STATIC
-  flzip_raw_create.cpp flzip_raw_create.hpp)
+  flzip_raw_create.cpp flzip_raw_create.hpp flzip_raw_create_controller.hpp)
 target_link_libraries(flitzzip_clean_create_controller PUBLIC
   flitzzip_clean_create_raw_multi)
 target_include_directories(flitzzip_clean_create_controller PUBLIC

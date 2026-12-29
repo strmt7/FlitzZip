@@ -1194,7 +1194,8 @@ def run_main():
             )
         else:
             print(
-                "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=image-inspect no_successor=YES source_execution=NO", flush=True
+                "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=image-inspect no_successor=YES source_execution=NO",
+                flush=True,
             )
         return 78
     image_id = images[0]["Id"]

@@ -1898,3 +1898,53 @@ comparison only; the Raw/Fill facade uses existing documented ordinary wire iden
 only. Neither incorporates or re-designates supplier components, confers commercial distribution rights, changes the
 default archive format or codec, establishes native filesystem or tool qualification, enables Store packaging, signing,
 installation, submission or release, or asserts new wire-method authority.
+
+### Original fixed formatter-wheel identity enrollment
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in
+`.github/workflows/clean-clang-format-wheel-identity.yml` is designated under the existing
+Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights.
+Earlier source, attribution, independently applicable grants, supplier terms and notices remain unchanged.
+
+This dormant source describes an explicit one-event hosted identity check of the existing locked
+public clang-format 23.1.5 Windows x86-64 wheel. The independently developed wrapper's upstream
+Apache 2.0 terms and LLVM's upstream Apache 2.0 with LLVM exceptions terms are preserved:
+<https://github.com/ssciwr/clang-format-wheel/tree/806eea1200335f18b5ee3cbee65a7a06d970a2c5>
+and <https://llvm.org/docs/DeveloperPolicy.html>. No supplier source, wheel, executable, interpreter,
+dependencies or notices are incorporated or redistributed by this enrollment. It does not assert
+binary title, independent runner or native-handle custody, tool execution, commercial redistribution,
+Store qualification, signing, installation, submission or release authority.
+
+### Original clean archive transaction policy integration
+
+Only newly authored copyrightable original expression owned by Efstratios Mitridis in the following
+fixed source roles, and in the corresponding narrow source-contract and routing changes, is designated
+under the existing Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights.
+
+- `clean_product/flzip_raw_extract.cpp`
+- `clean_product/flzip_raw_extract_controller.hpp`
+- `clean_product_create/flzip_raw_create.cpp`
+- `clean_product_create/flzip_raw_create_controller.hpp`
+- `clean_product/CMakeLists.txt`
+- `clean_product_create/CMakeLists.txt`
+- `research/clean_archive_transactions/CMakeLists.txt`
+- `research/clean_archive_transactions/README.md`
+- `research/clean_archive_transactions/flzip_decoded_roster.hpp`
+- `research/clean_archive_transactions/flzip_decoded_roster.cpp`
+- `research/clean_archive_transactions/flzip_decoded_roster_contract.cpp`
+- `research/clean_archive_transactions/flzip_fill_transactions.hpp`
+- `research/clean_archive_transactions/flzip_fill_transactions.cpp`
+- `research/clean_archive_transactions/flzip_fill_transactions_contract.cpp`
+
+The corresponding new expression in `tools/test_clean_raw_seed_contract.py`,
+`tools/test_clean_raw_create_contract.py`, `tools/test_shared_common_cpu_block_contract.py`,
+`tools/flitzzip_verification.psm1`, `tools/test_verification_selector.ps1`, `tools/lint.ps1`,
+`tools/test_lint_routing.ps1`, and `tools/test_ci_tool_contracts.ps1` is subject to the same conditional designation.
+
+The moved original Raw lifecycle retains its earlier source lineage, author attribution, existing grants and
+applicable terms; moving it into a private shared implementation is not a new rights claim. All historical grants,
+third-party notices, logical archive behavior and default Raw graph linkage remain intact. The separate default-off
+transaction facade uses existing documented ordinary wire identifiers and admits its bounded v1/v3 read subset
+only. It does not incorporate or re-designate supplier components, assert title or commercial distribution rights,
+change the default archive method, establish native filesystem, crash durability or tool qualification, dismiss
+findings, enable Store packaging, signing, installation, submission or release, or confer new wire-method authority.

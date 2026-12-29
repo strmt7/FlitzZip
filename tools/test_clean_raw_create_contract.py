@@ -21,9 +21,9 @@ CREATE_ROOT = REPO / "clean_product_create"
 RAW_ROOT = REPO / "clean_product"
 CREATE_ROLES = {
     "CMakeLists.txt": (
-        4159,
-        "e00cac5f5ef5084a4d1dfd7292485188354cab4e5905d028500ef32647d647f3",
-        "f457f8b762e1ad8bdfb9fb353c7ed258928838bb49dc223c0bdb209857f102fd",
+        4191,
+        "8db099353f6c68b4d5be2d073930b72c4bbedfed284e5b1dc9827fe2fea99f42",
+        "2b2bd5be3eadaa19010184f976821b35804588ecf30e114c9cd922e6ef97bd08",
     ),
     "README.md": (
         5425,
@@ -36,9 +36,14 @@ CREATE_ROLES = {
         "9e986a0106e4729d9f06e8ffffadce984f6bb0217ca93e7c9feab489a96048bc",
     ),
     "flzip_raw_create.cpp": (
-        20359,
-        "6eb0da9384e94f45d1d90a15e501cc1d84a4a47526affb5a618dcc17d677c43a",
-        "973058880f848fe9ca4fe8eebcb8a6fc1175a92f052c18df3b9b2d5646afa9ca",
+        2195,
+        "f758e1873c906c23d2cfef1180876f7e90e9a60ad3cde0bb3fc6eccf0e1d91cd",
+        "a92ec03b0d352131e691536b107584e678d7c0704ab2d5fd2baed6f53d27f567",
+    ),
+    "flzip_raw_create_controller.hpp": (
+        20703,
+        "951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8",
+        "3b2c00088031930b3bd3891f98573ac2fb85b532f79bcf1141d2bef49e2e050e",
     ),
     "flzip_raw_create_contract.cpp": (
         27402,
@@ -156,7 +161,7 @@ class CleanArchiveCreateContracts(unittest.TestCase):
     def test_exact_closed_source_roles(self):
         verify_role_set(self.create, CREATE_ROLES)
         verify_role_set(self.raw, RAW_ROLES)
-        self.assertEqual(len(self.create), 13)
+        self.assertEqual(len(self.create), 14)
         self.assertEqual(len(self.raw), 2)
         for malformed in (
             {**self.create, "extra.cpp": b""},
@@ -170,7 +175,8 @@ class CleanArchiveCreateContracts(unittest.TestCase):
     def test_exact_quoted_edges(self):
         expected = {
             "flzip_raw_create.hpp": ["flzip_raw_multi.hpp"],
-            "flzip_raw_create.cpp": ["flzip_raw_create.hpp"],
+            "flzip_raw_create.cpp": ["flzip_raw_create_controller.hpp"],
+            "flzip_raw_create_controller.hpp": ["flzip_raw_create.hpp"],
             "flzip_raw_create_contract.cpp": ["flzip_raw_create.hpp"],
             "flzip_raw_create_native_shape.hpp": ["flzip_raw_create.hpp"],
             "flzip_raw_create_native_shape_contract.cpp": ["flzip_raw_create_native_shape.hpp"],
@@ -742,3 +748,297 @@ class CleanRawFillContracts(unittest.TestCase):
         self.assertEqual(2 * 1067364 + 18788, 2153516)
         header = self.fill["flzip_raw_fill.hpp"].decode("utf-8", "strict")
         self.assertIn("inspect_named == 18788U && pack_named == 2153516U", header)
+
+
+TRANSACTION_ROOT = REPO / "research" / "clean_archive_transactions"
+TRANSACTION_ROLES = {
+    "CMakeLists.txt": (
+        10612,
+        "8b47fcec999765554c04d1cdc6f5b55021ed4c787861b1bf3f156ea002fe4531",
+        "278035542526db39fde336dc4aaab5b5410fac246ee651fcaaf106b7f5b54f2e",
+    ),
+    "README.md": (
+        3429,
+        "51d3515f8ee2875b63261fa4a2915b3d739d1982d590438fcc28be2b8116eaf0",
+        "17acd4fa8f2fde223e1f88279c94c406f525a5d9d439edc46c02939cb9ec0ee3",
+    ),
+    "flzip_fill_transactions.cpp": (
+        7119,
+        "10d37b350d77dbe25cc4e0a1711ce9361f36a3d37068edd38c43c670d4441b4d",
+        "858c526790fb770935e6e078dccb25820d0507a9efacc32d227f52259477e83d",
+    ),
+    "flzip_fill_transactions.hpp": (
+        2608,
+        "7a70fc789f2e0947f4b58b6f4d0621fe59dd92da4f3765b22b2414ed4cc2b08e",
+        "494c8ec803daedacf986bdc49cebfd86367cca5e50ab1989a053e6c1232fb78f",
+    ),
+    "flzip_fill_transactions_contract.cpp": (
+        34353,
+        "a0a0b20ce9c89de59823afcdd36b063d913253609d58245c76a6b9000e15d8fd",
+        "31154387d503b4ad63a1ae7bc0d11c00b0c67e25fdfde3c8a190a3b0dc9f1e9b",
+    ),
+    "flzip_decoded_roster.cpp": (
+        8535,
+        "e9dc00d0fef9a6e8ebdb407552f06dfad5daf488115ca5029f259e90a80a69d3",
+        "6181d022ef9b3437362ab09a4592a3a0a04028807561b86b9bc7c363611782ec",
+    ),
+    "flzip_decoded_roster.hpp": (
+        4296,
+        "69a4749fc67306691e8c5e361ca34532b456f923aa3dd9226cb646e99b99a9ce",
+        "ceb72ea2ba46fc88405649450f52173e28a99307bf750a0f23360afe5e18c10c",
+    ),
+    "flzip_decoded_roster_contract.cpp": (
+        18571,
+        "656806cda3a978e5a44e6745424dff08089527eecbed0d94ea178d5252399b49",
+        "ceada02bbb3e2178016c6cb6d151f7dae3ddc728aa2224b72d09a9e573df25df",
+    ),
+}
+TRANSACTION_DONORS = {
+    "clean_product_create/flzip_raw_create.cpp": (
+        2195,
+        "f758e1873c906c23d2cfef1180876f7e90e9a60ad3cde0bb3fc6eccf0e1d91cd",
+        "a92ec03b0d352131e691536b107584e678d7c0704ab2d5fd2baed6f53d27f567",
+    ),
+    "clean_product_create/flzip_raw_create.hpp": (
+        8078,
+        "11ad06eda9417c64e32fd64509d517d0d040e0d648f67e494786f224cf1586f3",
+        "9e986a0106e4729d9f06e8ffffadce984f6bb0217ca93e7c9feab489a96048bc",
+    ),
+    "clean_product_create/flzip_raw_create_contract.cpp": (
+        27402,
+        "1132b2ddeeba4a0252d6ea65e6d42c1a56adc70a1a83f1c04f2cf1c20066ac4f",
+        "0a4f02a2bab8e9f14e28ca075efc370e5d81e76e27cb551b4155c5dfb52b70e5",
+    ),
+    "clean_product_create/flzip_raw_create_controller.hpp": (
+        20703,
+        "951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8",
+        "3b2c00088031930b3bd3891f98573ac2fb85b532f79bcf1141d2bef49e2e050e",
+    ),
+    "clean_product/flzip_raw_extract.cpp": (
+        2073,
+        "249f7a95501837711020050d5a8b84667e6a9bdea6c6794b56c78f3a246d8841",
+        "b566572ee2c6b6900d9ddf3cff43f81b0ac6c0d2907e43bd417e657cf538ce3a",
+    ),
+    "clean_product/flzip_raw_extract.hpp": (
+        6808,
+        "9d9e00410aaea326a14f17b4216883da87ea42c3d351d6d595b66555c4b9fe22",
+        "aea6fc9e910b9e54a8971eabd47f3e5102a0000dc81468654b69c5aa82b96fa4",
+    ),
+    "clean_product/flzip_raw_extract_contract.cpp": (
+        35994,
+        "d64ac19b2e82db006dd7c539d0833d30da8b7124f90b23b12afc9d21c25ce4ac",
+        "a4548c77b9b40ebda787f384da9191a470161a6524173abf16e7cf5a9d353296",
+    ),
+    "clean_product/flzip_raw_extract_controller.hpp": (
+        16608,
+        "390c6b427771116163eba67d14eae21a7d7a9c45d395661e427610bb7ad8a872",
+        "4fd7275713e1c882c05851d5de602b2dc0cc3ee58c45d534e57b87ef52cbba40",
+    ),
+    "clean_product/flzip_raw_multi.cpp": (
+        15362,
+        "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1",
+        "9d557de3b6bf542e33844526a5610e513a2976e7a23a1875ff621774e0d7633c",
+    ),
+    "clean_product/flzip_raw_multi.hpp": (
+        2451,
+        "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847",
+        "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7",
+    ),
+    "research/clean_raw_fill/flzip_raw_fill.cpp": (
+        21559,
+        "d41eace81612acaae4e5efeeced6128a53b537d89d0bdcccef62bff09a1e0736",
+        "9407e60dcb3696df6e25f71fb2b9a8fa517c9cb7e4aeb542a1ea154ff5019ed7",
+    ),
+    "research/clean_raw_fill/flzip_raw_fill.hpp": (
+        3852,
+        "b33d4e6c9ea7753a01ad71f3fd3b0d7a7843480d63f1947cbefe7e3aa8fdbdf1",
+        "955b926bb7505f1c186f300da8335b0bd2bed55f9a76a1488ec7192d497bea2c",
+    ),
+}
+
+
+class CleanArchiveTransactionContracts(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.transaction = read_roster(TRANSACTION_ROOT, TRANSACTION_ROLES, exact=True)
+        cls.donors = read_roster(REPO, TRANSACTION_DONORS, exact=False)
+
+    def test_exact_transaction_source_roster(self):
+        verify_role_set(self.transaction, TRANSACTION_ROLES)
+        verify_role_set(self.donors, TRANSACTION_DONORS)
+        self.assertEqual((len(self.transaction), len(self.donors)), (8, 12))
+        for malformed in (
+            {**self.transaction, "foreign.cpp": b""},
+            {name: value for name, value in self.transaction.items() if name != "flzip_decoded_roster.hpp"},
+            {**self.transaction, "README.md": self.transaction["README.md"] + b"x"},
+        ):
+            with self.assertRaises(ValueError):
+                verify_role_set(malformed, TRANSACTION_ROLES)
+
+    def test_exact_quoted_transaction_edges(self):
+        expected = {
+            "flzip_decoded_roster.hpp": ["flzip_raw_multi.hpp"],
+            "flzip_decoded_roster.cpp": ["flzip_decoded_roster.hpp", "flzip_raw_fill.hpp"],
+            "flzip_decoded_roster_contract.cpp": ["flzip_decoded_roster.hpp", "flzip_raw_fill.hpp"],
+            "flzip_fill_transactions.hpp": ["flzip_raw_create.hpp", "flzip_raw_extract.hpp"],
+            "flzip_fill_transactions.cpp": [
+                "flzip_fill_transactions.hpp",
+                "flzip_decoded_roster.hpp",
+                "flzip_raw_create_controller.hpp",
+                "flzip_raw_extract_controller.hpp",
+                "flzip_raw_fill.hpp",
+            ],
+            "flzip_fill_transactions_contract.cpp": ["flzip_fill_transactions.hpp"],
+            "clean_product/flzip_raw_extract.cpp": ["flzip_raw_extract_controller.hpp"],
+            "clean_product/flzip_raw_extract_controller.hpp": ["flzip_raw_extract.hpp"],
+            "clean_product_create/flzip_raw_create.cpp": ["flzip_raw_create_controller.hpp"],
+            "clean_product_create/flzip_raw_create_controller.hpp": ["flzip_raw_create.hpp"],
+        }
+        bodies = {**self.transaction, **self.donors}
+        for name, edges in expected.items():
+            body = bodies[name].decode("utf-8", "strict")
+            self.assertEqual(re.findall(r'^#include "([^"]+)"$', body, flags=re.MULTILINE), edges)
+            for forbidden in ("<filesystem>", "<windows.h>", "<Windows.h>", "<fstream>"):
+                self.assertNotIn(forbidden, body)
+
+    def test_exact_transaction_graph(self):
+        graph = self.transaction["CMakeLists.txt"].decode("utf-8", "strict")
+        self.assertEqual(
+            re.findall(r"^add_library\((\w+) STATIC$", graph, flags=re.MULTILINE),
+            [
+                "flitzzip_clean_tx_raw",
+                "flitzzip_clean_tx_raw_create",
+                "flitzzip_clean_tx_raw_extract",
+                "flitzzip_clean_tx_fill",
+                "flitzzip_clean_tx_roster",
+                "flitzzip_clean_tx_facade",
+            ],
+        )
+        self.assertEqual(
+            re.findall(r"^add_executable\((\w+)$", graph, flags=re.MULTILINE),
+            [
+                "flitzzip_clean_tx_raw_create_contract",
+                "flitzzip_clean_tx_raw_extract_contract",
+                "flitzzip_clean_tx_roster_contract",
+                "flitzzip_clean_tx_contract",
+            ],
+        )
+        self.assertEqual(
+            re.findall(r"^add_test\(NAME (\w+)$", graph, flags=re.MULTILINE),
+            [
+                "clean_tx_raw_create_contract",
+                "clean_tx_raw_extract_contract",
+                "clean_tx_decoded_roster_contract",
+                "clean_tx_fill_contract",
+            ],
+        )
+        self.assertIn("option(FLITZ_ENABLE_CLEAN_ARCHIVE_TRANSACTIONS_DEV\n", graph)
+        self.assertIn('"Admit separate original archive transactions" OFF)', graph)
+        self.assertIn("if(CMAKE_HOST_WIN32 OR NOT CMAKE_HOST_SYSTEM_NAME", graph)
+        pins = re.findall(r'require_exact_role\(\n  "([^"]+)"\n  (\d+) "([0-9a-f]{64})"\)', graph)
+        expected = {
+            **TRANSACTION_DONORS,
+            **{
+                f"research/clean_archive_transactions/{name}": value
+                for name, value in TRANSACTION_ROLES.items()
+                if name.endswith((".cpp", ".hpp"))
+            },
+        }
+        self.assertEqual(len(pins), 18)
+        self.assertEqual(
+            {name: (int(size), digest) for name, size, digest in pins},
+            {name: value[:2] for name, value in expected.items()},
+        )
+        for forbidden in (
+            "add_subdirectory(",
+            "include(",
+            "find_package(",
+            "FetchContent",
+            "install(",
+            "execute_process(",
+        ):
+            self.assertNotIn(forbidden, graph)
+        self.assertTrue(all(len(line) <= 80 for line in graph.splitlines()))
+
+    def test_fixed_transaction_policy_and_named_budgets(self):
+        for name in (
+            "clean_product/flzip_raw_extract_controller.hpp",
+            "clean_product_create/flzip_raw_create_controller.hpp",
+        ):
+            body = self.donors[name].decode("utf-8", "strict")
+            self.assertIn("std::is_same_v<Codec, detail::RawCodec>", body)
+            self.assertIn("std::is_same_v<Codec, detail::FillCodec>", body)
+            self.assertNotIn("std::function", body)
+        for name in ("clean_product/flzip_raw_extract.cpp", "clean_product_create/flzip_raw_create.cpp"):
+            body = self.donors[name].decode("utf-8", "strict")
+            self.assertNotIn("clean_raw_fill", body)
+            self.assertNotIn("clean_decoded_roster", body)
+        body = self.transaction["flzip_fill_transactions.cpp"].decode("utf-8", "strict")
+        self.assertIn("decoded::Purpose::create_v1", body)
+        self.assertIn("decoded::Purpose::restore_ordinary", body)
+        self.assertIn("entry->logical_offset()", body)
+        self.assertNotIn("raw::pack", body)
+        self.assertEqual(2 * 1048576 + 65536 + 2 * 1067364 + 18788, 4316204)
+        self.assertEqual(3230052 + 18788, 3248840)
+        self.assertEqual(1048576 + 18788, 1067364)
+
+    def test_independent_transaction_wire_vectors(self):
+        entries = (
+            (b"a/zero", b"", False),
+            (b"b/constant", b"\xa7" * 5, True),
+            (b"c/raw", b"\x01\x02\x03", False),
+            (b"d/constant", b"\x00" * 257, True),
+            (b"e/raw", b"\x10\x33", False),
+            (b"f/zero", b"", False),
+        )
+
+        def wire(values, version, compressed):
+            payload = bytearray()
+            index = bytearray(struct.pack("<4sII", b"SUZP", version, len(values)))
+            logical_offsets = []
+            stored_offsets = []
+            logical_cursor = 0
+            for name, logical, use_fill in values:
+                use_fill = compressed and use_fill and bool(logical)
+                stored = 0 if use_fill else len(logical)
+                logical_offsets.append(logical_cursor)
+                stored_offsets.append(len(payload))
+                logical_cursor += len(logical)
+                index.extend(struct.pack("<H", len(name)) + name)
+                index.extend(
+                    struct.pack(
+                        "<BQQQII", 0, len(logical), len(payload), stored, binascii.crc32(logical), bool(logical)
+                    )
+                )
+                if logical:
+                    index.extend(
+                        struct.pack("<BBIQI", int(use_fill), logical[0] if use_fill else 0, len(logical), 0, stored)
+                    )
+                if not use_fill:
+                    payload.extend(logical)
+            return (
+                bytes(payload + index + struct.pack("<4sIQQ", b"SUZF", version, len(payload), len(index))),
+                logical_offsets,
+                stored_offsets,
+            )
+
+        mixed, logical, stored = wire(entries, 1, True)
+        ordinary_v3, _, _ = wire(entries, 3, True)
+        raw, _, _ = wire(entries, 1, False)
+        all_raw = list(entries)
+        all_raw[1] = (b"b/constant", bytes((0xA7, 0xA6, 0xA7, 0xA6, 0xA7)), False)
+        all_raw[3] = (b"d/constant", bytes(i % 251 for i in range(257)), False)
+        nonconstant, _, _ = wire(all_raw, 1, True)
+        self.assertEqual((len(mixed), len(ordinary_v3), len(raw), len(nonconstant)), (365, 365, 627, 627))
+        self.assertEqual(logical, [0, 0, 5, 8, 265, 267])
+        self.assertEqual(stored, [0, 0, 0, 3, 3, 5])
+        self.assertEqual(
+            tuple(hashlib.sha256(value).hexdigest() for value in (mixed, ordinary_v3, raw, nonconstant)),
+            (
+                "7341087c7037323ea2c13932ca6efc20bfa3e2c24c6fa44154d7aff067770d0a",
+                "3c691ad59737d4737367fa7914f010d8aa51098c5fe4a5f2b413eb6866901ff2",
+                "391b36f1cb1ac82e4d60eff9e887f0bdc3a2c58724b9caae1330394fbb37c48d",
+                "cc84240da9ad0a428e48188b08c25e66bab3f0bdcb71d297cd4fa34c83614521",
+            ),
+        )
+        self.assertEqual(nonconstant, wire(all_raw, 1, False)[0])
