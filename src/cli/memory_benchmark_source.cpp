@@ -139,6 +139,9 @@ void fill_memory_benchmark_chunk(std::vector<std::byte>& buffer, std::uint64_t g
         std::copy_n(source.begin() + static_cast<std::ptrdiff_t>(global_offset), buffer.size(), buffer.begin());
         return;
     }
+    if (global_offset > total_bytes || buffer.size() > total_bytes - global_offset) {
+        throw ArchiveError("memory benchmark source range exceeds generated extent");
+    }
     if (profile == "SegmentedRecords") {
         fill_segmented_record_chunk(buffer, global_offset);
         return;

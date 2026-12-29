@@ -642,6 +642,63 @@ TEST_CASE(memory_benchmark_source_offsets_and_tails) {
         boundary[relative] ^= std::byte{1};
     }
     flitzzip::cli::validate_memory_benchmark_bytes(boundary, virtual_start, virtual_total, "Compressible", scratch);
+
+    // Every generated profile must admit the complete range before writing.
+    struct RangeCase {
+        std::size_t extent;
+        std::uint64_t offset, total;
+    };
+    constexpr auto max_virtual = std::numeric_limits<std::uint64_t>::max();
+    constexpr std::array invalid_ranges{
+        RangeCase{1U, 1U, 0U},
+        RangeCase{1U, 1U, 1U},
+        RangeCase{2U, max_virtual - 1U, max_virtual},
+        RangeCase{2U, max_virtual, max_virtual},
+        RangeCase{0U, 2U, 1U},
+    };
+    const auto fill_error = [](std::vector<std::byte>& bytes, std::uint64_t offset, std::uint64_t extent,
+                               std::string_view profile, std::span<const std::byte> source = {}) {
+        try {
+            flitzzip::cli::fill_memory_benchmark_chunk(bytes, offset, extent, profile, source);
+        } catch (const flitzzip::ArchiveError& error) {
+            return std::string(error.what());
+        }
+        return std::string{};
+    };
+    for (const auto profile : profiles) {
+        for (const auto& range : invalid_ranges) {
+            std::vector<std::byte> output(range.extent, std::byte{0xa5});
+            const auto before = output;
+            REQUIRE_EQ(fill_error(output, range.offset, range.total, profile),
+                       "memory benchmark source range exceeds generated extent");
+            REQUIRE_TRUE(output == before);
+        }
+        std::vector<std::byte> empty, whole(2U), left(1U), right(1U);
+        REQUIRE_TRUE(fill_error(empty, max_virtual, max_virtual, profile).empty());
+        REQUIRE_TRUE(empty.empty());
+        REQUIRE_TRUE(fill_error(whole, max_virtual - 2U, max_virtual, profile).empty());
+        REQUIRE_TRUE(fill_error(left, max_virtual - 2U, max_virtual, profile).empty());
+        REQUIRE_TRUE(fill_error(right, max_virtual - 1U, max_virtual, profile).empty());
+        REQUIRE_TRUE(whole[0] == left[0]);
+        REQUIRE_TRUE(whole[1] == right[0]);
+    }
+
+    // Preserve the established nonempty preloaded snapshot branch and its diagnostic.
+    const std::vector<std::byte> preloaded{std::byte{0x11}, std::byte{0x22}, std::byte{0x33}};
+    for (const auto& range : std::array{RangeCase{1U, 4U, 3U}, RangeCase{2U, 2U, 3U}, RangeCase{1U, 0U, 2U}}) {
+        std::vector<std::byte> output(range.extent, std::byte{0xa5});
+        const auto before = output;
+        REQUIRE_EQ(fill_error(output, range.offset, range.total, "Corpus", preloaded),
+                   "memory benchmark source range exceeds preloaded snapshot");
+        REQUIRE_TRUE(output == before);
+    }
+    std::vector<std::byte> copy(2U), empty;
+    REQUIRE_TRUE(fill_error(copy, 1U, 3U, "Corpus", preloaded).empty());
+    REQUIRE_TRUE(copy[0] == preloaded[1]);
+    REQUIRE_TRUE(copy[1] == preloaded[2]);
+    REQUIRE_TRUE(fill_error(empty, 3U, 3U, "Corpus", preloaded).empty());
+    REQUIRE_TRUE(empty.empty());
+    REQUIRE_EQ(fill_error(empty, 0U, 0U, "Corpus"), "unknown memory benchmark profile: Corpus");
 }
 
 // Purpose: Prove source equality cannot be satisfied by a second CRC-only check.
