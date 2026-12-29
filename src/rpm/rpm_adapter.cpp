@@ -203,8 +203,8 @@ OperationStats extract_rpm_in_context(const std::filesystem::path& archive_path,
         require_rpm_payload_budget(payload.size, "RPM CPIO payload");
         stats = extract_cpio_tail_in_context(archive_source, payload.offset, output, progress_callback, encoding);
     } else {
-        create_verified_directories(output.directory);
-        const FilePublishTransaction temporary(output.directory / ".flitzzip-rpm-payload.cpio");
+        validate_extraction_destination(output);
+        const ArchivePayloadScratch temporary(output.directory);
         materialize_cpio_payload(archive_source.path(), payload, temporary.staging_path(), preparing, decoding);
         stats = extract_cpio_in_context(temporary.staging_path(), output, progress_callback, encoding);
     }

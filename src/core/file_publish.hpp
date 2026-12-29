@@ -141,6 +141,22 @@ class FilePublishTransaction {
     bool committed_ = false;
 };
 
+// Private decoded archive payload storage. This never publishes a final file.
+class ArchivePayloadScratch {
+  public:
+    // Reserve beside the destination if it exists, otherwise in its nearest
+    // existing ordinary ancestor. Missing output directories are not created.
+    explicit ArchivePayloadScratch(const std::filesystem::path& destination);
+    ArchivePayloadScratch(const ArchivePayloadScratch&) = delete;
+    ArchivePayloadScratch& operator=(const ArchivePayloadScratch&) = delete;
+    ~ArchivePayloadScratch();
+
+    const std::filesystem::path& staging_path() const noexcept;
+
+  private:
+    ReservedFilePublishTarget reservation_;
+};
+
 class DirectoryPublishTransaction {
   public:
     // Purpose: Reserve a private extraction quarantine beneath a verified destination root.

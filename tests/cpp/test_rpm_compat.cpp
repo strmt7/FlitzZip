@@ -740,6 +740,122 @@ TEST_CASE(rpm_compressed_tail_failure_cleans_staging_and_allows_reuse) {
     }
 }
 
+// A failed direct compressed restore must not create even the requested
+// destination ancestors; successful reuse still publishes exact member bytes.
+TEST_CASE(rpm_compressed_failure_preserves_missing_destination_chain) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("rpm-missing-destination")};
+    const auto root = cleanup.path;
+    for (const auto& fixture : kIndependentRpmPayloads) {
+        const auto payload = root / (std::string(fixture.name) + ".payload");
+        const auto archive = root / (std::string(fixture.name) + ".rpm");
+        const auto absent = root / (std::string(fixture.name) + "-absent");
+        const auto destination = absent / "nested" / "out";
+        write_rpm_bytes(payload, fixture.bytes.first(fixture.bytes.size() - 1U));
+        write_rpm_fixture(archive, payload, fixture.name);
+        const auto original = read_binary_file(archive);
+        const auto before = std::distance(std::filesystem::directory_iterator(root),
+                                          std::filesystem::directory_iterator{});
+        bool refused = false;
+        try {
+            (void)flitzzip::extract_rpm(archive, destination, false);
+        } catch (const flitzzip::Error&) {
+            refused = true;
+        }
+        REQUIRE_TRUE(refused);
+        REQUIRE_TRUE(!std::filesystem::exists(absent));
+        REQUIRE_EQ(read_binary_file(archive), original);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}),
+                   before);
+
+        // The already existing output still retains the previous sentinel and
+        // does not inherit scratch residue from the unsuccessful restore.
+        const auto existing = root / (std::string(fixture.name) + "-existing");
+        require_rpm_rejected_without_publication(archive, existing, "");
+        REQUIRE_EQ(read_text_file(existing / "sentinel.txt"), "keep caller data");
+
+        write_rpm_bytes(payload, fixture.bytes);
+        write_rpm_fixture(archive, payload, fixture.name);
+        REQUIRE_EQ(flitzzip::extract_rpm(archive, destination, false).entries, 1U);
+        REQUIRE_EQ(read_text_file(destination / "alpha.txt"), "rpm");
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}), 1);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(absent), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(absent / "nested"),
+                                 std::filesystem::directory_iterator{}),
+                   1);
+    }
+}
+
+// A valid compressed CPIO stream may contain logical names that are ambiguous
+// only at publication. Preserve inspection and refuse without creating a root.
+TEST_CASE(rpm_compressed_alias_pair_preserves_missing_destination_chain) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("rpm-compressed-materialization-aliases")};
+    const auto root = cleanup.path;
+    const auto first = root / "first.cpio";
+    const auto second = root / "second.cpio";
+    write_rpm_name_payload(first, "payload.txt", "first");
+    write_rpm_name_payload(second, " payload.txt", "second");
+    auto payload = read_binary_file(first);
+    const auto following = read_binary_file(second);
+    constexpr std::size_t trailer = 124U;
+    REQUIRE_TRUE(payload.size() > trailer && following.size() > trailer);
+    {
+        const auto first_trailer = std::span<const unsigned char>(payload).last(trailer);
+        const auto second_trailer = std::span<const unsigned char>(following).last(trailer);
+        REQUIRE_TRUE(std::equal(first_trailer.begin(), first_trailer.end(), second_trailer.begin()));
+    }
+    payload.resize(payload.size() - trailer);
+    payload.insert(payload.end(), following.begin(), following.end());
+    const auto gzip = root / "pair.gz";
+    {
+        flitzzip::GzipOutputStream output(gzip);
+        output.write(reinterpret_cast<const char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+        REQUIRE_TRUE(output.good());
+        output.close();
+    }
+    const auto archive = root / "pair.rpm";
+    write_rpm_fixture(archive, gzip, "gzip");
+    const auto inventory = flitzzip::inspect_rpm(archive, flitzzip::ArchivePathEncoding::Utf8);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "payload.txt");
+    REQUIRE_EQ(inventory.members[1].path, " payload.txt");
+    REQUIRE_EQ(flitzzip::verify_rpm(archive, flitzzip::ArchivePathEncoding::Utf8).entries, 2U);
+
+    const auto absent = root / "absent";
+    const auto before = std::distance(std::filesystem::directory_iterator(root),
+                                      std::filesystem::directory_iterator{});
+    bool refused = false;
+    try {
+        (void)flitzzip::extract_rpm(archive, absent / "nested" / "out", false);
+    } catch (const flitzzip::SecurityError& error) {
+        refused = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                  std::string_view::npos;
+    }
+    REQUIRE_TRUE(refused);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), before);
+    require_rpm_rejected_without_publication(archive, root / "existing", "ambiguous Windows leading-space aliases");
+
+    const auto single = root / "single.gz";
+    {
+        flitzzip::GzipOutputStream output(single);
+        output.write(reinterpret_cast<const char*>(following.data()),
+                     static_cast<std::streamsize>(following.size()));
+        REQUIRE_TRUE(output.good());
+        output.close();
+    }
+    const auto single_archive = root / "single.rpm";
+    write_rpm_fixture(single_archive, single, "gzip");
+    const auto destination = absent / "nested" / "out";
+    REQUIRE_EQ(flitzzip::extract_rpm(single_archive, destination, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(destination)->path();
+    REQUIRE_EQ(entry.filename().string(), " payload.txt");
+    REQUIRE_EQ(read_text_file(entry), "second");
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}),
+               1);
+}
+
 // Purpose: Check RPM temporary-payload cleanup when the caller cancels before first publication.
 // Inputs: Each valid compressed method and an independently throwing progress callback.
 // Outputs: Original error propagation and unchanged destination, followed by successful reuse.

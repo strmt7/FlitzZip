@@ -928,7 +928,12 @@ void restore_archive_directory_timestamps(const std::filesystem::path& root,
     }
 }
 
-ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::path& target) {
+namespace {
+
+// Existing publication uses create_missing_parent=true. Decoded scratch
+// must pin an existing parent and may never create it if it disappears.
+ReservedFilePublishTarget reserve_file_publish_target_impl(const std::filesystem::path& target,
+                                                            bool create_missing_parent) {
     const auto absolute_target = normalized_absolute_path(target);
     if (absolute_target.filename().empty()) {
         throw SecurityError("publication target does not name a file");
@@ -936,10 +941,24 @@ ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::pat
     auto state = std::make_shared<FilePublishReservationState>();
     state->target = absolute_target;
 #ifdef _WIN32
-    state->directory_handles = pin_directory_chain(absolute_target.parent_path(), true);
+    state->directory_handles = pin_directory_chain(absolute_target.parent_path(), create_missing_parent);
     create_private_staging_directory(absolute_target, *state);
 #else
-    std::filesystem::create_directories(absolute_target.parent_path());
+    if (create_missing_parent) {
+        std::filesystem::create_directories(absolute_target.parent_path());
+    } else {
+        const auto parent = absolute_target.parent_path();
+        auto directory = parent.root_path();
+        if (directory.empty() || inspect_path_object(directory) != PathObject::Directory) {
+            throw SecurityError("decoded archive scratch requires an existing ordinary directory");
+        }
+        for (const auto& component : parent.relative_path()) {
+            directory /= component;
+            if (inspect_path_object(directory) != PathObject::Directory) {
+                throw SecurityError("decoded archive scratch parent chain changed or contains an unsafe object");
+            }
+        }
+    }
     for (std::uint32_t attempt = 0; attempt < 128U; ++attempt) {
         auto directory = absolute_target;
         directory += ".fztmp-" + std::to_string(attempt);
@@ -953,6 +972,50 @@ ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::pat
         throw ArchiveError("unable to reserve temporary output path");
 #endif
     return ReservedFilePublishTarget{.directory = state->directory, .file = state->file, .state = std::move(state)};
+}
+
+// Lookup is observational only. Reservation independently opens the complete
+// existing chain, so a missing or replaced ancestor is not created here.
+std::filesystem::path archive_payload_scratch_parent(const std::filesystem::path& destination) {
+    auto candidate = normalized_absolute_path(destination);
+#ifdef _WIN32
+    candidate = windows_regular_path(candidate);
+#endif
+    auto root_extent = candidate.root_path().native().size();
+#ifdef _WIN32
+    // A UNC server without its share is not an output filesystem. Stop at
+    // the exact share, even if filesystem::root_path represents only the server.
+    const auto& text = candidate.native();
+    if (text.starts_with(L"\\\\")) {
+        const auto server_end = text.find(L'\\', 2U);
+        if (server_end == std::wstring::npos || server_end + 1U >= text.size()) {
+            throw SecurityError("decoded archive scratch requires an existing UNC share");
+        }
+        const auto share_end = text.find(L'\\', server_end + 1U);
+        root_extent = share_end == std::wstring::npos ? text.size() : share_end;
+    }
+#endif
+    for (;;) {
+        const auto object = inspect_path_object(candidate);
+        if (object == PathObject::Directory) {
+            return candidate;
+        }
+        if (object != PathObject::Missing) {
+            throw SecurityError("decoded archive scratch destination chain contains an unsafe object");
+        }
+        auto parent = candidate.parent_path();
+        if (parent.empty() || parent.native().size() < root_extent || parent == candidate ||
+            parent.native().size() >= candidate.native().size()) {
+            throw SecurityError("decoded archive scratch cannot find an existing destination ancestor");
+        }
+        candidate = std::move(parent);
+    }
+}
+
+}  // namespace
+
+ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::path& target) {
+    return reserve_file_publish_target_impl(target, true);
 }
 
 void cleanup_file_publish_target(const ReservedFilePublishTarget& temporary) {
@@ -995,6 +1058,18 @@ void commit_verified_file(const ReservedFilePublishTarget& temporary, const std:
         throw SecurityError("refusing to overwrite existing file: " + path_diagnostic_utf8(target));
     std::filesystem::remove(temporary.file, error);
 #endif
+}
+
+ArchivePayloadScratch::ArchivePayloadScratch(const std::filesystem::path& destination)
+    : reservation_(reserve_file_publish_target_impl(
+          archive_payload_scratch_parent(destination) / ".flitzzip-rpm-payload.cpio", false)) {}
+
+ArchivePayloadScratch::~ArchivePayloadScratch() {
+    cleanup_file_publish_target(reservation_);
+}
+
+const std::filesystem::path& ArchivePayloadScratch::staging_path() const noexcept {
+    return reservation_.file;
 }
 
 FilePublishTransaction::FilePublishTransaction(const std::filesystem::path& target)
