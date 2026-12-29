@@ -2220,3 +2220,20 @@ scan commit or credential. No findings are dismissed or suppressed.
 Observation, scanner coverage, Dependabot, third-party title, commercial
 distribution, release, signing, Store approval, fee-free deployment and
 native or hardware qualification are not granted or established.
+
+### Original derived fail-closed SDK conditional-prefix diagnostics
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the derived conditional-prefix refusal diagnostics, embedded
+invented lexical witnesses and strict-dormant parser-only source contract in
+`.github/workflows/clean-create-win32-hosted-fileid-stock-metadata.yml` is
+designated under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely
+to the extent that the owner holds the applicable rights. Earlier source,
+attribution, grants, historical AGPL terms, technical standards, Microsoft
+SDK and Windows interface declarations, tool and external service terms
+remain unchanged. The bounded source witness retains the original refusal
+and reports only finite typed classes; it does not broaden SDK admission or
+establish an effective enum, ABI, native invocation, compiler, stock-file,
+loader, owner-data, package, signing, Store, commercial distribution, title,
+release or fee-free deployment qualification. The observation remains
+strictly dormant; any later stock action requires separate authority.
