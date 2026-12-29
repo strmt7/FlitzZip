@@ -1,9 +1,9 @@
 """Synthetic tests of the exact shared zizmor scope/admission contract."""
 import copy
 import json
-from pathlib import Path
 import runpy
 import unittest
+from pathlib import Path
 
 if "G" not in globals():
     G = runpy.run_path(str(Path(__file__).with_name("flitz_zizmor_scope.py")))

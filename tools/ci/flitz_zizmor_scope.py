@@ -7,7 +7,6 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
 import re
 import select
 import stat
@@ -17,6 +16,7 @@ import time
 import zipfile
 from email.parser import BytesParser
 from email.policy import default
+from pathlib import Path
 
 REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1",
          "strmt7/FlitzRAM": "sha256"}
@@ -204,7 +204,7 @@ def bound_context(env):
     fmt = REPOS[repo]
     head = env.get("GITHUB_SHA", "")
     width = 40 if fmt == "sha1" else 64
-    need(re.fullmatch(r"[a-f0-9]{%d}" % width, head) is not None
+    need(re.fullmatch(rf"[a-f0-9]{{{width}}}", head) is not None
          and head != "0" * width and head == env.get("GITHUB_WORKFLOW_SHA"), "SUBJECT")
     run = env.get("GITHUB_RUN_ID", "")
     attempt = env.get("GITHUB_RUN_ATTEMPT", "")
@@ -229,7 +229,7 @@ def observe(repo, fmt, head, root):
          and get(["rev-parse", "--show-object-format=storage"]).decode().strip() == fmt,
          "CHECKOUT")
     tree = get(["rev-parse", "--verify", "HEAD^{tree}"]).decode().strip()
-    need(re.fullmatch(r"[a-f0-9]{%d}" % len(head), tree) is not None, "TREE_ID")
+    need(re.fullmatch(rf"[a-f0-9]{{{len(head)}}}", tree) is not None, "TREE_ID")
     # No configuration that disables/remaps/ignores audits is admitted.
     need(get(["ls-tree", "-r", "-z", "--full-tree", head, "--", *CONFIG], TREE_CAP) == b""
          and all(not os.path.lexists(root / name) for name in CONFIG), "CONFIG_UNREVIEWED")
