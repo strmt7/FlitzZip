@@ -170,3 +170,56 @@ copy bytes rather than the old 1,400-byte output. This is a direct portable
 source regression result, not a full native Windows, product extraction,
 leak, CVE, security advisory or alert-closure qualification. Existing ISC
 copyright and permission notices and prior advisory provenance are unchanged.
+
+## Dated local LH-new tree-geometry and length regression verification
+
+On 2026-12-29, a separate local correction to the shared LH-new decoder
+template was verified against the exact preimage held from FlitzZip commit
+`d52d1dd55d1316e997969cfbb0a74691a453b368`. The finite pending-node queue
+and fixed child storage are checked before the existing tree builder for
+the temporary, code and offset tables. Extended lengths that cannot fit in
+the existing byte-sized length representation are rejected before narrowing.
+Representable complete and incomplete trees, unused lengths and special
+single-code paths retain their existing interpretation. This change is
+limited to the LH-new template; the generic builder, PM2 and other
+decoders are unchanged in this correction.
+
+Exact source identity (raw SHA-256, with native Git blobs in parentheses):
+
+- Old `lib/lh_new_decoder_template.h`: 13,089 bytes;
+  `9070d44e1e6514c6887fb9aacc267fface427b370aabac8267e08fe3765c3f9b`
+  (`9c6ef6f49d6c5a1a425e19361f6ee1ef72311314`).
+- Selected `lib/lh_new_decoder_template.h`: 14,322 bytes;
+  `95939ff8070144e03984d1eb1375642c2700080fc9ad45bd8d3fb52de6cd2d27`
+  (`7d5b99b7f3753f0ddc4f86dd869c4cc4de9c30c0`).
+- Selected regression file: 80,410 bytes;
+  `953b473b002b93f9d34458c7cc6661fbb309c6a0226c4c29a50154572374c4f3`
+  (`6dfa3ff9e718863dc26c4b712b13c5023befb397`).
+
+A direct public-decoder probe was generated from the six newly authored
+regressions in
+[`tests/cpp/test_lha_compat.cpp`](../../tests/cpp/test_lha_compat.cpp),
+not from upstream malformed files. This is not the full product test binary.
+Nineteen invented field sequences per method were observed with two input
+chunk sizes for each of the six public methods `-lh4-`, `-lh5-`, `-lh6-`,
+`-lh7-`, `-lhx-` and `-lk7-`: 228 exact decoded-output observations per arm.
+Each ordinary and AddressSanitizer/UndefinedBehaviorSanitizer arm compiled
+13 C and one C++ translation units from its respective lane-specific held
+source tree. All 56 compilations and four links completed. The old
+implementation passed one of six tests (return code 78); the selected one
+passed all six (return code 0). The complete bounded result hashes were
+identical between ordinary and sanitized runs within each version:
+
+- Old 3,838 bytes: `f3fb4a774aca298c3065bebe3e11d57a17a71a935cf1818506b588785cc9ef11`.
+- Selected 3,478 bytes: `aed02af0dc705f34a0e372db558301d841b4b5c73e095188c67738f02ffb3c3f`.
+
+All 54 staged input roles (553,554 bytes) matched before and after the
+observation. Test and link stderr were empty; compilation retained the
+same 41 inherited warnings per arm after normalizing only the lane path.
+The later malformed block retains the prior successfully decoded literal,
+without producing the malformed block's successor literal. This direct
+portable regression evidence does not establish native Windows extraction,
+leak behavior, a general memory-safety claim, a CVE fix, or alert closure.
+The existing ISC copyright and permission block in the modified template
+and the existing component license, notice inventory and separate advisory
+provenance are unchanged.

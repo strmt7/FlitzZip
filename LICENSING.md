@@ -2044,3 +2044,20 @@ is changed. The invented direct portable old/new regression is evidence for
 the bounded tree-geometry correction only, not a grant of title, commercial
 distribution, native Windows, Store, signing, release or fee-free deployment
 rights, or security advisory or alert closure.
+
+### Original LH-new tree-geometry regression coverage and dated evidence
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the six bounded LH-new tree-geometry and length
+regressions in `tests/cpp/test_lha_compat.cpp` and the separate dated local
+verification documentation in `third_party/lhasa/README.FLITZZIP.md` is
+designated under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely
+to the extent that the owner holds the applicable rights. The local
+modification to the vendored
+`third_party/lhasa/lib/lh_new_decoder_template.h` retains its existing ISC
+copyright and permission notices. No third-party source is relicensed and
+no prior independently applicable permission, grant or advisory provenance
+is changed. The invented direct portable old/new regression is evidence for
+this bounded local correction only, not a grant of title, commercial
+distribution, native Windows, Store, signing, release or fee-free deployment
+rights, or security advisory or alert closure.

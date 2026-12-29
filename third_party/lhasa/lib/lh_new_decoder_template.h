@@ -157,11 +157,57 @@ static int read_length_value(LHANewDecoder *decoder)
 				break;
 			}
 
+			if (len == UINT8_MAX) {
+				return -1;
+			}
+
 			++len;
 		}
 	}
 
 	return len;
+}
+
+// Check the fixed tree storage and pending slots before the shared builder.
+// Unused codes and incomplete trees retain their existing interpretation.
+static int lh_new_tree_geometry_fits(const uint8_t *lengths,
+                                    unsigned int num_lengths,
+                                    size_t tree_len)
+{
+	unsigned int i, depth, last_depth = 1;
+	size_t allocated = 1, waiting = 1;
+
+	if (tree_len < 1) {
+		return 0;
+	}
+
+	for (i = 0; i < num_lengths; ++i) {
+		if (lengths[i] > last_depth) {
+			last_depth = lengths[i];
+		}
+	}
+
+	for (depth = 1; depth <= last_depth; ++depth) {
+		// Expanding the pending nodes consumes two child slots each.
+		if (waiting > (tree_len - allocated) / 2) {
+			return 0;
+		}
+
+		waiting *= 2;
+		allocated += waiting;
+
+		for (i = 0; i < num_lengths; ++i) {
+			if (lengths[i] == depth) {
+				if (waiting == 0) {
+					return 0;
+				}
+
+				--waiting;
+			}
+		}
+	}
+
+	return 1;
 }
 
 // Read the values from the input stream that define the temporary table
@@ -232,6 +278,10 @@ static int read_temp_table(LHANewDecoder *decoder)
 		} else {
 			++i;
 		}
+	}
+
+	if (!lh_new_tree_geometry_fits(code_lengths, n, MAX_TEMP_CODES * 2)) {
+		return 0;
 	}
 
 	build_tree(decoder->temp_tree, MAX_TEMP_CODES * 2, code_lengths, n);
@@ -347,6 +397,10 @@ static int read_code_table(LHANewDecoder *decoder)
 		}
 	}
 
+	if (!lh_new_tree_geometry_fits(code_lengths, n, NUM_CODES * 2)) {
+		return 0;
+	}
+
 	build_tree(decoder->code_tree, NUM_CODES * 2, code_lengths, n);
 
 	return 1;
@@ -395,6 +449,10 @@ static int read_offset_table(LHANewDecoder *decoder)
 		}
 
 		code_lengths[i] = len;
+	}
+
+	if (!lh_new_tree_geometry_fits(code_lengths, n, MAX_OFFSET_CODES * 2)) {
+		return 0;
 	}
 
 	build_tree(decoder->offset_tree, MAX_OFFSET_CODES * 2, code_lengths, n);

@@ -1415,3 +1415,261 @@ TEST_CASE(lha_pm2_representable_and_special_tree_geometry_is_retained) {
         require_pm2_spaces(read_pm2_fixture(offset_unused, 3U, chunk), 3U);
     }
 }
+
+namespace {
+
+struct LhNewGeometryFixture {
+    std::array<std::string_view, 3> hex_by_offset_width;
+    std::size_t declared_size;
+    std::string_view expected_hex;
+};
+
+struct LhNewGeometryMethod {
+    const char* name;
+    std::size_t width_index;
+};
+
+constexpr std::array<LhNewGeometryMethod, 6> kLhNewGeometryMethods{{
+    {"-lh4-", 0U},
+    {"-lh5-", 0U},
+    {"-lh6-", 1U},
+    {"-lh7-", 1U},
+    {"-lhx-", 1U},
+    {"-lk7-", 2U},
+}};
+
+// Invented field sequences with offset widths 4, 5 and 6, respectively.
+// These controls do not depend on upstream malformed-input fixtures.
+constexpr std::array<LhNewGeometryFixture, 19> kLhNewGeometryFixtures{{
+    // tempQueue
+    {{{
+         "0001192400104000",
+         "0001192400104000",
+         "0001192400104000"
+     }}, 1U, ""},
+    // tempCapacity
+    {{{
+         "00010d00104000",
+         "00010d00104000",
+         "00010d00104000"
+     }}, 1U, ""},
+    // tempNarrowing
+    {{{
+         "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000",
+         "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000",
+         "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000"
+     }}, 1U, ""},
+    // codeQueue
+    {{{
+         "000100c06000",
+         "000100c06000",
+         "000100c06000"
+     }}, 1U, ""},
+    // codeCapacity
+    {{{
+         "000102c0200000",
+         "000102c0200000",
+         "000102c0200000"
+     }}, 1U, ""},
+    // offsetQueue
+    {{{
+         "000100c010032480",
+         "000100c010019240",
+         "000100c01000c920"
+     }}, 3U, ""},
+    // offsetCapacity
+    {{{
+         "000100c0100180",
+         "000100c01000d0",
+         "000100c010007000"
+     }}, 3U, ""},
+    // offsetNarrowing
+    {{{
+         "000100c01001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0",
+         "000100c01000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8",
+         "000100c010007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc"
+     }}, 3U, ""},
+    // laterBlock
+    {{{
+         "000100c004100000119240010800",
+         "000100c00410000004649000420000",
+         "000100c00410000001192400108000"
+     }}, 2U, "41"},
+    // single
+    {{{
+         "000100c0041000",
+         "000100c0041000",
+         "000100c0041000"
+     }}, 1U, "41"},
+    // tempIncomplete
+    {{{
+         "00010c00104000",
+         "00010c00104000",
+         "00010c00104000"
+     }}, 1U, "41"},
+    // tempComplete
+    {{{
+         "00011120020800",
+         "00011120020800",
+         "0001112002080000"
+     }}, 1U, "41"},
+    // tempExtended
+    {{{
+         "0001394c9770008200",
+         "0001394c977000820000",
+         "0001394c977000820000"
+     }}, 1U, "41"},
+    // codeComplete
+    {{{
+         "000100c04010",
+         "000100c04004",
+         "000100c04001"
+     }}, 1U, "01"},
+    // codeIncomplete
+    {{{
+         "00010280200000",
+         "00010280200000",
+         "00010280200000"
+     }}, 1U, "00"},
+    // offsetComplete
+    {{{
+         "000100c0100224",
+         "000100c0100112",
+         "000100c010008900"
+     }}, 3U, "202020"},
+    // offsetIncomplete
+    {{{
+         "000100c0100160",
+         "000100c01000c0",
+         "000100c010006800"
+     }}, 3U, "202020"},
+    // offsetExtended
+    {{{
+         "000100c0100729cbb8",
+         "000100c0100394e5dc",
+         "000100c01001ca72ee00"
+     }}, 3U, "202020"},
+    // unused
+    {{{
+         "00010800400400",
+         "00010800400200",
+         "00010800400100"
+     }}, 3U, "202020"},
+}};
+
+unsigned char lh_new_fixture_nibble(char digit) {
+    REQUIRE_TRUE((digit >= '0' && digit <= '9') || (digit >= 'a' && digit <= 'f'));
+    return static_cast<unsigned char>(digit >= 'a' ? digit - 'a' + 10 : digit - '0');
+}
+
+std::vector<unsigned char> lh_new_fixture_bytes(std::string_view hex) {
+    REQUIRE_EQ(hex.size() % 2U, 0U);
+    REQUIRE_TRUE(hex.size() <= 80U);
+    std::vector<unsigned char> bytes;
+    for (std::size_t index = 0; index < hex.size(); index += 2U) {
+        bytes.push_back(static_cast<unsigned char>((lh_new_fixture_nibble(hex[index]) << 4U) |
+                                                   lh_new_fixture_nibble(hex[index + 1U])));
+    }
+    return bytes;
+}
+
+// Purpose: Exercise the public decoder using a bounded invented LH-new stream.
+// Inputs: The selected method, complete or truncated fields, and a tiny declared output.
+// Outputs: Exact decoded bytes with sticky terminal behavior and no additional input callback.
+std::vector<unsigned char> read_lh_new_fixture(const LhNewGeometryMethod& method,
+                                              const LhNewGeometryFixture& fixture, std::size_t chunk) {
+    REQUIRE_TRUE(fixture.declared_size <= 3U);
+    REQUIRE_TRUE(chunk > 0U);
+    const auto bytes = lh_new_fixture_bytes(fixture.hex_by_offset_width.at(method.width_index));
+    Pm2FixtureInput input{.bytes = bytes, .chunk = chunk};
+    const auto* type = lha_decoder_for_name(method.name);
+    REQUIRE_TRUE(type != nullptr);
+    std::unique_ptr<LHADecoder, decltype(&lha_decoder_free)> decoder(
+        lha_decoder_new(type, pm2_fixture_read, &input, static_cast<std::uint64_t>(fixture.declared_size)),
+        lha_decoder_free);
+    REQUIRE_TRUE(decoder != nullptr);
+    std::vector<unsigned char> decoded;
+    std::array<unsigned char, 3> buffer{};
+    while (decoded.size() < fixture.declared_size) {
+        const auto request = fixture.declared_size - decoded.size();
+        const auto count = lha_decoder_read(decoder.get(), buffer.data(), request);
+        REQUIRE_TRUE(count <= request);
+        if (count == 0U) {
+            break;
+        }
+        decoded.insert(decoded.end(), buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(count));
+    }
+    REQUIRE_EQ(lha_decoder_get_length(decoder.get()), static_cast<std::uint64_t>(decoded.size()));
+    REQUIRE_EQ(lha_decoder_read(decoder.get(), buffer.data(), 1U), 0U);
+    const auto calls = input.callback_calls;
+    REQUIRE_EQ(lha_decoder_read(decoder.get(), buffer.data(), 1U), 0U);
+    REQUIRE_EQ(input.callback_calls, calls);
+    return decoded;
+}
+
+void require_lh_new_geometry_fixture(std::size_t index) {
+    const auto& fixture = kLhNewGeometryFixtures.at(index);
+    const auto expected = lh_new_fixture_bytes(fixture.expected_hex);
+    for (const auto& method : kLhNewGeometryMethods) {
+        for (const auto chunk : {1U, 4U}) {
+            REQUIRE_EQ(read_lh_new_fixture(method, fixture, chunk), expected);
+        }
+    }
+}
+
+}  // namespace
+
+// Purpose: Refuse exhausted temporary-tree pending slots and child storage.
+// Inputs: Invented oversubscribed lengths and a length beyond fixed storage.
+// Outputs: No decoded literal from a malformed initial temporary tree.
+TEST_CASE(lha_new_temporary_tree_requires_bounded_geometry) {
+    require_lh_new_geometry_fixture(0U);
+    require_lh_new_geometry_fixture(1U);
+}
+
+// Purpose: Refuse exhausted code-tree pending slots and child storage.
+// Inputs: Invented temporary single codes producing oversubscribed and over-capacity code lengths.
+// Outputs: No decoded byte from a silently overwritten or shortened code tree.
+TEST_CASE(lha_new_code_tree_requires_bounded_geometry) {
+    require_lh_new_geometry_fixture(3U);
+    require_lh_new_geometry_fixture(4U);
+}
+
+// Purpose: Refuse exhausted offset-tree pending slots and child storage.
+// Inputs: Invented copy codes with oversubscribed and over-capacity offset lengths.
+// Outputs: No decoded copy from a malformed offset tree.
+TEST_CASE(lha_new_offset_tree_requires_bounded_geometry) {
+    require_lh_new_geometry_fixture(5U);
+    require_lh_new_geometry_fixture(6U);
+}
+
+// Purpose: Refuse extended lengths outside the byte-sized length representation.
+// Inputs: Invented length 256 in the temporary and offset fields.
+// Outputs: No decoded byte from a length silently narrowed to unused.
+TEST_CASE(lha_new_extended_lengths_do_not_narrow_to_zero) {
+    require_lh_new_geometry_fixture(2U);
+    require_lh_new_geometry_fixture(7U);
+}
+
+// Purpose: Retain the completed first block when the next block has malformed tree geometry.
+// Inputs: Invented literal A followed by an oversubscribed temporary tree for literal B.
+// Outputs: Only the prior valid A, with no successor byte.
+TEST_CASE(lha_new_later_malformed_block_preserves_prior_literal) {
+    require_lh_new_geometry_fixture(8U);
+}
+
+// Purpose: Preserve special, incomplete, complete, extended and unused tree cases.
+// Inputs: Ten invented representable field sequences across all six public methods.
+// Outputs: Exact original decoded literal or history-copy bytes.
+TEST_CASE(lha_new_representable_and_special_tree_geometry_is_retained) {
+    require_lh_new_geometry_fixture(9U);
+    require_lh_new_geometry_fixture(10U);
+    require_lh_new_geometry_fixture(11U);
+    require_lh_new_geometry_fixture(12U);
+    require_lh_new_geometry_fixture(13U);
+    require_lh_new_geometry_fixture(14U);
+    require_lh_new_geometry_fixture(15U);
+    require_lh_new_geometry_fixture(16U);
+    require_lh_new_geometry_fixture(17U);
+    require_lh_new_geometry_fixture(18U);
+}
