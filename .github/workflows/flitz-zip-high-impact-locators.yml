@@ -300,7 +300,6 @@ jobs:
     name: Observe read-only high-impact main alert locators
     needs: source-contract
     if: >-
-      false &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -316,7 +315,7 @@ jobs:
       github.event.forced == false &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '8922121f0b0815bebe7d960820f672489c04986b' &&
       needs.source-contract.result == 'success'
     permissions:
       security-events: read # Read open main-branch code scanning locator classes only.
@@ -325,8 +324,7 @@ jobs:
     steps:
       - name: Observe only stable repeated bounded locator classes
         if: >-
-          false &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == '8922121f0b0815bebe7d960820f672489c04986b' &&
           github.event.before != github.event.after
         shell: bash
         env:
@@ -336,7 +334,7 @@ jobs:
           FLITZ_HIGH_IMPACT_DELETED: ${{ github.event.deleted }}
           FLITZ_HIGH_IMPACT_FORCED: ${{ github.event.forced }}
           FLITZ_HIGH_IMPACT_BEFORE: ${{ github.event.before }}
-          FLITZ_HIGH_IMPACT_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_HIGH_IMPACT_REQUIRED_PARENT: '8922121f0b0815bebe7d960820f672489c04986b'
           FLITZ_HIGH_IMPACT_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_LOCATOR_CHUNK_BASE_00: |2
             IiIiT3JpZ2luYWwgcmVhZC1vbmx5IEdpdEh1YiBtYWluIGNvZGUgYWxlcnQgY291bnRzOyBEZXBlbmRhYm90IHVuYXNzZXNzZWQu
