@@ -200,3 +200,10 @@ docs/STORE_WACK_READINESS.md text eol=lf
 /tests/store_entitlement_adapter_r0_tests.cpp text eol=lf
 /tools/ci/flitz_clean_shipping_closure.py text eol=lf
 /tools/ci/test_flitz_clean_shipping_closure.py text eol=lf
+
+# Exact Store source preflight checkout roles (measured LF preservation).
+/LICENSE text eol=lf
+/resources/licenses/license-notices.json text eol=lf
+/resources/licenses/store-candidate-license-notices.json text eol=lf
+/resources/store/original-store-candidate-payload-plan.json text eol=lf
+/resources/store/original-store-classic-candidate-payload-plan.json text eol=lf

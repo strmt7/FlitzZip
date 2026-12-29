@@ -1567,7 +1567,7 @@ def _compile(p, profile_pin, raw, approved, held):
         need(token(tid) and tid not in ids and row["class"] == "BUILD_ONLY", "TOOL_CLASS")
         ids.append(tid)
         pins["tool:" + tid] = row["evidence"]
-    need(ids == sorted(ids) and 0 < len(ids), "TOOL_ROSTER")
+    need(ids == sorted(ids) and len(ids) > 0, "TOOL_ROSTER")
     rows = arr(c["rows"], MAX_ROWS, "COMPILE_ROSTER")
     need(len(rows) == len(p["targets"]), "COMPILE_ROSTER")
     for row, target in zip(rows, p["targets"], strict=True):

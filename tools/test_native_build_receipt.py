@@ -843,7 +843,19 @@ if ($Mode -eq 'hip') {
         with self.assertRaisesRegex(ValueError, "fresh build"):
             receipt.finish(self.root, token, self.cmake, False)
         receipt.finish(self.root, token, self.cmake, True)
-        (self.root / "src/main.cpp").write_text("updated source", encoding="utf-8")
+        source = self.root / "src/main.cpp"
+        source.write_text("updated source", encoding="utf-8")
+        completed = receipt.read_metadata(self.root, f"build/{receipt.RECEIPT}")
+        output_times = [
+            (self.root / name).stat().st_mtime_ns
+            for name in completed["outputs_sha256"]
+            if Path(name).suffix.lower() in {".exe", ".dll"}
+        ]
+        self.assertTrue(output_times)
+        boundary = max((self.build / receipt.RECEIPT).stat().st_mtime_ns, *output_times)
+        newer = boundary + 2_000_000_000
+        os.utime(source, ns=(newer, newer))
+        self.assertGreater(source.stat().st_mtime_ns, boundary)
         token = receipt.begin(self.root, "Release")["transaction_id"]
         self.assertFalse(receipt.prepare(self.root, token, self.cmake)["clean_first_required"])
         receipt.finish(self.root, token, self.cmake, False)

@@ -136,9 +136,9 @@ jobs:
           "tools/ci/flitz_store_audit_security.py":[26043,
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
-          "tools/ci/flitz_store_preflight_hosted.py":[88968,
-          "388ee89f183e6217fe2222b5f93beb40f66e75220647f15ae970e677d6686d70","d2a00321ba89bbb27438f1da7305dc5c148e7e36",
-          "e1551c79ff4468278841102e158b3f292454b7c96024923b29caed8fef08dded"],
+          "tools/ci/flitz_store_preflight_hosted.py":[88969,
+          "56160c5aeacb2b88bb4d9ec470f63fa92acbeee6ed714d8c36a5c2366770ec32","9d2889452b20b9efa2c28fc836150a1891b40dc4",
+          "f9a5bb9b0a01a4a70a2ed48043ee95099ea00933b82f5f9f295717f7e48f78e8"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -197,8 +197,8 @@ jobs:
           "b73f6ad0ad0165f209e9f2efddb6b1fb5ccd626a822a90442e43018d80951e24","c4eb59ebd91f7c7204f3a23cd8d97d11cff44b4c",
           "457920810e56d11f00ff0d8b00977957bf371d07e35f53492e9cb97fd8474028"],
           "tools/ci/flitz_clean_shipping_closure.py":[59451,
-          "e6ab4c47c8288281e59cfff5e9fc6b4fedbee81e7e8e9d4eb570b9bb80c78387","82408d998112118b6910ca60eded9c31729f8183",
-          "e195bf9d597aa257827234a251fe39513e79d5a07f0bf919d6e6391ca2427f18"],
+          "789898871f743f8688850d1afe79dc6a4b135a8aaafeed8685579b6c2a32c7b7","6be8d0f9639a188c738c3b1b721c4b393070519f",
+          "8cb3253b3265c7d2ecbec967903721d36296d4c9c28a75764dc132664706add6"],
           "tools/ci/test_flitz_clean_shipping_closure.py":[108201,
           "fbf1fc74d3da1d227b2c7d3c57a8f6b4fd0ed0df1b55b6ab7ad11305bf352ecd","1a4cda5fe566aed46407849162f5a1e9c397975b",
           "9be184a9a6a8e80cd5c1423ef9ae31dd09cb0fc905ccbc5e973f80dd240469ff"],
@@ -422,9 +422,9 @@ jobs:
                    and result["actualCoverage"]=="UNASSESSED" and not sticky
                    and all(result[k] is False for k in ("scannerExecution","packageExecution","install","sign","submit",
                                                         "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
-              shipping_expected={"strmt7/FlitzZip":(24,462504),
+              shipping_expected={"strmt7/FlitzZip":(24,462874),
                                  "strmt7/FlitzFS":(14,343679),
-                                 "strmt7/FlitzRAM":(41,831561)}
+                                 "strmt7/FlitzRAM":(41,833209)}
               need(result["repository"]==os.environ["GITHUB_REPOSITORY"]
                    and result["shippingState"]=="SOURCE_RELATION_ONLY"
                    and result["shippingRelease"]=="HOLD" and result["shippingTitle"]=="UNASSESSED"
