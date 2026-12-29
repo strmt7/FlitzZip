@@ -17,7 +17,7 @@ concurrency:
 jobs:
   identity:
     if: >-
-      ${{ false && github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
+      ${{ github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' && github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' && github.run_attempt == '1' &&
       github.ref == 'refs/heads/main' && github.event.ref == 'refs/heads/main' &&
@@ -26,7 +26,7 @@ jobs:
       toJSON(github.event.repository.private) == 'false' &&
       toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == 'da830faf40986b25d0dbe14b3d3cfefcc6a426c6' &&
       github.event.after == github.sha && github.event.head_commit.id == github.sha &&
       github.workflow_sha == github.sha && github.event.before != github.sha &&
       github.sha != '0000000000000000000000000000000000000000' && github.workflow_ref ==
@@ -45,7 +45,7 @@ jobs:
           python-version: "3.14.8"
       - name: Retain and identify one exact wheel
         if: >-
-          ${{ false && github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
+          ${{ github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' && github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' && github.run_attempt == '1' &&
           github.ref == 'refs/heads/main' && github.event.ref == 'refs/heads/main' &&
@@ -54,14 +54,14 @@ jobs:
           toJSON(github.event.repository.private) == 'false' &&
           toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == 'da830faf40986b25d0dbe14b3d3cfefcc6a426c6' &&
           github.event.after == github.sha && github.event.head_commit.id == github.sha &&
           github.workflow_sha == github.sha && github.event.before != github.sha &&
           github.sha != '0000000000000000000000000000000000000000' && github.workflow_ref ==
           'strmt7/FlitzZip/.github/workflows/clean-clang-format-wheel-identity.yml@refs/heads/main' }}
         shell: pwsh
         env:
-          FLITZ_FORMAT_EXPECTED_BEFORE: "0000000000000000000000000000000000000000"
+          FLITZ_FORMAT_EXPECTED_BEFORE: "da830faf40986b25d0dbe14b3d3cfefcc6a426c6"
           FLITZ_FORMAT_ACTUAL_BEFORE: ${{ github.event.before }}
           FLITZ_FORMAT_EVENT_NAME: ${{ github.event_name }}
           FLITZ_FORMAT_REPOSITORY: ${{ github.repository }}
@@ -585,7 +585,7 @@ jobs:
           $launcher = @'
           import base64, hashlib, os, sys, types
 
-          EVENT_PARENT = "0000000000000000000000000000000000000000"
+          EVENT_PARENT = "da830faf40986b25d0dbe14b3d3cfefcc6a426c6"
           EVENT_ZERO = "0000000000000000000000000000000000000000"
           EVENT_MATCH = (
               ("FLITZ_FORMAT_EVENT_NAME", "push"),
