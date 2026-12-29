@@ -654,6 +654,84 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 actor.graph_relative(value, "/r")
 
+    def profile_fixture(self):
+        args = self.graph_fixture("first")
+        graph, source, generated = args[:3]
+        source["roles"]["src/omitted.cpp"] = source["roles"]["src/a.cpp"].copy()
+        source["roles"]["src/a.hpp"] = source["roles"]["src/a.cpp"].copy()
+        source["tracked_tus"] = ["research/outside.cpp", "src/a.cpp", "src/omitted.cpp"]
+        source["tracked_headers"] = ["research/outside.hpp", "src/a.hpp"]
+        graph_identity = actor.shard_graph_identity(*args)
+        image = {"ImageOS": "ubuntu24", "ImageVersion": "20261214.36.1"}
+        tool = {"bytes": 11, "sha256": "1" * 64}
+        return [graph, source, generated, args[7], graph_identity, image, tool, tool.copy()]
+
+    def test_profile_plan_partition_exact_and_bounded(self):
+        for count, range_count in ((1, 1), (12, 1), (13, 2), (24, 2), (25, 3), (4096, 342)):
+            ranges = actor.planning_ranges(count)
+            with self.subTest(count=count):
+                self.assertEqual(len(ranges), range_count)
+                self.assertEqual([i for start, stop in ranges for i in range(start, stop)], list(range(count)))
+                self.assertTrue(all(0 < stop - start <= 12 for start, stop in ranges))
+        for value in (0, -1, 4097, True, 12.0, "12", None):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                actor.planning_ranges(value)
+
+    def test_profile_plan_disjoint_current_geometry_and_unassessed_state(self):
+        args = self.profile_fixture()
+        out = actor.configured_profile_plan(*args)
+        self.assertEqual(out["compile_rows"], 2)
+        self.assertEqual(out["configured_unique_tu"], 2)
+        self.assertEqual(out["configured_tracked_tu"], 1)
+        self.assertEqual(out["configured_generated_tu"], 1)
+        self.assertEqual(out["tracked_tu"], 3)
+        self.assertEqual(out["material_tu"], 2)
+        self.assertEqual(out["unconfigured_material_tu"], 1)
+        self.assertEqual(out["outside_material_tu"], 1)
+        self.assertEqual(out["tracked_headers"], 2)
+        self.assertEqual(out["material_headers"], 1)
+        self.assertEqual(out["outside_material_headers"], 1)
+        self.assertEqual(out["ranges"], [[0, 2]])
+        self.assertEqual(out["graph"], args[4])
+        self.assertEqual(
+            [out[k] for k in ("system_dependencies", "analysis", "upload", "windows", "hip", "repository_coverage")],
+            ["UNASSESSED", "NOT_RUN", "NO", "HELD", "HELD", "UNASSESSED"],
+        )
+
+    def test_profile_plan_rejects_unbound_geometry_and_image(self):
+        for mutation in (
+            "duplicate",
+            "unsorted",
+            "outside",
+            "missing_generated",
+            "count",
+            "target",
+            "image",
+            "version",
+            "tool",
+        ):
+            args = self.profile_fixture()
+            if mutation == "duplicate":
+                args[1]["tracked_tus"].append("src/a.cpp")
+            elif mutation == "unsorted":
+                args[1]["tracked_headers"].reverse()
+            elif mutation == "outside":
+                args[0]["admission"]["rows"][0]["source"] = args[3] + "/research/outside.cpp"
+            elif mutation == "missing_generated":
+                args[0]["admission"]["rows"][1]["source"] = args[3] + "/src/a.cpp"
+            elif mutation == "count":
+                args[0]["selected_units"] = True
+            elif mutation == "target":
+                args[0]["selected_targets"] = 3
+            elif mutation == "image":
+                args[5]["ImageOS"] = "ubuntu26"
+            elif mutation == "version":
+                args[5]["ImageVersion"] = "latest"
+            else:
+                args[6]["sha256"] = "bad"
+            with self.subTest(mutation=mutation), self.assertRaises((ValueError, KeyError)):
+                actor.configured_profile_plan(*args)
+
     def test_partial_finding_route_contains_only_joined_public_fields(self):
         row = {
             "unit": 2,

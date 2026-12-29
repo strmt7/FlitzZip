@@ -36,6 +36,10 @@ ANALYSIS_COMMAND_RESERVE = 3 * MAX_STREAM + 4 * MIB
 MAX_PRIVATE_ENTRIES = 65536
 NATIVE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".hxx", ".inc", ".inl", ".ipp", ".tcc", ".def"}
 ROOTS = {"src", "tests", "include", "third_party", "cmake", "fuzz"}
+PROFILE_PLAN_SELECTION = "profile-plan"
+PROFILE_PLAN_TUS = {".c", ".cc", ".cpp", ".cxx"}
+PROFILE_PLAN_HEADERS = {".h", ".hpp", ".hxx", ".inc", ".inl", ".ipp", ".tcc"}
+PROFILE_PLAN_SHARD_ROWS = 12
 # Exact maintained test target sources; research-only siblings stay excluded.
 RESEARCH_TEST_TUS = (
     "tools/research/literal_columns_tests.cpp",
@@ -900,6 +904,9 @@ def material_snapshot(root, head, git_env):
         "native_trees": native_trees,
         "native_hash_provider": "fixed-stock-git-hash-object-read-only",
         "native_hash_calls": native_calls,
+        # Native tree membership only: no body or analysis authority for unselected roles.
+        "tracked_tus": sorted(name for name in tree if PurePosixPath(name).suffix.lower() in PROFILE_PLAN_TUS),
+        "tracked_headers": sorted(name for name in tree if PurePosixPath(name).suffix.lower() in PROFILE_PLAN_HEADERS),
         "attributes": identity(attr_raw),
         "roles": records,
         "bytes": total,
@@ -1139,6 +1146,84 @@ def shard_graph_identity(graph, source, generated, compiler, cmake_actor, llvm_r
             }
         )
     )
+
+
+def planning_ranges(row_count):
+    # A proposed shard is a finite plan, not an execution or a coverage receipt.
+    # 12 * (90s dependency + 240s analyzer) = 3960s, below the existing
+    # 5100s analysis deadline with 1140s overhead reserve; actual costs remain unknown.
+    need(type(row_count) is int and 0 < row_count <= 4096)
+    return [
+        [start, min(start + PROFILE_PLAN_SHARD_ROWS, row_count)]
+        for start in range(0, row_count, PROFILE_PLAN_SHARD_ROWS)
+    ]
+
+
+def configured_profile_plan(graph, source, generated, src, graph_identity, environment, git_pin, make_pin):
+    """Describe the exact admitted current graph without running an analyzer."""
+    rows = graph["admission"]["rows"]
+    row_count = graph["selected_units"]
+    need(type(rows) is list and type(row_count) is int and row_count == len(rows))
+    need(type(graph["admission"]["selected_units"]) is int and graph["admission"]["selected_units"] == row_count)
+    ranges = planning_ranges(row_count)
+    need(
+        type(graph["all_configured_targets"]) is int
+        and type(graph["selected_targets"]) is int
+        and 0 < graph["selected_targets"] <= graph["all_configured_targets"] <= 4096
+    )
+    tracked = source["tracked_tus"]
+    headers = source["tracked_headers"]
+    for names, suffixes in ((tracked, PROFILE_PLAN_TUS), (headers, PROFILE_PLAN_HEADERS)):
+        need(type(names) is list and len(names) <= 8192 and names == sorted(set(names)))
+        need(all(relative_path(name) == name and PurePosixPath(name).suffix.lower() in suffixes for name in names))
+    tracked_set, header_set = set(tracked), set(headers)
+    need(not tracked_set.intersection(header_set))
+    material = set(source["roles"])
+    material_tus = {name for name in material if PurePosixPath(name).suffix.lower() in PROFILE_PLAN_TUS}
+    material_headers = {name for name in material if PurePosixPath(name).suffix.lower() in PROFILE_PLAN_HEADERS}
+    need(material_tus <= tracked_set and material_headers <= header_set)
+    generated_tus = {name for name in generated if PurePosixPath(name).suffix.lower() in PROFILE_PLAN_TUS}
+    need(not tracked_set.intersection(generated))
+    configured = {graph_relative(row["source"], src) for row in rows}
+    need(configured <= material_tus | generated_tus and generated_tus <= configured)
+    configured_tracked = configured & tracked_set
+    configured_generated = configured & generated_tus
+    need(len(configured_tracked) + len(configured_generated) == len(configured))
+    image_os, image_version = environment.get("ImageOS"), environment.get("ImageVersion")
+    need(
+        image_os == "ubuntu24"
+        and type(image_version) is str
+        and re.fullmatch(r"[0-9]{8}\.[0-9]{1,6}\.[0-9]{1,6}", image_version) is not None
+    )
+    need(re.fullmatch(r"[a-f0-9]{40}", source["native_root"]) is not None)
+    return {
+        "schema": "flitz-zip-linux-cpu-profile-plan/1",
+        "source_native_root": source["native_root"],
+        "graph": graph_pin(graph_identity),
+        "image": {"os": image_os, "version": image_version},
+        "host_tools": {"git": graph_pin(git_pin), "make": graph_pin(make_pin)},
+        "configured_targets": graph["all_configured_targets"],
+        "compile_targets": graph["selected_targets"],
+        "compile_rows": row_count,
+        "configured_unique_tu": len(configured),
+        "configured_tracked_tu": len(configured_tracked),
+        "configured_generated_tu": len(configured_generated),
+        "tracked_tu": len(tracked_set),
+        "material_tu": len(material_tus),
+        "unconfigured_material_tu": len(material_tus - configured_tracked),
+        "outside_material_tu": len(tracked_set - material_tus),
+        "tracked_headers": len(header_set),
+        "material_headers": len(material_headers),
+        "outside_material_headers": len(header_set - material_headers),
+        "shard_rows": PROFILE_PLAN_SHARD_ROWS,
+        "ranges": ranges,
+        "system_dependencies": "UNASSESSED",
+        "analysis": "NOT_RUN",
+        "upload": "NO",
+        "windows": "HELD",
+        "hip": "HELD",
+        "repository_coverage": "UNASSESSED",
+    }
 
 
 def compiler_dependency(raw, label, unit, roots, project, llvm, dep):
@@ -1467,7 +1552,9 @@ def main():
         and re.fullmatch(r"[0-9]{1,32}", run_id)
     )
     selection = env0["ANALYSIS_SELECTION"]
-    need(selection in ("off", "all", *FIXED_SHARD_SELECTIONS))
+    need(selection in ("off", "all", PROFILE_PLAN_SELECTION, *FIXED_SHARD_SELECTIONS))
+    if selection == PROFILE_PLAN_SELECTION:
+        need(env0["GITHUB_EVENT_NAME"] == "workflow_dispatch" and env0.get("GITHUB_JOB") == "qualify-linux-cpu")
     if selection in FIXED_SHARD_SELECTIONS:
         fixed_shard_job(selection, env0.get("GITHUB_EVENT_NAME"), env0.get("GITHUB_JOB"))
     src, temporary = Path(env0["GITHUB_WORKSPACE"]).resolve(strict=True), Path(env0["RUNNER_TEMP"]).resolve(strict=True)
@@ -1636,6 +1723,15 @@ def main():
     complete, findings, held, routes, first_party_total = [], 0, 0, [], 0
     origin_counts, vendor_routes = {}, []
     shard_manifest = None
+    profile_manifest, profile_receipt = None, None
+    if selection == PROFILE_PLAN_SELECTION:
+        graph_id = shard_graph_identity(
+            graph, before, generated, compiler, cmake_actor, llvm_root, llvm_files, src, build, work / "reports"
+        )
+        profile_manifest = configured_profile_plan(
+            graph, before, generated, str(src), graph_id, env0, git_pin[0], make_pin[0]
+        )
+        profile_receipt = save(work / "private-profile-plan.json", profile_manifest)
     if selection in FIXED_SHARD_SELECTIONS:
         analysis_checkpoint("shard-geometry")
         selected_indices = shard_indices(
@@ -1720,6 +1816,17 @@ def main():
             )
             == shard_manifest
         )
+    if profile_manifest is not None:
+        graph_id = shard_graph_identity(
+            graph, before, generated, compiler, cmake_actor, llvm_root, llvm_files, src, build, work / "reports"
+        )
+        need(
+            configured_profile_plan(graph, before, generated, str(src), graph_id, env0, git_pin[0], make_pin[0])
+            == profile_manifest
+            and read_role(work / "private-profile-plan.json", MAX_STREAM)[0] == json_record(profile_manifest)
+            and profile_receipt == identity(json_record(profile_manifest))
+            and not complete and findings == held == 0
+        )
     save(
         work / "private-summary.json",
         {
@@ -1733,10 +1840,24 @@ def main():
             "first_party_total": first_party_total,
             **({"finding_origins": origin_counts, "vendor_routes": vendor_routes} if shard_manifest else {}),
             **({"shard_manifest": shard_manifest, "shard_indices": list(SHARD_INDICES)} if shard_manifest else {}),
+            **({"profile_plan_receipt": profile_receipt} if profile_manifest is not None else {}),
             "production_build": False,
             "repository_coverage": "UNASSESSED",
         },
     )
+    if profile_manifest is not None:
+        print(
+            "CLANG_ZIP_CPU_PROFILE_PLAN state=CONFIGURATION_ONLY "
+            f"graph_sha256={profile_manifest['graph']['sha256']} plan_sha256={profile_receipt['sha256']} "
+            f"rows={profile_manifest['compile_rows']} unique={profile_manifest['configured_unique_tu']} "
+            f"tracked={profile_manifest['tracked_tu']} configured_tracked={profile_manifest['configured_tracked_tu']} "
+            f"unconfigured_material={profile_manifest['unconfigured_material_tu']} "
+            f"outside_material={profile_manifest['outside_material_tu']} "
+            f"tracked_headers={profile_manifest['tracked_headers']} "
+            f"ranges={len(profile_manifest['ranges'])} max_rows={PROFILE_PLAN_SHARD_ROWS} "
+            "system_dependencies=UNASSESSED analysis=NO upload=NO windows=HELD hip=HELD repository_coverage=UNASSESSED",
+            flush=True,
+        )
     if selection in ("all", *FIXED_SHARD_SELECTIONS):
         print(
             "CLANG_ZIP_CPU_FIRST_PARTY_ROUTES "
