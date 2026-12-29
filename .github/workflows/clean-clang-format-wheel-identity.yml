@@ -18,7 +18,7 @@ jobs:
   identity:
     if: >-
       ${{ github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
-      github.ref == 'refs/heads/main' && github.event.before == '0000000000000000000000000000000000000000' }}
+      github.ref == 'refs/heads/main' && github.event.before == '6530731701d676756308ffcc6a81c6e79bc47b68' }}
     runs-on: windows-2022
     timeout-minutes: 8
     steps:
@@ -34,10 +34,10 @@ jobs:
       - name: Retain and identify one exact wheel
         if: >-
           ${{ github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
-          github.ref == 'refs/heads/main' && github.event.before == '0000000000000000000000000000000000000000' }}
+          github.ref == 'refs/heads/main' && github.event.before == '6530731701d676756308ffcc6a81c6e79bc47b68' }}
         shell: pwsh
         env:
-          FLITZ_FORMAT_EXPECTED_BEFORE: "0000000000000000000000000000000000000000"
+          FLITZ_FORMAT_EXPECTED_BEFORE: "6530731701d676756308ffcc6a81c6e79bc47b68"
           FLITZ_FORMAT_ACTUAL_BEFORE: ${{ github.event.before }}
         run: |
           $ErrorActionPreference = 'Stop'
