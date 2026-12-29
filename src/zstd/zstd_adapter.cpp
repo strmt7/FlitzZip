@@ -49,6 +49,7 @@ OperationStats extract_zstd_file(const std::filesystem::path& archive_path, cons
     ZstdInputStream input(archive_path, make_archive_progress_checkpoint(progress, progress_callback));
     const auto archive_size = input.input_bytes();
     const auto entry_name = single_stream_entry_name(archive_path, {{".zstd", ""}, {".zst", ""}});
+    validate_single_stream_materialization_name(entry_name);
     create_verified_directories(destination);
     const auto target = safe_join_archive_path(destination, entry_name, ArchivePathEncoding::Utf8);
     if (!overwrite && std::filesystem::exists(target)) {

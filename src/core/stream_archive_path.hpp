@@ -45,4 +45,12 @@ inline std::string single_stream_entry_name(const std::filesystem::path& archive
     return normalize_archive_path_key(filename);
 }
 
+// Purpose: Admit the derived single output name before any extraction destination creation.
+// Inputs: The borrowed, already logically normalized UTF-8 stream filename.
+// Outputs: Throws on unsafe materialization aliases; keeps the admitted filename unchanged.
+inline void validate_single_stream_materialization_name(std::string_view entry_name) {
+    const ArchiveMaterializationPath entry{.path = entry_name, .encoding = ArchivePathEncoding::Utf8};
+    validate_archive_materialization_paths(std::span<const ArchiveMaterializationPath>{&entry, 1U});
+}
+
 }  // namespace flitzzip

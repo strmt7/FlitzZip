@@ -888,6 +888,7 @@ OperationStats extract_unix_compress_with_alignment(const std::filesystem::path&
     // `.Z` streams have no embedded trusted filename; derive one safe member
     // name from the host archive path and validate it through the shared join.
     const auto entry_name = single_stream_entry_name(archive_path, {{".z", ""}});
+    validate_single_stream_materialization_name(entry_name);
     create_verified_directories(destination);
     const auto target = safe_join_archive_path(destination, entry_name, ArchivePathEncoding::Utf8);
     if (!overwrite && std::filesystem::exists(target)) {

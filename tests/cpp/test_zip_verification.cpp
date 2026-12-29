@@ -1,5 +1,6 @@
 #include "core/result.hpp"
 #include "core/file_manifest.hpp"
+#include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "zip/zip_adapter.hpp"
 #include "zip/zip_read_window.hpp"
@@ -261,6 +262,101 @@ TEST_CASE(zip_verification_rejects_corrupt_empty_entry_headers) {
         REQUIRE_TRUE(rejected);
         std::filesystem::remove_all(root);
     }
+}
+
+// Purpose: Require empty regular members to have the CRC of their zero-byte payload before restore starts.
+// Inputs: Two valid stored empty members, then a corruption of the second member's matching CRC fields only.
+// Outputs: Verification and both restore routes reject the bad member before publication.
+// Independent selection of the good member remains usable.
+TEST_CASE(zip_restore_rejects_nonzero_empty_member_crc_before_output) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-empty-member-crc")};
+    const auto archive = cleanup.path / "empty.zip";
+    constexpr std::string_view good_name = "good.txt";
+    constexpr std::string_view bad_name = "bad.txt";
+    write_verification_zip(archive, {{std::string(good_name), ""}, {std::string(bad_name), ""}}, MZ_NO_COMPRESSION);
+
+    const auto valid_bytes = read_zip_verification_file(archive);
+    constexpr auto bad_local = 30U + good_name.size();
+    constexpr auto central = bad_local + 30U + bad_name.size();
+    constexpr auto bad_central = central + 46U + good_name.size();
+    REQUIRE_EQ(valid_bytes.substr(bad_local, 4), std::string("PK\x03\x04", 4));
+    REQUIRE_EQ(valid_bytes.substr(bad_local + 30U, bad_name.size()), bad_name);
+    REQUIRE_EQ(valid_bytes.substr(central, 4), std::string("PK\x01\x02", 4));
+    REQUIRE_EQ(valid_bytes.substr(bad_central, 4), std::string("PK\x01\x02", 4));
+    REQUIRE_EQ(valid_bytes.substr(bad_central + 46U, bad_name.size()), bad_name);
+    REQUIRE_EQ(valid_bytes.substr(bad_local + 14U, 12), std::string(12U, '\0'));
+    REQUIRE_EQ(valid_bytes.substr(bad_central + 16U, 12), std::string(12U, '\0'));
+
+    REQUIRE_EQ(flitzzip::verify_zip(archive).output_bytes, 0U);
+    const auto valid_destination = cleanup.path / "valid";
+    REQUIRE_EQ(flitzzip::extract_zip(archive, valid_destination, false).entries, 2U);
+    REQUIRE_EQ(read_zip_verification_file(valid_destination / good_name), "");
+    REQUIRE_EQ(read_zip_verification_file(valid_destination / bad_name), "");
+
+    const std::string nonzero_crc("\x01\0\0\0", 4);
+    overwrite_verification_zip_field(archive, static_cast<std::streamoff>(bad_local + 14U), nonzero_crc);
+    overwrite_verification_zip_field(archive, static_cast<std::streamoff>(bad_central + 16U), nonzero_crc);
+    auto expected = valid_bytes;
+    expected.replace(bad_local + 14U, nonzero_crc.size(), nonzero_crc);
+    expected.replace(bad_central + 16U, nonzero_crc.size(), nonzero_crc);
+    REQUIRE_EQ(read_zip_verification_file(archive), expected);
+    const auto inventory = flitzzip::inspect_zip(archive);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members.back().size, 0U);
+    REQUIRE_TRUE(!inventory.members.back().directory);
+
+    bool verification_refused = false;
+    try {
+        (void)flitzzip::verify_zip(archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        const auto message = std::string_view(error.what());
+        verification_refused = message.find("payload failed verification") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(verification_refused);
+
+    const auto rejects_empty_crc = [](const auto& restore) {
+        try {
+            restore();
+        } catch (const flitzzip::ArchiveError& error) {
+            return std::string_view(error.what()).find("ZIP empty entry CRC is nonzero") != std::string_view::npos;
+        }
+        return false;
+    };
+    const auto absent = cleanup.path / "absent" / "restored";
+    const bool full_refused = rejects_empty_crc([&] { (void)flitzzip::extract_zip(archive, absent, false); });
+    const bool absent_unchanged = !std::filesystem::exists(absent.parent_path());
+
+    const auto existing = cleanup.path / "existing";
+    REQUIRE_TRUE(std::filesystem::create_directory(existing));
+    {
+        std::ofstream sentinel(existing / bad_name, std::ios::binary);
+        sentinel << "unchanged";
+        sentinel.close();
+        REQUIRE_TRUE(sentinel.good());
+    }
+    const bool overwrite_refused = rejects_empty_crc([&] { (void)flitzzip::extract_zip(archive, existing, true); });
+    const bool sentinel_unchanged = read_zip_verification_file(existing / bad_name) == "unchanged";
+    const bool good_absent = !std::filesystem::exists(existing / good_name);
+
+    const auto single_bad = cleanup.path / "single-bad";
+    const bool member_refused = rejects_empty_crc([&] {
+        (void)flitzzip::extract_zip_member_in_context(archive, {.directory = single_bad}, bad_name);
+    });
+    const bool single_bad_unchanged = !std::filesystem::exists(single_bad);
+    const auto single_good = cleanup.path / "single-good";
+    const auto selected = flitzzip::extract_zip_member_in_context(archive, {.directory = single_good}, good_name);
+    REQUIRE_EQ(selected.entries, 1U);
+    REQUIRE_EQ(read_zip_verification_file(single_good / good_name), "");
+    REQUIRE_TRUE(!std::filesystem::exists(single_good / bad_name));
+    REQUIRE_EQ(read_zip_verification_file(archive), expected);
+
+    REQUIRE_TRUE(full_refused);
+    REQUIRE_TRUE(absent_unchanged);
+    REQUIRE_TRUE(overwrite_refused);
+    REQUIRE_TRUE(sentinel_unchanged);
+    REQUIRE_TRUE(good_absent);
+    REQUIRE_TRUE(member_refused);
+    REQUIRE_TRUE(single_bad_unchanged);
 }
 
 // Purpose: Use complete central-directory names through validation and extraction beyond miniz's stat buffer.

@@ -1439,6 +1439,32 @@ TEST_CASE(single_stream_names_preserve_suffix_and_path_safety_rules) {
     }
 }
 
+// Purpose: Admit derived single-stream names without opening any reserved-shadow host path.
+// Inputs: In-memory archive names covering every existing single-stream suffix rule.
+// Outputs: Rejects reserved shadows and preserves ordinary significant leading ASCII spaces.
+TEST_CASE(single_stream_materialization_names_reject_only_unsafe_shadows) {
+    const std::array<flitzzip::StreamArchiveSuffix, 9> rules{{
+        {".bz2", ""}, {".gz", ""}, {".lz", ""}, {".tlz", ".tar"}, {".lzma", ""},
+        {".z", ""}, {".xz", ""}, {".zst", ""}, {".zstd", ""},
+    }};
+    for (const auto& rule : rules) {
+        const auto suffix = rule.suffix == ".z" ? std::string(".Z") : std::string(rule.suffix);
+        for (const auto* stem : {" CON.txt", " leading.txt", " CONSOLE.txt"}) {
+            const auto archive_name = std::filesystem::path(std::string(stem) + suffix);
+            const auto name = flitzzip::single_stream_entry_name(archive_name, {rule});
+            REQUIRE_EQ(name, std::string(stem) + std::string(rule.replacement));
+            bool refused = false;
+            try {
+                flitzzip::validate_single_stream_materialization_name(name);
+            } catch (const flitzzip::SecurityError& error) {
+                refused = true;
+                REQUIRE_TRUE(std::string_view(error.what()).find("reserved Windows alias") != std::string_view::npos);
+            }
+            REQUIRE_EQ(refused, std::string_view(stem) == " CON.txt");
+        }
+    }
+}
+
 // Purpose: Keep file-size failures in the archive exception domain for non-ANSI native paths.
 // Inputs: A missing Unicode filename and then a created file at the same test-owned path.
 // Outputs: Requires an exact UTF-8 error diagnostic and accurate size when the file exists.

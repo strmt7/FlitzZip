@@ -467,7 +467,8 @@ void write_zip_member(ZipReadWindow& reader, mz_uint index, const mz_zip_archive
         std::rethrow_exception(output.failure);
     }
     reader.rethrow_read_failure();
-    if (!decoded || output.decoded_bytes != metadata.m_uncomp_size) {
+    if (!decoded || output.decoded_bytes != metadata.m_uncomp_size ||
+        (metadata.m_uncomp_size == 0U && metadata.m_crc32 != 0U)) {
         throw ArchiveError("failed to decode ZIP entry payload");
     }
     sink.close();
@@ -661,6 +662,19 @@ ZipRestoreRange zip_restore_range(mz_zip_archive& zip, const ZipScanResult& scan
     return {.first = position, .end = position + 1U, .total_bytes = stat.m_uncomp_size};
 }
 
+// Purpose: Reject incorrect CRC metadata for zero-byte regular members before any restore output.
+// Inputs: The initialized ZIP reader and the exact selected member index.
+// Outputs: Throws before destination creation; directories retain their prior restore contract.
+void validate_zip_restore_empty_crc(mz_zip_archive& zip, mz_uint index) {
+    mz_zip_archive_file_stat stat{};
+    if (!mz_zip_reader_file_stat(&zip, index, &stat)) {
+        throw ArchiveError("failed to read ZIP entry metadata");
+    }
+    if (!stat.m_is_directory && stat.m_uncomp_size == 0U && stat.m_crc32 != 0U) {
+        throw ArchiveError("ZIP empty entry CRC is nonzero");
+    }
+}
+
 // Purpose: Restore ZIP entries through the same file and directory publication code.
 // Inputs: Pinned archive path, publication context, optional exact file selector and observer.
 // Outputs: Verifies the selected payloads before publication and returns statistics for the restored entries.
@@ -686,6 +700,7 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
         paths.reserve(file_count);
         for (auto i = range.first; i < range.end; ++i) {
             invoke_archive_checkpoint(preparing);
+            validate_zip_restore_empty_crc(zip, i);
             paths.push_back({.path = scan.paths[i].path, .encoding = scan.paths[i].encoding});
         }
         validate_archive_materialization_paths(paths);

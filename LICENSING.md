@@ -2137,3 +2137,38 @@ authors and independent grants remain unchanged. The fixed controls use
 invented fixtures without external code, corpus, model, runtime, SDK or
 tool binaries. Protected portable checks do not qualify a native Windows
 toolchain, GPU/device, product/default, Store or commercial distribution.
+
+### Original derived single-stream extraction materialization admission
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the single-stream pre-output materialization admission in
+`src/core/stream_archive_path.hpp`, `src/bzip2/bzip2_adapter.cpp`,
+`src/gzip/gzip_adapter.cpp`, `src/lzip/lzip_adapter.cpp`,
+`src/lzma/lzma_adapter.cpp`, `src/unix_compress/unix_compress_adapter.cpp`,
+`src/xz/xz_adapter.cpp`, `src/zstd/zstd_adapter.cpp` and the corresponding
+directed tests in `tests/cpp/test_path_safety.cpp` is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that the owner
+holds the applicable rights. Earlier source, attribution, logical filenames,
+codec behavior, independently applicable grants, historical AGPL terms,
+platform interfaces and third-party notices remain unchanged. The bounded
+invented POSIX old/new contrast and one full Unix Compress adapter regression
+are evidence for earlier admission only; they do not establish native
+Windows alias or arbitrary sibling-race behavior, other full codec actual,
+alert disposition, third-party title, commercial distribution, Store
+qualification, signing, release or fee-free deployment rights.
+
+### Original derived ZIP empty-regular-member CRC admission
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the ZIP restore prepublication empty-regular-member CRC admission
+in `src/zip/zip_adapter.cpp` and the corresponding independently authored
+regression in `tests/cpp/test_zip_verification.cpp` is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that the owner
+holds the applicable rights. Earlier source, attribution, independently
+applicable grants, historical AGPL terms, Miniz source and its upstream
+permissions and notices remain unchanged. The bounded invented portable
+old/new restore contrast is evidence for this admission only; it does not
+establish native Windows behavior, alert disposition, third-party title,
+commercial distribution, Store qualification, signing, release or fee-free
+deployment rights. No rights in the ZIP format or other implementations are
+claimed.

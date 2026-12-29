@@ -41,6 +41,7 @@ OperationStats extract_lzip_file(const std::filesystem::path& archive_path, cons
     const auto started = std::chrono::steady_clock::now();
     LzipInputStream input(archive_path);
     const auto entry_name = single_stream_entry_name(archive_path, {{".tlz", ".tar"}, {".lz", ""}});
+    validate_single_stream_materialization_name(entry_name);
     create_verified_directories(destination);
     const auto target = safe_join_archive_path(destination, entry_name, ArchivePathEncoding::Utf8);
     if (!overwrite && std::filesystem::exists(target)) {

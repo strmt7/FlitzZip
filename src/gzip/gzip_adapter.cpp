@@ -82,6 +82,7 @@ OperationStats extract_gzip_file(const std::filesystem::path& archive_path, cons
     progress.start(OperationKind::Extract, 0, 1);
     progress.set_current(entry_name);
     GzipInputStream input(archive_path, make_archive_progress_checkpoint(progress, progress_callback));
+    validate_single_stream_materialization_name(entry_name);
     create_verified_directories(destination);
     const auto target = safe_join_archive_path(destination, entry_name, ArchivePathEncoding::Utf8);
     if (!overwrite && std::filesystem::exists(target)) {
