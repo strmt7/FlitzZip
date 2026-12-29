@@ -72,7 +72,7 @@ jobs:
           from pathlib import Path
           import stat
           import sys
-          
+
           def load_source(name, size, sha):
               path = Path(os.environ["GITHUB_WORKSPACE"]) / name
               if path.resolve(strict=True) != path:
@@ -110,14 +110,14 @@ jobs:
               if mark(path.lstat()) != mark(first):
                   raise SystemExit(78)
               return path, body
-          
+
           actor_path, actor_body = load_source(
-              "tools/ci/flitz_zizmor_scope.py", 21392,
+              "tools/ci/flitz_zizmor_scope.py", 22873,
               "a2ae3ecea9929815ce592cb9a1e221d48a24d5617185f951a4f22473387f443d")
           phase = sys.argv[1]
           if phase == "test":
               test_path, test_body = load_source(
-                  "tools/ci/test_flitz_zizmor_scope.py", 7096,
+                  "tools/ci/test_flitz_zizmor_scope.py", 7595,
                   "91a4b113c90be9e43e8553a345f69526f53d6a2b316ed31d7af004cc3435f6a8")
               G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
               exec(compile(actor_body, str(actor_path), "exec"), G)
@@ -152,7 +152,7 @@ jobs:
           from pathlib import Path
           import stat
           import sys
-          
+
           def load_source(name, size, sha):
               path = Path(os.environ["GITHUB_WORKSPACE"]) / name
               if path.resolve(strict=True) != path:
@@ -190,14 +190,14 @@ jobs:
               if mark(path.lstat()) != mark(first):
                   raise SystemExit(78)
               return path, body
-          
+
           actor_path, actor_body = load_source(
-              "tools/ci/flitz_zizmor_scope.py", 21392,
+              "tools/ci/flitz_zizmor_scope.py", 22873,
               "a2ae3ecea9929815ce592cb9a1e221d48a24d5617185f951a4f22473387f443d")
           phase = sys.argv[1]
           if phase == "test":
               test_path, test_body = load_source(
-                  "tools/ci/test_flitz_zizmor_scope.py", 7096,
+                  "tools/ci/test_flitz_zizmor_scope.py", 7595,
                   "91a4b113c90be9e43e8553a345f69526f53d6a2b316ed31d7af004cc3435f6a8")
               G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
               exec(compile(actor_body, str(actor_path), "exec"), G)
@@ -279,7 +279,7 @@ jobs:
           from pathlib import Path
           import stat
           import sys
-          
+
           def load_source(name, size, sha):
               path = Path(os.environ["GITHUB_WORKSPACE"]) / name
               if path.resolve(strict=True) != path:
@@ -317,14 +317,14 @@ jobs:
               if mark(path.lstat()) != mark(first):
                   raise SystemExit(78)
               return path, body
-          
+
           actor_path, actor_body = load_source(
-              "tools/ci/flitz_zizmor_scope.py", 21392,
+              "tools/ci/flitz_zizmor_scope.py", 22873,
               "a2ae3ecea9929815ce592cb9a1e221d48a24d5617185f951a4f22473387f443d")
           phase = sys.argv[1]
           if phase == "test":
               test_path, test_body = load_source(
-                  "tools/ci/test_flitz_zizmor_scope.py", 7096,
+                  "tools/ci/test_flitz_zizmor_scope.py", 7595,
                   "91a4b113c90be9e43e8553a345f69526f53d6a2b316ed31d7af004cc3435f6a8")
               G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
               exec(compile(actor_body, str(actor_path), "exec"), G)
