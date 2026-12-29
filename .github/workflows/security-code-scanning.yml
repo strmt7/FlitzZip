@@ -528,7 +528,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'c9d5b9691a5689aab6307e367b58fdf7ea6a0d06' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha
         timeout-minutes: 8
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1635,7 +1635,15 @@ jobs:
                 "STOCK21", "STOCK5", "DIRECT32", "BUILTIN_REPEAT", "BASE_SHAPE", "BASE_ALIAS",
                 "BASE_PYTHON", "BASE_SOURCE_PIN", "RECEIPT", "HELD_COUNT", "HELD_ORDER",
                 "HELD_SHAPE", "HELD_ALIAS", "HELD_PIN", "HELD_BYTES", "BUILTIN_ROLE", "PREFLIGHT", "AUDIT",
+                "PREFLIGHT_RESOLVE", "PREFLIGHT_PARENT", "PREFLIGHT_MARK", "PREFLIGHT_EXTENT",
             ))
+            MISSING_METADATA_PREFLIGHT_REASONS = frozenset((
+                "PREFLIGHT_RESOLVE", "PREFLIGHT_PARENT", "PREFLIGHT_MARK", "PREFLIGHT_EXTENT",
+            ))
+
+
+            class MissingMetadataPreflight(ValueError):
+                """Closed first-failing preflight operation, with no raw exception text."""
 
 
             def missing_mask(values, count):
@@ -1685,16 +1693,25 @@ jobs:
                      "PACKAGING_SOURCE")
 
 
-            def missing_metadata_path_mark(ordinal, plan, reader):
+            def missing_metadata_path_mark(ordinal, plan, reader, *, classify=False):
                 need(type(ordinal) is int and ordinal in plan, "PACKAGING_UNEXPECTED")
                 name = reader["PATHS"][ordinal]
-                path = pathlib.Path(name)
-                need(path.is_absolute() and path.resolve(strict=True) == path, "PACKAGING_UNEXPECTED")
-                protected_dir(path.parent)
-                mark = reader["file_mark"](os.lstat(name))
-                need(reader["mark_ok"](mark) and mark[6] == reader["SOURCE_ROWS"][ordinal][2],
-                     "PACKAGING_UNEXPECTED")
-                return mark
+                phase = "PREFLIGHT_RESOLVE"
+                try:
+                    path = pathlib.Path(name)
+                    need(path.is_absolute() and path.resolve(strict=True) == path, "PACKAGING_UNEXPECTED")
+                    phase = "PREFLIGHT_PARENT"
+                    protected_dir(path.parent)
+                    phase = "PREFLIGHT_MARK"
+                    mark = reader["file_mark"](os.lstat(name))
+                    need(reader["mark_ok"](mark), "PACKAGING_UNEXPECTED")
+                    phase = "PREFLIGHT_EXTENT"
+                    need(mark[6] == reader["SOURCE_ROWS"][ordinal][2], "PACKAGING_UNEXPECTED")
+                    return mark
+                except BaseException:
+                    if not classify:
+                        raise
+                    raise MissingMetadataPreflight(phase, ordinal) from None
 
 
             def missing_metadata_observation(model, reader, stock, base_roles, observed, selected, direct,
@@ -1728,8 +1745,17 @@ jobs:
                      and MISSING_METADATA_PHASE is False and MISSING_METADATA_PERMIT is None
                      and MISSING_METADATA_OWNERS is None, "PACKAGING_UNEXPECTED")
                 try:
-                    marks = {i: missing_metadata_path_mark(i, plan, reader) for i in plan}
+                    marks = {i: missing_metadata_path_mark(i, plan, reader, classify=True) for i in plan}
                     need(not AUDIT_STICKY, "AUDIT")
+                except MissingMetadataPreflight as error:
+                    args = error.args
+                    if AUDIT_STICKY:
+                        return missing_metadata_hold("AUDIT", -1, True, False, builtin, optional), True, False
+                    if (type(error) is MissingMetadataPreflight and type(args) is tuple and len(args) == 2
+                            and type(args[0]) is str and args[0] in MISSING_METADATA_PREFLIGHT_REASONS
+                            and type(args[1]) is int and args[1] in plan):
+                        return missing_metadata_hold(args[0], args[1], True, False, builtin, optional), True, False
+                    return missing_metadata_hold("PREFLIGHT", -1, True, False, builtin, optional), True, False
                 except BaseException:
                     return missing_metadata_hold("AUDIT" if AUDIT_STICKY else "PREFLIGHT", -1, True, False,
                                                  builtin, optional), True, False
@@ -1872,6 +1898,7 @@ jobs:
                      and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 16
                      and type(row["knownClose"]) is bool, 1)
                 return {"state": "HOLD", "reason": row["reason"], "ordinal": row["ordinal"], "knownClose": row["knownClose"]}
+          FLITZ_PACKAGING_CHILD_09: |2
 
 
             def finish_receipt(row, stock_repeat, reader_entered):
@@ -1901,7 +1928,6 @@ jobs:
                     # Stock preview already completed exact repeat/close, but the
                     # unchanged qualified pin failed. No reader open or successor.
                     reason = error.args[0] if len(error.args) == 1 and type(error.args[0]) is str else "PACKAGING_UNEXPECTED"
-          FLITZ_PACKAGING_CHILD_09: |2
                     if reason not in BASE_HOLD_REASONS:
                         reason = "PACKAGING_UNEXPECTED"
                     row = {"state": "HOLD", "reason": reason, "ordinal": -1, "knownClose": True}
@@ -2098,7 +2124,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (139863, "8682e392e64e18fecefd965fd915cdaaee6f05adb2717a3e968c3829bea23fad")
+            SOURCE_PIN = (141216, "1397079411692139079036442121ab91ffa1e8cadb6150a35c584a72c207d6a0")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-packaging263-source-[A-Za-z0-9]{8}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2767,6 +2793,9 @@ jobs:
                 "BASE", "STOCK21", "STOCK5", "DIRECT32", "BUILTIN_REPEAT", "BASE_SHAPE", "BASE_ALIAS",
                 "BASE_PYTHON", "BASE_SOURCE_PIN", "RECEIPT", "HELD_COUNT", "HELD_ORDER",
                 "HELD_SHAPE", "HELD_ALIAS", "HELD_PIN", "HELD_BYTES", "BUILTIN_ROLE"))
+            MISSING_METADATA_PREFLIGHT_REASONS = frozenset((
+                "PREFLIGHT_RESOLVE", "PREFLIGHT_PARENT", "PREFLIGHT_MARK", "PREFLIGHT_EXTENT",
+            ))
 
 
             def missing_metadata_receipt(row, known_close, stock_repeat):
@@ -2797,11 +2826,14 @@ jobs:
                     return
                 need(type(builtin) is int and 0 <= builtin <= 255 and type(optional) is int and 0 <= optional <= 7)
                 if row["readerEntered"] is False:
-                    need(known_close is True and ordinal == -1)
+                    need(known_close is True)
                     if reason == "BUILTIN_ROLE":
-                        need(stock_repeat is True and (builtin != 255 or optional != 7))
+                        need(ordinal == -1 and stock_repeat is True and (builtin != 255 or optional != 7))
+                    elif reason in MISSING_METADATA_PREFLIGHT_REASONS:
+                        need(0 <= ordinal < 12 and builtin == 255 and optional == 7 and stock_repeat is False)
                     else:
-                        need(reason in ("PREFLIGHT", "AUDIT") and builtin == 255 and optional == 7 and stock_repeat is False)
+                        need(ordinal == -1 and reason in ("PREFLIGHT", "AUDIT")
+                             and builtin == 255 and optional == 7 and stock_repeat is False)
                     return
                 need(builtin == 255 and optional == 7)
                 if known_close is False:
@@ -2911,13 +2943,13 @@ jobs:
                 try:
                     need(type(event) is str and type(args) is tuple)
                     if event == "flitz.packaging263.parent.audit_probe":
+          FLITZ_PACKAGING_PARENT_02: |2
                         need(not PARENT_AUDIT_PROBE and len(args) == 1 and type(args[0]) is str
                              and args[0] == "fixed-packaging263-parent")
                         PARENT_AUDIT_PROBE = True
                         return
                     if event == "subprocess.Popen":
                         need(PARENT_DIRECT_ALLOWED and PARENT_DIRECT_COUNT == 0 and len(PARENT_PIPE_AUDITS) == 3 and len(args) == 4)
-          FLITZ_PACKAGING_PARENT_02: |2
                         executable, argv, cwd, env = args
                         need(type(executable) is str and executable == str(PYTHON)
                              and type(argv) is list and all(type(value) is str for value in argv)
@@ -3058,7 +3090,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == c9d5b9691a5689aab6307e367b58fdf7ea6a0d06 &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -3115,13 +3147,13 @@ jobs:
           piece_digest "$FLITZ_PACKAGING_CHILD_05" 10682 bc800a3d1cab9e6ecc69147692a8a9707b672cf2f97a806804d0d1ed58851716
           piece_digest "$FLITZ_PACKAGING_CHILD_06" 11045 6d5472e46b4c5db21543347ea8bc951b72b7517f988cf2d8d6706bdbeaa17cfd
           piece_digest "$FLITZ_PACKAGING_CHILD_07" 17934 cd3e321c30f9960ea54c1880b58670c35a9faf7b32479542797668565955a412
-          piece_digest "$FLITZ_PACKAGING_CHILD_08" 17994 af4bd9eb8a3076b84166f97d629afb18d4a27dbf16ee17b3374f7f6a8e1d491c
-          piece_digest "$FLITZ_PACKAGING_CHILD_09" 10317 b1bdfeaf38690364190aabe783fb28fdb91b4c82102364fffe4610a2ef656bfe
-          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17953 92455ed69de34d478605dd129c65d0965aef1ae006dcda109c1be8f352a2afb4
-          piece_digest "$FLITZ_PACKAGING_PARENT_01" 17973 c3b5407dfdcf841c756ce89220b96ca8527200964a4af2bd9cfa59865a0044dc
-          piece_digest "$FLITZ_PACKAGING_PARENT_02" 6259 41485179ee9825fda47c08d873a8aa86e6f4f7cc4280a2967b6c867e8047cc51
-          piece_digest "$child" 139863 8682e392e64e18fecefd965fd915cdaaee6f05adb2717a3e968c3829bea23fad
-          piece_digest "$parent" 42185 de1a06fdc3100527b59fbe95e7d055a3339a87fe44ca894b1e4ffe5e612831ed
+          piece_digest "$FLITZ_PACKAGING_CHILD_08" 17973 a0633a5a7738ab76bca4e334a5c2b4ed878fad12d97560d43bf0b7cd4eb78097
+          piece_digest "$FLITZ_PACKAGING_CHILD_09" 11691 66c974444bba1984b698dfd2423c679a137441bf12caf7ac1b2aa367e6a25eec
+          piece_digest "$FLITZ_PACKAGING_PARENT_00" 17953 5e7ca27251058a3cc764d63890b5d0be6c442deb09deb4173aba4b0bde0a8753
+          piece_digest "$FLITZ_PACKAGING_PARENT_01" 17938 dbf87eb80a29e317280446a3b56550a29db6416f324f7bd5c8cb7c8486e831d4
+          piece_digest "$FLITZ_PACKAGING_PARENT_02" 6622 a9b40a0ae93bb20000420868aaae406ce106dda9d7c2e128ca6165768f2e6add
+          piece_digest "$child" 141216 1397079411692139079036442121ab91ffa1e8cadb6150a35c584a72c207d6a0
+          piece_digest "$parent" 42513 39e3bae46ae6445e9e31cdcc61a231e0046ea366907914a1bae87e9610de200c
           }
           source_digests
           [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
@@ -3247,9 +3279,9 @@ jobs:
           local owner mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r owner mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 139863 ]] || hold private-source
+          [[ "$owner" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 141216 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 8682e392e64e18fecefd965fd915cdaaee6f05adb2717a3e968c3829bea23fad ]] || hold private-source
+          [[ "$digest" == 1397079411692139079036442121ab91ffa1e8cadb6150a35c584a72c207d6a0 ]] || hold private-source
           }
           stage_source
           rc=0
