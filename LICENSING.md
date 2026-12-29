@@ -2237,3 +2237,25 @@ establish an effective enum, ABI, native invocation, compiler, stock-file,
 loader, owner-data, package, signing, Store, commercial distribution, title,
 release or fee-free deployment qualification. The observation remains
 strictly dormant; any later stock action requires separate authority.
+
+### Original selected-empty ZIP local-header parity preflight
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the selected-directory and declared-zero regular ZIP local-header
+parity preflight and its invented regression fixtures in
+`src/zip/zip_adapter.cpp` and `tests/cpp/test_zip_verification.cpp` is designated
+under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that the owner holds the applicable rights. Earlier source, authorship,
+attribution, existing grants, historical AGPL terms and Miniz/upstream notices
+remain unchanged. Where the AGPL-3.0 applies to a covered modified or
+combined work, that work remains governed as a whole by the applicable AGPL
+terms. This separate designation does not limit or condition exercise of any
+rights under the AGPL, add any fee or other restriction to those rights, or
+establish a separate proprietary shipping entitlement. The correction
+preserves the prior CRC-first decision and existing checked-header helper,
+admitting selected empty or directory entries only after the same
+local-header consistency gate and before destination creation. Unselected
+entries and nonempty restore behavior remain unchanged by this amendment.
+The bounded invented portable contrast is not a Windows native, whole-format,
+CVE, scanner-alert, production, package, Store, title or fee-free deployment
+qualification.

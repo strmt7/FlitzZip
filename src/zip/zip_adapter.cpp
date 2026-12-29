@@ -662,16 +662,20 @@ ZipRestoreRange zip_restore_range(mz_zip_archive& zip, const ZipScanResult& scan
     return {.first = position, .end = position + 1U, .total_bytes = stat.m_uncomp_size};
 }
 
-// Purpose: Reject incorrect CRC metadata for zero-byte regular members before any restore output.
-// Inputs: The initialized ZIP reader and the exact selected member index.
-// Outputs: Throws before destination creation; directories retain their prior restore contract.
-void validate_zip_restore_empty_crc(mz_zip_archive& zip, mz_uint index) {
+// Purpose: Verify empty selected member metadata before any restore output, including skipped directory payloads.
+// Inputs: The initialized ZIP reader, exact selected member index and name, and its held read window.
+// Outputs: Throws before destination creation on incorrect empty CRC or local-header inconsistency.
+void validate_zip_restore_empty_metadata(mz_zip_archive& zip, mz_uint index, const std::string& path,
+                                         ZipReadWindow& read_window) {
     mz_zip_archive_file_stat stat{};
     if (!mz_zip_reader_file_stat(&zip, index, &stat)) {
         throw ArchiveError("failed to read ZIP entry metadata");
     }
     if (!stat.m_is_directory && stat.m_uncomp_size == 0U && stat.m_crc32 != 0U) {
         throw ArchiveError("ZIP empty entry CRC is nonzero");
+    }
+    if (stat.m_is_directory || stat.m_uncomp_size == 0U) {
+        static_cast<void>(checked_zip_entry_headers(zip, index, path, read_window));
     }
 }
 
@@ -700,7 +704,7 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
         paths.reserve(file_count);
         for (auto i = range.first; i < range.end; ++i) {
             invoke_archive_checkpoint(preparing);
-            validate_zip_restore_empty_crc(zip, i);
+            validate_zip_restore_empty_metadata(zip, i, scan.paths[i].path, read_window);
             paths.push_back({.path = scan.paths[i].path, .encoding = scan.paths[i].encoding});
         }
         validate_archive_materialization_paths(paths);

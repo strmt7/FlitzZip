@@ -765,3 +765,191 @@ TEST_CASE(zip_reader_preserves_prefixed_logical_offsets) {
     // This single writer-generated ZIP64 case is intentionally not a general ZIP64/SFX acceptance claim.
     exercise(4096U, zip64_bytes, "zip64");
 }
+
+// Independently frozen stored-member headers; the ZIP64 cases use small standard descriptors.
+namespace {
+
+constexpr std::string_view kRegularEmptyWire =
+    "504b030414000000000000002100480383a3030000000300000008000000676f6f642e747874414243504b0304140000"
+    "0000000000210000000000000000000000000009000000656d7074792e747874504b0102140014000000000000002100"
+    "480383a30300000003000000080000000000000000000000000000000000676f6f642e747874504b0102140014000000"
+    "000000002100000000000000000000000000090000000000000000000000000029000000656d7074792e747874504b05"
+    "0600000000020002006d000000500000000000";
+
+constexpr std::string_view kDirectoryEmptyWire =
+    "504b030414000000000000002100480383a3030000000300000008000000676f6f642e747874414243504b0304140000"
+    "0000000000210000000000000000000000000006000000656d7074792f504b0102140014000000000000002100480383"
+    "a30300000003000000080000000000000000000000000000000000676f6f642e747874504b0102140014000000000000"
+    "002100000000000000000000000000060000000000000000001000000029000000656d7074792f504b05060000000002"
+    "0002006a0000004d0000000000";
+
+constexpr std::string_view kDescriptorEmptyWire =
+    "504b03041400080000000000210000000000000000000000000008000000676f6f642e747874414243504b0708480383"
+    "a30300000003000000504b03041400080000000000210000000000000000000000000009000000656d7074792e747874"
+    "504b0708000000000000000000000000504b03041400080000000000210000000000000000000000000006000000656d"
+    "7074792f504b0708000000000000000000000000504b0102140014000800000000002100480383a30300000003000000"
+    "080000000000000000000000000000000000676f6f642e747874504b0102140014000800000000002100000000000000"
+    "000000000000090000000000000000000000000039000000656d7074792e747874504b01021400140008000000000021"
+    "00000000000000000000000000060000000000000000001000000070000000656d7074792f504b050600000000030003"
+    "00a1000000a40000000000";
+
+constexpr std::string_view kZip64DescriptorEmptyWire =
+    "504b03042d00080000000000210000000000000000000000000008000000676f6f642e747874414243504b0708480383"
+    "a30300000003000000504b03042d00080000000000210000000000000000000000000009000000656d7074792e747874"
+    "504b0708000000000000000000000000504b03042d00080000000000210000000000000000000000000006000000656d"
+    "7074792f504b0708000000000000000000000000504b01022d002d000800000000002100480383a30300000003000000"
+    "080000000000000000000000000000000000676f6f642e747874504b01022d002d000800000000002100000000000000"
+    "000000000000090000000000000000000000000039000000656d7074792e747874504b01022d002d0008000000000021"
+    "00000000000000000000000000060000000000000000001000000070000000656d7074792f504b06062c000000000000"
+    "002d002d00000000000000000003000000000000000300000000000000a100000000000000a400000000000000504b06"
+    "0700000000450100000000000001000000504b050600000000ffffffffffffffffffffffff0000";
+
+constexpr std::string_view kZip64EmptyWire =
+    "504b03042d000000000000002100480383a3030000000300000008000000676f6f642e747874414243504b03042d0000"
+    "0000000000210000000000000000000000000009000000656d7074792e747874504b03042d0000000000000021000000"
+    "0000000000000000000006000000656d7074792f504b01022d002d000000000000002100480383a30300000003000000"
+    "080000000000000000000000000000000000676f6f642e747874504b01022d002d000000000000002100000000000000"
+    "000000000000090000000000000000000000000029000000656d7074792e747874504b01022d002d0000000000000021"
+    "00000000000000000000000000060000000000000000001000000050000000656d7074792f504b06062c000000000000"
+    "002d002d00000000000000000003000000000000000300000000000000a1000000000000007400000000000000504b06"
+    "0700000000150100000000000001000000504b050600000000ffffffffffffffffffffffff0000";
+
+std::string frozen_empty_header_wire(std::string_view hex, std::size_t prefix = 0U) {
+    REQUIRE_EQ(hex.size() % 2U, 0U);
+    const auto nibble = [](char value) -> unsigned {
+        if (value >= '0' && value <= '9') {
+            return static_cast<unsigned>(value - '0');
+        }
+        REQUIRE_TRUE(value >= 'a' && value <= 'f');
+        return static_cast<unsigned>(value - 'a') + 10U;
+    };
+    std::string result(prefix, 'P');
+    for (std::size_t i = 0; i < hex.size(); i += 2U) {
+        result.push_back(static_cast<char>((nibble(hex[i]) << 4U) | nibble(hex[i + 1U])));
+    }
+    return result;
+}
+
+void write_frozen_empty_header_wire(const std::filesystem::path& path, const std::string& bytes) {
+    std::ofstream output(path, std::ios::binary);
+    REQUIRE_TRUE(output.is_open());
+    output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    output.close();
+    REQUIRE_TRUE(output.good());
+}
+
+}  // namespace
+
+// Purpose: Refuse selected empty regular/directory local-header mismatch before any restore output.
+// Inputs: Independently frozen healthy first member and empty second member, with one local byte changed.
+// Outputs: Full/eligible single restore preserves absent ancestors and existing sentinels.
+// Healthy independent selection remains usable.
+TEST_CASE(zip_restore_checks_selected_empty_local_headers_before_output) {
+    for (const bool directory : {false, true}) {
+        for (const std::size_t mutation : {41U, 71U}) {
+            flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-empty-local-header")};
+            const auto archive = cleanup.path / "archive.zip";
+            const auto wire = frozen_empty_header_wire(directory ? kDirectoryEmptyWire : kRegularEmptyWire);
+            write_frozen_empty_header_wire(archive, wire);
+            const auto bad_name = directory ? "empty" : "empty.txt";
+            REQUIRE_EQ(flitzzip::verify_zip(archive).output_bytes, 3U);
+            const auto valid_destination = cleanup.path / "valid";
+            REQUIRE_EQ(flitzzip::extract_zip(archive, valid_destination, false).entries, 2U);
+            REQUIRE_EQ(read_zip_verification_file(valid_destination / "good.txt"), "ABC");
+            if (directory) {
+                REQUIRE_TRUE(std::filesystem::is_directory(valid_destination / bad_name));
+            } else {
+                REQUIRE_EQ(read_zip_verification_file(valid_destination / bad_name), "");
+            }
+
+            REQUIRE_EQ(wire.substr(41U, 4U), std::string("PK\x03\x04", 4U));
+            REQUIRE_EQ(wire.at(71U), 'e');
+            corrupt_verification_zip(archive, static_cast<std::streamoff>(mutation));
+            auto expected = wire;
+            expected.at(mutation) = static_cast<char>(static_cast<unsigned char>(expected.at(mutation)) ^ 1U);
+            REQUIRE_EQ(read_zip_verification_file(archive), expected);
+            const auto rejects_headers = [](const auto& operation) {
+                try {
+                    operation();
+                } catch (const flitzzip::ArchiveError& error) {
+                    return std::string_view(error.what()).find("ZIP entry headers failed verification") !=
+                           std::string_view::npos;
+                }
+                return false;
+            };
+            REQUIRE_TRUE(rejects_headers([&] { (void)flitzzip::verify_zip(archive); }));
+            REQUIRE_TRUE(rejects_headers([&] { (void)flitzzip::inspect_zip(archive); }));
+
+            const auto absent = cleanup.path / "absent" / "restored";
+            const bool full_refused = rejects_headers([&] { (void)flitzzip::extract_zip(archive, absent, false); });
+            const bool absent_unchanged = !std::filesystem::exists(absent.parent_path());
+
+            const auto existing = cleanup.path / "existing";
+            REQUIRE_TRUE(std::filesystem::create_directory(existing));
+            if (directory) {
+                REQUIRE_TRUE(std::filesystem::create_directory(existing / bad_name));
+            }
+            const auto sentinel = directory ? existing / bad_name / "sentinel.txt" : existing / bad_name;
+            write_frozen_empty_header_wire(sentinel, "unchanged");
+            const bool overwrite_refused =
+                rejects_headers([&] { (void)flitzzip::extract_zip(archive, existing, true); });
+            const bool sentinel_unchanged = read_zip_verification_file(sentinel) == "unchanged";
+            const bool good_absent = !std::filesystem::exists(existing / "good.txt");
+
+            if (!directory) {
+                const auto single_bad = cleanup.path / "single-bad";
+                const bool member_refused = rejects_headers([&] {
+                    (void)flitzzip::extract_zip_member_in_context(archive, {.directory = single_bad}, bad_name);
+                });
+                REQUIRE_TRUE(member_refused);
+                REQUIRE_TRUE(!std::filesystem::exists(single_bad));
+            }
+            const auto single_good = cleanup.path / "single-good";
+            const auto selected =
+                flitzzip::extract_zip_member_in_context(archive, {.directory = single_good}, "good.txt");
+            REQUIRE_EQ(selected.entries, 1U);
+            REQUIRE_EQ(read_zip_verification_file(single_good / "good.txt"), "ABC");
+            REQUIRE_TRUE(!std::filesystem::exists(single_good / bad_name));
+            REQUIRE_EQ(read_zip_verification_file(archive), expected);
+
+            REQUIRE_TRUE(full_refused);
+            REQUIRE_TRUE(absent_unchanged);
+            REQUIRE_TRUE(overwrite_refused);
+            REQUIRE_TRUE(sentinel_unchanged);
+            REQUIRE_TRUE(good_absent);
+        }
+    }
+}
+
+// Purpose: Preserve valid selected empty-header compatibility for descriptor, ZIP64 and prefixed archives.
+// Inputs: Fixed independently authored wire controls with ordinary small descriptors and global ZIP64, plus a prefix.
+// Outputs: Complete inventory, verify and restore remain exact, including empty file/directory and member selection.
+TEST_CASE(zip_restore_preserves_selected_empty_header_compatible_formats) {
+    const std::vector<std::pair<std::string_view, std::size_t>> cases{
+        {kDescriptorEmptyWire, 0U},
+        {kZip64DescriptorEmptyWire, 0U},
+        {kZip64DescriptorEmptyWire, 4096U},
+        {kZip64EmptyWire, 0U},
+        {kZip64EmptyWire, 4096U},
+    };
+    for (const auto& [hex, prefix] : cases) {
+        flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-empty-header-valid")};
+        const auto archive = cleanup.path / "archive.zip";
+        const auto bytes = frozen_empty_header_wire(hex, prefix);
+        write_frozen_empty_header_wire(archive, bytes);
+        const auto inventory = flitzzip::inspect_zip(archive);
+        REQUIRE_EQ(inventory.members.size(), 3U);
+        REQUIRE_EQ(inventory.declared_output_bytes, 3U);
+        REQUIRE_EQ(flitzzip::verify_zip(archive).output_bytes, 3U);
+        const auto restored = cleanup.path / "restored";
+        REQUIRE_EQ(flitzzip::extract_zip(archive, restored, false).entries, 3U);
+        REQUIRE_EQ(read_zip_verification_file(restored / "good.txt"), "ABC");
+        REQUIRE_EQ(read_zip_verification_file(restored / "empty.txt"), "");
+        REQUIRE_TRUE(std::filesystem::is_directory(restored / "empty"));
+        const auto single = cleanup.path / "single";
+        REQUIRE_EQ(flitzzip::extract_zip_member_in_context(archive, {.directory = single}, "empty.txt").entries, 1U);
+        REQUIRE_EQ(read_zip_verification_file(single / "empty.txt"), "");
+        REQUIRE_TRUE(!std::filesystem::exists(single / "good.txt"));
+        REQUIRE_EQ(read_zip_verification_file(archive), bytes);
+    }
+}
