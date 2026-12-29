@@ -1,0 +1,538 @@
+name: FlitzZip clean create hosted Windows stock identity
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/clean-create-win32-hosted-stock.yml
+
+permissions: {}
+
+concurrency:
+  group: flitzzip-clean-create-hosted-stock-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  stock:
+    name: Observe fixed Windows x64 stock without compilation
+    if: >-
+      false &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.run_attempt == '1' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.event.before != github.event.after &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref ==
+        'strmt7/FlitzZip/.github/workflows/clean-create-win32-hosted-stock.yml@refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-2025-vs2026
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - name: Observe source and stock identity constraints
+        if: >-
+          false &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-create-win32-hosted-stock.yml@refs/heads/main'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_ZIP_STOCK_PUBLIC: >-
+            ${{ toJSON(github.event.repository.private == false && github.event.repository.visibility == 'public') }}
+          FLITZ_ZIP_STOCK_CREATED: ${{ toJSON(github.event.created) }}
+          FLITZ_ZIP_STOCK_DELETED: ${{ toJSON(github.event.deleted) }}
+          FLITZ_ZIP_STOCK_FORCED: ${{ toJSON(github.event.forced) }}
+          FLITZ_ZIP_STOCK_AFTER: ${{ github.event.after }}
+          FLITZ_ZIP_STOCK_BEFORE: ${{ github.event.before }}
+          FLITZ_ZIP_STOCK_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+        run: |
+          # Original FlitzZip hosted Windows x64 stock identity observation.
+          # This source has no compiler invocation, write, checkout, token, or acquisition.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          function Need([bool]$Ok, [string]$Reason) {
+              if (!$Ok) { throw [InvalidOperationException]::new($Reason) }
+          }
+          function Exact([string]$A, [string]$B) {
+              return [String]::Equals($A, $B, [StringComparison]::Ordinal)
+          }
+          function Same-Path([string]$A, [string]$B) {
+              return [String]::Equals($A, $B, [StringComparison]::OrdinalIgnoreCase)
+          }
+          function Member-Exact([string]$Value, [string[]]$Names) {
+              foreach ($name in $Names) { if (Exact $Value $name) { return $true } }
+              return $false
+          }
+          function Hex([byte[]]$Bytes) {
+              return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+          }
+          function Test-StockPath([string]$Path) {
+              if (Exact $Path 'C:\') { return $true }
+              if ($Path.Length -lt 4 -or $Path.Length -gt 240 -or
+                  $Path -cnotmatch '\AC:\\[A-Za-z0-9_.() -]+(?:\\[A-Za-z0-9_.() -]+)*\z') { return $false }
+              foreach ($part in $Path.Substring(3).Split('\')) {
+                  if ($part.Length -gt 63 -or $part.StartsWith(' ') -or $part.EndsWith(' ') -or
+                      $part.EndsWith('.') -or $part -in @('.', '..')) { return $false }
+                  $base = $part.Split('.')[0].TrimEnd(' ')
+                  if ($base -match '\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z') { return $false }
+              }
+              return $true
+          }
+          function Test-HostedAuthority([Collections.IDictionary]$E) {
+              $fixed = [ordered]@{
+                  GITHUB_REPOSITORY = 'strmt7/FlitzZip'
+                  GITHUB_REPOSITORY_OWNER = 'strmt7'
+                  GITHUB_ACTOR = 'strmt7'
+                  GITHUB_TRIGGERING_ACTOR = 'strmt7'
+                  GITHUB_EVENT_NAME = 'push'
+                  GITHUB_REF = 'refs/heads/main'
+                  GITHUB_REF_TYPE = 'branch'
+                  GITHUB_RUN_ATTEMPT = '1'
+                  GITHUB_SERVER_URL = 'https://github.com'
+                  GITHUB_API_URL = 'https://api.github.com'
+                  GITHUB_WORKFLOW_REF = ('strmt7/FlitzZip/.github/workflows/' +
+                      'clean-create-win32-hosted-stock.yml@refs/heads/main')
+                  RUNNER_ENVIRONMENT = 'github-hosted'
+                  RUNNER_OS = 'Windows'
+                  RUNNER_ARCH = 'X64'
+                  FLITZ_ZIP_STOCK_PUBLIC = 'true'
+                  FLITZ_ZIP_STOCK_CREATED = 'false'
+                  FLITZ_ZIP_STOCK_DELETED = 'false'
+                  FLITZ_ZIP_STOCK_FORCED = 'false'
+              }
+              $shaKeys = @('GITHUB_SHA', 'GITHUB_WORKFLOW_SHA', 'FLITZ_ZIP_STOCK_AFTER',
+                  'FLITZ_ZIP_STOCK_BEFORE', 'FLITZ_ZIP_STOCK_REQUIRED_PARENT')
+              if ($null -eq $E -or $E.Count -ne $fixed.Count + $shaKeys.Count) { return $false }
+              foreach ($key in $E.Keys) {
+                  if ($key -isnot [string] -or !(Member-Exact $key ([string[]](@($fixed.Keys) + $shaKeys)))) {
+                      return $false
+                  }
+              }
+              foreach ($key in $fixed.Keys) {
+                  if (!$E.Contains($key) -or $E[$key] -isnot [string] -or !(Exact $E[$key] $fixed[$key])) {
+                      return $false
+                  }
+              }
+              foreach ($key in $shaKeys) {
+                  if (!$E.Contains($key) -or $E[$key] -isnot [string] -or
+                      $E[$key] -cnotmatch '\A[0-9a-f]{40}\z' -or (Exact $E[$key] ('0' * 40))) { return $false }
+              }
+              return ((Exact $E.GITHUB_SHA $E.GITHUB_WORKFLOW_SHA) -and
+                  (Exact $E.GITHUB_SHA $E.FLITZ_ZIP_STOCK_AFTER) -and
+                  (Exact $E.FLITZ_ZIP_STOCK_BEFORE $E.FLITZ_ZIP_STOCK_REQUIRED_PARENT) -and
+                  !(Exact $E.GITHUB_SHA $E.FLITZ_ZIP_STOCK_BEFORE))
+          }
+          function Get-AuthorityNames {
+              return [string[]]@('GITHUB_REPOSITORY', 'GITHUB_REPOSITORY_OWNER', 'GITHUB_ACTOR',
+                  'GITHUB_TRIGGERING_ACTOR', 'GITHUB_EVENT_NAME', 'GITHUB_REF', 'GITHUB_REF_TYPE',
+                  'GITHUB_RUN_ATTEMPT', 'GITHUB_SERVER_URL', 'GITHUB_API_URL', 'GITHUB_WORKFLOW_REF',
+                  'RUNNER_ENVIRONMENT', 'RUNNER_OS', 'RUNNER_ARCH', 'FLITZ_ZIP_STOCK_PUBLIC',
+                  'FLITZ_ZIP_STOCK_CREATED', 'FLITZ_ZIP_STOCK_DELETED', 'FLITZ_ZIP_STOCK_FORCED',
+                  'GITHUB_SHA', 'GITHUB_WORKFLOW_SHA', 'FLITZ_ZIP_STOCK_AFTER',
+                  'FLITZ_ZIP_STOCK_BEFORE', 'FLITZ_ZIP_STOCK_REQUIRED_PARENT')
+          }
+          function Test-WriteMask([long]$Mask, [bool]$Allow, [bool]$InheritOnly, [string]$Class) {
+              return (!$Allow -or $InheritOnly -or ($Mask -band 0x500d0156L) -eq 0L -or
+                  (Member-Exact $Class @('SYSTEM', 'ADMIN', 'INSTALLER')))
+          }
+          function Test-Neutral {
+              $valid = [ordered]@{
+                  GITHUB_REPOSITORY = 'strmt7/FlitzZip'; GITHUB_REPOSITORY_OWNER = 'strmt7'
+                  GITHUB_ACTOR = 'strmt7'; GITHUB_TRIGGERING_ACTOR = 'strmt7'; GITHUB_EVENT_NAME = 'push'
+                  GITHUB_REF = 'refs/heads/main'; GITHUB_REF_TYPE = 'branch'; GITHUB_RUN_ATTEMPT = '1'
+                  GITHUB_SERVER_URL = 'https://github.com'; GITHUB_API_URL = 'https://api.github.com'
+                  GITHUB_WORKFLOW_REF = ('strmt7/FlitzZip/.github/workflows/' +
+                      'clean-create-win32-hosted-stock.yml@refs/heads/main')
+                  RUNNER_ENVIRONMENT = 'github-hosted'; RUNNER_OS = 'Windows'; RUNNER_ARCH = 'X64'
+                  FLITZ_ZIP_STOCK_PUBLIC = 'true'; FLITZ_ZIP_STOCK_CREATED = 'false'
+                  FLITZ_ZIP_STOCK_DELETED = 'false'; FLITZ_ZIP_STOCK_FORCED = 'false'
+                  GITHUB_SHA = '2' * 40; GITHUB_WORKFLOW_SHA = '2' * 40; FLITZ_ZIP_STOCK_AFTER = '2' * 40
+                  FLITZ_ZIP_STOCK_BEFORE = '1' * 40; FLITZ_ZIP_STOCK_REQUIRED_PARENT = '1' * 40
+              }
+              Need (Test-HostedAuthority $valid) 'KAT_AUTH'
+              $refused = 0
+              foreach ($key in (Get-AuthorityNames)) {
+                  $copy = [ordered]@{}
+                  foreach ($k in $valid.Keys) { if (!(Exact $k $key)) { $copy.Add($k, $valid[$k]) } }
+                  Need (!(Test-HostedAuthority $copy)) 'KAT_AUTH'; $refused++
+                  $copy.Add($key, ([string]$valid[$key] + [char]0))
+                  Need (!(Test-HostedAuthority $copy)) 'KAT_AUTH'; $refused++
+              }
+              foreach ($badKey in @('github_sha', ('GITHUB_SHA' + [char]0))) {
+                  $copy = [ordered]@{}
+                  foreach ($k in $valid.Keys) { if (!(Exact $k 'GITHUB_SHA')) { $copy.Add($k, $valid[$k]) } }
+                  $copy.Add($badKey, $valid.GITHUB_SHA)
+                  Need (!(Test-HostedAuthority $copy)) 'KAT_AUTH'; $refused++
+              }
+              foreach ($path in @('C:\', 'C:\Program Files (x86)\Windows Kits\10', 'C:\A\CONSOLE .txt')) {
+                  Need (Test-StockPath $path) 'KAT_PATH'
+              }
+              foreach ($path in @('D:\A', 'C:\A\CON .txt', 'C:\A\COM1  .txt', 'C:\A\..', 'C:\A:stream',
+                  'C:\A\B ', 'C:\A\\B', 'C:\A\B.', '\\?\C:\A', ('C:\A\' + [char]0x03b1))) {
+                  Need (!(Test-StockPath $path)) 'KAT_PATH'
+              }
+              $maskCases = 0
+              foreach ($class in @('SYSTEM', 'ADMIN', 'INSTALLER', 'OTHER', 'CURRENT', ('OTHER' + [char]0))) {
+                  foreach ($mask in @(0L, 0x00010116L, 0x500d0156L, 0x00000001L, 0x10000000L)) {
+                      foreach ($allow in @($true, $false)) {
+                          foreach ($inheritOnly in @($true, $false)) {
+                              $write = $mask -eq 0x00010116L -or $mask -eq 0x500d0156L -or $mask -eq 0x10000000L
+                              $priv = Exact $class 'SYSTEM'; $priv = $priv -or (Exact $class 'ADMIN') -or
+                                  (Exact $class 'INSTALLER')
+                              Need ((Test-WriteMask $mask $allow $inheritOnly $class) -eq
+                                  (!$write -or !$allow -or $inheritOnly -or $priv)) 'KAT_ACL'
+                              $maskCases++
+                          }
+                      }
+                  }
+              }
+              Need ($refused -eq 48 -and $maskCases -eq 120) 'KAT_COUNT'
+              Write-Output 'ZIP_HOSTED_STOCK_NEUTRAL authority=1 refused=48 path=3/10 masks=120 actualFile=0 compiler=0'
+          }
+
+          $script:state = [ordered]@{
+              phase = 'AUTHORITY'; unknown = $false; fileReserved = $false; hashReserved = $false
+              file = $null; digest = $null; buffer = $null; fileReads = 0L; bytesRead = 0L
+              closeFiles = 0; closeHashes = 0; directories = 0; roles = 0; directoryHolds = 0
+              markCalls = 0; start = [Diagnostics.Stopwatch]::StartNew()
+          }
+          function Gate-Time {
+              Need ($script:state.start.ElapsedMilliseconds -lt 120000L) 'TIME'
+          }
+          function Sid-Class([string]$Sid) {
+              if (Exact $Sid 'S-1-5-18') { return 'SYSTEM' }
+              if (Exact $Sid 'S-1-5-32-544') { return 'ADMIN' }
+              if (Exact $Sid 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') {
+                  return 'INSTALLER'
+              }
+              return 'OTHER'
+          }
+          function Get-StockMark([string]$Path, [bool]$Directory) {
+              Gate-Time
+              Need ((Test-StockPath $Path) -and $script:state.markCalls -lt 1200) 'MARK_CAP'
+              $script:state.markCalls++
+              $item = Microsoft.PowerShell.Management\Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+              Need ($null -ne $item -and (Same-Path $item.FullName $Path) -and
+                  $item.PSIsContainer -eq $Directory) 'NAMED_KIND'
+              $attributes = [long]$item.Attributes
+              Need (($attributes -band 0x455640L) -eq 0L) 'NAMED_ATTR'
+              if (!$Directory) {
+                  $link = $item.PSObject.Properties['LinkType']
+                  Need ($null -ne $link -and [string]::IsNullOrEmpty([string]$link.Value)) 'NAMED_ALIAS'
+              }
+              $acl = Microsoft.PowerShell.Security\Get-Acl -LiteralPath $Path -ErrorAction Stop
+              $raw = $acl.GetSecurityDescriptorBinaryForm()
+              Need ($raw -is [byte[]] -and $raw.Length -gt 0 -and $raw.Length -le 65536) 'ACL_EXTENT'
+              $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($raw, 0)
+              Need ($descriptor.BinaryLength -eq $raw.Length -and $null -ne $descriptor.Owner -and
+                  $null -ne $descriptor.DiscretionaryAcl -and $descriptor.DiscretionaryAcl.Count -le 128 -and
+                  ($descriptor.ControlFlags -band
+                      [Security.AccessControl.ControlFlags]::DiscretionaryAclPresent) -ne 0) 'ACL_SHAPE'
+              $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+              Need (Exact $owner $descriptor.Owner.Value) 'ACL_OWNER_VIEW'
+              $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+              Need ($null -ne $rules -and $rules.Count -le 128) 'ACL_COUNT'
+              $rawOther = 0; $projectedOther = 0; [long]$rawMask = 0; [long]$projectedMask = 0
+              foreach ($ace in $descriptor.DiscretionaryAcl) {
+                  Need ($ace -is [Security.AccessControl.CommonAce] -and !$ace.IsCallback -and
+                      $null -ne $ace.SecurityIdentifier -and ([int]$ace.AceFlags -band 0xe0) -eq 0 -and
+                      $ace.AceQualifier -in @([Security.AccessControl.AceQualifier]::AccessAllowed,
+                          [Security.AccessControl.AceQualifier]::AccessDenied)) 'ACL_ACE'
+                  $allow = $ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed
+                  $inheritOnly = ($ace.AceFlags -band [Security.AccessControl.AceFlags]::InheritOnly) -ne 0
+                  $mask = [long]$ace.AccessMask -band 0xffffffffL
+                  if (!(Test-WriteMask $mask $allow $inheritOnly (Sid-Class $ace.SecurityIdentifier.Value))) {
+                      $rawOther++; $rawMask = $rawMask -bor ($mask -band 0x500d0156L)
+                  }
+              }
+              foreach ($rule in $rules) {
+                  Need ($rule.IdentityReference -is [Security.Principal.SecurityIdentifier] -and
+                      $rule.AccessControlType -in @([Security.AccessControl.AccessControlType]::Allow,
+                          [Security.AccessControl.AccessControlType]::Deny)) 'ACL_RULE'
+                  $allow = $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow
+                  $inheritOnly = ($rule.PropagationFlags -band
+                      [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0
+                  $mask = [long]$rule.FileSystemRights -band 0xffffffffL
+                  if (!(Test-WriteMask $mask $allow $inheritOnly (Sid-Class $rule.IdentityReference.Value))) {
+                      $projectedOther++; $projectedMask = $projectedMask -bor ($mask -band 0x500d0156L)
+                  }
+              }
+              Need ($rawOther -eq $projectedOther -and $rawMask -eq $projectedMask) 'ACL_VIEW'
+              $ownerClass = Sid-Class $owner
+              $length = -1L; $modified = [long]$item.LastWriteTimeUtc.Ticks
+              if (!$Directory) { $length = [long]$item.Length }
+              return [ordered]@{
+                  path = $item.FullName; attributes = $attributes; created = [long]$item.CreationTimeUtc.Ticks
+                  modified = $modified; bytes = $length; owner = $owner; acl = (Hex $raw)
+                  ownerClass = $ownerClass; other = $rawOther; mask = $rawMask
+                  fence = (($rawOther -eq 0) -and (Member-Exact $ownerClass @('SYSTEM', 'ADMIN', 'INSTALLER')))
+              }
+          }
+          function Equal-Mark($A, $B) {
+              return ((Exact $A.path $B.path) -and $A.attributes -eq $B.attributes -and
+                  $A.created -eq $B.created -and $A.modified -eq $B.modified -and $A.bytes -eq $B.bytes -and
+                  (Exact $A.owner $B.owner) -and (Exact $A.acl $B.acl) -and
+                  (Exact $A.ownerClass $B.ownerClass) -and $A.other -eq $B.other -and
+                  $A.mask -eq $B.mask -and $A.fence -eq $B.fence)
+          }
+          function Get-StockChain([string]$Path) {
+              Need ((Test-StockPath $Path) -and !(Exact $Path 'C:\')) 'CHAIN_PATH'
+              $parts = $Path.Substring(3).Split('\')
+              Need ($parts.Count -ge 1 -and $parts.Count -le 16) 'CHAIN_CAP'
+              $result = [Collections.Generic.List[object]]::new(17)
+              $prefix = 'C:\'
+              $result.Add((Get-StockMark $prefix $true))
+              foreach ($part in $parts) {
+                  $prefix = [IO.Path]::Combine($prefix, $part)
+                  $result.Add((Get-StockMark $prefix $true))
+              }
+              return ,$result.ToArray()
+          }
+          function Repeat-StockChain($Before) {
+              Need ($Before.Count -ge 2 -and $Before.Count -le 17) 'CHAIN_CAP'
+              $after = Get-StockChain $Before[-1].path
+              Need ($after.Count -eq $Before.Count) 'CHAIN_REPEAT'
+              for ($i = 0; $i -lt $after.Count; $i++) {
+                  Need (Equal-Mark $Before[$i] $after[$i]) 'CHAIN_REPEAT'
+              }
+          }
+          function Read-StockDigest([long]$Length) {
+              Gate-Time
+              Need ($script:state.unknown -and $script:state.fileReserved -and $null -ne $script:state.file -and
+                  !$script:state.hashReserved -and $null -eq $script:state.digest -and
+                  $null -eq $script:state.buffer -and $Length -gt 0 -and
+                  $Length -le 134217728L - $script:state.bytesRead) 'HASH_CAP'
+              $script:state.hashReserved = $true
+              $script:state.digest = [Security.Cryptography.IncrementalHash]::CreateHash(
+                  [Security.Cryptography.HashAlgorithmName]::SHA256)
+              $script:state.buffer = [byte[]]::new(65536)
+              $script:state.file.Position = 0
+              [long]$left = $Length
+              while ($left -gt 0) {
+                  Gate-Time
+                  $want = [int][Math]::Min(65536L, $left)
+                  $got = $script:state.file.Read($script:state.buffer, 0, $want)
+                  Need ($got -gt 0 -and $got -le $want) 'FILE_READ'
+                  $script:state.digest.AppendData($script:state.buffer, 0, $got)
+                  $left -= $got
+              }
+              Need ($script:state.file.ReadByte() -eq -1 -and $script:state.file.Position -eq $Length -and
+                  $script:state.file.Length -eq $Length) 'FILE_EOF'
+              $hash = $script:state.digest.GetHashAndReset()
+              Need ($hash.Length -eq 32) 'HASH_SHAPE'
+              $sha = [Convert]::ToHexString($hash).ToLowerInvariant()
+              $script:state.digest.Dispose()
+              $script:state.digest = $null
+              [Array]::Clear($script:state.buffer)
+              $script:state.buffer = $null
+              $script:state.hashReserved = $false
+              $script:state.closeHashes++
+              $script:state.fileReads++
+              $script:state.bytesRead += $Length
+              return $sha
+          }
+          function Read-FixedStock($Role) {
+              Gate-Time
+              Need (!$script:state.unknown -and !$script:state.fileReserved -and
+                  $null -eq $script:state.file) 'FILE_IDLE'
+              $parent = [IO.Path]::GetDirectoryName($Role.path)
+              $chain = Get-StockChain $parent
+              Need ($chain[-1].fence) 'FILE_PARENT_ACL'
+              $before = Get-StockMark $Role.path $false
+              Need ($before.fence -and $before.bytes -gt 0 -and $before.bytes -le $Role.cap -and
+                  $before.bytes -le ((134217728L - $script:state.bytesRead) / 2L)) 'FILE_LEAF'
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $script:state.fileReserved = $true
+              $script:state.unknown = $true
+              $script:state.file = [IO.File]::Open($Role.path, [IO.FileMode]::Open,
+                  [IO.FileAccess]::Read, [IO.FileShare]::Read)
+              Need ($script:state.file -is [IO.FileStream] -and $script:state.file.CanRead -and
+                  !$script:state.file.CanWrite -and $script:state.file.CanSeek -and
+                  $script:state.file.Length -eq $before.bytes) 'FILE_HELD'
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $first = Read-StockDigest $before.bytes
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $second = Read-StockDigest $before.bytes
+              Need (Exact $first $second) 'FILE_HASH_REPEAT'
+              $versionMatch = $true
+              if (!(Exact $Role.version '')) {
+                  $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Role.path)
+                  $versionMatch = Exact $version.FileVersion $Role.version
+              }
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $script:state.file.Dispose()
+              $script:state.file = $null
+              $script:state.fileReserved = $false
+              $script:state.closeFiles++
+              $script:state.unknown = $false
+              $known = $Role.bytes -gt 0L
+              $pinMatch = $known -and $Role.bytes -eq $before.bytes -and (Exact $Role.sha $first)
+              $script:state.roles++
+              return [ordered]@{
+                  role = $Role.role; bytes = $before.bytes; sha256 = $first
+                  oldPin = $known; pinMatch = $pinMatch; versionMatch = $versionMatch; closeKnown = $true
+              }
+          }
+
+          try {
+              Test-Neutral
+              $e = [ordered]@{}
+              foreach ($key in (Get-AuthorityNames)) { $e.Add($key, [Environment]::GetEnvironmentVariable($key)) }
+              Need (Test-HostedAuthority $e) 'EVENT_AUTHORITY'
+              $script:state.phase = 'HOST'
+              Gate-Time
+              Need ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
+                  [Runtime.InteropServices.OSPlatform]::Windows) -and
+                  [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Environment]::OSVersion.Version.Build -eq 26100 -and
+                  (Exact $PSVersionTable.PSEdition 'Core') -and
+                  (Exact ($PSVersionTable.PSVersion.ToString()) '7.6.11')) 'HOST_PROFILE'
+              $vc = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+              $vcbin = $vc + '\bin\Hostx64\x64'
+              $sdk = 'C:\Program Files (x86)\Windows Kits\10'
+              $inc = $sdk + '\Include\10.0.26100.0'
+              $sdkbin = $sdk + '\bin\10.0.26100.0\x64'
+              $ps = 'C:\Program Files\PowerShell\7'
+              $smaPath = $ps + '\System.Management.Automation.dll'
+              $loadedSma = [System.Management.Automation.PSObject].Assembly.Location
+              Need ((Same-Path ([Environment]::ProcessPath) ($ps + '\pwsh.exe')) -and
+                  (Same-Path $loadedSma $smaPath)) 'HOST_RUNTIME'
+              $drive = [IO.DriveInfo]::new('C')
+              Need ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
+                  (Exact $drive.DriveFormat 'NTFS')) 'HOST_VOLUME'
+              $specs = @(
+                  @{role='VC_BIN';path=$vcbin}, @{role='VC_INCLUDE';path=($vc+'\include')},
+                  @{role='SDK_BIN';path=$sdkbin}, @{role='SDK_UCRT';path=($inc+'\ucrt')},
+                  @{role='SDK_SHARED';path=($inc+'\shared')}, @{role='SDK_UM';path=($inc+'\um')}
+              )
+              $chains = [Collections.Generic.List[object]]::new(6)
+              $dirRows = [Collections.Generic.List[object]]::new(6)
+              $script:state.phase = 'DIRECTORIES'
+              foreach ($spec in $specs) {
+                  $chain = Get-StockChain $spec.path
+                  Repeat-StockChain $chain
+                  $last = $chain[-1]
+                  $chains.Add($chain)
+                  if (!$last.fence) { $script:state.directoryHolds++ }
+                  $dirRows.Add([ordered]@{role=$spec.role; nodes=$chain.Count; ownerClass=$last.ownerClass;
+                      otherAllows=$last.other; mask=('{0:x8}' -f $last.mask); strict=$last.fence; known=$true})
+                  $script:state.directories++
+              }
+              foreach ($chain in $chains) { Repeat-StockChain $chain }
+              Write-Output ('ZIP_HOSTED_STOCK_DIRECTORIES ' + ($dirRows.ToArray() | ConvertTo-Json -Depth 3 -Compress))
+              Need ($script:state.directories -eq 6 -and $script:state.directoryHolds -eq 0) 'DIRECTORY_ACL'
+              $script:state.phase = 'FILES'
+              $roles = @(
+                  @{role='PWSH';path=($ps+'\pwsh.exe');bytes=301344L;
+                      sha='d654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734';version='';cap=67108864L},
+                  @{role='SMA';path=($ps+'\System.Management.Automation.dll');bytes=19674936L;
+                      sha='f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf';version='';cap=67108864L},
+                  @{role='CL';path=($vcbin+'\cl.exe');bytes=784232L;
+                      sha='d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee';
+                      version='19.52.37032.0';cap=67108864L},
+                  @{role='C1XX';path=($vcbin+'\c1xx.dll');bytes=12583264L;
+                      sha='b81dee743af12f5447d091b132a15613e3ab28aeae69b3c16c708101a7926691';
+                      version='19.52.37032.0';cap=67108864L},
+                  @{role='C2';path=($vcbin+'\c2.dll');bytes=12683576L;
+                      sha='edec5bd39cd78cf31137e7a387f94753dc69b5a1ed5a16725a61aa1bfbe67580';
+                      version='19.52.37032.0';cap=67108864L},
+                  @{role='C1_DLL';path=($vcbin+'\c1.dll');bytes=3511608L;
+                      sha='afc642f7f1f8aa0b872ce021ad5539689425f2b6a8338bdf017063d069ea1f14';version='';cap=67108864L},
+                  @{role='MSPDB';path=($vcbin+'\mspdb140.dll');bytes=394552L;
+                      sha='5c9ff582676e863ce621c03c38fe7da512de6e57d4e2a5662c96bfa5dc30af65';
+                      version='14.52.37032.0';cap=67108864L},
+                  @{role='WINDOWS';path=($inc+'\um\Windows.h');bytes=7511L;
+                      sha='b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa';version='';cap=2097152L},
+                  @{role='WINTERNL';path=($inc+'\um\winternl.h');bytes=0L;
+                      sha='';version='';cap=2097152L},
+                  @{role='ACLAPI';path=($inc+'\um\aclapi.h');bytes=21344L;
+                      sha='963251e7ffd638a9e93e60e22b0ee95abf858e846dcc49d6b1df61ae0c59270b';version='';cap=2097152L},
+                  @{role='FILEAPI';path=($inc+'\um\fileapi.h');bytes=40460L;
+                      sha='f8927178c75de487c0e57f044a215e455522bf6eaa0b660421be09cd06ae05a1';version='';cap=2097152L},
+                  @{role='SDKDDKVER';path=($inc+'\shared\sdkddkver.h');bytes=11565L;
+                      sha='2472140e0a4d56595743bb74002a51aee9b58667bd178fc43742e19debfeb774';version='';cap=2097152L},
+                  @{role='SDK_LICENSE';path=($sdk+'\Licenses\10.0.26100.0\sdk_license.rtf');bytes=248573L;
+                      sha='0f4a26ac9dc50066f8a1bfeaaf3f092d1b9e4791df5487b9f3c31e7c3dc4d7f5';version='';cap=2097152L},
+                  @{role='SDK_NOTICES';path=($sdk+'\Licenses\10.0.26100.0\sdk_third_party_notices.rtf');bytes=22279L;
+                      sha='ebb6640a8246b39b70322c5cec9aad7a71e86ea7b86c9c604d3a7f3ff1b30e89';version='';cap=2097152L}
+              )
+              Need ($roles.Count -eq 14) 'ROLE_COUNT'
+              $rows = [Collections.Generic.List[object]]::new(14)
+              foreach ($role in $roles) {
+                  $observation = Read-FixedStock $role
+                  $rows.Add($observation)
+                  Write-Output ('ZIP_HOSTED_STOCK_ROLE ' + ($observation | ConvertTo-Json -Depth 3 -Compress))
+                  Need (!$observation.oldPin -or $observation.pinMatch) 'PRIOR_PIN'
+                  Need ($observation.versionMatch) 'PRIOR_VERSION'
+              }
+              foreach ($chain in $chains) { Repeat-StockChain $chain }
+              Gate-Time
+              Need (!$script:state.unknown -and !$script:state.fileReserved -and !$script:state.hashReserved -and
+                  $null -eq $script:state.file -and $null -eq $script:state.digest -and
+                  $null -eq $script:state.buffer -and
+                  $script:state.roles -eq 14 -and $script:state.fileReads -eq 28 -and
+                  $script:state.closeFiles -eq 14 -and $script:state.closeHashes -eq 28) 'TERMINAL'
+              Write-Output ('ZIP_HOSTED_STOCK_OBSERVED directories=6 roles=14 prior=13 new=1 reads=28 knownFile=14' +
+                  ' knownHash=28 bodyBytes=' + $script:state.bytesRead + ' markCalls=' + $script:state.markCalls +
+                  ' fileIdentity=UNASSESSED effectiveAcl=UNASSESSED loader=UNASSESSED' +
+                  ' rights=UNASSESSED compile=0 writes=0')
+              exit 0
+          } catch {
+              $reason = $_.Exception.Message
+              $reasons = @(
+                  'ACL_ACE', 'ACL_COUNT', 'ACL_EXTENT', 'ACL_OWNER_VIEW', 'ACL_RULE', 'ACL_SHAPE',
+                  'ACL_VIEW', 'CHAIN_CAP', 'CHAIN_PATH', 'CHAIN_REPEAT', 'DIRECTORY_ACL', 'EVENT_AUTHORITY',
+                  'FILE_EOF', 'FILE_HASH_REPEAT', 'FILE_HELD', 'FILE_IDLE', 'FILE_LEAF', 'FILE_PARENT_ACL',
+                  'FILE_READ', 'FILE_REPEAT', 'HASH_CAP', 'HASH_SHAPE', 'HOST_PROFILE', 'HOST_RUNTIME',
+                  'HOST_VOLUME', 'KAT_ACL', 'KAT_AUTH', 'KAT_COUNT', 'KAT_PATH', 'MARK_CAP',
+                  'NAMED_ALIAS', 'NAMED_ATTR', 'NAMED_KIND', 'PRIOR_PIN', 'PRIOR_VERSION', 'ROLE_COUNT',
+                  'TERMINAL', 'TIME'
+              )
+              if (!(Member-Exact $reason $reasons)) { $reason = 'MANAGED_UNKNOWN' }
+              Write-Output ('ZIP_HOSTED_STOCK_HOLD phase=' + $script:state.phase + ' reason=' + $reason +
+                  ' directories=' + $script:state.directories + ' directoryHolds=' + $script:state.directoryHolds +
+                  ' roles=' + $script:state.roles + ' fileReads=' + $script:state.fileReads +
+                  ' knownFile=' + $script:state.closeFiles + ' knownHash=' + $script:state.closeHashes +
+                  ' unknown=' + [int]$script:state.unknown + ' compiler=0 writes=0')
+              if ($script:state.unknown -or $script:state.fileReserved -or $script:state.hashReserved) { exit 79 }
+              exit 78
+          }

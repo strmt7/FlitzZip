@@ -2080,3 +2080,20 @@ Dependabot alerts, execute scanners, alter analysis scope, suppress, dismiss
 or write alerts, publish raw alert detail or credentials, establish repository
 security coverage, prove third-party title, or grant commercial distribution,
 native or Store qualification, signing, release or fee-free deployment rights.
+
+### Original hosted clean archive creation stock identity observation
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the separately introduced
+`.github/workflows/clean-create-win32-hosted-stock.yml` is designated under
+the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that the owner holds the applicable rights. All prior source, attribution,
+notices, and independently applicable grants, Windows APIs, standards,
+Microsoft SDK, Visual Studio, PowerShell, tool and external service terms
+remain unchanged. The strict dormant source is a bounded read-only hosted
+stock identity observation, not compiler execution, supplier software
+acquisition, a native archive operation, package, Store or driver action,
+ACL or security modification, or evidence of exclusive title. Any one-event
+hosted observation and later compiler-only qualification require separate
+explicit source, custody and current authority. No commercial redistribution,
+release, signing, fee-free deployment or hardware qualification is granted.
