@@ -14,6 +14,7 @@
 #include <array>
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -356,6 +357,99 @@ std::filesystem::path make_lha_cancellation_fixture(const std::filesystem::path&
     const auto archive = root / "input.lha";
     write_lha_fixture(archive, bytes);
     return archive;
+}
+
+// Purpose: Form small invented PM2 field sequences without using upstream malformed-input fixtures.
+// Inputs: The field values and widths selected by a single bounded regression.
+// Outputs: MSB-first bytes with zero-filled final padding.
+struct Pm2FixtureBits {
+    std::vector<unsigned char> bytes;
+    unsigned used = 0;
+
+    void append(unsigned value, unsigned width) {
+        REQUIRE_TRUE(width <= 8U);
+        REQUIRE_TRUE(value < (1U << width));
+        for (unsigned bit = width; bit != 0U; --bit) {
+            if (used == 0U) {
+                bytes.push_back(0U);
+            }
+            const auto part = static_cast<unsigned char>(((value >> (bit - 1U)) & 1U) << (7U - used));
+            bytes.back() = static_cast<unsigned char>(bytes.back() | part);
+            used = (used + 1U) % 8U;
+        }
+    }
+
+    void single_code(unsigned code_count) {
+        append(0U, 1U);  // Initial PM2 bit.
+        append(code_count, 5U);
+        append(0U, 3U);  // A single code, not a length table.
+    }
+
+    void single_offset(unsigned count) {
+        for (unsigned offset = 0; offset < count; ++offset) {
+            append(offset == 0U ? 1U : 0U, 3U);
+        }
+    }
+
+    void copy_200() {
+        append(71U, 7U);  // 129 + 71 bytes in the selected copy code.
+        append(0U, 6U);   // The most recent byte of the existing history.
+    }
+};
+
+struct Pm2FixtureInput {
+    std::span<const unsigned char> bytes;
+    std::size_t position = 0;
+    std::size_t callback_calls = 0;
+    std::size_t chunk = 1U;
+};
+
+std::size_t pm2_fixture_read(void* buffer, std::size_t length, void* context) {
+    auto& input = *static_cast<Pm2FixtureInput*>(context);
+    ++input.callback_calls;
+    const auto count = std::min({length, input.chunk, input.bytes.size() - input.position});
+    if (count != 0U) {
+        std::copy_n(input.bytes.data() + input.position, count, static_cast<unsigned char*>(buffer));
+        input.position += count;
+    }
+    return count;
+}
+
+// Purpose: Exercise the real public Lhasa PM2 decoder with a bounded invented memory source.
+// Inputs: A complete or truncated field sequence and a small explicit output limit.
+// Outputs: Every decoded byte and proof subsequent read attempts make no further callback.
+std::vector<unsigned char> read_pm2_fixture(std::span<const unsigned char> bytes, std::size_t declared_size,
+                                           std::size_t chunk) {
+    REQUIRE_TRUE(declared_size <= 33024U);
+    REQUIRE_TRUE(chunk > 0U);
+    Pm2FixtureInput input{.bytes = bytes, .chunk = chunk};
+    const auto* type = lha_decoder_for_name("-pm2-");
+    REQUIRE_TRUE(type != nullptr);
+    std::unique_ptr<LHADecoder, decltype(&lha_decoder_free)> decoder(
+        lha_decoder_new(type, pm2_fixture_read, &input, static_cast<std::uint64_t>(declared_size)), lha_decoder_free);
+    REQUIRE_TRUE(decoder != nullptr);
+    std::vector<unsigned char> decoded;
+    std::array<unsigned char, 137> buffer{};
+    while (decoded.size() < declared_size) {
+        const auto request = std::min(buffer.size(), declared_size - decoded.size());
+        const auto count = lha_decoder_read(decoder.get(), buffer.data(), request);
+        REQUIRE_TRUE(count <= request);
+        if (count == 0U) {
+            break;
+        }
+        decoded.insert(decoded.end(), buffer.begin(), buffer.begin() + static_cast<std::ptrdiff_t>(count));
+    }
+    REQUIRE_EQ(lha_decoder_get_length(decoder.get()), static_cast<std::uint64_t>(decoded.size()));
+    REQUIRE_EQ(lha_decoder_read(decoder.get(), buffer.data(), 1U), 0U);
+    const auto calls = input.callback_calls;
+    REQUIRE_EQ(lha_decoder_read(decoder.get(), buffer.data(), 1U), 0U);
+    REQUIRE_EQ(input.callback_calls, calls);
+    return decoded;
+}
+
+void require_pm2_spaces(const std::vector<unsigned char>& decoded, std::size_t expected) {
+    REQUIRE_EQ(decoded.size(), expected);
+    REQUIRE_TRUE(std::all_of(decoded.begin(), decoded.end(), [](unsigned char value) { return value == ' '; }));
 }
 
 }  // namespace
@@ -1147,4 +1241,94 @@ TEST_CASE(lha_stream_owns_callback_configuration) {
     REQUIRE_EQ(input.close_calls, 0U);
     stream.reset();
     REQUIRE_EQ(input.close_calls, 1U);
+}
+
+// Purpose: Prevent a failed initial PM2 tree read from falling back to an initialized or stale leaf.
+// Inputs: Invented truncated length table and out-of-range code count; no upstream reproducer.
+// Outputs: No decoded byte and no successor read after terminal failure.
+TEST_CASE(lha_pm2_initial_tree_failure_never_decodes_stale_leaf) {
+    Pm2FixtureBits truncated;
+    truncated.append(0U, 1U);
+    truncated.append(1U, 5U);
+    truncated.append(1U, 3U);
+    truncated.append(7U, 3U);
+    truncated.append(0U, 4U);  // Not enough bits for the declared length-table entry.
+    Pm2FixtureBits invalid_count;
+    invalid_count.single_code(30U);
+    for (const auto chunk : {1U, 4U}) {
+        REQUIRE_TRUE(read_pm2_fixture(truncated.bytes, 1U, chunk).empty());
+        REQUIRE_TRUE(read_pm2_fixture(invalid_count.bytes, 1U, chunk).empty());
+    }
+}
+
+// Purpose: Retire a failed PM2 rebuild before another zero-bit history-copy instruction.
+// Inputs: A small invented single-code stream with a bounded explicit output length.
+// Outputs: The completed copy boundary is retained, but no stale instruction follows physical EOF.
+TEST_CASE(lha_pm2_rebuild_eof_never_decodes_another_stale_copy) {
+    Pm2FixtureBits input;
+    input.single_code(29U);
+    for (const auto chunk : {1U, 4U}) {
+        require_pm2_spaces(read_pm2_fixture(input.bytes, 33024U, chunk), 32768U);
+        require_pm2_spaces(read_pm2_fixture(input.bytes, 32768U, chunk), 32768U);
+    }
+}
+
+// Purpose: Preserve already decoded copy bytes and valid tree rebuilds at the 1 KiB boundary.
+// Inputs: Invented fixed 200-byte copies with a complete rebuild, and a final-copy EOF control.
+// Outputs: Complete expected output, including the copy bytes after the boundary.
+TEST_CASE(lha_pm2_copy_crossing_preserves_complete_and_terminal_copy_bytes) {
+    Pm2FixtureBits final_copy;
+    final_copy.single_code(28U);
+    final_copy.single_offset(5U);
+    for (unsigned index = 0; index < 6U; ++index) {
+        final_copy.copy_200();
+    }
+    auto complete = final_copy;
+    complete.single_offset(6U);
+    complete.copy_200();
+    for (const auto chunk : {1U, 4U}) {
+        require_pm2_spaces(read_pm2_fixture(complete.bytes, 1400U, chunk), 1400U);
+        require_pm2_spaces(read_pm2_fixture(final_copy.bytes, 1200U, chunk), 1200U);
+        require_pm2_spaces(read_pm2_fixture(final_copy.bytes, 1400U, chunk), 1200U);
+    }
+}
+
+// Purpose: Preserve the existing explicit zero-code-count sticky rejection.
+// Inputs: An invented single-copy stream followed by an invalid zero-count rebuild header.
+// Outputs: Only the prior completed 4 KiB, with no successor code decoded.
+TEST_CASE(lha_pm2_zero_count_rebuild_remains_hard_failure) {
+    Pm2FixtureBits input;
+    input.single_code(29U);
+    input.append(1U, 1U);  // Rebuild the code tree after 4 KiB.
+    input.append(0U, 5U);
+    input.append(0U, 3U);
+    for (const auto chunk : {1U, 4U}) {
+        require_pm2_spaces(read_pm2_fixture(input.bytes, 4352U, chunk), 4096U);
+    }
+}
+
+// Purpose: A known invalid count remains a hard refusal even if its following minimum is truncated.
+// Inputs: Invented 200-byte copies crossing the first three rebuild points and a known out-of-range count.
+// Outputs: Copy output ends at 4 KiB, not at the end of the currently decoded copy.
+TEST_CASE(lha_pm2_known_invalid_count_precedes_truncated_minimum) {
+    Pm2FixtureBits input;
+    input.single_code(28U);
+    input.single_offset(5U);
+    for (unsigned index = 0; index < 6U; ++index) {
+        input.copy_200();
+    }
+    input.single_offset(6U);
+    for (unsigned index = 0; index < 5U; ++index) {
+        input.copy_200();
+    }
+    input.single_offset(7U);
+    for (unsigned index = 0; index < 10U; ++index) {
+        input.copy_200();
+    }
+    input.append(1U, 1U);
+    input.append(30U, 5U);  // Known invalid count; the following three-bit minimum is incomplete.
+    for (const auto chunk : {1U, 4U}) {
+        require_pm2_spaces(read_pm2_fixture(input.bytes, 4200U, chunk), 4096U);
+        require_pm2_spaces(read_pm2_fixture(input.bytes, 4352U, chunk), 4096U);
+    }
 }

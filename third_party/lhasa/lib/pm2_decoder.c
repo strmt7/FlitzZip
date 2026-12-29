@@ -72,8 +72,11 @@ typedef struct {
 
 	PM2RebuildState tree_state;
 
-	// A decoded zero code count is invalid, not a reusable tree.
+	// An out-of-range code count is invalid, not a reusable tree.
 	int invalid_code_count;
+
+	// A failed tree read must not be retried or used for another code.
+	int tree_read_failed;
 
 	// Number of bytes until we initiate a tree rebuild.
 
@@ -150,6 +153,7 @@ static int lha_pm2_decoder_init(void *data, LHADecoderCallback callback,
 
 	decoder->tree_state = PM2_REBUILD_UNBUILT;
 	decoder->invalid_code_count = 0;
+	decoder->tree_read_failed = 0;
 	decoder->tree_rebuild_remaining = 0;
 
 	// Initialize ring buffer contents.
@@ -182,22 +186,22 @@ static int read_code_tree(LHAPM2Decoder *decoder)
 
 	num_codes = read_bits(&decoder->bit_stream_reader, 5);
 
-	// Read min_code_length, which is used as an offset.
+	if (num_codes < 0) {
+		return 0;
+	}
 
-	min_code_length = read_bits(&decoder->bit_stream_reader, 3);
-
-	// A known zero count cannot identify a valid leaf or code tree.
-	if (num_codes == 0) {
+	// Refuse a known invalid count before attempting the following field.
+	// Counts above 29 designate codes past copy_decode (GHSA-j2m3-h278-rrg9).
+	if (num_codes == 0 || num_codes > 29) {
 		decoder->invalid_code_count = 1;
 		return 0;
 	}
 
-	if (min_code_length < 0 || num_codes < 0) {
-		return 0;
-	}
+	// Read min_code_length, which is used as an offset.
 
-	// Values above 28 can index past copy_decode (GHSA-j2m3-h278-rrg9).
-	if (num_codes > 29) {
+	min_code_length = read_bits(&decoder->bit_stream_reader, 3);
+
+	if (min_code_length < 0) {
 		return 0;
 	}
 
@@ -309,18 +313,18 @@ static int read_offset_tree(LHAPM2Decoder *decoder,
 // Rebuild the decode trees used to compress data.  This is called when
 // decoder->tree_rebuild_remaining reaches zero.
 
-static void rebuild_tree(LHAPM2Decoder *decoder)
+static int rebuild_tree(LHAPM2Decoder *decoder)
 {
+	int rebuild_code;
+
 	switch (decoder->tree_state) {
 
 		// Initial tree build, from start of stream:
 
 		case PM2_REBUILD_UNBUILT:
-			read_code_tree(decoder);
-			if (decoder->invalid_code_count) {
-				return;
+			if (!read_code_tree(decoder) || !read_offset_tree(decoder, 5)) {
+				return 0;
 			}
-			read_offset_tree(decoder, 5);
 			decoder->tree_state = PM2_REBUILD_BUILD1;
 			decoder->tree_rebuild_remaining = 1024;
 			break;
@@ -328,7 +332,9 @@ static void rebuild_tree(LHAPM2Decoder *decoder)
 		// Tree rebuild after 1KiB of data has been read:
 
 		case PM2_REBUILD_BUILD1:
-			read_offset_tree(decoder, 6);
+			if (!read_offset_tree(decoder, 6)) {
+				return 0;
+			}
 			decoder->tree_state = PM2_REBUILD_BUILD2;
 			decoder->tree_rebuild_remaining = 1024;
 			break;
@@ -336,7 +342,9 @@ static void rebuild_tree(LHAPM2Decoder *decoder)
 		// Tree rebuild after 2KiB of data has been read:
 
 		case PM2_REBUILD_BUILD2:
-			read_offset_tree(decoder, 7);
+			if (!read_offset_tree(decoder, 7)) {
+				return 0;
+			}
 			decoder->tree_state = PM2_REBUILD_BUILD3;
 			decoder->tree_rebuild_remaining = 2048;
 			break;
@@ -344,13 +352,12 @@ static void rebuild_tree(LHAPM2Decoder *decoder)
 		// Tree rebuild after 4KiB of data has been read:
 
 		case PM2_REBUILD_BUILD3:
-			if (read_bit(&decoder->bit_stream_reader) == 1) {
-				read_code_tree(decoder);
-				if (decoder->invalid_code_count) {
-					return;
-				}
+			rebuild_code = read_bit(&decoder->bit_stream_reader);
+			if (rebuild_code < 0
+			 || (rebuild_code == 1 && !read_code_tree(decoder))
+			 || !read_offset_tree(decoder, 8)) {
+				return 0;
 			}
-			read_offset_tree(decoder, 8);
 			decoder->tree_state = PM2_REBUILD_CONTINUING;
 			decoder->tree_rebuild_remaining = 4096;
 			break;
@@ -359,16 +366,20 @@ static void rebuild_tree(LHAPM2Decoder *decoder)
 		// and every 4KiB after that:
 
 		case PM2_REBUILD_CONTINUING:
-			if (read_bit(&decoder->bit_stream_reader) == 1) {
-				read_code_tree(decoder);
-				if (decoder->invalid_code_count) {
-					return;
-				}
-				read_offset_tree(decoder, 8);
+			rebuild_code = read_bit(&decoder->bit_stream_reader);
+			if (rebuild_code < 0
+			 || (rebuild_code == 1
+			  && (!read_code_tree(decoder) || !read_offset_tree(decoder, 8)))) {
+				return 0;
 			}
 			decoder->tree_rebuild_remaining = 4096;
 			break;
+
+		default:
+			return 0;
 	}
+
+	return 1;
 }
 
 static void output_byte(LHAPM2Decoder *decoder, uint8_t *buf,
@@ -391,10 +402,16 @@ static void output_byte(LHAPM2Decoder *decoder, uint8_t *buf,
 	// Count down until it is time to perform a rebuild of the
 	// lookup trees.
 
-	--decoder->tree_rebuild_remaining;
+	// A copy has already consumed its validated count and offset. If reading
+	// a rebuild fails, retain those copy bytes, but never start another code
+	// or try the partially consumed tree again. Invalid counts remain hard
+	// failures via invalid_code_count.
+	if (!decoder->tree_read_failed) {
+		--decoder->tree_rebuild_remaining;
 
-	if (decoder->tree_rebuild_remaining == 0) {
-		rebuild_tree(decoder);
+		if (decoder->tree_rebuild_remaining == 0 && !rebuild_tree(decoder)) {
+			decoder->tree_read_failed = 1;
+		}
 	}
 }
 
@@ -542,7 +559,7 @@ static size_t lha_pm2_decoder_read(void *data, uint8_t *buf)
 	size_t result;
 	int code;
 
-	if (decoder->invalid_code_count) {
+	if (decoder->invalid_code_count || decoder->tree_read_failed) {
 		return 0;
 	}
 
@@ -552,9 +569,8 @@ static size_t lha_pm2_decoder_read(void *data, uint8_t *buf)
 
 		// First bit in stream is discarded?
 
-		read_bit(&decoder->bit_stream_reader);
-		rebuild_tree(decoder);
-		if (decoder->invalid_code_count) {
+		if (read_bit(&decoder->bit_stream_reader) < 0 || !rebuild_tree(decoder)) {
+			decoder->tree_read_failed = 1;
 			return 0;
 		}
 	}

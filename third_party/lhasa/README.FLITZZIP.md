@@ -48,6 +48,14 @@ Local hardening changes in the production copy:
   remain unchanged; the historical CVE-2026-146834 evidence remains separate.
   The dated local PM2 source and selected decoder checks are recorded in
   [`flitz-local-pm2-zero-count-provenance.json`](../upstream/lhasa/0.6.0/flitz-local-pm2-zero-count-provenance.json).
+- The PM2 tree reader now stops decoding new symbols after a failed initial
+  tree read or rebuild. A known invalid code count (zero or greater than 29)
+  remains a hard refusal, even if the following minimum-length field is
+  truncated. Other read failures preserve only bytes of an already validated
+  in-flight history copy; they do not restart decoding from a stale tree.
+  This is a new bounded local modification to the production ISC source,
+  separate from the prior zero-count and progress arithmetic records. Neither
+  the pinned upstream archive and version nor the original ISC notice changes.
 - Unlike upstream 0.6.0, unnamed regular-file entries remain rejected.
   FlitzZip does not manufacture destination names for malformed metadata.
 - LK7 offset codes are restricted to the 16-bit history domain and shifted as
@@ -75,3 +83,44 @@ Local hardening changes in the production copy:
 FlitzZip does not call Lhasa's file extraction helper. Product extraction uses
 Lhasa only for header/decode/CRC validation, then publishes approved files
 through FlitzZip's own path-safety and verified temporary-file pipeline.
+
+## Dated local PM2 tree-read regression verification
+
+The new local modification was verified on 2026-12-29 against the exact
+preimage from FlitzZip commit `c3f763610bedd5192d81083f0879f4c7f7405c9e`,
+using five independently authored, bounded in-memory regressions in
+[`tests/cpp/test_lha_compat.cpp`](../../tests/cpp/test_lha_compat.cpp).
+The fixtures are invented PM2 field sequences, not upstream malformed files.
+
+Exact source identity (raw SHA-256, with native Git blobs in parentheses):
+
+- Old `lib/pm2_decoder.c`: 14,315 bytes;
+  `355a55d9969bf9974627bd38cfe599953328a6aa8d4474a18d7a8d094a35468f`
+  (`b32109faa1540201153eebf47d5e5c9728198997`).
+- Selected `lib/pm2_decoder.c`: 14,941 bytes;
+  `061338bbca8cc536d9f284749d49d5448b77c091050e2815a2111d5d66a6ad65`
+  (`97d074f8eb374706832600a17860daa53fad16ab`).
+- Selected regression file: 67,091 bytes;
+  `f8226b4214685bed4feabba6d291906662026fad3fc2fdff9499ad7eabba76fe`
+  (`2512eeb2df4e0cce3d129c62712a569b935dbd9e`).
+
+A direct public-decoder probe was generated from the new regressions; it was
+not the full product test binary. Each ordinary and
+AddressSanitizer/UndefinedBehaviorSanitizer arm used exact held inputs and
+compiled 13 C and one C++ translation units, with GCC and G++ 14.2.0. All four links completed. The old implementation passed two
+of the five regressions and failed three (return code 78); the selected one
+passed all five (return code 0). The 205-byte bounded result was identical
+between ordinary and sanitized runs within each version:
+
+- Old SHA-256:
+  `bffd310bcf937a345c9c22c57b3d7bf566eea2dc95176001d93e8b7355303e00`.
+- Selected SHA-256:
+  `fbe336f1b8ed40c16721a5b3ed26f6659a4552c5f0884ab77ef12c89461512f6`.
+
+All 27 staged input roles (166,354 bytes) matched before and after the observation.
+The run stderr streams were empty; compilation had existing warnings.
+Leak detection was disabled, so leak behavior was not assessed. The intact
+copy-crossing behavior and earlier hard zero-count refusal remained valid.
+This direct public-decoder result is not a full native Windows, product
+extraction, fuzzing, commercial rights, security advisory or alert-closure
+qualification. The two prior local provenance records remain unchanged.

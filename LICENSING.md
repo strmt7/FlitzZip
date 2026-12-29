@@ -1999,3 +1999,7 @@ executable content or supplier distribution, no tool execution, configure, build
 default change, no effective-access, loader or native custody claim, no title or commercial tool entitlement,
 and no Store packaging, signing, installation, submission or release authority. All prior grants, upstream
 notices and existing archive behavior remain intact.
+
+### Original PM2 tree-read regression and dated verification note
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the five bounded PM2 regression cases and their fixture helpers in `tests/cpp/test_lha_compat.cpp`, and in the new locally authored verification note in `third_party/lhasa/README.FLITZZIP.md`, is designated under the existing Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights. The earlier tests and documentation, factual format behavior, standard interfaces, author attribution, independently applicable grants, and third-party notices and terms remain unchanged. The modified vendored `third_party/lhasa/lib/pm2_decoder.c` remains under its existing ISC terms; the original upstream archive, version, COPYING notice and earlier local provenance are preserved. This designation does not narrow the ISC grant, assert third-party title, claim an advisory or scanner disposition, or confer native Windows, commercial distribution, supplier redistribution, Store qualification, signing, fee entitlement, or release authority.
