@@ -714,6 +714,15 @@ OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const 
     if (validation == PayloadValidation::BeforeWriting) {
         validate_7z_payloads(archive, metadata, validation_checkpoint);
     }
+    {
+        std::vector<ArchiveMaterializationPath> materialization_paths;
+        materialization_paths.reserve(metadata.entries.size());
+        for (const auto& entry : metadata.entries) {
+            invoke_archive_checkpoint(validation_checkpoint);
+            materialization_paths.push_back({.path = entry.path, .encoding = ArchivePathEncoding::Utf8});
+        }
+        validate_archive_materialization_paths(materialization_paths);
+    }
     auto timestamps =
         collect_archive_directory_timestamps(metadata.entries, output, &SevenZipEntry::path, validation_checkpoint);
     archive.require_current_source();

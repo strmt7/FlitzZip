@@ -512,6 +512,15 @@ OperationStats extract_lha_in_context(const std::filesystem::path& archive_path,
     const auto archive_source = pin_source_file(archive_path);
     const auto checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = validate_lha_contents(archive_source, checkpoint);
+    {
+        std::vector<ArchiveMaterializationPath> materialization_paths;
+        materialization_paths.reserve(metadata.entries.size());
+        for (const auto& entry : metadata.entries) {
+            invoke_archive_checkpoint(checkpoint);
+            materialization_paths.push_back({.path = entry.path});
+        }
+        validate_archive_materialization_paths(materialization_paths);
+    }
     auto timestamps = collect_archive_directory_timestamps(metadata.entries, destination, &LhaEntry::path, checkpoint);
     require_lha_source_current(archive_source);
     create_verified_directories(destination.directory);

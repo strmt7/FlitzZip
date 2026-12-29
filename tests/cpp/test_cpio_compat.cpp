@@ -534,6 +534,90 @@ TEST_CASE(cpio_gzip_extraction_rejects_traversal_before_output) {
     REQUIRE_EQ(count_regular_files(root / "out"), static_cast<std::uint64_t>(0));
 }
 
+// Purpose: Preserve logical CPIO names and refuse ambiguous file or implicit-directory aliases before publication.
+// Inputs: Independent stored entries, both seekable and Gzip readers, and a single significant leading-space name.
+// Outputs: Both verification routes retain the original inventory; restoration preserves absent roots and caller data.
+TEST_CASE(cpio_materialization_aliases_preserve_inventory_and_prevent_output) {
+    const auto root = test_temp_dir("cpio-materialization-aliases");
+    const std::array<std::array<std::string_view, 2>, 2> names{{
+        {"payload.txt", " payload.txt"},
+        {"folder/a.txt", " folder/b.txt"},
+    }};
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        const auto plain = root / ("pair-" + std::to_string(index) + ".cpio");
+        {
+            std::ofstream stream(plain, std::ios::binary);
+            write_cpio_entry(stream, "070701", names[index][0], kTestCpioRegularMode, 1, "first", 0);
+            write_cpio_entry(stream, "070701", names[index][1], kTestCpioRegularMode, 1, "second", 0);
+            write_cpio_trailer(stream);
+        }
+        const auto gzip = root / ("pair-" + std::to_string(index) + ".cpio.gz");
+        (void)flitzzip::compress_gzip_file(plain, gzip);
+        for (const bool compressed : {false, true}) {
+            const auto& archive = compressed ? gzip : plain;
+            const auto encoding = flitzzip::ArchivePathEncoding::Utf8;
+            const auto inventory = flitzzip::inspect_cpio(archive, compressed, encoding);
+            REQUIRE_EQ(inventory.members.size(), 2U);
+            REQUIRE_EQ(inventory.members[0].path, names[index][0]);
+            REQUIRE_EQ(inventory.members[1].path, names[index][1]);
+            const auto verified =
+                compressed ? flitzzip::verify_cpio_gzip(archive, encoding) : flitzzip::verify_cpio(archive, encoding);
+            REQUIRE_EQ(verified.entries, 2U);
+            REQUIRE_EQ(verified.output_bytes, 11U);
+            const auto prefix = std::string(compressed ? "gzip-" : "plain-") + std::to_string(index);
+            const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+                bool alias = false;
+                try {
+                    flitzzip::extract_with_publication_context(
+                        {.destination = output, .validate_before_publish = staged},
+                        [&](const flitzzip::ExtractionDestination& target) {
+                            if (compressed) {
+                                (void)flitzzip::extract_cpio_gzip_in_context(archive, target, {}, encoding);
+                            } else {
+                                (void)flitzzip::extract_cpio_in_context(archive, target, {}, encoding);
+                            }
+                        });
+                } catch (const flitzzip::SecurityError& error) {
+                    alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                            std::string_view::npos;
+                }
+                REQUIRE_TRUE(alias);
+            };
+            const auto absent = root / (prefix + "-absent");
+            require_refusal(absent, false);
+            REQUIRE_TRUE(!std::filesystem::exists(absent));
+            for (const bool staged : {false, true}) {
+                const auto output = root / (prefix + (staged ? "-staged" : "-direct"));
+                std::filesystem::create_directories(output);
+                const auto sentinel = output / "existing.txt";
+                std::ofstream(sentinel) << "retain";
+                require_refusal(output, staged);
+                REQUIRE_EQ(read_text_file(sentinel), "retain");
+                REQUIRE_EQ(
+                    std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                    1);
+                REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+            }
+        }
+    }
+
+    const auto plain = root / "single.cpio";
+    write_one_entry_cpio(plain, "070701", " leading.txt", kTestCpioRegularMode, 1, "single", 0);
+    const auto gzip = root / "single.cpio.gz";
+    (void)flitzzip::compress_gzip_file(plain, gzip);
+    for (const bool compressed : {false, true}) {
+        const auto output = root / (compressed ? "positive-gzip" : "positive-plain");
+        const auto result = compressed ? flitzzip::extract_cpio_gzip(gzip, output, false)
+                                       : flitzzip::extract_cpio(plain, output, false);
+        REQUIRE_EQ(result.entries, 1U);
+        const auto entry = std::filesystem::directory_iterator(output)->path();
+        REQUIRE_EQ(entry.filename().string(), " leading.txt");
+        REQUIRE_EQ(read_text_file(entry), "single");
+        REQUIRE_EQ(count_regular_files(output), 1U);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify CPIO extraction rejects links and special files instead of creating host filesystem objects.
 // Inputs: A handcrafted CPIO archive with a symbolic-link mode entry.
 // Outputs: Throws `SecurityError` before any target is created.

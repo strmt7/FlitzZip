@@ -670,6 +670,21 @@ void require_cpio_destination(const ExtractionDestination& output) {
     }
 }
 
+// Purpose: Validate the complete selected CPIO names before any member or directory timestamp is published.
+// Inputs: The fully scanned UTF-8 metadata and the caller's validation checkpoint.
+// Outputs: Rejects ambiguous materialization aliases without changing logical member names.
+void validate_cpio_materialization(const CpioScanResult& scanned, const ProgressCheckpoint& checkpoint) {
+    std::vector<ArchiveMaterializationPath> materialization_paths;
+    materialization_paths.reserve(scanned.entries.size());
+    for (const auto& entry : scanned.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        materialization_paths.push_back({.path = entry.path, .encoding = ArchivePathEncoding::Utf8});
+    }
+    invoke_archive_checkpoint(checkpoint);
+    validate_archive_materialization_paths(materialization_paths);
+    invoke_archive_checkpoint(checkpoint);
+}
+
 // Purpose: Validate seekable CPIO and publish the admitted payloads from the same pinned stream.
 // Inputs: `source` is the borrowed container, `output` supplies publication policy, and `encoding` decodes names.
 // `tail_offset` selects an embedded payload. `progress_callback` observes or cancels the restore.
@@ -682,6 +697,7 @@ OperationStats extract_seekable_cpio(const PinnedSourceFile& source, const Extra
     invoke_archive_checkpoint(validation_checkpoint);
     auto input = open_cpio_file(source);
     const auto scanned = scan_seekable_cpio(input, source.size(), tail_offset, encoding, validation_checkpoint);
+    validate_cpio_materialization(scanned, validation_checkpoint);
     auto timestamps =
         collect_archive_directory_timestamps(scanned.entries, output, &CpioEntryMetadata::path, validation_checkpoint);
     create_verified_directories(output.directory);
@@ -884,6 +900,7 @@ OperationStats extract_cpio_gzip_in_context(const std::filesystem::path& archive
     const auto validation_checkpoint = make_archive_validation_checkpoint(observer);
     invoke_archive_checkpoint(validation_checkpoint);
     const auto scanned = scan_cpio_gzip(archive_source.path(), encoding, validation_checkpoint);
+    validate_cpio_materialization(scanned, validation_checkpoint);
     auto timestamps =
         collect_archive_directory_timestamps(scanned.entries, output, &CpioEntryMetadata::path, validation_checkpoint);
     create_verified_directories(output.directory);

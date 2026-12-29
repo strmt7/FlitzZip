@@ -266,8 +266,7 @@ TEST_CASE(arc_materialization_alias_pairs_preserve_verification_and_prevent_outp
     const auto root = test_temp_dir("arc-materialization-aliases");
     const auto archive = root / "pair.arc";
     write_binary_file(
-        archive, make_arc_archive({{.name = "plain.txt", .payload = {'a'}},
-                                   {.name = " plain.txt", .payload = {'b'}}}));
+        archive, make_arc_archive({{.name = "plain.txt", .payload = {'a'}}, {.name = " plain.txt", .payload = {'b'}}}));
     const auto verified = flitzzip::verify_arc(archive);
     REQUIRE_EQ(verified.entries, 2U);
     REQUIRE_EQ(verified.output_bytes, 2U);

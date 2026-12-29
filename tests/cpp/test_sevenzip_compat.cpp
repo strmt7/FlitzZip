@@ -192,6 +192,99 @@ std::filesystem::path make_7z_cancellation_archive(const std::filesystem::path& 
 
 }  // namespace
 
+// Purpose: Preserve logical 7z names and refuse ambiguous selected output before payload publication.
+// Inputs: A Copy-method file with an optional empty-stream file and a separate single significant leading name.
+// Outputs: Inventory and verification retain both names; direct/staged alias restore refuses; single readback succeeds.
+TEST_CASE(sevenzip_materialization_alias_pairs_preserve_inventory_and_prevent_output) {
+    const auto root = test_temp_dir("7z-materialization-aliases");
+    const auto make_fixture = [](std::u16string_view name, std::string_view expected,
+                                 std::optional<std::u16string_view> empty_name) {
+        REQUIRE_TRUE(!name.empty() && name.size() <= 64U);
+        REQUIRE_TRUE(!expected.empty() && expected.size() <= 16U);
+        REQUIRE_TRUE(!empty_name || (!empty_name->empty() && empty_name->size() <= 64U));
+        const std::span<const unsigned char> payload(reinterpret_cast<const unsigned char*>(expected.data()),
+                                                     expected.size());
+        // One packed Copy folder, one nonempty stream, optional second empty file.
+        std::vector<unsigned char> header{1, 4, 6, 0, 1, 9, 0xFF};
+        append_le64(header, payload.size());
+        header.insert(header.end(), {0, 7, 11, 1, 0, 1, 1, 0, 12, 0xFF});
+        append_le64(header, payload.size());
+        header.insert(header.end(), {10, 1});
+        append_le32(header, sevenzip_crc32(payload));
+        header.insert(header.end(), {0, 0, 5, static_cast<unsigned char>(empty_name ? 2 : 1)});
+        if (empty_name) {
+            // EmptyStream selects file index one; EmptyFile marks that one selected stream as a file.
+            header.insert(header.end(), {14, 1, 0x40, 15, 1, 0x80});
+        }
+        header.insert(header.end(), {17, 0xFF});
+        const auto units = name.size() + 1U + (empty_name ? empty_name->size() + 1U : 0U);
+        append_le64(header, 1U + static_cast<std::uint64_t>(units) * 2U);
+        header.push_back(0);
+        const auto append_name = [&](std::u16string_view value) {
+            for (const auto unit : value) {
+                header.push_back(static_cast<unsigned char>(unit & 255U));
+                header.push_back(static_cast<unsigned char>(unit >> 8U));
+            }
+            header.insert(header.end(), {0, 0});
+        };
+        append_name(name);
+        if (empty_name) {
+            append_name(*empty_name);
+        }
+        header.insert(header.end(), {0, 0});
+        return make_unencoded_7z(header, payload);
+    };
+    const auto archive = root / "pair.7z";
+    write_7z_fixture(archive, make_fixture(u"plain.txt", "a", std::u16string_view(u" plain.txt")));
+    const auto inventory = flitzzip::inspect_7z(archive);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "plain.txt");
+    REQUIRE_EQ(inventory.members[1].path, " plain.txt");
+    const auto verified = flitzzip::verify_7z(archive);
+    REQUIRE_EQ(verified.entries, 2U);
+    REQUIRE_EQ(verified.output_bytes, 1U);
+    const auto extract = [&](const flitzzip::ExtractionDestination& target) {
+        (void)flitzzip::extract_7z_in_context(archive, target, {});
+    };
+    const auto absent = root / "absent";
+    const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+        bool alias = false;
+        try {
+            flitzzip::ExtractionPublicationOptions options{};
+            options.destination = output;
+            options.validate_before_publish = staged;
+            flitzzip::extract_with_publication_context(options, extract);
+        } catch (const flitzzip::SecurityError& error) {
+            const auto message = std::string_view(error.what());
+            alias = message.find("ambiguous Windows leading-space aliases") != std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+    };
+    require_refusal(absent, false);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        std::filesystem::create_directories(output);
+        const auto sentinel = output / "existing.txt";
+        std::ofstream(sentinel) << "retain";
+        require_refusal(output, staged);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+        const std::filesystem::directory_iterator end;
+        const auto entries = std::distance(std::filesystem::directory_iterator(output), end);
+        REQUIRE_EQ(entries, 1);
+        REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+    }
+    const auto single = root / "single.7z";
+    write_7z_fixture(single, make_fixture(u" leading.txt", "b", std::nullopt));
+    const auto positive = root / "positive";
+    REQUIRE_EQ(flitzzip::extract_7z(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " leading.txt");
+    REQUIRE_EQ(read_text_file(entry), "b");
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+}
+
 TEST_CASE(sevenzip_cancellation_fixture_has_valid_stored_payload) {
     flitzzip_test::with_stream_cancellation_fixture("7z-cancel-valid", make_7z_cancellation_archive,
                                                     [](const auto& archive, const auto& output, const auto& expected) {

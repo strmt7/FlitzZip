@@ -550,6 +550,80 @@ void require_rpm_rejected_without_publication(const std::filesystem::path& archi
 }
 }  // namespace
 
+// Purpose: Require an uncompressed RPM CPIO tail to apply the selected-output alias preflight without changing names.
+// Inputs: Independently framed regular members, a stored RPM wrapper, and a single significant leading-space member.
+// Outputs: Logical inspection/verification retain both names; restoration refuses before touching caller output.
+TEST_CASE(rpm_stored_cpio_materialization_aliases_preserve_inventory_and_prevent_output) {
+    const auto root = test_temp_dir("rpm-stored-materialization-aliases");
+    const auto first = root / "first.cpio";
+    const auto second = root / "second.cpio";
+    write_rpm_name_payload(first, "payload.txt", "first");
+    write_rpm_name_payload(second, " payload.txt", "second");
+    auto payload = read_binary_file(first);
+    const auto following = read_binary_file(second);
+    // New ASCII trailer occupies a 110-byte header plus 11 name bytes and three alignment bytes.
+    constexpr std::size_t trailer = 124U;
+    REQUIRE_TRUE(payload.size() > trailer && following.size() > trailer);
+    {
+        const auto first_trailer = std::span<const unsigned char>(payload).last(trailer);
+        const auto second_trailer = std::span<const unsigned char>(following).last(trailer);
+        REQUIRE_TRUE(std::equal(first_trailer.begin(), first_trailer.end(), second_trailer.begin()));
+    }
+    payload.resize(payload.size() - trailer);
+    payload.insert(payload.end(), following.begin(), following.end());
+    const auto cpio = root / "pair.cpio";
+    write_rpm_bytes(cpio, payload);
+    const auto archive = root / "pair.rpm";
+    write_rpm_fixture(archive, cpio, "none");
+    REQUIRE_EQ(flitzzip::scan_rpm_payload(archive).compression, flitzzip::RpmPayloadCompression::None);
+    const auto encoding = flitzzip::ArchivePathEncoding::Utf8;
+    const auto inventory = flitzzip::inspect_rpm(archive, encoding);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "payload.txt");
+    REQUIRE_EQ(inventory.members[1].path, " payload.txt");
+    const auto verified = flitzzip::verify_rpm(archive, encoding);
+    REQUIRE_EQ(verified.entries, 2U);
+    REQUIRE_EQ(verified.output_bytes, 11U);
+    const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+        bool alias = false;
+        try {
+            flitzzip::extract_with_publication_context(
+                {.destination = output, .validate_before_publish = staged},
+                [&](const flitzzip::ExtractionDestination& target) {
+                    (void)flitzzip::extract_rpm_in_context(archive, target, {}, encoding);
+                });
+        } catch (const flitzzip::SecurityError& error) {
+            alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
+                    std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+    };
+    const auto absent = root / "absent";
+    require_refusal(absent, false);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        std::filesystem::create_directories(output);
+        const auto sentinel = output / "existing.txt";
+        std::ofstream(sentinel) << "retain";
+        require_refusal(output, staged);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+    }
+    const auto single = root / "single.rpm";
+    write_rpm_fixture(single, second, "none");
+    const auto positive = root / "positive";
+    REQUIRE_EQ(flitzzip::extract_rpm(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " payload.txt");
+    REQUIRE_EQ(read_text_file(entry), "second");
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(positive), std::filesystem::directory_iterator{}),
+               1);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Exercise every supported compressed RPM payload with independently encoded content.
 // Inputs: Small literal streams, explicit compressor names, aliases and absent compressor values.
 // Outputs: Exact metadata, one byte-exact file and no retained temporary files for every decoder.

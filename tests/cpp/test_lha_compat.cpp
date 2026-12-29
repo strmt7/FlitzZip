@@ -644,6 +644,64 @@ TEST_CASE(lha_extraction_rejects_native_read_failure_before_publication) {
     }
 }
 
+// Purpose: Preserve logical LHA verification and refuse ambiguous selected output before any member publication.
+// Inputs: Two independently framed stored members and a separate single significant leading-space member.
+// Outputs: Verification succeeds; direct/staged alias restore refuses; the single name and bytes remain intact.
+TEST_CASE(lha_materialization_alias_pairs_preserve_verification_and_prevent_output) {
+    const auto root = test_temp_dir("lha-materialization-aliases");
+    const auto archive = root / "pair.lha";
+    auto bytes = read_failure_lha_member("plain.txt", "a");
+    const auto second = read_failure_lha_member(" plain.txt", "b");
+    bytes.insert(bytes.end(), second.begin(), second.end());
+    bytes.push_back(0);
+    write_lha_fixture(archive, bytes);
+    const auto verified = flitzzip::verify_lha(archive);
+    REQUIRE_EQ(verified.entries, 2U);
+    REQUIRE_EQ(verified.output_bytes, 2U);
+    const auto extract = [&](const flitzzip::ExtractionDestination& target) {
+        (void)flitzzip::extract_lha_in_context(archive, target, {});
+    };
+    const auto absent = root / "absent";
+    const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
+        bool alias = false;
+        try {
+            flitzzip::ExtractionPublicationOptions options{};
+            options.destination = output;
+            options.validate_before_publish = staged;
+            flitzzip::extract_with_publication_context(options, extract);
+        } catch (const flitzzip::SecurityError& error) {
+            const auto message = std::string_view(error.what());
+            alias = message.find("ambiguous Windows leading-space aliases") != std::string_view::npos;
+        }
+        REQUIRE_TRUE(alias);
+    };
+    require_refusal(absent, false);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        std::filesystem::create_directories(output);
+        const auto sentinel = output / "existing.txt";
+        std::ofstream(sentinel) << "retain";
+        require_refusal(output, staged);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+        const std::filesystem::directory_iterator end;
+        const auto entries = std::distance(std::filesystem::directory_iterator(output), end);
+        REQUIRE_EQ(entries, 1);
+        REQUIRE_EQ(std::filesystem::directory_iterator(output)->path(), sentinel);
+    }
+    const auto single = root / "single.lha";
+    auto single_bytes = read_failure_lha_member(" leading.txt", "b");
+    single_bytes.push_back(0);
+    write_lha_fixture(single, single_bytes);
+    const auto positive = root / "positive";
+    REQUIRE_EQ(flitzzip::extract_lha(single, positive, false).entries, 1U);
+    const auto entry = std::filesystem::directory_iterator(positive)->path();
+    REQUIRE_EQ(entry.filename().string(), " leading.txt");
+    REQUIRE_EQ(read_text_file(entry), "b");
+    REQUIRE_EQ(count_regular_files(positive), 1U);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Qualify LHA name/path bounds before CRC work or destination publication with independently framed names.
 // Inputs: Valid control, then component/total/directory boundaries with deliberately corrupt payload CRC.
 // Outputs: In-bound names reach CRC rejection; excessive names fail earlier, and neither overwrite policy changes
