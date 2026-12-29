@@ -2390,3 +2390,25 @@ These separate development controls make no ownership claim over upstream
 compression algorithms or factual archive-format rules and establish no scanner
 disposition, complete native qualification, timeout resolution, package,
 signing, Store, commercial release or fee-free deployment entitlement.
+
+### Original Semgrep private registry baseline-aware continuation
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the narrow baseline-aware continuation of
+`.github/workflows/flitz-semgrep-private-registry-freeze-metadata.yml`
+is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that he holds the applicable rights. Earlier source lineage, attribution,
+independently applicable grants and third-party notices and terms remain
+unchanged. Where AGPL applies to a covered modified or combined work, that
+work as a whole, including these changes, remains governed by the applicable
+AGPL terms; this designation imposes no fee or restriction on exercise of
+those rights and establishes no separate proprietary shipping entitlement.
+
+The dormant source retains a closed diagnostic-only stop when the exact
+existing baseline fails and preserves the previously bounded anonymous
+metadata-only route when it matches. Source enrollment does not authorize
+network activation, supplier execution, persistence or redistribution of
+rule bodies, acquisition of credentials, scanning, a dependency change,
+commercial release, Store approval, legal title or fee-free deployment.
+Independent publisher, tool, registry, rule and service terms remain
+applicable; no upstream rights or separate service license is granted.
