@@ -1987,3 +1987,15 @@ significant logical names or changing WIM inspection, verification, supported fo
 It does not incorporate or re-designate any supplier code, assert title or commercial distribution rights,
 qualify native WIM restoration, dismiss findings, or authorize Store packaging, signing, installation,
 submission or release.
+
+### Original hosted clean archive graph stock metadata observation
+
+Only newly authored copyrightable original expression owned by Efstratios Mitridis in the separately dormant
+workflow `.github/workflows/clean-archive-graph-stock-metadata.yml`, including its embedded fixed first-party
+metadata reader and source transport, is designated under the existing Flitz Noncommercial Source License 1.0,
+solely to the extent he holds the applicable rights. The carrier is scoped to an independently admitted fixed
+host image and named/held metadata of fixed stock tool roles and literal links. It introduces no stock
+executable content or supplier distribution, no tool execution, configure, build, CTest, product feature or
+default change, no effective-access, loader or native custody claim, no title or commercial tool entitlement,
+and no Store packaging, signing, installation, submission or release authority. All prior grants, upstream
+notices and existing archive behavior remain intact.
