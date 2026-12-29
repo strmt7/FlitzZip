@@ -619,6 +619,29 @@ TEST_CASE(memory_benchmark_source_offsets_and_tails) {
     }
     REQUIRE_TRUE(validation_rejected(std::span(full).first(2U), total - 1U, total, "Mixed"));
     REQUIRE_TRUE(validation_rejected({}, total + 1U, total, "Mixed"));
+
+    // Exercise exact serial mismatch offsets across the bounded scratch boundary and above 32 bits.
+    constexpr std::uint64_t virtual_start = (std::uint64_t{1} << 32U) + 17U;
+    constexpr auto reference_bytes = flitzzip::cli::kMemoryBenchmarkReferenceBytes;
+    constexpr auto virtual_total = virtual_start + reference_bytes + 1U;
+    std::vector<std::byte> boundary(reference_bytes + 1U);
+    flitzzip::cli::fill_memory_benchmark_chunk(boundary, virtual_start, virtual_total, "Compressible");
+    for (const auto relative : {std::size_t{0U}, reference_bytes - 1U, reference_bytes}) {
+        boundary[relative] ^= std::byte{1};
+        bool caught = false;
+        try {
+            flitzzip::cli::validate_memory_benchmark_bytes(boundary, virtual_start, virtual_total, "Compressible",
+                                                           scratch);
+        } catch (const flitzzip::ArchiveError& error) {
+            caught = true;
+            const auto expected = "memory benchmark byte validation mismatch at virtual offset " +
+                                  std::to_string(virtual_start + relative);
+            REQUIRE_EQ(std::string(error.what()), expected);
+        }
+        REQUIRE_TRUE(caught);
+        boundary[relative] ^= std::byte{1};
+    }
+    flitzzip::cli::validate_memory_benchmark_bytes(boundary, virtual_start, virtual_total, "Compressible", scratch);
 }
 
 // Purpose: Prove source equality cannot be satisfied by a second CRC-only check.

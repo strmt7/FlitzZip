@@ -224,8 +224,10 @@ void validate_memory_benchmark_bytes(std::span<const std::byte> decoded, std::ui
         const auto actual = decoded.subspan(offset, count);
         const auto mismatch = std::mismatch(actual.begin(), actual.end(), reference.begin());
         if (mismatch.first != actual.end()) {
+            // The mismatch iterator is within actual; the admitted range bounds the absolute offset.
+            const auto relative = static_cast<std::uint64_t>(mismatch.first - actual.begin());
             throw ArchiveError("memory benchmark byte validation mismatch at virtual offset " +
-                               std::to_string(global_offset + offset + (mismatch.first - actual.begin())));
+                               std::to_string(global_offset + offset + relative));
         }
         offset += count;
     }
