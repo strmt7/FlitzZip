@@ -130,8 +130,8 @@ jobs:
               need("FLITZ_ALERT_COUNT_TOKEN" not in os.environ)
               actor = read_role(root, "tools/ci/flitz_code_alert_counts.py", 18773,
                                 "9927b0d59adaa8ec6c836406e97e2600b250a0535b57d3d93b34a19178cf49fb")
-              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 20551,
-                                "8a4121ed82d9c9e42dd21541ce40b96ff11ab6a27f5a9b3185ad97b5ef06c0af")
+              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 20586,
+                                "c9d3431a8345e842fa772a2f69886117d9e4ff0e464cf03932e665387158686e")
               workflow_name = ".github/workflows/flitz-code-alert-counts.yml"
               workflow_size = (root / workflow_name).lstat().st_size
               need(0 < workflow_size <= 65536)
@@ -148,7 +148,7 @@ jobs:
               actor_tree = ast.parse(actor)
               test_tree = ast.parse(tests)
               need(sum(1 for _ in ast.walk(actor_tree)) == 3694)
-              need(sum(1 for _ in ast.walk(test_tree)) == 3715)
+              need(sum(1 for _ in ast.walk(test_tree)) == 3724)
               body = [node for node in actor_tree.body if type(node) not in (ast.Import, ast.ImportFrom, ast.If)]
               test_body = [node for node in test_tree.body if type(node) is ast.FunctionDef]
               need(len(test_body) == 1 and test_body[0].name == "verify")

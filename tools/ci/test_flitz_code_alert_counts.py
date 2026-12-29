@@ -60,11 +60,11 @@ def verify(actor, json, urllib):
         for key in ("FLITZ_ALERT_COUNT_BEFORE", "FLITZ_ALERT_COUNT_REQUIRED_PARENT",
                     "FLITZ_ALERT_COUNT_AFTER", "GITHUB_SHA", "GITHUB_WORKFLOW_SHA"):
             for value in ("a" * other_width, "0" * width, "A" * width, "g" * width):
-                refused(lambda key=key, value=value: actor["job_authority"]({**env, key: value}), "AUTHORITY")
+                refused(lambda key=key, value=value, env=env: actor["job_authority"]({**env, key: value}), "AUTHORITY")
                 rejected += 1
             invalid = dict(env)
             del invalid[key]
-            refused(lambda: actor["job_authority"](invalid), "AUTHORITY")
+            refused(lambda invalid=invalid: actor["job_authority"](invalid), "AUTHORITY")
             rejected += 1
     for key, value in (("GITHUB_REPOSITORY", "other/project"), ("GITHUB_REPOSITORY_OWNER", "other"),
                       ("GITHUB_REF", "refs/pull/1/merge"), ("GITHUB_REF_TYPE", "tag"),
@@ -357,7 +357,7 @@ def verify(actor, json, urllib):
     for status, reason in ((401, "HTTP_AUTH"), (403, "HTTP_FORBIDDEN"), (404, "HTTP_NOT_FOUND"), (429, "HTTP_RATE"),
                           (503, "HTTP_UNAVAILABLE"), (302, "HTTP_REDIRECT"), (418, "HTTP_OTHER")):
         resp = Response(status, [("Location", "https://not-followed.invalid")], b"never read error detail")
-        refused(lambda: actual(resp), reason)
+        refused(lambda resp=resp: actual(resp), reason)
         assert resp.reads == 0
         rejected += 1
     for headers, reason in (

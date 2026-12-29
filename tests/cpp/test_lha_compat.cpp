@@ -1442,119 +1442,51 @@ constexpr std::array<LhNewGeometryMethod, 6> kLhNewGeometryMethods{{
 // These controls do not depend on upstream malformed-input fixtures.
 constexpr std::array<LhNewGeometryFixture, 19> kLhNewGeometryFixtures{{
     // tempQueue
-    {{{
-         "0001192400104000",
-         "0001192400104000",
-         "0001192400104000"
-     }}, 1U, ""},
+    {{{"0001192400104000", "0001192400104000", "0001192400104000"}}, 1U, ""},
     // tempCapacity
-    {{{
-         "00010d00104000",
-         "00010d00104000",
-         "00010d00104000"
-     }}, 1U, ""},
+    {{{"00010d00104000", "00010d00104000", "00010d00104000"}}, 1U, ""},
     // tempNarrowing
-    {{{
-         "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000",
-         "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000",
-         "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000"
-     }}, 1U, ""},
+    {{{"00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000",
+       "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000",
+       "00010fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80041000"}},
+     1U,
+     ""},
     // codeQueue
-    {{{
-         "000100c06000",
-         "000100c06000",
-         "000100c06000"
-     }}, 1U, ""},
+    {{{"000100c06000", "000100c06000", "000100c06000"}}, 1U, ""},
     // codeCapacity
-    {{{
-         "000102c0200000",
-         "000102c0200000",
-         "000102c0200000"
-     }}, 1U, ""},
+    {{{"000102c0200000", "000102c0200000", "000102c0200000"}}, 1U, ""},
     // offsetQueue
-    {{{
-         "000100c010032480",
-         "000100c010019240",
-         "000100c01000c920"
-     }}, 3U, ""},
+    {{{"000100c010032480", "000100c010019240", "000100c01000c920"}}, 3U, ""},
     // offsetCapacity
-    {{{
-         "000100c0100180",
-         "000100c01000d0",
-         "000100c010007000"
-     }}, 3U, ""},
+    {{{"000100c0100180", "000100c01000d0", "000100c010007000"}}, 3U, ""},
     // offsetNarrowing
-    {{{
-         "000100c01001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0",
-         "000100c01000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8",
-         "000100c010007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc"
-     }}, 3U, ""},
+    {{{"000100c01001fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff0",
+       "000100c01000fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8",
+       "000100c010007ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc"}},
+     3U,
+     ""},
     // laterBlock
-    {{{
-         "000100c004100000119240010800",
-         "000100c00410000004649000420000",
-         "000100c00410000001192400108000"
-     }}, 2U, "41"},
+    {{{"000100c004100000119240010800", "000100c00410000004649000420000", "000100c00410000001192400108000"}}, 2U, "41"},
     // single
-    {{{
-         "000100c0041000",
-         "000100c0041000",
-         "000100c0041000"
-     }}, 1U, "41"},
+    {{{"000100c0041000", "000100c0041000", "000100c0041000"}}, 1U, "41"},
     // tempIncomplete
-    {{{
-         "00010c00104000",
-         "00010c00104000",
-         "00010c00104000"
-     }}, 1U, "41"},
+    {{{"00010c00104000", "00010c00104000", "00010c00104000"}}, 1U, "41"},
     // tempComplete
-    {{{
-         "00011120020800",
-         "00011120020800",
-         "0001112002080000"
-     }}, 1U, "41"},
+    {{{"00011120020800", "00011120020800", "0001112002080000"}}, 1U, "41"},
     // tempExtended
-    {{{
-         "0001394c9770008200",
-         "0001394c977000820000",
-         "0001394c977000820000"
-     }}, 1U, "41"},
+    {{{"0001394c9770008200", "0001394c977000820000", "0001394c977000820000"}}, 1U, "41"},
     // codeComplete
-    {{{
-         "000100c04010",
-         "000100c04004",
-         "000100c04001"
-     }}, 1U, "01"},
+    {{{"000100c04010", "000100c04004", "000100c04001"}}, 1U, "01"},
     // codeIncomplete
-    {{{
-         "00010280200000",
-         "00010280200000",
-         "00010280200000"
-     }}, 1U, "00"},
+    {{{"00010280200000", "00010280200000", "00010280200000"}}, 1U, "00"},
     // offsetComplete
-    {{{
-         "000100c0100224",
-         "000100c0100112",
-         "000100c010008900"
-     }}, 3U, "202020"},
+    {{{"000100c0100224", "000100c0100112", "000100c010008900"}}, 3U, "202020"},
     // offsetIncomplete
-    {{{
-         "000100c0100160",
-         "000100c01000c0",
-         "000100c010006800"
-     }}, 3U, "202020"},
+    {{{"000100c0100160", "000100c01000c0", "000100c010006800"}}, 3U, "202020"},
     // offsetExtended
-    {{{
-         "000100c0100729cbb8",
-         "000100c0100394e5dc",
-         "000100c01001ca72ee00"
-     }}, 3U, "202020"},
+    {{{"000100c0100729cbb8", "000100c0100394e5dc", "000100c01001ca72ee00"}}, 3U, "202020"},
     // unused
-    {{{
-         "00010800400400",
-         "00010800400200",
-         "00010800400100"
-     }}, 3U, "202020"},
+    {{{"00010800400400", "00010800400200", "00010800400100"}}, 3U, "202020"},
 }};
 
 unsigned char lh_new_fixture_nibble(char digit) {
@@ -1576,8 +1508,8 @@ std::vector<unsigned char> lh_new_fixture_bytes(std::string_view hex) {
 // Purpose: Exercise the public decoder using a bounded invented LH-new stream.
 // Inputs: The selected method, complete or truncated fields, and a tiny declared output.
 // Outputs: Exact decoded bytes with sticky terminal behavior and no additional input callback.
-std::vector<unsigned char> read_lh_new_fixture(const LhNewGeometryMethod& method,
-                                              const LhNewGeometryFixture& fixture, std::size_t chunk) {
+std::vector<unsigned char> read_lh_new_fixture(const LhNewGeometryMethod& method, const LhNewGeometryFixture& fixture,
+                                               std::size_t chunk) {
     REQUIRE_TRUE(fixture.declared_size <= 3U);
     REQUIRE_TRUE(chunk > 0U);
     const auto bytes = lh_new_fixture_bytes(fixture.hex_by_offset_width.at(method.width_index));
