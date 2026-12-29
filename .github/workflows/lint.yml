@@ -88,14 +88,14 @@ jobs:
             }
             tools/lint.ps1 -CppMode Changed -BaseRef "$baseRef" -HeadRef "$env:FLITZZIP_HEAD_SHA"
           }
-      - name: Observe one exact current clang-format replacement (read only)
+      - name: Observe exact current clang-format replacements for three 7z roles (read only)
         if: >-
           always() &&
           steps.install_python_linters.outcome == 'success' &&
           github.repository == 'strmt7/FlitzZip' &&
           github.event_name == 'push' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '757b25478ee0505b0e0211ec04130c6705c6f6fa' &&
+          github.event.before == '4935a29b7c732ac9d5f0e1ae17390d09afd092cf' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -110,7 +110,7 @@ jobs:
           github.event.created == false
         shell: pwsh
         env:
-          FLITZ_FORMAT_DIAG_PARENT: '757b25478ee0505b0e0211ec04130c6705c6f6fa'
+          FLITZ_FORMAT_DIAG_PARENT: '4935a29b7c732ac9d5f0e1ae17390d09afd092cf'
           FLITZ_FORMAT_DIAG_BEFORE: ${{ github.event.before }}
           FLITZ_FORMAT_DIAG_AFTER: ${{ github.event.after }}
         run: |
@@ -225,43 +225,78 @@ jobs:
               [Array]::Copy($streams[0].buffer,0,$out,0,$out.Length)
               return @{Body=$out}
           }
-          function Decode-Replacement([byte[]]$raw,[int]$offset,[byte[]]$source){
-              Need ($raw.Length-ge1 -and $raw.Length-le16384) 'XML_EXTENT'
+          function Decode-Replacements([byte[]]$raw,[int]$lower,[int]$upper,[byte[]]$source){
+              Need ($raw.Length-ge1 -and $raw.Length-le32768) 'XML_EXTENT'
               foreach($b in $raw){Need ($b-eq9 -or $b-eq10 -or $b-eq13 -or ($b-ge32 -and $b-le126)) 'XML_ASCII'}
+              Need ($lower-ge0 -and $upper-ge$lower -and $upper-le$source.Length) 'XML_REGION'
               $text=[Text.Encoding]::ASCII.GetString($raw)
-              # Exact clang-format 23.1.5 emitter shape, no generic XML resolver or untrusted entity parsing.
-              $m=[regex]::Match($text,"\A<\?xml version='1\.0'\?>\r?\n<replacements xml:space='preserve' incomplete_format='false'>\r?\n<replacement offset='(0|[1-9][0-9]{0,5})' length='(0|[1-9][0-9]{0,2})'>((?:[ \t]|&#10;|&#13;){0,128})</replacement>\r?\n</replacements>\r?\n\z",
+              $prefix=[regex]::Match($text,"\A<\?xml version='1\.0'\?>\r?\n<replacements xml:space='preserve' incomplete_format='false'>\r?\n",
                   [Text.RegularExpressions.RegexOptions]::CultureInvariant)
-              Need $m.Success 'XML_SHAPE'
-              $start=[int]$m.Groups[1].Value;$length=[int]$m.Groups[2].Value
-              Need ($start-eq$offset -and $length-le1 -and $start-ge0 -and $start-le($source.Length-$length)) 'XML_REGION'
-              Need ($source[$start]-eq32) 'XML_REGION'
-              $value=$m.Groups[3].Value.Replace('&#10;',[string][char]10).Replace('&#13;',[string][char]13)
-              $bytes=[Text.Encoding]::ASCII.GetBytes($value)
-              Need ($bytes.Length-le128 -and ($length-ne$bytes.Length -or $length-eq0 -or $bytes[0]-ne32) -and
-                    ($length-ne0 -or $bytes.Length-ne0)) 'XML_NO_CHANGE'
-              foreach($b in $bytes){Need ($b -in @(9,10,13,32)) 'XML_WHITESPACE'}
-              return @{Offset=$start;Length=$length;Bytes=$bytes}
+              $suffix=[regex]::Match($text,"</replacements>\r?\n\z",
+                  [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+              Need ($prefix.Success -and $suffix.Success -and $prefix.Length-lt$suffix.Index) 'XML_SHAPE'
+              $pattern=[regex]::new("\G<replacement offset='(0|[1-9][0-9]{0,5})' length='(0|[1-9][0-9]{0,2})'>((?:[ \t]|&#9;|&#10;|&#13;){0,128})</replacement>\r?\n",
+                  [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+              $rows=[Collections.Generic.List[object]]::new()
+              $pos=$prefix.Length;$prev=-1;$past=0;$budget=0;$delta=0
+              while($pos-lt$suffix.Index){
+                  Need ($rows.Count-lt64) 'XML_EXTENT'
+                  $m=$pattern.Match($text,$pos)
+                  Need ($m.Success -and $m.Index-eq$pos -and $m.Length-gt0 -and
+                        $m.Length-le($suffix.Index-$pos)) 'XML_SHAPE'
+                  $start=[int]$m.Groups[1].Value;$length=[int]$m.Groups[2].Value
+                  Need ($length-le128 -and $start-ge$lower -and $start-le($upper-$length) -and
+                        $start-gt$prev -and $start-ge$past) 'XML_REGION'
+                  for($i=0;$i-lt$length;$i++){Need ($source[$start+$i] -in @(9,10,13,32)) 'XML_WHITESPACE'}
+                  $value=$m.Groups[3].Value.Replace('&#9;',[string][char]9).Replace('&#10;',[string][char]10).Replace('&#13;',[string][char]13)
+                  $bytes=[Text.Encoding]::ASCII.GetBytes($value)
+                  Need ($bytes.Length-le128) 'XML_EXTENT'
+                  foreach($b in $bytes){Need ($b -in @(9,10,13,32)) 'XML_WHITESPACE'}
+                  $different=$length-ne$bytes.Length
+                  if(!$different){
+                      for($i=0;$i-lt$length;$i++){if($source[$start+$i]-ne$bytes[$i]){$different=$true;break}}
+                  }
+                  Need $different 'XML_NO_CHANGE'
+                  $budget+=$length+$bytes.Length
+                  Need ($budget-le4096) 'XML_EXTENT'
+                  $delta+=$bytes.Length-$length
+                  $rows.Add(@{Offset=$start;Length=$length;Bytes=$bytes})
+                  $prev=$start;$past=$start+$length;$pos+=$m.Length
+              }
+              Need ($pos-eq$suffix.Index -and $rows.Count-ge1) 'XML_SHAPE'
+              $out=[byte[]]::new($source.Length+$delta)
+              $read=0;$write=0
+              foreach($patch in $rows){
+                  $n=$patch.Offset-$read
+                  [Array]::Copy($source,$read,$out,$write,$n);$write+=$n
+                  [Array]::Copy($patch.Bytes,0,$out,$write,$patch.Bytes.Length);$write+=$patch.Bytes.Length
+                  $read=$patch.Offset+$patch.Length
+              }
+              [Array]::Copy($source,$read,$out,$write,$source.Length-$read)
+              return @{Rows=$rows.ToArray();Body=$out}
           }
           function Test-ReplacementPure {
-              $source=[byte[]]@(65,66,67,32,68)
+              $source=[byte[]]@(65,32,66,32,67)
               $prefix="<?xml version='1.0'?>"+[char]10+"<replacements xml:space='preserve' incomplete_format='false'>"+[char]10
-              $suffix=[string][char]10+'</replacements>'+[char]10
-              $one="<replacement offset='3' length='1'>&#10;    </replacement>"
-              $good=Decode-Replacement ([Text.Encoding]::ASCII.GetBytes($prefix+$one+$suffix)) 3 $source
-              Need ($good.Offset-eq3 -and $good.Length-eq1 -and
-                    (Eq ([Convert]::ToHexString($good.Bytes)) '0A20202020')) 'PURE_KAT'
+              $suffix='</replacements>'+[char]10
+              $first="<replacement offset='1' length='1'>&#10;  </replacement>"+[char]10
+              $second="<replacement offset='3' length='1'>&#9;</replacement>"+[char]10
+              $good=Decode-Replacements ([Text.Encoding]::ASCII.GetBytes($prefix+$first+$second+$suffix)) 0 5 $source
+              Need ($good.Rows.Count-eq2 -and $good.Rows[0].Offset-eq1 -and $good.Rows[1].Offset-eq3 -and
+                    (Eq ([Convert]::ToHexString($good.Body)) '410A2020420943')) 'PURE_KAT'
               $rows=@(
-                  @{Text=($prefix.Replace("incomplete_format='false'","incomplete_format='true'")+$one+$suffix);Reason='XML_SHAPE'},
-                  @{Text=($prefix+$one+[char]10+$one+$suffix);Reason='XML_SHAPE'},
-                  @{Text=($prefix+$one.Replace("offset='3'","offset='2'")+$suffix);Reason='XML_REGION'},
-                  @{Text=($prefix+$one.Replace("length='1'","length='2'")+$suffix);Reason='XML_REGION'},
-                  @{Text=($prefix+$one.Replace('&#10;    ','&lt;')+$suffix);Reason='XML_SHAPE'},
-                  @{Text=($prefix+$one.Replace('&#10;    ',' ')+$suffix);Reason='XML_NO_CHANGE'}
+                  @{Text=($prefix.Replace("incomplete_format='false'","incomplete_format='true'")+$first+$second+$suffix);Reason='XML_SHAPE'},
+                  @{Text=($prefix+$first+$first+$suffix);Reason='XML_REGION'},
+                  @{Text=($prefix+$second+$first+$suffix);Reason='XML_REGION'},
+                  @{Text=($prefix+$first.Replace("offset='1'","offset='5'")+$suffix);Reason='XML_REGION'},
+                  @{Text=($prefix+$first.Replace("offset='1'","offset='2'")+$suffix);Reason='XML_WHITESPACE'},
+                  @{Text=($prefix+$first.Replace('&#10;  ','&lt;')+$suffix);Reason='XML_SHAPE'},
+                  @{Text=($prefix+$first.Replace('&#10;  ',' ')+$suffix);Reason='XML_NO_CHANGE'},
+                  @{Text=($prefix+$first.Replace("length='1'","length='0'").Replace('&#10;  ','')+$suffix);Reason='XML_NO_CHANGE'}
               )
               foreach($row in $rows){
                   $reason=''
-                  try{$null=Decode-Replacement ([Text.Encoding]::ASCII.GetBytes($row.Text)) 3 $source}
+                  try{$null=Decode-Replacements ([Text.Encoding]::ASCII.GetBytes($row.Text)) 0 5 $source}
                   catch{$reason=$_.Exception.Message}
                   Need (Eq $reason $row.Reason) 'PURE_KAT'
               }
@@ -286,25 +321,31 @@ jobs:
                     [Environment]::Is64BitProcess -and [BitConverter]::IsLittleEndian) 'HOST'
               $script:phase='PURE';Test-ReplacementPure
               $script:phase='PROVENANCE'
-              Need (!(Test-Path -LiteralPath ($root+'\.venv-lint')) -and
-                    !(Test-Path -LiteralPath ($root+'\tests\.clang-format')) -and
-                    !(Test-Path -LiteralPath ($root+'\tests\cpp\.clang-format')) -and
-                    !(Test-Path -LiteralPath ($root+'\tests\_clang-format')) -and
-                    !(Test-Path -LiteralPath ($root+'\tests\cpp\_clang-format')) -and
-                    !(Test-Path -LiteralPath ($root+'\_clang-format')) -and
-                    !(Test-Path -LiteralPath ($root+'\.clang-format-ignore')) -and
-                    !(Test-Path -LiteralPath ($root+'\tests\.clang-format-ignore')) -and
-                    !(Test-Path -LiteralPath ($root+'\tests\cpp\.clang-format-ignore'))) 'TOOL_OVERRIDE'
+              Need (!(Test-Path -LiteralPath ($root+'\.venv-lint'))) 'TOOL_OVERRIDE'
+              foreach($directory in @('','\src','\src\sevenzip','\tests','\tests\cpp')){
+                  foreach($leaf in @('.clang-format','_clang-format','.clang-format-ignore')){
+                      if($directory-eq'' -and $leaf-eq'.clang-format'){continue}
+                      Need (!(Test-Path -LiteralPath ($root+$directory+'\'+$leaf))) 'TOOL_OVERRIDE'
+                  }
+              }
               $tool=$python+'\Scripts\clang-format.exe'
               $resolved=Get-Command clang-format
               Need ($resolved -is [Management.Automation.ApplicationInfo] -and [String]::Equals($resolved.Source,$tool,[StringComparison]::OrdinalIgnoreCase)) 'TOOL_PATH'
               $script:phase='SOURCE'
-              $test=Hold-Source ($root+'\tests\cpp\test_zip_verification.cpp') 53093 @(
-                  '2f28665d3da0a334370d91713b89f27d642e0354a481a79aef3ab3978f5aff23',
-                  '85be8bcceb78396f9db8ded81bb29545aef2be9cf39c5bad353c6b329ce9c4ef')
+              $sources=@(
+                  @{Role=1;Path='src/sevenzip/sevenzip_adapter.cpp';Body=(Hold-Source ($root+'\src\sevenzip\sevenzip_adapter.cpp') 36517 @(
+                      'f4859a27b794d79abc4a3fc207771a3bbd3234a6e8dec8a3ecfbcaa98631dc48','60780541a5741913f8fd2fa3e723edf95acd95d8d49298d8f269b19a27a29d1d'));
+                    Lf='f4859a27b794d79abc4a3fc207771a3bbd3234a6e8dec8a3ecfbcaa98631dc48';LfBytes=35729;CrBytes=36517;LfStart=34434;LfEnd=35110;CrStart=35199;CrEnd=35887},
+                  @{Role=2;Path='src/sevenzip/sevenzip_adapter.hpp';Body=(Hold-Source ($root+'\src\sevenzip\sevenzip_adapter.hpp') 3354 @(
+                      'eb49ba8d4ffaccdb0765ba558ce64bfc3d9b048c55340ee72b9d79bfbadb6d1a','c1b57b5a71fca652585a3808d761c3ba4370f113c349c0c2e7e946c5a8ec53f8'));
+                    Lf='eb49ba8d4ffaccdb0765ba558ce64bfc3d9b048c55340ee72b9d79bfbadb6d1a';LfBytes=3306;CrBytes=3354;LfStart=2146;LfEnd=2728;CrStart=2179;CrEnd=2768},
+                  @{Role=3;Path='tests/cpp/test_sevenzip_compat.cpp';Body=(Hold-Source ($root+'\tests\cpp\test_sevenzip_compat.cpp') 68055 @(
+                      '749add3d12690d2d7041bc7d6e40eb3fcffe9ed557911fa2448941eff6f48cc5','4a52d8e1d5978e9cc0e8e1f967a0675ce6cb3e4cf47c36a5ccb12a3815266699'));
+                    Lf='749add3d12690d2d7041bc7d6e40eb3fcffe9ed557911fa2448941eff6f48cc5';LfBytes=66806;CrBytes=68055;LfStart=27892;LfEnd=31766;CrStart=28386;CrEnd=32336}
+              )
               $null=Hold-Source ($root+'\.clang-format') 308 @('0da498037e2eaea2a293671e35f269a125ed1f741ae80ed85ad2309a6e970d91','2b2d008edc83378df1b8940eff648c688837b2d556f8d163f3b2d72c0e34e3ef')
               $null=Hold-Source ($root+'\.github\requirements\requirements-lint-windows.txt') 34193 @('ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959','2183ed8067873ac8d95c306e2b360f54934264f5c3b5257a49f2ffd9870fa7bd')
-              $null=Hold-Source ($root+'\tools\lint.ps1') 25399 @('52a177e0298d87dec8de5551590d5b87c45b0a1500d5e2110ce35a4d20fa275a','9ed562ba3855107e22849e60bf7a255dce5ef78d9d1e08da3f49dd8037b27437')
+              $null=Hold-Source ($root+'\tools\lint.ps1') 26007 @('c4226c6038282e87a33bf4596c84610d5737c8727a89550ef599a15c8b2a40dd','93e492047031ecb55c612e22125fc02366b1b3c03e60d56a48e3e908db9bf7e7')
               $launcher=Hold-Source $tool 2097152 @()
               Repeat-Source
               $script:phase='VERSION'
@@ -315,27 +356,39 @@ jobs:
                   [Text.RegularExpressions.RegexOptions]::CultureInvariant)) 'TOOL_VERSION'
               Repeat-Source
               $script:phase='XML'
-              $xml=(Invoke-Direct $tool @('--output-replacements-xml','tests/cpp/test_zip_verification.cpp') 16384 4096 $root $python).Body
-              $lf=Eq $test.Sha '2f28665d3da0a334370d91713b89f27d642e0354a481a79aef3ab3978f5aff23'
-              Need (($lf -and $test.Body.Length-eq52141) -or (!$lf -and $test.Body.Length-eq53093)) 'SOURCE_PIN'
-              $offset=if($lf){50798}else{51727}
-              $patch=Decode-Replacement $xml $offset $test.Body
-              $out=[byte[]]::new($test.Body.Length-$patch.Length+$patch.Bytes.Length)
-              [Array]::Copy($test.Body,0,$out,0,$patch.Offset)
-              [Array]::Copy($patch.Bytes,0,$out,$patch.Offset,$patch.Bytes.Length)
-              [Array]::Copy($test.Body,$patch.Offset+$patch.Length,$out,$patch.Offset+$patch.Bytes.Length,
-                  $test.Body.Length-$patch.Offset-$patch.Length)
-              $word=if($lf){'LF'}else{'CRLF'}
-              $text=[Text.UTF8Encoding]::new($false,$true).GetString($out)
-              if($lf){Need ($text.IndexOf([char]13)-lt0) 'XML_EOL'}
-              else{Need (![regex]::IsMatch($text,'(?<!\r)\n|\r(?!\n)')) 'XML_EOL'}
+              $measured=[Collections.Generic.List[object]]::new()
+              foreach($source in $sources){
+                  $held=$source.Body
+                  $lf=Eq $held.Sha $source.Lf
+                  Need (($lf -and $held.Body.Length-eq$source.LfBytes) -or (!$lf -and $held.Body.Length-eq$source.CrBytes)) 'SOURCE_PIN'
+                  $lower=if($lf){$source.LfStart}else{$source.CrStart}
+                  $upper=if($lf){$source.LfEnd}else{$source.CrEnd}
+                  $xml=(Invoke-Direct $tool @('--output-replacements-xml',$source.Path) 32768 4096 $root $python).Body
+                  $result=Decode-Replacements $xml $lower $upper $held.Body
+                  $out=$result.Body
+                  $word=if($lf){'LF'}else{'CRLF'}
+                  $text=[Text.UTF8Encoding]::new($false,$true).GetString($out)
+                  if($lf){Need ($text.IndexOf([char]13)-lt0) 'XML_EOL'}
+                  else{Need (![regex]::IsMatch($text,'(?<!\r)\n|\r(?!\n)')) 'XML_EOL'}
+                  $measured.Add(@{Role=$source.Role;Form=$word;Rows=$result.Rows;Body=$out})
+                  Repeat-Source
+              }
               $script:phase='REPEAT';Repeat-Source;Close-Source
-              Need ($script:closed-eq5 -and $script:direct-eq2 -and $script:eof-eq4 -and $null-eq$script:proc) 'OWNER_STATE'
-              Write-Output ('ZIP_CLANG_FORMAT_MEASURED_REPLACEMENT_R0 PASS version=23.1.5 launcher_bytes='+$launcher.Body.Length+
-                  ' launcher_sha256='+$launcher.Sha+' source='+$word+' offset='+$patch.Offset+' length='+$patch.Length+
-                  ' replacement_hex='+[Convert]::ToHexString($patch.Bytes).ToLowerInvariant()+' selected_bytes='+$out.Length+
-                  ' selected_sha256='+(Sha $out)+' selected_git1='+(GitPin $out $false)+' selected_git256='+(GitPin $out $true)+
-                  ' source_closed=5 process_direct=2 eof=4 existing_install=REUSED diagnostic_install=NO source_write=NO raw=NO')
+              Need ($script:closed-eq7 -and $script:direct-eq4 -and $script:eof-eq8 -and $null-eq$script:proc) 'OWNER_STATE'
+              foreach($row in $measured){
+                  foreach($patch in $row.Rows){
+                      Write-Output ('ZIP_CLANG_FORMAT_MEASURED_ROLE3_PATCH role='+$row.Role+' source='+$row.Form+
+                          ' offset='+$patch.Offset+' length='+$patch.Length+
+                          ' replacement_hex='+[Convert]::ToHexString($patch.Bytes).ToLowerInvariant())
+                  }
+                  Write-Output ('ZIP_CLANG_FORMAT_MEASURED_ROLE3_WIRE role='+$row.Role+' source='+$row.Form+
+                      ' replacements='+$row.Rows.Count+' selected_bytes='+$row.Body.Length+
+                      ' selected_sha256='+(Sha $row.Body)+' selected_git1='+(GitPin $row.Body $false)+
+                      ' selected_git256='+(GitPin $row.Body $true))
+              }
+              Write-Output ('ZIP_CLANG_FORMAT_MEASURED_ROLE3_R0 PASS version=23.1.5 launcher_bytes='+$launcher.Body.Length+
+                  ' launcher_sha256='+$launcher.Sha+' roles=3 source_closed=7 process_direct=4 eof=8'+
+                  ' existing_install=REUSED diagnostic_install=NO source_write=NO raw=NO')
               exit 0
           }catch{
               $known=@('ENTRY','HOST','TOOL_OVERRIDE','TOOL_PATH','PATH','SOURCE_EXTENT','SOURCE_EOF','SOURCE_OPEN','SOURCE_PIN',
@@ -346,7 +399,7 @@ jobs:
               foreach($r in $known){if(Eq $_.Exception.Message $r){$reason=$r;break}}
               $retained=$script:held.Count-$script:closed
               $processRetained=if($null-ne$script:proc){1}else{0}
-              Write-Output ('ZIP_CLANG_FORMAT_MEASURED_REPLACEMENT_R0 HOLD phase='+$script:phase+' reason='+$reason+
+              Write-Output ('ZIP_CLANG_FORMAT_MEASURED_ROLE3_R0 HOLD phase='+$script:phase+' reason='+$reason+
                   ' source_closed='+$script:closed+' source_retained='+$retained+' process_retained='+$processRetained+
                   ' process_direct='+$script:direct+' eof='+$script:eof+' source_write=NO raw=NO')
               exit 78
