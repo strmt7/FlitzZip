@@ -112,6 +112,10 @@ foreach ($mutation in @(
         @('display width', 'width="760"', 'width="759"'),
         @('license badge color', 'color=orange&style=flat', 'color=blue&style=flat'),
         @('commit activity label', 'label=Commits&style=flat', 'label=Commit%20activity&style=flat'),
+        @('workflow security badge alt', '[![Workflow security]', '[![Code scanning]'),
+        @('workflow security badge label', 'label=Workflow%20security&style=flat', 'label=Code%20scanning&style=flat'),
+        @('workflow security shield source', '/status/strmt7/FlitzZip/flitz-workflow-security.yml?', '/status/strmt7/FlitzZip/security-code-scanning.yml?'),
+        @('workflow security link target', '(https://github.com/strmt7/FlitzZip/actions/workflows/flitz-workflow-security.yml)', '(https://github.com/strmt7/FlitzZip/actions/workflows/security-code-scanning.yml)'),
         @('fifth navigation link', '[Documentation](docs/README.md)', '[Documentation](README.md)'),
         @('license navigation target', '[License](LICENSING.md)', '[License](README.md)')
     )) {

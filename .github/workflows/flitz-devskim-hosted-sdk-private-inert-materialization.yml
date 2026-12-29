@@ -5384,6 +5384,64 @@ jobs:
                 return projection
 
 
+            def old_binding_hold_projection(result, counts):
+                """Retain only the child's fixed known-close stock-binding refusal."""
+                need(result.get("state") == "HOLD" and result.get("phase") == "old-stock-binding"
+                     and result.get("stock") is None and result.get("stockRepeat") is False
+                     and result.get("knownLocalClose") is result.get("finalFdRepeat") is True
+                     and type(result.get("auditProbe")) is int and result["auditProbe"] == 1
+                     and result.get("network") == "NO" and result.get("sdkBody") == "UNASSESSED"
+                     and result.get("transferReceipt") is result.get("transferDiagnostic") is result.get("materializationDiagnostic") is None
+                     and all(result.get(key) == "UNASSESSED" for key in ("requestEntered", "headersAccepted", "created", "transfer"))
+                     and type(counts) is dict and set(counts) == AUDIT_KEYS
+                     and all(type(value) is int and value == 0 for value in counts.values())
+                     and "expandedSpecDiagnostic" not in result)
+                value = result["oldBindingDiagnostic"]
+                need(type(value) is dict and set(value) == {
+                    "stockFiles", "stockBytes", "stableStockSHA256", "caStats", "tlsMinimum",
+                    "filesMatch", "bytesMatch", "stableMatch", "caMatch", "tlsMatch", "special",
+                })
+                need(type(value["stockFiles"]) is int and 1 <= value["stockFiles"] <= 192
+                     and type(value["stockBytes"]) is int and 0 < value["stockBytes"] <= 160 * MIB
+                     and type(value["stableStockSHA256"]) is str
+                     and re.fullmatch(r"[a-f0-9]{64}", value["stableStockSHA256"]) is not None
+                     and type(value["caStats"]) is dict and set(value["caStats"]) == {"x509", "crl", "x509_ca"}
+                     and all(type(count) is int and 0 <= count <= 4096 for count in value["caStats"].values())
+                     and value["caStats"]["x509_ca"] > 0
+                     and type(value["tlsMinimum"]) is str
+                     and value["tlsMinimum"] in ("SENTINEL_TLS12", "TLS12", "TLS13"))
+                expected = {
+                    "filesMatch": value["stockFiles"] == 70,
+                    "bytesMatch": value["stockBytes"] == 24278112,
+                    "stableMatch": value["stableStockSHA256"] == SDK_BASE_STOCK_SHA,
+                    "caMatch": value["caStats"] == {"x509": 112, "crl": 0, "x509_ca": 112},
+                    "tlsMatch": value["tlsMinimum"] == "SENTINEL_TLS12",
+                }
+                need(not all(expected.values()) and all(type(value[key]) is bool and value[key] == expected[key] for key in expected))
+                labels = ("CA", "LOADER_CACHE", "OPENSSL_CONFIG")
+                need(sdk_stock_rows(value["special"], labels) == list(labels)
+                     and all(row["bytes"] <= cap for row, cap in zip(value["special"], (2 * MIB, MIB, MIB), strict=True)))
+                return value.copy()
+
+
+            def retain_old_binding_hold(projection, phase, source_repeat, stock_repeat, known_close, transport):
+                if type(projection) is not dict or "oldBindingDiagnostic" not in projection:
+                    return projection
+                if not (
+                    phase == "child-hold" and projection.get("state") == "HOLD"
+                    and projection.get("phase") == "old-stock-binding"
+                    and projection.get("knownLocalClose") is projection.get("finalFdRepeat") is True
+                    and source_repeat is True and stock_repeat is True and known_close is True
+                    and type(transport) is dict and all(transport.get(key) is True for key in (
+                        "created", "retired", "dualEOF", "inputComplete", "knownClose"))
+                    and transport.get("cause") == "NATURAL" and type(transport.get("rc")) is int and transport["rc"] == 78
+                    and type(transport.get("stdoutBytes")) is int and 0 < transport["stdoutBytes"] <= OUT_CAP
+                    and type(transport.get("stderrBytes")) is int and transport["stderrBytes"] == 0
+                ):
+                    return {key: value for key, value in projection.items() if key != "oldBindingDiagnostic"}
+                return projection
+
+
             def child_projection(stdout, stderr, direct_result):
                 need(
                     direct_result["cause"] == "NATURAL" and direct_result["created"] is True
@@ -5438,6 +5496,8 @@ jobs:
                     summary["materializationDiagnostic"] = diagnostic
                 if direct_result["rc"] == 78:
                     need(result["state"] == "HOLD" and result["sdkBody"] == "UNASSESSED")
+                    if "oldBindingDiagnostic" in result:
+                        summary["oldBindingDiagnostic"] = old_binding_hold_projection(result, counts)
                     if transfer is not None:
                         # Even a complete child transfer cannot promote a failed outer
                         # result. Only the closed transfer phase may be reported.
@@ -5530,6 +5590,7 @@ jobs:
                     except (t4r_Hold, ValueError, TypeError, KeyError):
                         ok = False
                 projection = retain_t1_hold(projection, phase, source_repeat, stock_repeat, known_close, transport)
+                projection = retain_old_binding_hold(projection, phase, source_repeat, stock_repeat, known_close, transport)
                 if not ok and projection is not None:
                     projection = {**projection, "state": "HOLD", "stock": None, "transfer": "UNASSESSED",
                                   "archiveSHA256": None, "inventory": None, "materializationOutcome": None}
@@ -5631,9 +5692,9 @@ jobs:
           piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 17980 edc9f92b0e395dee353fcdb99856cd55066b7534289f11699f421cefc8987f90
           piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 17944 3235183d6c09724f9e4d7697f3f5876360da4c5104d42d0b7665a657f97947d7
           piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_3" 17986 f55ce4ed9eca448800550321edf00c80f3f35aa3a0b1ae5552619a4221c37c94
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_4" 11133 5455dfd321441eb2ca963dc7522a23f281a2aa9852bb7a64c4f00aad5e308a44
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_4" 15128 188df80f2c7d6a4405a87a2555be011c9bd4fc639856fc273a42da57b7d47609
           piece_digest "$child" 184504 3862e7f88439a5f5db5df956b60121f8c29d12f34971706ec4eed9658ef1629f
-          piece_digest "$parent" 65043 91fd2c3bc3c820f548c9eef1221d161586952ee41bd425b4c6b5a13441b6da5d
+          piece_digest "$parent" 69038 6322f53b47a1401802d1f535c477aca37d40f80892ee1991b81c23562d414499
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-sdk-t1-t2-watchdog-XXXXXXXX") || hold private-stage

@@ -26,7 +26,7 @@ function Assert-FlitzZipReadmeCoverMarkup {
         '<!-- BEGIN FLITZ BADGES -->'
         '[![License scope: see applicable terms](https://img.shields.io/static/v1?label=License&message=Scope&color=orange&style=flat)](LICENSING.md)'
         '[![Windows checks](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/windows-ci.yml?branch=main&event=push&label=Windows%20checks&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/windows-ci.yml)'
-        '[![Code scanning](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/security-code-scanning.yml?branch=main&label=Code%20scanning&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/security-code-scanning.yml)'
+        '[![Workflow security](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/flitz-workflow-security.yml?branch=main&label=Workflow%20security&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/flitz-workflow-security.yml)'
         '[![Lint](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/lint.yml?branch=main&event=push&label=Lint&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/lint.yml)'
         '[![Commits](https://img.shields.io/github/commit-activity/m/strmt7/FlitzZip?label=Commits&style=flat)](https://github.com/strmt7/FlitzZip/commits/main)'
         '<!-- END FLITZ BADGES -->'
