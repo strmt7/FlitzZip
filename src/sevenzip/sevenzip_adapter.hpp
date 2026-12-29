@@ -29,11 +29,12 @@ OperationStats extract_7z(const std::filesystem::path& archive_path, const std::
 
 // Purpose: Decode and verify a 7z archive in one pass into a private restore directory.
 // Inputs: `archive_path` names the source. `destination` must be the exact private path of the live, borrowed
-// `staging` transaction. Optional `progress_callback` may cancel metadata admission or decoding.
-// Outputs: Returns extraction statistics after every member validates in private. The caller owns the final merge
-// and the transaction's cleanup. A wrong staging path throws before opening the archive.
+// `staging` transaction. Optional `progress_callback` may cancel metadata admission, decoding or finishing.
+// The borrowed transaction must be mutable: callers of the former const-reference API pass their live owner instead.
+// Outputs: Returns extraction statistics after every member validates in private and hands off directory times.
+// The caller owns the final merge and cleanup. A wrong staging path throws before opening the archive.
 OperationStats extract_7z_staged(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                                 const DirectoryPublishTransaction& staging,
+                                 DirectoryPublishTransaction& staging,
                                  const ProgressCallback& progress_callback = {});
 
 // Purpose: Restore 7z payloads and modification times through direct or staged publication.

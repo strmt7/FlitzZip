@@ -699,13 +699,16 @@ OperationStats verify_7z(const std::filesystem::path& archive_path, const Progre
 namespace {
 
 enum class PayloadValidation { BeforeWriting, DuringWriting };
+enum class StagedCompletion { Context, ExplicitCompatibility };
 
 // Purpose: Extract 7z payloads and modification times using the selected validation policy.
 // Inputs: `archive_path` names the source, `output` supplies publication policy, `validation` selects when to
-// check decoded bytes, and `progress_callback` observes or cancels the operation.
+// check decoded bytes, and `progress_callback` observes or cancels the operation. Explicit compatibility staging
+// retains its finishing checkpoints before handing directory metadata to the caller's live transaction.
 // Outputs: Returns statistics after payload publication and directory metadata handoff.
 OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const ExtractionDestination& output,
-                               PayloadValidation validation, const ProgressCallback& progress_callback) {
+                               PayloadValidation validation, const ProgressCallback& progress_callback,
+                               StagedCompletion completion = StagedCompletion::Context) {
     const auto started = std::chrono::steady_clock::now();
     auto archive_source = pin_source_file(archive_path);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
@@ -731,11 +734,19 @@ OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const 
     const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
     const auto finishing =
         make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size());
-    publish_archive_directory_timestamps(output, std::move(timestamps), [&] {
+    const auto finish = [&] {
         archive.require_current_source();
         invoke_archive_checkpoint(finishing);
         archive.require_current_source();
-    });
+    };
+    if (completion == StagedCompletion::ExplicitCompatibility) {
+        // Preserve the explicit staged API's cancellable per-directory finishing boundary without writing private
+        // directory times. The final transaction applies the dates after merge and honors its overwrite policy.
+        for (std::size_t index = 0; index < timestamps.size(); ++index) {
+            finish();
+        }
+    }
+    publish_archive_directory_timestamps(output, std::move(timestamps), finish);
     archive.require_current_source();
 
     OperationStats stats;
@@ -755,13 +766,14 @@ OperationStats extract_7z(const std::filesystem::path& archive_path, const std::
 }
 
 OperationStats extract_7z_staged(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                                 const DirectoryPublishTransaction& staging,
+                                 DirectoryPublishTransaction& staging,
                                  const ProgressCallback& progress_callback) {
     if (!staging.owns_staging_directory(destination)) {
         throw ArchiveError("7z staging destination does not match an active publication transaction");
     }
-    return extract_7z_impl(archive_path, {.directory = destination}, PayloadValidation::DuringWriting,
-                           progress_callback);
+    return extract_7z_impl(archive_path, {.directory = destination, .staging = &staging},
+                           PayloadValidation::DuringWriting, progress_callback,
+                           StagedCompletion::ExplicitCompatibility);
 }
 
 OperationStats extract_7z_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,

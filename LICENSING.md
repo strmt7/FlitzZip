@@ -2294,3 +2294,27 @@ available under those terms. No fee, separate agreement or other restriction
 is imposed by these designations on the exercise of rights under the AGPL.
 This clarification establishes no separate proprietary shipping entitlement
 and preserves independently applicable grants and third-party notices.
+
+### Original explicit 7z staged directory metadata handoff
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the explicit staged directory-metadata handoff and directed
+regression controls in `src/sevenzip/sevenzip_adapter.cpp`,
+`src/sevenzip/sevenzip_adapter.hpp` and `tests/cpp/test_sevenzip_compat.cpp`
+is designated under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`,
+solely to the extent that the owner holds the applicable rights. Earlier
+source, author attribution, independently applicable grants, historical
+AGPL terms, LZMA SDK and other third-party notices and terms, and factual
+archive-format behavior remain unchanged. Where the AGPL applies to a covered
+modified or combined work, that work as a whole remains governed by those
+terms, without any fee, separate agreement or other restriction on exercise
+of the applicable AGPL rights.
+
+The former internal const-reference staged extraction entry point now
+requires a mutable borrowed live publication transaction to hand off admitted
+directory times for the final merge. This migration retains single-pass
+private extraction, the explicit finishing cancellation boundary and existing
+final no-overwrite and cleanup policy. It does not alter prior direct or
+in-context restore behavior or constitute native, vulnerability, scanner,
+third-party title, commercial distribution, Store, signing, release or
+fee-free deployment qualification.

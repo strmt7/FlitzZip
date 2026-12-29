@@ -491,6 +491,136 @@ TEST_CASE(sevenzip_restore_preserves_defined_modification_times) {
             REQUIRE_EQ(get_time(empty), overwrite ? dir_time : old_time);
         }
     }
+
+    // The compatibility entry point hands directory times to the final merge.
+    const auto stage = [&](flitzzip::DirectoryPublishTransaction& transaction, unsigned& finishing) {
+        return flitzzip::extract_7z_staged(
+            archive, transaction.staging_directory(), transaction, [&](const flitzzip::ProgressSnapshot& progress) {
+                if (progress.note == "Finishing") {
+                    ++finishing;
+                }
+            });
+    };
+    for (const bool existing : {false, true}) {
+        for (const bool overwrite : {false, true}) {
+            if (!existing && overwrite) {
+                continue;
+            }
+            const auto output =
+                root.path / (!existing ? "compat-new" : overwrite ? "compat-overwrite" : "compat-keep");
+            const auto empty = output / "empty";
+            if (existing) {
+                std::filesystem::create_directories(empty);
+                const auto path = flitzzip::windows_api_path(empty);
+                const flitzzip::windows_detail::HandleOwner handle(
+                    CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+                REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
+                const ULARGE_INTEGER encoded{.QuadPart = old_time};
+                const FILETIME time{encoded.LowPart, encoded.HighPart};
+                REQUIRE_TRUE(SetFileTime(handle.get(), nullptr, nullptr, &time) != 0);
+            }
+            flitzzip::DirectoryPublishTransaction transaction(output);
+            const auto staging = transaction.staging_directory();
+            unsigned finishing = 0;
+            const auto stats = stage(transaction, finishing);
+            REQUIRE_EQ(stats.entries, names.size());
+            REQUIRE_EQ(stats.output_bytes, 0U);
+            REQUIRE_EQ(finishing, 1U);
+            REQUIRE_TRUE(std::filesystem::is_directory(staging / "empty"));
+            REQUIRE_EQ(get_time(staging / "timed.bin"), file_time);
+            REQUIRE_TRUE(!std::filesystem::exists(output / "timed.bin"));
+            REQUIRE_TRUE(!std::filesystem::exists(output / "absent.bin"));
+            if (existing) {
+                REQUIRE_EQ(get_time(empty), old_time);
+            } else {
+                REQUIRE_TRUE(!std::filesystem::exists(empty));
+            }
+            transaction.publish(overwrite);
+            REQUIRE_TRUE(!std::filesystem::exists(staging));
+            REQUIRE_EQ(std::filesystem::file_size(output / "timed.bin"), 0U);
+            REQUIRE_EQ(std::filesystem::file_size(output / "absent.bin"), 0U);
+            REQUIRE_EQ(get_time(output / "timed.bin"), file_time);
+            REQUIRE_TRUE(get_time(output / "absent.bin") != file_time);
+            REQUIRE_EQ(get_time(empty), existing && !overwrite ? old_time : dir_time);
+        }
+    }
+
+    // Cancellation at the old explicit finishing boundary must leave final archive members untouched.
+    {
+        const auto output = root.path / "compat-cancel";
+        std::filesystem::path staging;
+        unsigned finishing = 0;
+        struct Interrupted {};
+        bool cancelled = false;
+        {
+            flitzzip::DirectoryPublishTransaction transaction(output);
+            staging = transaction.staging_directory();
+            try {
+                (void)flitzzip::extract_7z_staged(
+                    archive, staging, transaction, [&](const flitzzip::ProgressSnapshot& progress) {
+                        if (progress.note == "Finishing") {
+                            ++finishing;
+                            throw Interrupted{};
+                        }
+                    });
+            } catch (const Interrupted&) {
+                cancelled = true;
+            }
+            REQUIRE_TRUE(cancelled);
+            REQUIRE_EQ(finishing, 1U);
+            REQUIRE_TRUE(transaction.owns_staging_directory(staging));
+            REQUIRE_TRUE(std::filesystem::is_directory(staging / "empty"));
+            REQUIRE_TRUE(!std::filesystem::exists(output / "timed.bin"));
+            REQUIRE_TRUE(!std::filesystem::exists(output / "absent.bin"));
+            REQUIRE_TRUE(!std::filesystem::exists(output / "empty"));
+        }
+        REQUIRE_TRUE(!std::filesystem::exists(staging));
+        REQUIRE_TRUE(!std::filesystem::exists(output / "timed.bin"));
+        REQUIRE_TRUE(!std::filesystem::exists(output / "absent.bin"));
+        REQUIRE_TRUE(!std::filesystem::exists(output / "empty"));
+        REQUIRE_EQ(flitzzip::inspect_7z(archive).members.size(), names.size());
+    }
+
+    // A final file conflict must prevent the known preflight from starting the merge.
+    {
+        const auto output = root.path / "compat-conflict";
+        std::filesystem::create_directory(output);
+        const auto existing = output / "timed.bin";
+        {
+            std::ofstream sentinel(existing, std::ios::binary);
+            sentinel.exceptions(std::ios::badbit | std::ios::failbit);
+            sentinel << "previous bytes";
+            sentinel.close();
+        }
+        const auto existing_time = get_time(existing);
+        std::filesystem::path staging;
+        {
+            flitzzip::DirectoryPublishTransaction transaction(output);
+            staging = transaction.staging_directory();
+            unsigned finishing = 0;
+            REQUIRE_EQ(stage(transaction, finishing).entries, names.size());
+            REQUIRE_EQ(finishing, 1U);
+            REQUIRE_EQ(read_text_file(existing), "previous bytes");
+            bool refused = false;
+            try {
+                transaction.publish(false);
+            } catch (const flitzzip::SecurityError& error) {
+                refused = std::string_view(error.what()).find("refusing to overwrite existing file") !=
+                          std::string_view::npos;
+            }
+            REQUIRE_TRUE(refused);
+            REQUIRE_TRUE(transaction.owns_staging_directory(staging));
+            REQUIRE_TRUE(!std::filesystem::exists(output / "empty"));
+            REQUIRE_TRUE(!std::filesystem::exists(output / "absent.bin"));
+        }
+        REQUIRE_TRUE(!std::filesystem::exists(staging));
+        REQUIRE_EQ(read_text_file(existing), "previous bytes");
+        REQUIRE_EQ(get_time(existing), existing_time);
+        REQUIRE_TRUE(!std::filesystem::exists(output / "empty"));
+        REQUIRE_TRUE(!std::filesystem::exists(output / "absent.bin"));
+    }
 }
 
 // Purpose: Read a Deflate-coded 7z archive from an independent writer.
@@ -1012,6 +1142,29 @@ TEST_CASE(sevenzip_special_file_attributes_fail_before_publication) {
         }
         REQUIRE_TRUE(rejected);
         REQUIRE_EQ(count_regular_files(root / "out"), 0U);
+
+        // Explicit compatibility staging refuses the same reparse metadata before materialization.
+        if (cases[index].first == 0x00000400U) {
+            const auto output = root / "staged-out";
+            std::filesystem::path staging;
+            {
+                flitzzip::DirectoryPublishTransaction transaction(output);
+                staging = transaction.staging_directory();
+                bool staged_rejected = false;
+                try {
+                    (void)flitzzip::extract_7z_staged(archive, staging, transaction);
+                } catch (const flitzzip::SecurityError& error) {
+                    staged_rejected =
+                        std::string_view(error.what()).find(cases[index].second) != std::string_view::npos;
+                }
+                REQUIRE_TRUE(staged_rejected);
+                REQUIRE_TRUE(transaction.owns_staging_directory(staging));
+                REQUIRE_TRUE(!std::filesystem::exists(staging / "x"));
+                REQUIRE_TRUE(!std::filesystem::exists(output / "x"));
+            }
+            REQUIRE_TRUE(!std::filesystem::exists(staging));
+            REQUIRE_TRUE(!std::filesystem::exists(output / "x"));
+        }
         std::filesystem::remove_all(root);
     }
 }
