@@ -178,7 +178,6 @@ jobs:
     name: Observe read-only main code scanning alerts
     needs: source-contract
     if: >-
-      false &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository_owner == 'strmt7' &&
@@ -198,7 +197,7 @@ jobs:
       github.event.before != github.event.after &&
       github.event.before == (github.repository == 'strmt7/FlitzRAM' &&
         '0000000000000000000000000000000000000000000000000000000000000000' ||
-        '0000000000000000000000000000000000000000') &&
+        'baaec9778ee377ffa11dd792834ff9d370774bae') &&
       needs.source-contract.result == 'success'
     permissions:
       security-events: read # Read open main-branch code scanning counts only.
@@ -207,10 +206,9 @@ jobs:
     steps:
       - name: Observe only stable repeated count classes
         if: >-
-          false &&
           github.event.before == (github.repository == 'strmt7/FlitzRAM' &&
             '0000000000000000000000000000000000000000000000000000000000000000' ||
-            '0000000000000000000000000000000000000000') &&
+            'baaec9778ee377ffa11dd792834ff9d370774bae') &&
           github.event.before != github.event.after
         shell: bash
         env:
@@ -220,7 +218,7 @@ jobs:
           FLITZ_ALERT_COUNT_DELETED: ${{ github.event.deleted }}
           FLITZ_ALERT_COUNT_FORCED: ${{ github.event.forced }}
           FLITZ_ALERT_COUNT_BEFORE: ${{ github.event.before }}
-          FLITZ_ALERT_COUNT_REQUIRED_PARENT: ${{ github.repository == 'strmt7/FlitzRAM' && '0000000000000000000000000000000000000000000000000000000000000000' || '0000000000000000000000000000000000000000' }}
+          FLITZ_ALERT_COUNT_REQUIRED_PARENT: ${{ github.repository == 'strmt7/FlitzRAM' && '0000000000000000000000000000000000000000000000000000000000000000' || 'baaec9778ee377ffa11dd792834ff9d370774bae' }}
           FLITZ_ALERT_COUNT_AFTER: ${{ github.event.after }}
           FLITZ_ALERT_COUNT_SOURCE_00: |2
             """Original read-only GitHub main code alert counts; Dependabot unassessed."""
