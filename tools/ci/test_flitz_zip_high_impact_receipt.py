@@ -61,7 +61,7 @@ def verify(base, locator, carrier, manifest_sha):
                 ("CURRENT_SCAN", 0, 1, 2, 1, 2, b"private", after)),
             2: ("CODEQL", "SUSPICIOUS_ADD_SIZEOF", "MEDIUM", "WARNING",
                 ("PRIOR_SCAN", None, 2, 3, None, None, b"private", before)),
-            3: ("OTHER", None, "NONE", "NOTE", None),
+            3: ("CODEQL", None, "NONE", "NOTE", None),
         } if count else {}
 
     good = locator["code_projection"](base, records(), 1, 1, 100, 100, manifest_sha)
@@ -69,8 +69,36 @@ def verify(base, locator, carrier, manifest_sha):
     carrier["receipt"](good, 0, manifest_sha, 3)
     carrier["receipt"](empty, 0, manifest_sha, 3)
     for reason in carrier["REASONS"]:
-        carrier["receipt"](carrier["hold"](reason), 78, manifest_sha, 3)
-    assert carrier["REASONS"] == base["REASON_CODES"] | locator["EXTRA_REASONS"]
+        value = carrier["hold"](reason)
+        if reason in carrier["DUPLICATE_REASONS"]:
+            value.update({"reason": reason, "passOrdinal": 2, "pageOrdinal": 2})
+        carrier["receipt"](value, 78, manifest_sha, 3)
+    assert carrier["REASONS"] == (base["REASON_CODES"] | locator["EXTRA_REASONS"]) - {"ALERT_DUPLICATE"}
+    assert base["base_query"]("code") == {**carrier["BASE_CODE_QUERY"], "tool_name": "CodeQL"}
+    request = base["request_path"]("strmt7/FlitzZip", "code", None)
+    assert request == (
+        "/repos/strmt7/FlitzZip/code-scanning/alerts?"
+        "state=open&per_page=100&sort=created&direction=asc&ref=refs%2Fheads%2Fmain&tool_name=CodeQL"
+    )
+    cursor = ("after", "next-cursor")
+    assert base["request_path"]("strmt7/FlitzZip", "code", cursor) == request + "&after=next-cursor"
+    url = "https://api.github.com" + request.replace("/repos/strmt7/FlitzZip/", "/repositories/1269047288/")
+    assert base["next_link"]("strmt7/FlitzZip", "code", "<" + url + '&after=next-cursor>; rel="next"') == cursor
+    route_refusals = 0
+    for invalid in (
+        url.replace("&tool_name=CodeQL", "") + "&after=next-cursor",
+        url.replace("tool_name=CodeQL", "tool_name=Other") + "&after=next-cursor",
+        url + "&tool_guid=private&after=next-cursor",
+        url + "&tool_name=CodeQL&after=next-cursor",
+        url.replace("api.github.com/", "wrong.invalid/") + "&after=next-cursor",
+    ):
+        try:
+            base["next_link"]("strmt7/FlitzZip", "code", "<" + invalid + '>; rel="next"')
+        except base["Hold"] as error:
+            assert error.args == ("LINK",)
+            route_refusals += 1
+        else:
+            raise AssertionError("unscoped continuation unexpectedly admitted")
 
     failures = 0
 
@@ -107,6 +135,17 @@ def verify(base, locator, carrier, manifest_sha):
     invalid_hold = carrier["hold"]("AUTHORITY")
     invalid_hold["reason"] = "PRIVATE_RAW_FAILURE"
     reject(invalid_hold, 78)
+    duplicate = dict(
+        carrier["hold"]("AUTHORITY"), reason="ALERT_DUPLICATE_BETWEEN_PAGES", passOrdinal=2, pageOrdinal=2
+    )
+    for field, invalid in (
+        ("passOrdinal", 0), ("passOrdinal", True), ("pageOrdinal", 1),
+        ("pageOrdinal", 81), ("scope", "OPEN_MAIN"), ("partialCount", 100),
+    ):
+        reject(dict(duplicate, **{field: invalid}), 78)
+    reject(dict(carrier["hold"]("AUTHORITY"), reason="ALERT_DUPLICATE_IN_PAGE"), 78)
+    reject(dict(carrier["hold"]("AUTHORITY"), passOrdinal=1, pageOrdinal=1), 78)
+    reject(dict(carrier["hold"]("AUTHORITY"), reason="ALERT_DUPLICATE"), 78)
 
     for key, value in (("pathOrdinal", 3), ("pathOrdinal", True), ("startLine", 0),
                        ("endLine", 10000001), ("startColumn", None), ("count", 2),
@@ -139,7 +178,7 @@ def verify(base, locator, carrier, manifest_sha):
     changed["trackedLocators"][0]["securitySeverity"] = "CRITICAL"
     reject(changed)
 
-    assert authorities == 25 and failures == 48, (authorities, failures)
+    assert authorities == 25 and failures == 57 and route_refusals == 5, (authorities, failures, route_refusals)
     return {"authorityPositive": 1, "authorityRefusals": authorities, "receiptPositive": 2,
-            "holdReasons": len(carrier["REASONS"]), "receiptRefusals": failures,
+            "holdReasons": len(carrier["REASONS"]), "receiptRefusals": failures, "routeRefusals": route_refusals,
             "actualHTTP": False, "actualToken": False, "actualManifest": False, "alertWrites": False}

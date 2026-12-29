@@ -42,8 +42,7 @@ def verify(base, observe, canonical):
     three = alert(base_id + 2, "cpp/suspicious-add-sizeof", "medium", "warning", "src/b.hpp",
                   prior, start=3, end=5, c1=None, c2=None)
     four = alert(base_id + 3, "cpp/suspicious-add-sizeof", "critical", "error", "build/generated.cpp", prior)
-    five = alert(base_id + 4, "cpp/stack-address-escape", "high", "warning", "private-relative-path",
-                 prior, tool="OTHER_PRIVATE_TOOL")
+    five = alert(base_id + 4, "private-other-rule-two", "high", "warning", "private-relative-path")
     six = alert(base_id + 5, "private-other-rule", None, "note", "unknown-other-path")
 
     def perform(pages, manifest=rows, sha=manifest_sha, commit=current, clock=None):
@@ -64,14 +63,26 @@ def verify(base, observe, canonical):
     def two_pass(first, second=None):
         return [(None, raw(first), None), (None, raw(first if second is None else second), None)]
 
-    def checked(pages, reason, **kwargs):
+    def checked(pages, reason, *, duplicate=None, calls_expected=None, **kwargs):
         nonlocal refused
-        outcome, _ = perform(pages, **kwargs)
+        outcome, calls = perform(pages, **kwargs)
         assert outcome["state"] == "HOLD" and outcome["reason"] == reason, (reason, outcome)
-        assert set(outcome) == {"state", "reason", "alertWrites", "rawAlertIDsOutput",
-                                "rawPathOutput", "rawCommitOutput", "snippetsOutput",
-                                "messagesOutput", "credentialOutput"}
-        assert all(outcome[k] is False for k in outcome if k not in ("state", "reason"))
+        assert outcome["scope"] == "OPEN_MAIN_CODEQL_ONLY"
+        expected = {
+            "state", "scope", "reason", "alertWrites", "rawAlertIDsOutput",
+            "rawPathOutput", "rawCommitOutput", "snippetsOutput", "messagesOutput", "credentialOutput",
+        }
+        if duplicate is not None:
+            expected |= {"passOrdinal", "pageOrdinal"}
+            assert (outcome["passOrdinal"], outcome["pageOrdinal"]) == duplicate
+        assert set(outcome) == expected
+        assert all(
+            outcome[k] is False
+            for k in expected
+            if k not in ("state", "scope", "reason", "passOrdinal", "pageOrdinal")
+        )
+        if calls_expected is not None:
+            assert len(calls) == calls_expected
         refused += 1
 
     order1 = [one, two, three]
@@ -80,6 +91,7 @@ def verify(base, observe, canonical):
                              (None, raw(order1[::-1]), link(2)), (("page", "2"), raw(order2[::-1]), None)])
     assert calls == [None, ("page", "2"), None, ("page", "2")]
     assert result["state"] == "OBSERVED" and result["count"] == 6 and result["pages"] == [2, 2]
+    assert result["scope"] == "OPEN_MAIN_CODEQL_ONLY"
     assert result["locatorRosterScope"] == "TRACKED_CONVENTIONAL_CPP_SOURCE"
     assert result["responseBytes"] == [len(raw(order1)) + len(raw(order2))] * 2
     assert result["targeted"] == [{"rule": "STACK_ADDRESS_ESCAPE", "count": 2},
@@ -143,8 +155,26 @@ def verify(base, observe, canonical):
         checked([], "MANIFEST", manifest=rejected_manifest,
                 sha=hashlib.sha256(canonical(rejected_manifest)).hexdigest())
     checked([], "AUTHORITY", commit="0" * 40)
-    checked(two_pass([one, one]), "ALERT_DUPLICATE")
-    checked([(None, raw([one]), link(2)), (("page", "2"), raw([one]), None)], "ALERT_DUPLICATE")
+    checked(two_pass([one, one]), "ALERT_DUPLICATE_IN_PAGE", duplicate=(1, 1), calls_expected=1)
+    checked(
+        [(None, raw([one]), link(2)), (("page", "2"), raw([one]), None)],
+        "ALERT_DUPLICATE_BETWEEN_PAGES",
+        duplicate=(1, 2),
+        calls_expected=2,
+    )
+    checked(two_pass([one], [one, one]), "ALERT_DUPLICATE_IN_PAGE", duplicate=(2, 1), calls_expected=2)
+    checked(
+        [(None, raw([one]), None), (None, raw([one]), link(2)), (("page", "2"), raw([one]), None)],
+        "ALERT_DUPLICATE_BETWEEN_PAGES",
+        duplicate=(2, 2),
+        calls_expected=3,
+    )
+    checked([(None, raw([one]), link(2).replace("&tool_name=CodeQL", ""))], "LINK", calls_expected=1)
+    checked(
+        [(None, raw([one]), link(2).replace("tool_name=CodeQL", "tool_name=Other"))],
+        "LINK",
+        calls_expected=1,
+    )
     checked([(None, raw([one]), link(2)), (("page", "2"), raw([two]), link(2))], "PAGINATION")
     checked(two_pass([dict(one, state="fixed")]), "ALERT_SHAPE")
     wrong_ref = copy.deepcopy(one)
@@ -174,8 +204,9 @@ def verify(base, observe, canonical):
     changed["most_recent_instance"]["location"]["path"] = "build/changed.cpp"
     checked(two_pass([four], [changed]), "UNSTABLE")
     changed = copy.deepcopy(five)
-    changed["tool"]["name"] = "different_other_tool"
-    checked(two_pass([five], [changed]), "UNSTABLE")
+    changed["tool"]["name"] = "OTHER_PRIVATE_TOOL"
+    checked(two_pass([five], [changed]), "TOOL_SCOPE", calls_expected=2)
+    checked(two_pass([changed]), "TOOL_SCOPE", calls_expected=1)
     changed = copy.deepcopy(six)
     changed["rule"]["id"] = "different-other-rule"
     checked(two_pass([six], [changed]), "UNSTABLE")
@@ -185,7 +216,7 @@ def verify(base, observe, canonical):
     checked(two_pass([one], []), "UNSTABLE")
     ticks = iter([0.0, 0.0, 241.0])
     checked([(None, raw([one]), None)], "DEADLINE", clock=lambda: next(ticks))
-    assert positives == 5 and refused == 36, (positives, refused)
+    assert positives == 5 and refused == 41, (positives, refused)
     return {"positive": positives, "refused": refused, "actualHTTP": False,
             "actualToken": False, "actualManifest": False, "alertWrites": False,
             "rawIDsOutput": False, "rawPathsOutput": False, "rawSnippetsOutput": False}

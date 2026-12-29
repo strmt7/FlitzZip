@@ -13,7 +13,7 @@ import re
 REPOSITORY = "strmt7/FlitzZip"
 RULES = ("cpp/stack-address-escape", "cpp/suspicious-add-sizeof")
 RULE_CLASSES = ("STACK_ADDRESS_ESCAPE", "SUSPICIOUS_ADD_SIZEOF")
-TOOLS = ("CODEQL", "OTHER")
+TOOLS = ("CODEQL",)
 SECURITY = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE", "OTHER")
 DIAGNOSTIC = ("ERROR", "WARNING", "NOTE", "NONE", "OTHER")
 RELATIONS = ("CURRENT_SCAN", "PRIOR_SCAN")
@@ -27,7 +27,10 @@ MAX_LOCATOR_BODY = 32768
 MAX_MANIFEST_BODY = 2097152
 HEX40 = re.compile(r"[0-9a-f]{40}\Z")
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
-EXTRA_REASONS = frozenset(("MANIFEST", "ALERT_CLASS", "LOCATOR_SHAPE", "SELECTED_LIMIT", "OUTPUT_LIMIT"))
+DUPLICATE_REASONS = frozenset(("ALERT_DUPLICATE_IN_PAGE", "ALERT_DUPLICATE_BETWEEN_PAGES"))
+EXTRA_REASONS = DUPLICATE_REASONS | frozenset(
+    ("MANIFEST", "ALERT_CLASS", "TOOL_SCOPE", "LOCATOR_SHAPE", "SELECTED_LIMIT", "OUTPUT_LIMIT")
+)
 
 
 def need(base, condition, reason):
@@ -152,7 +155,12 @@ def location(base, instance, roster, current):
 
 def page_records(base, raw, roster, current):
     # Preserve the already-qualified base ID/open/main-ref admission exactly.
-    ids = base["alert_ids"]("code", raw)
+    try:
+        ids = base["alert_ids"]("code", raw)
+    except base["Hold"] as error:
+        if error.args == ("ALERT_DUPLICATE",):
+            raise base["Hold"]("ALERT_DUPLICATE_IN_PAGE") from None
+        raise
     try:
         # Same duplicate-free bounded JSON decoder as the live base actor.
         rows = json.loads(
@@ -170,7 +178,7 @@ def page_records(base, raw, roster, current):
     projected = {}
     for row in rows:
         number = row["number"]
-        need(base, number in ids and number not in projected, "ALERT_DUPLICATE")
+        need(base, number in ids and number not in projected, "ALERT_DUPLICATE_IN_PAGE")
         tool = row.get("tool")
         rule = row.get("rule")
         need(base, type(tool) is dict and type(rule) is dict, "ALERT_CLASS")
@@ -178,10 +186,11 @@ def page_records(base, raw, roster, current):
         rule_id, rule_digest = field(base, rule.get("id"))
         severity, severity_digest = field(base, rule.get("severity"))
         security, security_digest = field(base, rule.get("security_severity_level"))
-        tool_class = "CODEQL" if tool_name == "CodeQL" else "OTHER"
+        need(base, tool_name == "CodeQL", "TOOL_SCOPE")
+        tool_class = "CODEQL"
         diagnostic = enum_class(severity, ("error", "warning", "note"))
         sec = enum_class(security, ("critical", "high", "medium", "low"))
-        targeted = RULE_CLASSES[RULES.index(rule_id)] if tool_class == "CODEQL" and rule_id in RULES else None
+        targeted = RULE_CLASSES[RULES.index(rule_id)] if rule_id in RULES else None
         located = location(base, row["most_recent_instance"], roster, current) if targeted is not None else None
         projected[number] = (
             tool_class,
@@ -198,7 +207,7 @@ def page_records(base, raw, roster, current):
     return projected
 
 
-def pass_once(base, roster, current, fetch, deadline, clock):
+def pass_once(base, roster, current, fetch, deadline, clock, progress, pass_no):
     repo = REPOSITORY
     lane = "code"
     base["repo_ok"](repo)
@@ -209,6 +218,7 @@ def pass_once(base, roster, current, fetch, deadline, clock):
     selected_count = 0
     total_bytes = 0
     for page in range(1, base["MAX_PAGES"] + 1):
+        progress[:] = [pass_no, page]
         need(base, clock() < deadline, "DEADLINE")
         need(base, total_bytes < base["MAX_PASS_BYTES"], "BYTE_LIMIT")
         raw, link = fetch(repo, lane, pagination, base["MAX_PASS_BYTES"] - total_bytes, deadline)
@@ -217,7 +227,7 @@ def pass_once(base, roster, current, fetch, deadline, clock):
         need(base, total_bytes <= base["MAX_PASS_BYTES"], "BYTE_LIMIT")
         records = page_records(base, raw, roster, current)
         need(base, clock() < deadline, "DEADLINE")
-        need(base, not (observed.keys() & records.keys()), "ALERT_DUPLICATE")
+        need(base, not (observed.keys() & records.keys()), "ALERT_DUPLICATE_BETWEEN_PAGES")
         observed.update(records)
         need(base, len(observed) <= base["MAX_ALERTS"], "ALERT_LIMIT")
         selected_count += sum(value[1] is not None for value in records.values())
@@ -272,7 +282,7 @@ def code_projection(base, rows, p1, p2, b1, b2, manifest_sha):
     result = {
         "state": "OBSERVED",
         "repo": "ZIP",
-        "scope": "OPEN_MAIN",
+        "scope": "OPEN_MAIN_CODEQL_ONLY",
         "snapshot": "NON_ATOMIC_REPEATED_PRIVATE_CLASS_LOCATOR_MAP",
         "count": len(rows),
         "pages": [p1, p2],
@@ -328,12 +338,13 @@ def code_projection(base, rows, p1, p2, b1, b2, manifest_sha):
 
 
 def observe(base, rows, manifest_sha, current, fetch, clock):
+    progress = [0, 0]
     try:
         need(base, native(current), "AUTHORITY")
         roster = manifest_bind(base, rows, manifest_sha)
         deadline = clock() + base["MAX_SECONDS"]
-        first, p1, b1 = pass_once(base, roster, current, fetch, deadline, clock)
-        second, p2, b2 = pass_once(base, roster, current, fetch, deadline, clock)
+        first, p1, b1 = pass_once(base, roster, current, fetch, deadline, clock, progress, 1)
+        second, p2, b2 = pass_once(base, roster, current, fetch, deadline, clock, progress, 2)
         need(base, clock() < deadline, "DEADLINE")
         need(base, first == second, "UNSTABLE")
         result = code_projection(base, first, p1, p2, b1, b2, manifest_sha)
@@ -341,12 +352,16 @@ def observe(base, rows, manifest_sha, current, fetch, clock):
         return result
     except base["Hold"] as error:
         reason = error.args[0] if len(error.args) == 1 and type(error.args[0]) is str else "UNEXPECTED"
-        reason = reason if reason in base["REASON_CODES"] or reason in EXTRA_REASONS else "UNEXPECTED"
+        if reason == "ALERT_DUPLICATE" or reason not in base["REASON_CODES"] | EXTRA_REASONS:
+            reason = "UNEXPECTED"
     except BaseException:
         reason = "UNEXPECTED"
+    duplicate = {"passOrdinal": progress[0], "pageOrdinal": progress[1]} if reason in DUPLICATE_REASONS else {}
     return {
         "state": "HOLD",
+        "scope": "OPEN_MAIN_CODEQL_ONLY",
         "reason": reason,
+        **duplicate,
         "alertWrites": False,
         "rawAlertIDsOutput": False,
         "rawPathOutput": False,

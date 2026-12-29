@@ -18,7 +18,7 @@ PRIVATE_FLAGS = (
     "credentialOutput",
 )
 RULES = ("STACK_ADDRESS_ESCAPE", "SUSPICIOUS_ADD_SIZEOF")
-TOOLS = ("CODEQL", "OTHER")
+TOOLS = ("CODEQL",)
 SECURITY = ("CRITICAL", "HIGH", "MEDIUM", "LOW", "NONE", "OTHER")
 DIAGNOSTIC = ("ERROR", "WARNING", "NOTE", "NONE", "OTHER")
 RELATIONS = ("CURRENT_SCAN", "PRIOR_SCAN")
@@ -47,7 +47,9 @@ REASONS = frozenset(
         "JSON",
         "JSON_DEPTH",
         "ALERT_SHAPE",
-        "ALERT_DUPLICATE",
+        "ALERT_DUPLICATE_IN_PAGE",
+        "ALERT_DUPLICATE_BETWEEN_PAGES",
+        "TOOL_SCOPE",
         "MAIN_REF",
         "UNSTABLE",
         "UNEXPECTED",
@@ -58,6 +60,14 @@ REASONS = frozenset(
         "OUTPUT_LIMIT",
     )
 )
+DUPLICATE_REASONS = frozenset(("ALERT_DUPLICATE_IN_PAGE", "ALERT_DUPLICATE_BETWEEN_PAGES"))
+BASE_CODE_QUERY = {
+    "state": "open",
+    "per_page": "100",
+    "sort": "created",
+    "direction": "asc",
+    "ref": "refs/heads/main",
+}
 MAX_SELECTED = 64
 MAX_LOCATOR_BODY = 32768
 
@@ -103,10 +113,35 @@ def job_authority(base, env):
     return sha
 
 
+def bind_codeql_scope(base):
+    # The loader owns one fresh namespace containing the exact pinned base
+    # source. Both URL reconstruction and Link validation read this same query
+    # function. The shared count actor's tracked source is not changed.
+    original = base["base_query"]
+    base["need"](
+        all(
+            base[name].__globals__ is base
+            for name in ("base_query", "request_path", "link_page", "next_link", "fetch_page")
+        )
+        and original("code") == BASE_CODE_QUERY,
+        "AUTHORITY",
+    )
+
+    def scoped_query(lane):
+        base["need"](lane == "code", "PATH")
+        query = original(lane)
+        base["need"](query == BASE_CODE_QUERY, "AUTHORITY")
+        query["tool_name"] = "CodeQL"
+        return query
+
+    base["base_query"] = scoped_query
+
+
 def hold(reason):
     return {
         "state": "HOLD",
-        "reason": reason if reason in REASONS else "UNEXPECTED",
+        "scope": "OPEN_MAIN_CODEQL_ONLY",
+        "reason": reason if reason in REASONS - DUPLICATE_REASONS else "UNEXPECTED",
         **dict.fromkeys(PRIVATE_FLAGS, False),
     }
 
@@ -154,8 +189,17 @@ def receipt(result, rc, manifest_sha, roster_size):
         and all(char in "0123456789abcdef" for char in manifest_sha)
     )
     if result.get("state") == "HOLD":
-        need(set(result) == {"state", "reason", *PRIVATE_FLAGS})
-        need(rc == 78 and type(result["reason"]) is str and result["reason"] in REASONS)
+        need(
+            rc == 78
+            and result.get("scope") == "OPEN_MAIN_CODEQL_ONLY"
+            and type(result.get("reason")) is str
+            and result["reason"] in REASONS
+        )
+        extra = {"passOrdinal", "pageOrdinal"} if result["reason"] in DUPLICATE_REASONS else set()
+        need(set(result) == {"state", "scope", "reason", *PRIVATE_FLAGS} | extra)
+        if extra:
+            need(bounded_int(result["passOrdinal"], 1, 2) and bounded_int(result["pageOrdinal"], 1, 80))
+            need(result["reason"] != "ALERT_DUPLICATE_BETWEEN_PAGES" or result["pageOrdinal"] >= 2)
         return
     need(result.get("state") == "OBSERVED" and rc == 0)
     need(set(result) == {
@@ -165,7 +209,7 @@ def receipt(result, rc, manifest_sha, roster_size):
     })
     need(
         result["repo"] == "ZIP"
-        and result["scope"] == "OPEN_MAIN"
+        and result["scope"] == "OPEN_MAIN_CODEQL_ONLY"
         and result["snapshot"] == "NON_ATOMIC_REPEATED_PRIVATE_CLASS_LOCATOR_MAP"
         and result["manifestSha256"] == manifest_sha
         and result["locatorRosterScope"] == "TRACKED_CONVENTIONAL_CPP_SOURCE"
@@ -236,6 +280,7 @@ def run(base, locator, rows, manifest_sha):
     try:
         current = job_authority(base, os.environ)
         locator["manifest_bind"](base, rows, manifest_sha)
+        bind_codeql_scope(base)
         token = os.environ.pop(TOKEN_NAME, None)
         base["need"](base["token_ok"](token), "TOKEN")
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)

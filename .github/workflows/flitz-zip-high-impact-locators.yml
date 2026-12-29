@@ -138,24 +138,24 @@ jobs:
                     '9927b0d59adaa8ec6c836406e97e2600b250a0535b57d3d93b34a19178cf49fb',
                     65536),
            'locator': ('tools/ci/flitz_zip_high_impact_locators.py',
-                       13607,
-                       'cd33fd78c519b3ed2d7ab118cacf1ea106d60a31de9ccd508678e9c333d57795',
+                       14237,
+                       'c8a2a9192ab06c171675ff2bb07e5f23e779242d8ff3e7ab90722dfd0f2dda9b',
                        65536),
            'test_locator': ('tools/ci/test_flitz_zip_high_impact_locators.py',
-                            10735,
-                            '02037ca4976c14e3fdf531dd3f1a2c5fa3e9a170bf146ac328b061962643effd',
+                            11971,
+                            '682c029a2900f158bfab14b952c895f04926609e1038f36315d41ff25a3c6bd5',
                             65536),
            'carrier': ('tools/ci/flitz_zip_high_impact_receipt.py',
-                       10963,
-                       '4b10d613d0ce644581110b5a84e1a1c1b69c900e309846c6a7741e91a9884ae7',
+                       12628,
+                       'bdf6fd87ec146e50ac1d5bae541543b1b01d0edf124144e33e8f554fc1b16761',
                        65536),
            'test_carrier': ('tools/ci/test_flitz_zip_high_impact_receipt.py',
-                            6125,
-                            '95827d419ce55a92f9d75f5fe4147f58b671f9bffe71a893728273e376cd45be',
+                            8405,
+                            '99780a0e2b3466c6a74aacc6729c8aed2e322aa68564dd634ab139f34f579c2a',
                             65536),
            'manifest': ('tools/ci/flitz_zip_high_impact_manifest.json',
                         92670,
-                        '2137a9b28ed7ac1055715b7db8e8c68f9dbe8dd36fc2bb6e5052b052bbe39b25',
+                        '7cb14b682637ec41090e4182e2ef565cbd06b808896571af56eb25979caede30',
                         131072)}
 
           CHUNK_SPECS = {'base': ((('FLITZ_ZIP_LOCATOR_CHUNK_BASE_00',
@@ -168,17 +168,20 @@ jobs:
                     '9927b0d59adaa8ec6c836406e97e2600b250a0535b57d3d93b34a19178cf49fb'),
            'locator': ((('FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00',
                          12000,
-                         '3a0ac693cae66cd096da1ef15bbc47cf111a3b482b02d88fdd3099972a220d96'),
+                         'ea17e1f113fa52fe9d36aa6212f277e8ad85b6de00462f2e02f6dd5f2d669e38'),
                         ('FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_01',
-                         1607,
-                         'a04259859fcf23c67b4dc2feeaf4876eb66deadafd10a0a857fc93c48509cd98')),
-                       13607,
-                       'cd33fd78c519b3ed2d7ab118cacf1ea106d60a31de9ccd508678e9c333d57795'),
+                         2237,
+                         '79090b9acaacb94576574a8b7cbab651c0c4ea14ef0cc9a5da97637d8a510d7b')),
+                       14237,
+                       'c8a2a9192ab06c171675ff2bb07e5f23e779242d8ff3e7ab90722dfd0f2dda9b'),
            'carrier': ((('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00',
-                         10963,
-                         '4b10d613d0ce644581110b5a84e1a1c1b69c900e309846c6a7741e91a9884ae7'),),
-                       10963,
-                       '4b10d613d0ce644581110b5a84e1a1c1b69c900e309846c6a7741e91a9884ae7'),
+                         12000,
+                         '1489b7b605106024e7a9ef54860c2a6c88e51a0f56e52bb51a8d7dccccd19dda'),
+                        ('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01',
+                         628,
+                         'f2544b48d5d88365f941e69c333b597b914c9ed9930696001ec9e2988551f8d1')),
+                       12628,
+                       'bdf6fd87ec146e50ac1d5bae541543b1b01d0edf124144e33e8f554fc1b16761'),
            'manifest': ((('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00',
                           12000,
                           '0e14071c53514cf0ab0eb028d23093f55b037a7f3d45f6131b041dddb9a59eba'),
@@ -187,13 +190,13 @@ jobs:
                           'a77ae2af70bf4138ddaa86ec703434efb721d5f7aa66f61174e09c708fbd39db'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_02',
                           12000,
-                          '325cffb035348c2cd6147822ccc4d944b5dc9b4c231dd6986340eb21abeb3263'),
+                          'e458b52255721a3dd07349f9c38511f187f07de17a1a259c572eb8fbf3c7b2e1'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_03',
                           12000,
                           '92ba26f25aad7028a12d49235063ac5cc5f723094e9d7c46aa147b65254af4c3'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_04',
                           12000,
-                          '319228c5b99ebfb46f12ae02a2e399c8894319664a154bc4679c78c65cea6d17'),
+                          '3fae518eb9fb09f05c875c0854540b6f798ebc09f97ec38a8896408578457892'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_05',
                           12000,
                           'bd2a92e28dd2fb28d4d2ec32fab211291b0ee4e49499c2782de2e994f684567f'),
@@ -204,9 +207,9 @@ jobs:
                           8670,
                           'cfa8897f20ae6c97d0fa254be5987ea1e4671cc22ec994ea3a3360323cb10073')),
                         92670,
-                        '2137a9b28ed7ac1055715b7db8e8c68f9dbe8dd36fc2bb6e5052b052bbe39b25')}
+                        '7cb14b682637ec41090e4182e2ef565cbd06b808896571af56eb25979caede30')}
 
-          AST_COUNTS = {'base': 3694, 'locator': 2761, 'test_locator': 2279, 'carrier': 2365, 'test_carrier': 1035}
+          AST_COUNTS = {'base': 3694, 'locator': 2856, 'test_locator': 2516, 'carrier': 2598, 'test_carrier': 1387}
 
           try:
               root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
@@ -236,7 +239,7 @@ jobs:
               trees = {role: ast.parse(sources[role]) for role in AST_COUNTS}
               need(all(sum(1 for _ in ast.walk(tree)) == AST_COUNTS[role] for role, tree in trees.items()))
               rows = json.loads(sources["manifest"])
-              need(type(rows) is list and len(rows) == 926 and sum(row[3] for row in rows) == 13071700)
+              need(type(rows) is list and len(rows) == 926 and sum(row[3] for row in rows) == 13073259)
 
               def neutral(role, scope, omit=()):
                   body = [
@@ -267,17 +270,18 @@ jobs:
               test_carrier = neutral("test_carrier", {"__name__": "flitz-carrier-fixture", "copy": copy})
               roster = locator["manifest_bind"](base, rows, ROLE_SPECS["manifest"][2])
               need(len(roster) == 926 and locator["canonical"](rows) == sources["manifest"])
+              carrier["bind_codeql_scope"](base)
               result = test_locator["verify"](base, locator["observe"], locator["canonical"])
-              need(result == {"positive": 5, "refused": 36, "actualHTTP": False, "actualToken": False,
+              need(result == {"positive": 5, "refused": 41, "actualHTTP": False, "actualToken": False,
                               "actualManifest": False, "alertWrites": False, "rawIDsOutput": False,
                               "rawPathsOutput": False, "rawSnippetsOutput": False})
               result = test_carrier["verify"](base, locator, carrier, "a" * 64)
               need(result == {"authorityPositive": 1, "authorityRefusals": 25, "receiptPositive": 2,
-                              "holdReasons": 32, "receiptRefusals": 48, "actualHTTP": False,
+                              "holdReasons": 34, "receiptRefusals": 57, "routeRefusals": 5, "actualHTTP": False,
                               "actualToken": False, "actualManifest": False, "alertWrites": False})
               need(not blocked)
               print("FLITZ_ZIP_HIGH_IMPACT_SOURCE_CONTRACT PASS eligible=926 "
-                    "locator=5/36 authority=1/25 receipt=2/48 holds=32 actualHTTP=NO")
+                    "locator=5/41 authority=1/25 receipt=2/57 holds=34 route=5 actualHTTP=NO")
           except BaseException:
               print("FLITZ_ZIP_HIGH_IMPACT_SOURCE_CONTRACT HOLD actualHTTP=NO")
               raise SystemExit(78) from None
@@ -287,6 +291,7 @@ jobs:
     name: Observe read-only high-impact main alert locators
     needs: source-contract
     if: >-
+      false &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -302,7 +307,7 @@ jobs:
       github.event.forced == false &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
-      github.event.before == 'f657ebed2341c2e720691a1d322b4851c6cb3463' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
       needs.source-contract.result == 'success'
     permissions:
       security-events: read # Read open main-branch code scanning locator classes only.
@@ -311,7 +316,8 @@ jobs:
     steps:
       - name: Observe only stable repeated bounded locator classes
         if: >-
-          github.event.before == 'f657ebed2341c2e720691a1d322b4851c6cb3463' &&
+          false &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.before != github.event.after
         shell: bash
         env:
@@ -321,7 +327,7 @@ jobs:
           FLITZ_HIGH_IMPACT_DELETED: ${{ github.event.deleted }}
           FLITZ_HIGH_IMPACT_FORCED: ${{ github.event.forced }}
           FLITZ_HIGH_IMPACT_BEFORE: ${{ github.event.before }}
-          FLITZ_HIGH_IMPACT_REQUIRED_PARENT: 'f657ebed2341c2e720691a1d322b4851c6cb3463'
+          FLITZ_HIGH_IMPACT_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
           FLITZ_HIGH_IMPACT_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_LOCATOR_CHUNK_BASE_00: |2
             IiIiT3JpZ2luYWwgcmVhZC1vbmx5IEdpdEh1YiBtYWluIGNvZGUgYWxlcnQgY291bnRzOyBEZXBlbmRhYm90IHVuYXNzZXNzZWQu
@@ -585,70 +591,74 @@ jobs:
             YWlucyB1bmNoYW5nZWQuCiIiIgoKaW1wb3J0IGhhc2hsaWIKaW1wb3J0IGpzb24KaW1wb3J0IHJlCgpSRVBPU0lUT1JZID0gInN0
             cm10Ny9GbGl0elppcCIKUlVMRVMgPSAoImNwcC9zdGFjay1hZGRyZXNzLWVzY2FwZSIsICJjcHAvc3VzcGljaW91cy1hZGQtc2l6
             ZW9mIikKUlVMRV9DTEFTU0VTID0gKCJTVEFDS19BRERSRVNTX0VTQ0FQRSIsICJTVVNQSUNJT1VTX0FERF9TSVpFT0YiKQpUT09M
-            UyA9ICgiQ09ERVFMIiwgIk9USEVSIikKU0VDVVJJVFkgPSAoIkNSSVRJQ0FMIiwgIkhJR0giLCAiTUVESVVNIiwgIkxPVyIsICJO
-            T05FIiwgIk9USEVSIikKRElBR05PU1RJQyA9ICgiRVJST1IiLCAiV0FSTklORyIsICJOT1RFIiwgIk5PTkUiLCAiT1RIRVIiKQpS
-            RUxBVElPTlMgPSAoIkNVUlJFTlRfU0NBTiIsICJQUklPUl9TQ0FOIikKTUFYX0ZJTEVTID0gNDAwMApNQVhfUEFUSCA9IDUxMgpN
-            QVhfRklFTEQgPSAxMDI0Ck1BWF9MSU5FID0gMTAwMDAwMDAKTUFYX0NPTFVNTiA9IDEwMDAwMDAKTUFYX1NFTEVDVEVEID0gNjQK
-            TUFYX0xPQ0FUT1JfQk9EWSA9IDMyNzY4Ck1BWF9NQU5JRkVTVF9CT0RZID0gMjA5NzE1MgpIRVg0MCA9IHJlLmNvbXBpbGUociJb
-            MC05YS1mXXs0MH1cWiIpCkhFWDY0ID0gcmUuY29tcGlsZShyIlswLTlhLWZdezY0fVxaIikKRVhUUkFfUkVBU09OUyA9IGZyb3pl
-            bnNldCgoIk1BTklGRVNUIiwgIkFMRVJUX0NMQVNTIiwgIkxPQ0FUT1JfU0hBUEUiLCAiU0VMRUNURURfTElNSVQiLCAiT1VUUFVU
-            X0xJTUlUIikpCgoKZGVmIG5lZWQoYmFzZSwgY29uZGl0aW9uLCByZWFzb24pOgogICAgYmFzZVsibmVlZCJdKGJvb2woY29uZGl0
-            aW9uKSwgcmVhc29uKQoKCmRlZiBjYW5vbmljYWwodmFsdWUpOgogICAgcmV0dXJuIGpzb24uZHVtcHModmFsdWUsIGVuc3VyZV9h
-            c2NpaT1UcnVlLCBzb3J0X2tleXM9VHJ1ZSwgc2VwYXJhdG9ycz0oIiwiLCAiOiIpLCBhbGxvd19uYW49RmFsc2UpLmVuY29kZSgi
-            YXNjaWkiKQoKCmRlZiBzYWZlX3BhdGgodmFsdWUpOgogICAgaWYgKAogICAgICAgIHR5cGUodmFsdWUpIGlzIG5vdCBzdHIKICAg
-            ICAgICBvciBub3QgdmFsdWUKICAgICAgICBvciBsZW4odmFsdWUpID4gTUFYX1BBVEgKICAgICAgICBvciB2YWx1ZS5zdGFydHN3
-            aXRoKCIvIikKICAgICAgICBvciAiXFwiIGluIHZhbHVlCiAgICAgICAgb3IgIjoiIGluIHZhbHVlCiAgICAgICAgb3IgYW55KG9y
-            ZChjKSA8IDMyIG9yIG9yZChjKSA9PSAxMjcgb3IgMHhEODAwIDw9IG9yZChjKSA8PSAweERGRkYgZm9yIGMgaW4gdmFsdWUpCiAg
-            ICApOgogICAgICAgIHJldHVybiBGYWxzZQogICAgcmV0dXJuIGxlbih2YWx1ZS5lbmNvZGUoInV0Zi04IikpIDw9IE1BWF9QQVRI
-            IGFuZCBhbGwocGFydCBub3QgaW4gKCIiLCAiLiIsICIuLiIpIGZvciBwYXJ0IGluIHZhbHVlLnNwbGl0KCIvIikpCgoKZGVmIGVs
-            aWdpYmxlX3BhdGgodmFsdWUpOgogICAgcmV0dXJuICgKICAgICAgICBzYWZlX3BhdGgodmFsdWUpCiAgICAgICAgYW5kIHZhbHVl
-            LnJzcGxpdCgiLiIsIDEpWy0xXS5sb3dlcigpIGluICgiYyIsICJjYyIsICJjcHAiLCAiY3h4IiwgImgiLCAiaGgiLCAiaHBwIiwg
-            Imh4eCIpCiAgICAgICAgYW5kICIuIiBpbiB2YWx1ZS5yc3BsaXQoIi8iLCAxKVstMV0KICAgICkKCgpkZWYgbmF0aXZlKHZhbHVl
-            KToKICAgIHJldHVybiB0eXBlKHZhbHVlKSBpcyBzdHIgYW5kIEhFWDQwLmZ1bGxtYXRjaCh2YWx1ZSkgaXMgbm90IE5vbmUgYW5k
-            IHZhbHVlICE9ICIwIiAqIDQwCgoKZGVmIG1hbmlmZXN0X2JpbmQoYmFzZSwgcm93cywgZXhwZWN0ZWQpOgogICAgbmVlZChiYXNl
-            LCB0eXBlKGV4cGVjdGVkKSBpcyBzdHIgYW5kIEhFWDY0LmZ1bGxtYXRjaChleHBlY3RlZCkgaXMgbm90IE5vbmUsICJNQU5JRkVT
-            VCIpCiAgICBuZWVkKGJhc2UsIHR5cGUocm93cykgaXMgbGlzdCBhbmQgMCA8IGxlbihyb3dzKSA8PSBNQVhfRklMRVMsICJNQU5J
-            RkVTVCIpCiAgICByb3N0ZXIgPSB7fQogICAgcHJldmlvdXMgPSBOb25lCiAgICBzaXplX3N1bSA9IDAKICAgIGZvciBvcmRpbmFs
-            LCByb3cgaW4gZW51bWVyYXRlKHJvd3MpOgogICAgICAgIG5lZWQoYmFzZSwgdHlwZShyb3cpIGlzIGxpc3QgYW5kIGxlbihyb3cp
-            ID09IDQsICJNQU5JRkVTVCIpCiAgICAgICAgcGF0aCwgbW9kZSwgc2hhLCBzaXplID0gcm93CiAgICAgICAgbmVlZCgKICAgICAg
-            ICAgICAgYmFzZSwKICAgICAgICAgICAgZWxpZ2libGVfcGF0aChwYXRoKQogICAgICAgICAgICBhbmQgdHlwZShtb2RlKSBpcyBz
-            dHIKICAgICAgICAgICAgYW5kIG1vZGUgPT0gIjEwMDY0NCIKICAgICAgICAgICAgYW5kIG5hdGl2ZShzaGEpCiAgICAgICAgICAg
-            IGFuZCB0eXBlKHNpemUpIGlzIGludAogICAgICAgICAgICBhbmQgMCA8PSBzaXplIDw9IDEzNDIxNzcyOCwKICAgICAgICAgICAg
-            Ik1BTklGRVNUIiwKICAgICAgICApCiAgICAgICAgbmVlZChiYXNlLCBwcmV2aW91cyBpcyBOb25lIG9yIHByZXZpb3VzIDwgcGF0
-            aCwgIk1BTklGRVNUIikKICAgICAgICBwcmV2aW91cyA9IHBhdGgKICAgICAgICBzaXplX3N1bSArPSBzaXplCiAgICAgICAgbmVl
-            ZChiYXNlLCBzaXplX3N1bSA8PSAzMDAwMDAwMDAwLCAiTUFOSUZFU1QiKQogICAgICAgIHJvc3RlcltwYXRoXSA9IG9yZGluYWwK
-            ICAgIGVuY29kZWQgPSBjYW5vbmljYWwocm93cykKICAgIG5lZWQoYmFzZSwgbGVuKGVuY29kZWQpIDw9IE1BWF9NQU5JRkVTVF9C
-            T0RZIGFuZCBoYXNobGliLnNoYTI1NihlbmNvZGVkKS5oZXhkaWdlc3QoKSA9PSBleHBlY3RlZCwgIk1BTklGRVNUIikKICAgIHJl
-            dHVybiByb3N0ZXIKCgpkZWYgZmllbGQoYmFzZSwgdmFsdWUpOgogICAgIyBVbmtub3duIHRleHQgaXMgY29tcGFyZWQgb25seSBi
-            eSBhIHByaXZhdGUgZGlnZXN0LiBObyBleHRlcm5hbCByYXcKICAgICMgcnVsZS90b29sIG5hbWUgY2FuIGJlIGVtaXR0ZWQgaW4g
-            YSByZWNlaXB0LgogICAgaWYgdmFsdWUgaXMgTm9uZToKICAgICAgICByZXR1cm4gTm9uZSwgTm9uZQogICAgbmVlZCgKICAgICAg
-            ICBiYXNlLAogICAgICAgIHR5cGUodmFsdWUpIGlzIHN0cgogICAgICAgIGFuZCAwIDwgbGVuKHZhbHVlKSA8PSBNQVhfRklFTEQK
-            ICAgICAgICBhbmQgYWxsKG9yZChjKSA+PSAzMiBhbmQgb3JkKGMpICE9IDEyNyBhbmQgbm90IDB4RDgwMCA8PSBvcmQoYykgPD0g
-            MHhERkZGIGZvciBjIGluIHZhbHVlKSwKICAgICAgICAiQUxFUlRfQ0xBU1MiLAogICAgKQogICAgcmF3ID0gdmFsdWUuZW5jb2Rl
-            KCJ1dGYtOCIpCiAgICBuZWVkKGJhc2UsIGxlbihyYXcpIDw9IE1BWF9GSUVMRCwgIkFMRVJUX0NMQVNTIikKICAgIHJldHVybiB2
-            YWx1ZSwgaGFzaGxpYi5zaGEyNTYocmF3KS5kaWdlc3QoKQoKCmRlZiBlbnVtX2NsYXNzKHZhbHVlLCBhY2NlcHRlZCk6CiAgICBp
-            ZiB2YWx1ZSBpcyBOb25lOgogICAgICAgIHJldHVybiAiTk9ORSIKICAgIHJldHVybiB2YWx1ZS51cHBlcigpIGlmIHZhbHVlIGlu
-            IGFjY2VwdGVkIGVsc2UgIk9USEVSIgoKCmRlZiBsb2NhdGlvbihiYXNlLCBpbnN0YW5jZSwgcm9zdGVyLCBjdXJyZW50KToKICAg
-            IHJlY29yZGVkID0gaW5zdGFuY2UuZ2V0KCJjb21taXRfc2hhIikKICAgIG5lZWQoYmFzZSwgbmF0aXZlKHJlY29yZGVkKSBhbmQg
-            aW5zdGFuY2UuZ2V0KCJzdGF0ZSIpID09ICJvcGVuIiwgIkxPQ0FUT1JfU0hBUEUiKQogICAgcmVsYXRpb24gPSAiQ1VSUkVOVF9T
-            Q0FOIiBpZiByZWNvcmRlZCA9PSBjdXJyZW50IGVsc2UgIlBSSU9SX1NDQU4iCiAgICBsb2MgPSBpbnN0YW5jZS5nZXQoImxvY2F0
-            aW9uIikKICAgIG5lZWQoYmFzZSwgdHlwZShsb2MpIGlzIGRpY3QsICJMT0NBVE9SX1NIQVBFIikKICAgIHBhdGggPSBsb2MuZ2V0
-            KCJwYXRoIikKICAgIG5lZWQoYmFzZSwgc2FmZV9wYXRoKHBhdGgpLCAiTE9DQVRPUl9TSEFQRSIpCiAgICBzdGFydCA9IGxvYy5n
-            ZXQoInN0YXJ0X2xpbmUiKQogICAgZW5kID0gbG9jLmdldCgiZW5kX2xpbmUiKQogICAgYzEgPSBsb2MuZ2V0KCJzdGFydF9jb2x1
-            bW4iKQogICAgYzIgPSBsb2MuZ2V0KCJlbmRfY29sdW1uIikKICAgIG5lZWQoYmFzZSwgdHlwZShzdGFydCkgaXMgaW50IGFuZCB0
-            eXBlKGVuZCkgaXMgaW50IGFuZCAxIDw9IHN0YXJ0IDw9IGVuZCA8PSBNQVhfTElORSwgIkxPQ0FUT1JfU0hBUEUiKQogICAgbm9f
-            Y29sdW1ucyA9IGMxIGlzIE5vbmUgYW5kIGMyIGlzIE5vbmUKICAgIG5lZWQoCiAgICAgICAgYmFzZSwKICAgICAgICBub19jb2x1
-            bW5zCiAgICAgICAgb3IgKAogICAgICAgICAgICB0eXBlKGMxKSBpcyBpbnQKICAgICAgICAgICAgYW5kIHR5cGUoYzIpIGlzIGlu
-            dAogICAgICAgICAgICBhbmQgMSA8PSBjMSA8PSBNQVhfQ09MVU1OCiAgICAgICAgICAgIGFuZCAxIDw9IGMyIDw9IE1BWF9DT0xV
-            TU4KICAgICAgICAgICAgYW5kIChzdGFydCA8IGVuZCBvciBjMSA8PSBjMikKICAgICAgICApLAogICAgICAgICJMT0NBVE9SX1NI
-            QVBFIiwKICAgICkKICAgICMgUGF0aHMgb3V0c2lkZSB0aGUgZWxpZ2libGUgY29udmVudGlvbmFsIHNvdXJjZSByb3N0ZXIgbmV2
-            ZXIgYXBwZWFyIGluIHRoZQogICAgIyByZWNlaXB0LiBUaGVpciBkaWdlc3QgYW5kIHNjYW4gY29tbWl0IHJlbWFpbiBwcml2YXRl
-            IGZvciBwYXNzIGNvbXBhcmlzb24uCiAgICAjIEVsaWdpYmxlIHRyYWNrZWQgc291cmNlIHBhdGhzIGFyZSByZXByZXNlbnRlZCBi
-            eSB0cnVzdGVkIG1hbmlmZXN0IG9yZGluYWwuCiAgICBvcmRpbmFsID0gcm9zdGVyLmdldChwYXRoKQogICAgcHJpdmF0ZV9wYXRo
-            ID0gaGFzaGxpYi5zaGEyNTYocGF0aC5lbmNvZGUoInV0Zi04IikpLmRpZ2VzdCgpCiAgICByZXR1cm4gKHJlbGF0aW9uLCBvcmRp
-            bmFsLCBzdGFydCwgZW5kLCBjMSwgYzIsIHByaXZhdGVfcGF0aCwgcmVjb3JkZWQpCgoKZGVmIHBhZ2VfcmVjb3JkcyhiYXNlLCBy
-            YXcsIHJvc3RlciwgY3VycmVudCk6CiAgICAjIFByZXNlcnZlIHRoZSBhbHJlYWR5LXF1YWxpZmllZCBiYXNlIElEL29wZW4vbWFp
-            bi1yZWYgYWRtaXNzaW9uIGV4YWN0bHkuCiAgICBpZHMgPSBiYXNlWyJhbGVydF9pZHMiXSgiY29kZSIsIHJhdykKICAgIHRyeToK
+            UyA9ICgiQ09ERVFMIiwpClNFQ1VSSVRZID0gKCJDUklUSUNBTCIsICJISUdIIiwgIk1FRElVTSIsICJMT1ciLCAiTk9ORSIsICJP
+            VEhFUiIpCkRJQUdOT1NUSUMgPSAoIkVSUk9SIiwgIldBUk5JTkciLCAiTk9URSIsICJOT05FIiwgIk9USEVSIikKUkVMQVRJT05T
+            ID0gKCJDVVJSRU5UX1NDQU4iLCAiUFJJT1JfU0NBTiIpCk1BWF9GSUxFUyA9IDQwMDAKTUFYX1BBVEggPSA1MTIKTUFYX0ZJRUxE
+            ID0gMTAyNApNQVhfTElORSA9IDEwMDAwMDAwCk1BWF9DT0xVTU4gPSAxMDAwMDAwCk1BWF9TRUxFQ1RFRCA9IDY0Ck1BWF9MT0NB
+            VE9SX0JPRFkgPSAzMjc2OApNQVhfTUFOSUZFU1RfQk9EWSA9IDIwOTcxNTIKSEVYNDAgPSByZS5jb21waWxlKHIiWzAtOWEtZl17
+            NDB9XFoiKQpIRVg2NCA9IHJlLmNvbXBpbGUociJbMC05YS1mXXs2NH1cWiIpCkRVUExJQ0FURV9SRUFTT05TID0gZnJvemVuc2V0
+            KCgiQUxFUlRfRFVQTElDQVRFX0lOX1BBR0UiLCAiQUxFUlRfRFVQTElDQVRFX0JFVFdFRU5fUEFHRVMiKSkKRVhUUkFfUkVBU09O
+            UyA9IERVUExJQ0FURV9SRUFTT05TIHwgZnJvemVuc2V0KAogICAgKCJNQU5JRkVTVCIsICJBTEVSVF9DTEFTUyIsICJUT09MX1ND
+            T1BFIiwgIkxPQ0FUT1JfU0hBUEUiLCAiU0VMRUNURURfTElNSVQiLCAiT1VUUFVUX0xJTUlUIikKKQoKCmRlZiBuZWVkKGJhc2Us
+            IGNvbmRpdGlvbiwgcmVhc29uKToKICAgIGJhc2VbIm5lZWQiXShib29sKGNvbmRpdGlvbiksIHJlYXNvbikKCgpkZWYgY2Fub25p
+            Y2FsKHZhbHVlKToKICAgIHJldHVybiBqc29uLmR1bXBzKHZhbHVlLCBlbnN1cmVfYXNjaWk9VHJ1ZSwgc29ydF9rZXlzPVRydWUs
+            IHNlcGFyYXRvcnM9KCIsIiwgIjoiKSwgYWxsb3dfbmFuPUZhbHNlKS5lbmNvZGUoImFzY2lpIikKCgpkZWYgc2FmZV9wYXRoKHZh
+            bHVlKToKICAgIGlmICgKICAgICAgICB0eXBlKHZhbHVlKSBpcyBub3Qgc3RyCiAgICAgICAgb3Igbm90IHZhbHVlCiAgICAgICAg
+            b3IgbGVuKHZhbHVlKSA+IE1BWF9QQVRICiAgICAgICAgb3IgdmFsdWUuc3RhcnRzd2l0aCgiLyIpCiAgICAgICAgb3IgIlxcIiBp
+            biB2YWx1ZQogICAgICAgIG9yICI6IiBpbiB2YWx1ZQogICAgICAgIG9yIGFueShvcmQoYykgPCAzMiBvciBvcmQoYykgPT0gMTI3
+            IG9yIDB4RDgwMCA8PSBvcmQoYykgPD0gMHhERkZGIGZvciBjIGluIHZhbHVlKQogICAgKToKICAgICAgICByZXR1cm4gRmFsc2UK
+            ICAgIHJldHVybiBsZW4odmFsdWUuZW5jb2RlKCJ1dGYtOCIpKSA8PSBNQVhfUEFUSCBhbmQgYWxsKHBhcnQgbm90IGluICgiIiwg
+            Ii4iLCAiLi4iKSBmb3IgcGFydCBpbiB2YWx1ZS5zcGxpdCgiLyIpKQoKCmRlZiBlbGlnaWJsZV9wYXRoKHZhbHVlKToKICAgIHJl
+            dHVybiAoCiAgICAgICAgc2FmZV9wYXRoKHZhbHVlKQogICAgICAgIGFuZCB2YWx1ZS5yc3BsaXQoIi4iLCAxKVstMV0ubG93ZXIo
+            KSBpbiAoImMiLCAiY2MiLCAiY3BwIiwgImN4eCIsICJoIiwgImhoIiwgImhwcCIsICJoeHgiKQogICAgICAgIGFuZCAiLiIgaW4g
+            dmFsdWUucnNwbGl0KCIvIiwgMSlbLTFdCiAgICApCgoKZGVmIG5hdGl2ZSh2YWx1ZSk6CiAgICByZXR1cm4gdHlwZSh2YWx1ZSkg
+            aXMgc3RyIGFuZCBIRVg0MC5mdWxsbWF0Y2godmFsdWUpIGlzIG5vdCBOb25lIGFuZCB2YWx1ZSAhPSAiMCIgKiA0MAoKCmRlZiBt
+            YW5pZmVzdF9iaW5kKGJhc2UsIHJvd3MsIGV4cGVjdGVkKToKICAgIG5lZWQoYmFzZSwgdHlwZShleHBlY3RlZCkgaXMgc3RyIGFu
+            ZCBIRVg2NC5mdWxsbWF0Y2goZXhwZWN0ZWQpIGlzIG5vdCBOb25lLCAiTUFOSUZFU1QiKQogICAgbmVlZChiYXNlLCB0eXBlKHJv
+            d3MpIGlzIGxpc3QgYW5kIDAgPCBsZW4ocm93cykgPD0gTUFYX0ZJTEVTLCAiTUFOSUZFU1QiKQogICAgcm9zdGVyID0ge30KICAg
+            IHByZXZpb3VzID0gTm9uZQogICAgc2l6ZV9zdW0gPSAwCiAgICBmb3Igb3JkaW5hbCwgcm93IGluIGVudW1lcmF0ZShyb3dzKToK
+            ICAgICAgICBuZWVkKGJhc2UsIHR5cGUocm93KSBpcyBsaXN0IGFuZCBsZW4ocm93KSA9PSA0LCAiTUFOSUZFU1QiKQogICAgICAg
+            IHBhdGgsIG1vZGUsIHNoYSwgc2l6ZSA9IHJvdwogICAgICAgIG5lZWQoCiAgICAgICAgICAgIGJhc2UsCiAgICAgICAgICAgIGVs
+            aWdpYmxlX3BhdGgocGF0aCkKICAgICAgICAgICAgYW5kIHR5cGUobW9kZSkgaXMgc3RyCiAgICAgICAgICAgIGFuZCBtb2RlID09
+            ICIxMDA2NDQiCiAgICAgICAgICAgIGFuZCBuYXRpdmUoc2hhKQogICAgICAgICAgICBhbmQgdHlwZShzaXplKSBpcyBpbnQKICAg
+            ICAgICAgICAgYW5kIDAgPD0gc2l6ZSA8PSAxMzQyMTc3MjgsCiAgICAgICAgICAgICJNQU5JRkVTVCIsCiAgICAgICAgKQogICAg
+            ICAgIG5lZWQoYmFzZSwgcHJldmlvdXMgaXMgTm9uZSBvciBwcmV2aW91cyA8IHBhdGgsICJNQU5JRkVTVCIpCiAgICAgICAgcHJl
+            dmlvdXMgPSBwYXRoCiAgICAgICAgc2l6ZV9zdW0gKz0gc2l6ZQogICAgICAgIG5lZWQoYmFzZSwgc2l6ZV9zdW0gPD0gMzAwMDAw
+            MDAwMCwgIk1BTklGRVNUIikKICAgICAgICByb3N0ZXJbcGF0aF0gPSBvcmRpbmFsCiAgICBlbmNvZGVkID0gY2Fub25pY2FsKHJv
+            d3MpCiAgICBuZWVkKGJhc2UsIGxlbihlbmNvZGVkKSA8PSBNQVhfTUFOSUZFU1RfQk9EWSBhbmQgaGFzaGxpYi5zaGEyNTYoZW5j
+            b2RlZCkuaGV4ZGlnZXN0KCkgPT0gZXhwZWN0ZWQsICJNQU5JRkVTVCIpCiAgICByZXR1cm4gcm9zdGVyCgoKZGVmIGZpZWxkKGJh
+            c2UsIHZhbHVlKToKICAgICMgVW5rbm93biB0ZXh0IGlzIGNvbXBhcmVkIG9ubHkgYnkgYSBwcml2YXRlIGRpZ2VzdC4gTm8gZXh0
+            ZXJuYWwgcmF3CiAgICAjIHJ1bGUvdG9vbCBuYW1lIGNhbiBiZSBlbWl0dGVkIGluIGEgcmVjZWlwdC4KICAgIGlmIHZhbHVlIGlz
+            IE5vbmU6CiAgICAgICAgcmV0dXJuIE5vbmUsIE5vbmUKICAgIG5lZWQoCiAgICAgICAgYmFzZSwKICAgICAgICB0eXBlKHZhbHVl
+            KSBpcyBzdHIKICAgICAgICBhbmQgMCA8IGxlbih2YWx1ZSkgPD0gTUFYX0ZJRUxECiAgICAgICAgYW5kIGFsbChvcmQoYykgPj0g
+            MzIgYW5kIG9yZChjKSAhPSAxMjcgYW5kIG5vdCAweEQ4MDAgPD0gb3JkKGMpIDw9IDB4REZGRiBmb3IgYyBpbiB2YWx1ZSksCiAg
+            ICAgICAgIkFMRVJUX0NMQVNTIiwKICAgICkKICAgIHJhdyA9IHZhbHVlLmVuY29kZSgidXRmLTgiKQogICAgbmVlZChiYXNlLCBs
+            ZW4ocmF3KSA8PSBNQVhfRklFTEQsICJBTEVSVF9DTEFTUyIpCiAgICByZXR1cm4gdmFsdWUsIGhhc2hsaWIuc2hhMjU2KHJhdyku
+            ZGlnZXN0KCkKCgpkZWYgZW51bV9jbGFzcyh2YWx1ZSwgYWNjZXB0ZWQpOgogICAgaWYgdmFsdWUgaXMgTm9uZToKICAgICAgICBy
+            ZXR1cm4gIk5PTkUiCiAgICByZXR1cm4gdmFsdWUudXBwZXIoKSBpZiB2YWx1ZSBpbiBhY2NlcHRlZCBlbHNlICJPVEhFUiIKCgpk
+            ZWYgbG9jYXRpb24oYmFzZSwgaW5zdGFuY2UsIHJvc3RlciwgY3VycmVudCk6CiAgICByZWNvcmRlZCA9IGluc3RhbmNlLmdldCgi
+            Y29tbWl0X3NoYSIpCiAgICBuZWVkKGJhc2UsIG5hdGl2ZShyZWNvcmRlZCkgYW5kIGluc3RhbmNlLmdldCgic3RhdGUiKSA9PSAi
+            b3BlbiIsICJMT0NBVE9SX1NIQVBFIikKICAgIHJlbGF0aW9uID0gIkNVUlJFTlRfU0NBTiIgaWYgcmVjb3JkZWQgPT0gY3VycmVu
+            dCBlbHNlICJQUklPUl9TQ0FOIgogICAgbG9jID0gaW5zdGFuY2UuZ2V0KCJsb2NhdGlvbiIpCiAgICBuZWVkKGJhc2UsIHR5cGUo
+            bG9jKSBpcyBkaWN0LCAiTE9DQVRPUl9TSEFQRSIpCiAgICBwYXRoID0gbG9jLmdldCgicGF0aCIpCiAgICBuZWVkKGJhc2UsIHNh
+            ZmVfcGF0aChwYXRoKSwgIkxPQ0FUT1JfU0hBUEUiKQogICAgc3RhcnQgPSBsb2MuZ2V0KCJzdGFydF9saW5lIikKICAgIGVuZCA9
+            IGxvYy5nZXQoImVuZF9saW5lIikKICAgIGMxID0gbG9jLmdldCgic3RhcnRfY29sdW1uIikKICAgIGMyID0gbG9jLmdldCgiZW5k
+            X2NvbHVtbiIpCiAgICBuZWVkKGJhc2UsIHR5cGUoc3RhcnQpIGlzIGludCBhbmQgdHlwZShlbmQpIGlzIGludCBhbmQgMSA8PSBz
+            dGFydCA8PSBlbmQgPD0gTUFYX0xJTkUsICJMT0NBVE9SX1NIQVBFIikKICAgIG5vX2NvbHVtbnMgPSBjMSBpcyBOb25lIGFuZCBj
+            MiBpcyBOb25lCiAgICBuZWVkKAogICAgICAgIGJhc2UsCiAgICAgICAgbm9fY29sdW1ucwogICAgICAgIG9yICgKICAgICAgICAg
+            ICAgdHlwZShjMSkgaXMgaW50CiAgICAgICAgICAgIGFuZCB0eXBlKGMyKSBpcyBpbnQKICAgICAgICAgICAgYW5kIDEgPD0gYzEg
+            PD0gTUFYX0NPTFVNTgogICAgICAgICAgICBhbmQgMSA8PSBjMiA8PSBNQVhfQ09MVU1OCiAgICAgICAgICAgIGFuZCAoc3RhcnQg
+            PCBlbmQgb3IgYzEgPD0gYzIpCiAgICAgICAgKSwKICAgICAgICAiTE9DQVRPUl9TSEFQRSIsCiAgICApCiAgICAjIFBhdGhzIG91
+            dHNpZGUgdGhlIGVsaWdpYmxlIGNvbnZlbnRpb25hbCBzb3VyY2Ugcm9zdGVyIG5ldmVyIGFwcGVhciBpbiB0aGUKICAgICMgcmVj
+            ZWlwdC4gVGhlaXIgZGlnZXN0IGFuZCBzY2FuIGNvbW1pdCByZW1haW4gcHJpdmF0ZSBmb3IgcGFzcyBjb21wYXJpc29uLgogICAg
+            IyBFbGlnaWJsZSB0cmFja2VkIHNvdXJjZSBwYXRocyBhcmUgcmVwcmVzZW50ZWQgYnkgdHJ1c3RlZCBtYW5pZmVzdCBvcmRpbmFs
+            LgogICAgb3JkaW5hbCA9IHJvc3Rlci5nZXQocGF0aCkKICAgIHByaXZhdGVfcGF0aCA9IGhhc2hsaWIuc2hhMjU2KHBhdGguZW5j
+            b2RlKCJ1dGYtOCIpKS5kaWdlc3QoKQogICAgcmV0dXJuIChyZWxhdGlvbiwgb3JkaW5hbCwgc3RhcnQsIGVuZCwgYzEsIGMyLCBw
+            cml2YXRlX3BhdGgsIHJlY29yZGVkKQoKCmRlZiBwYWdlX3JlY29yZHMoYmFzZSwgcmF3LCByb3N0ZXIsIGN1cnJlbnQpOgogICAg
+            IyBQcmVzZXJ2ZSB0aGUgYWxyZWFkeS1xdWFsaWZpZWQgYmFzZSBJRC9vcGVuL21haW4tcmVmIGFkbWlzc2lvbiBleGFjdGx5Lgog
+            ICAgdHJ5OgogICAgICAgIGlkcyA9IGJhc2VbImFsZXJ0X2lkcyJdKCJjb2RlIiwgcmF3KQogICAgZXhjZXB0IGJhc2VbIkhvbGQi
+            XSBhcyBlcnJvcjoKICAgICAgICBpZiBlcnJvci5hcmdzID09ICgiQUxFUlRfRFVQTElDQVRFIiwpOgogICAgICAgICAgICByYWlz
+            ZSBiYXNlWyJIb2xkIl0oIkFMRVJUX0RVUExJQ0FURV9JTl9QQUdFIikgZnJvbSBOb25lCiAgICAgICAgcmFpc2UKICAgIHRyeToK
             ICAgICAgICAjIFNhbWUgZHVwbGljYXRlLWZyZWUgYm91bmRlZCBKU09OIGRlY29kZXIgYXMgdGhlIGxpdmUgYmFzZSBhY3Rvci4K
             ICAgICAgICByb3dzID0ganNvbi5sb2FkcygKICAgICAgICAgICAgcmF3LmRlY29kZSgidXRmLTgiLCAic3RyaWN0IiksCiAgICAg
             ICAgICAgIG9iamVjdF9wYWlyc19ob29rPWJhc2VbInVuaXF1ZV9wYWlycyJdLAogICAgICAgICAgICBwYXJzZV9pbnQ9YmFzZVsi
@@ -658,108 +668,112 @@ jobs:
             b3IpOgogICAgICAgIHJhaXNlIGJhc2VbIkhvbGQiXSgiSlNPTiIpIGZyb20gTm9uZQogICAgbmVlZChiYXNlLCB0eXBlKHJvd3Mp
             IGlzIGxpc3QgYW5kIGxlbihyb3dzKSA9PSBsZW4oaWRzKSwgIkFMRVJUX1NIQVBFIikKICAgIHByb2plY3RlZCA9IHt9CiAgICBm
             b3Igcm93IGluIHJvd3M6CiAgICAgICAgbnVtYmVyID0gcm93WyJudW1iZXIiXQogICAgICAgIG5lZWQoYmFzZSwgbnVtYmVyIGlu
-            IGlkcyBhbmQgbnVtYmVyIG5vdCBpbiBwcm9qZWN0ZWQsICJBTEVSVF9EVVBMSUNBVEUiKQogICAgICAgIHRvb2wgPSByb3cuZ2V0
-            KCJ0b29sIikKICAgICAgICBydWxlID0gcm93LmdldCgicnVsZSIpCiAgICAgICAgbmVlZChiYXNlLCB0eXBlKHRvb2wpIGlzIGRp
-            Y3QgYW5kIHR5cGUocnVsZSkgaXMgZGljdCwgIkFMRVJUX0NMQVNTIikKICAgICAgICB0b29sX25hbWUsIHRvb2xfZGlnZXN0ID0g
-            ZmllbGQoYmFzZSwgdG9vbC5nZXQoIm5hbWUiKSkKICAgICAgICBydWxlX2lkLCBydWxlX2RpZ2VzdCA9IGZpZWxkKGJhc2UsIHJ1
-            bGUuZ2V0KCJpZCIpKQogICAgICAgIHNldmVyaXR5LCBzZXZlcml0eV9kaWdlc3QgPSBmaWVsZChiYXNlLCBydWxlLmdldCgic2V2
-            ZXJpdHkiKSkKICAgICAgICBzZWN1cml0eSwgc2VjdXJpdHlfZGlnZXN0ID0gZmllbGQoYmFzZSwgcnVsZS5nZXQoInNlY3VyaXR5
-            X3NldmVyaXR5X2xldmVsIikpCiAgICAgICAgdG9vbF9jbGFzcyA9ICJDT0RFUUwiIGlmIHRvb2xfbmFtZSA9PSAiQ29kZVFMIiBl
-            bHNlICJPVEhFUiIKICAgICAgICBkaWFnbm9zdGljID0gZW51bV9jbGFzcyhzZXZlcml0eSwgKCJlcnJvciIsICJ3YXJuaW5nIiwg
-            Im5vdGUiKSkKICAgICAgICBzZWMgPSBlbnVtX2NsYXNzKHNlY3VyaXR5LCAoImNyaXRpY2FsIiwgImhpZ2giLCAibWVkaXVtIiwg
-            ImxvdyIpKQogICAgICAgIHRhcmdldGVkID0gUlVMRV9DTEFTU0VTW1JVTEVTLmluZGV4KHJ1bGVfaWQpXSBpZiB0b29sX2NsYXNz
-            ID09ICJDT0RFUUwiIGFuZCBydWxlX2lkIGluIFJVTEVTIGVsc2UgTm9uZQogICAgICAgIGxvY2F0ZWQgPSBsb2NhdGlvbihiYXNl
-            LCByb3dbIm1vc3RfcmVjZW50X2luc3RhbmNlIl0sIHJvc3RlciwgY3VycmVudCkgaWYgdGFyZ2V0ZWQgaXMgbm90IE5vbmUgZWxz
-            ZSBOb25lCiAgICAgICAgcHJvamVjdGVkW251bWJlcl0gPSAoCiAgICAgICAgICAgIHRvb2xfY2xhc3MsCiAgICAgICAgICAgIHRh
-            cmdldGVkLAogICAgICAgICAgICBzZWMsCiAgICAgICAgICAgIGRpYWdub3N0aWMsCiAgICAgICAgICAgIGxvY2F0ZWQsCiAgICAg
-            ICAgICAgIHRvb2xfZGlnZXN0LAogICAgICAgICAgICBydWxlX2RpZ2VzdCwKICAgICAgICAgICAgc2V2ZXJpdHlfZGlnZXN0LAog
-            ICAgICAgICAgICBzZWN1cml0eV9kaWdlc3QsCiAgICAgICAgKQogICAgbmVlZChiYXNlLCBmcm96ZW5zZXQocHJvamVjdGVkKSA9
-            PSBmcm96ZW5zZXQoaWRzKSwgIkFMRVJUX1NIQVBFIikKICAgIHJldHVybiBwcm9qZWN0ZWQKCgpkZWYgcGFzc19vbmNlKGJhc2Us
-            IHJvc3RlciwgY3VycmVudCwgZmV0Y2gsIGRlYWRsaW5lLCBjbG9jayk6CiAgICByZXBvID0gUkVQT1NJVE9SWQogICAgbGFuZSA9
-            ICJjb2RlIgogICAgYmFzZVsicmVwb19vayJdKHJlcG8pCiAgICBiYXNlWyJsYW5lX29rIl0obGFuZSkKICAgIHBhZ2luYXRpb24g
-            PSBOb25lCiAgICB0b2tlbnMgPSBzZXQoKQogICAgb2JzZXJ2ZWQgPSB7fQogICAgc2VsZWN0ZWRfY291bnQgPSAwCiAgICB0b3Rh
-            bF9ieXRlcyA9IDAKICAgIGZvciBwYWdlIGluIHJhbmdlKDEsIGJhc2VbIk1BWF9QQUdFUyJdICsgMSk6CiAgICAgICAgbmVlZChi
-            YXNlLCBjbG9jaygpIDwgZGVhZGxpbmUsICJERUFETElORSIpCiAgICAgICAgbmVlZChiYXNlLCB0b3RhbF9ieXRlcyA8IGJhc2Vb
-            Ik1BWF9QQVNTX0JZVEVTIl0sICJCWVRFX0xJTUlUIikKICAgICAgICByYXcsIGxpbmsgPSBmZXRjaChyZXBvLCBsYW5lLCBwYWdp
-            bmF0aW9uLCBiYXNlWyJNQVhfUEFTU19CWVRFUyJdIC0gdG90YWxfYnl0ZXMsIGRlYWRsaW5lKQogICAgICAgIG5lZWQoYmFzZSwg
-            dHlwZShyYXcpIGlzIGJ5dGVzLCAiSlNPTiIpCiAgICAgICAgdG90YWxfYnl0ZXMgKz0gbGVuKHJhdykKICAgICAgICBuZWVkKGJh
-            c2UsIHRvdGFsX2J5dGVzIDw9IGJhc2VbIk1BWF9QQVNTX0JZVEVTIl0sICJCWVRFX0xJTUlUIikKICAgICAgICByZWNvcmRzID0g
-            cGFnZV9yZWNvcmRzKGJhc2UsIHJhdywgcm9zdGVyLCBjdXJyZW50KQogICAgICAgIG5lZWQoYmFzZSwgY2xvY2soKSA8IGRlYWRs
-            aW5lLCAiREVBRExJTkUiKQogICAgICAgIG5lZWQoYmFzZSwgbm90IChvYnNlcnZlZC5rZXlzKCkgJiByZWNvcmRzLmtleXMoKSks
-            ICJBTEVSVF9EVVBMSUNBVEUiKQogICAgICAgIG9ic2VydmVkLnVwZGF0ZShyZWNvcmRzKQogICAgICAgIG5lZWQoYmFzZSwgbGVu
-            KG9ic2VydmVkKSA8PSBiYXNlWyJNQVhfQUxFUlRTIl0sICJBTEVSVF9MSU1JVCIpCiAgICAgICAgc2VsZWN0ZWRfY291bnQgKz0g
-            c3VtKHZhbHVlWzFdIGlzIG5vdCBOb25lIGZvciB2YWx1ZSBpbiByZWNvcmRzLnZhbHVlcygpKQogICAgICAgIG5lZWQoYmFzZSwg
-            c2VsZWN0ZWRfY291bnQgPD0gTUFYX1NFTEVDVEVELCAiU0VMRUNURURfTElNSVQiKQogICAgICAgIG5leHRfcGFnZSA9IGJhc2Vb
-            Im5leHRfbGluayJdKHJlcG8sIGxhbmUsIGxpbmspCiAgICAgICAgaWYgbmV4dF9wYWdlIGlzIE5vbmU6CiAgICAgICAgICAgIHJl
-            dHVybiBvYnNlcnZlZCwgcGFnZSwgdG90YWxfYnl0ZXMKICAgICAgICBuZWVkKGJhc2UsIGJvb2wocmVjb3JkcykgYW5kIG5leHRf
-            cGFnZSBub3QgaW4gdG9rZW5zLCAiUEFHSU5BVElPTiIpCiAgICAgICAgaWYgcGFnaW5hdGlvbiBpcyBub3QgTm9uZToKICAgICAg
-            ICAgICAgbmVlZChiYXNlLCBuZXh0X3BhZ2VbMF0gPT0gcGFnaW5hdGlvblswXSwgIlBBR0lOQVRJT04iKQogICAgICAgICAgICBp
-            ZiBuZXh0X3BhZ2VbMF0gPT0gInBhZ2UiOgogICAgICAgICAgICAgICAgbmVlZChiYXNlLCBpbnQobmV4dF9wYWdlWzFdKSA9PSBp
-            bnQocGFnaW5hdGlvblsxXSkgKyAxLCAiUEFHSU5BVElPTiIpCiAgICAgICAgZWxpZiBuZXh0X3BhZ2VbMF0gPT0gInBhZ2UiOgog
-            ICAgICAgICAgICBuZWVkKGJhc2UsIG5leHRfcGFnZVsxXSA9PSAiMiIsICJQQUdJTkFUSU9OIikKICAgICAgICB0b2tlbnMuYWRk
-            KG5leHRfcGFnZSkKICAgICAgICBwYWdpbmF0aW9uID0gbmV4dF9wYWdlCiAgICByYWlzZSBiYXNlWyJIb2xkIl0oIlBBR0VfTElN
-            SVQiKQoKCmRlZiBjb2RlX3Byb2plY3Rpb24oYmFzZSwgcm93cywgcDEsIHAyLCBiMSwgYjIsIG1hbmlmZXN0X3NoYSk6CiAgICBz
-            ZWN1cml0eSA9IHt9CiAgICBkaWFnbm9zdGljID0ge30KICAgIGZvciB0b29sIGluIFRPT0xTOgogICAgICAgIGZvciBzZXYgaW4g
-            U0VDVVJJVFk6CiAgICAgICAgICAgIHNlY3VyaXR5Wyh0b29sLCBzZXYpXSA9IDAKICAgICAgICBmb3Igc2V2IGluIERJQUdOT1NU
-            SUM6CiAgICAgICAgICAgIGRpYWdub3N0aWNbKHRvb2wsIHNldildID0gMAogICAgdGFyZ2V0ZWQgPSB7cjogMCBmb3IgciBpbiBS
-            VUxFX0NMQVNTRVN9CiAgICBsb2NhdG9ycyA9IHt9CiAgICB1bm1hdGNoZWQgPSB7fQogICAgZm9yIGluZm8gaW4gcm93cy52YWx1
-            ZXMoKToKICAgICAgICB0b29sLCB0YXJnZXQsIHNlYywgZGlhZywgbG9jYXRlZCA9IGluZm9bOjVdCiAgICAgICAgc2VjdXJpdHlb
-            KHRvb2wsIHNlYyldICs9IDEKICAgICAgICBkaWFnbm9zdGljWyh0b29sLCBkaWFnKV0gKz0gMQogICAgICAgIGlmIHRhcmdldCBp
-            cyBOb25lOgogICAgICAgICAgICBjb250aW51ZQogICAgICAgIHRhcmdldGVkW3RhcmdldF0gKz0gMQogICAgICAgIHJlbGF0aW9u
-            LCBvcmRpbmFsLCBsMSwgbDIsIGMxLCBjMiA9IGxvY2F0ZWRbOjZdCiAgICAgICAgaWYgb3JkaW5hbCBpcyBOb25lOgogICAgICAg
-            ICAgICBrZXkgPSAodGFyZ2V0LCBzZWMsIGRpYWcsIHJlbGF0aW9uKQogICAgICAgICAgICB1bm1hdGNoZWRba2V5XSA9IHVubWF0
-            Y2hlZC5nZXQoa2V5LCAwKSArIDEKICAgICAgICBlbHNlOgogICAgICAgICAgICAjIFNvcnQgdGhlIGV4cGxpY2l0IG51bGxhYmxl
-            IGNvbHVtbnMgYnkgc2VudGluZWwgMCwgbm90IGFsZXJ0IElELgogICAgICAgICAgICBrZXkgPSAodGFyZ2V0LCBzZWMsIGRpYWcs
-            IHJlbGF0aW9uLCBvcmRpbmFsLCBsMSwgbDIsIGMxIG9yIDAsIGMyIG9yIDApCiAgICAgICAgICAgIGxvY2F0b3JzW2tleV0gPSBs
-            b2NhdG9ycy5nZXQoa2V5LCAwKSArIDEKICAgIHNlbGVjdGVkID0gc3VtKHRhcmdldGVkLnZhbHVlcygpKQogICAgbmVlZCgKICAg
-            ICAgICBiYXNlLAogICAgICAgIHNlbGVjdGVkIDw9IE1BWF9TRUxFQ1RFRCBhbmQgc2VsZWN0ZWQgPT0gc3VtKGxvY2F0b3JzLnZh
-            bHVlcygpKSArIHN1bSh1bm1hdGNoZWQudmFsdWVzKCkpLAogICAgICAgICJTRUxFQ1RFRF9MSU1JVCIsCiAgICApCiAgICByZXN1
-            bHQgPSB7CiAgICAgICAgInN0YXRlIjogIk9CU0VSVkVEIiwKICAgICAgICAicmVwbyI6ICJaSVAiLAogICAgICAgICJzY29wZSI6
-            ICJPUEVOX01BSU4iLAogICAgICAgICJzbmFwc2hvdCI6ICJOT05fQVRPTUlDX1JFUEVBVEVEX1BSSVZBVEVfQ0xBU1NfTE9DQVRP
-            Ul9NQVAiLAogICAgICAgICJjb3VudCI6IGxlbihyb3dzKSwKICAgICAgICAicGFnZXMiOiBbcDEsIHAyXSwKICAgICAgICAicmVz
-            cG9uc2VCeXRlcyI6IFtiMSwgYjJdLAogICAgICAgICJwYXNzZXMiOiAyLAogICAgICAgICJodHRwIjogMjAwLAogICAgICAgICJt
-            YW5pZmVzdFNoYTI1NiI6IG1hbmlmZXN0X3NoYSwKICAgICAgICAibG9jYXRvclJvc3RlclNjb3BlIjogIlRSQUNLRURfQ09OVkVO
-            VElPTkFMX0NQUF9TT1VSQ0UiLAogICAgICAgICJzZWN1cml0eVNldmVyaXR5IjogWwogICAgICAgICAgICB7InRvb2wiOiB0b29s
-            LCAic2V2ZXJpdHkiOiBzZXYsICJjb3VudCI6IHNlY3VyaXR5Wyh0b29sLCBzZXYpXX0gZm9yIHRvb2wgaW4gVE9PTFMgZm9yIHNl
-            diBpbiBTRUNVUklUWQogICAgICAgIF0sCiAgICAgICAgImRpYWdub3N0aWNTZXZlcml0eSI6IFsKICAgICAgICAgICAgeyJ0b29s
-            IjogdG9vbCwgInNldmVyaXR5Ijogc2V2LCAiY291bnQiOiBkaWFnbm9zdGljWyh0b29sLCBzZXYpXX0gZm9yIHRvb2wgaW4gVE9P
-            TFMgZm9yIHNldiBpbiBESUFHTk9TVElDCiAgICAgICAgXSwKICAgICAgICAidGFyZ2V0ZWQiOiBbeyJydWxlIjogcnVsZSwgImNv
-            dW50IjogdGFyZ2V0ZWRbcnVsZV19IGZvciBydWxlIGluIFJVTEVfQ0xBU1NFU10sCiAgICAgICAgInRyYWNrZWRMb2NhdG9ycyI6
-            IFsKICAgICAgICAgICAgewogICAgICAgICAgICAgICAgInJ1bGUiOiBydWxlLAogICAgICAgICAgICAgICAgInNlY3VyaXR5U2V2
-            ZXJpdHkiOiBzZWMsCiAgICAgICAgICAgICAgICAiZGlhZ25vc3RpY1NldmVyaXR5IjogZGlhZywKICAgICAgICAgICAgICAgICJz
-            Y2FuUmVsYXRpb24iOiByZWxhdGlvbiwKICAgICAgICAgICAgICAgICJwYXRoT3JkaW5hbCI6IG9yZGluYWwsCiAgICAgICAgICAg
-            ICAgICAic3RhcnRMaW5lIjogbDEsCiAgICAgICAgICAgICAgICAiZW5kTGluZSI6IGwyLAogICAgICAgICAgICAgICAgInN0YXJ0
-            Q29sdW1uIjogYzEgb3IgTm9uZSwKICAgICAgICAgICAgICAgICJlbmRDb2x1bW4iOiBjMiBvciBOb25lLAogICAgICAgICAgICAg
-            ICAgImNvdW50IjogY291bnQsCiAgICAgICAgICAgIH0KICAgICAgICAgICAgZm9yIChydWxlLCBzZWMsIGRpYWcsIHJlbGF0aW9u
-            LCBvcmRpbmFsLCBsMSwgbDIsIGMxLCBjMiksIGNvdW50IGluIHNvcnRlZChsb2NhdG9ycy5pdGVtcygpKQogICAgICAgIF0sCiAg
-            ICAgICAgIm91dHNpZGVFbGlnaWJsZUNvdW50cyI6IFsKICAgICAgICAgICAgewogICAgICAgICAgICAgICAgInJ1bGUiOiBydWxl
-            LAogICAgICAgICAgICAgICAgInNlY3VyaXR5U2V2ZXJpdHkiOiBzZWMsCiAgICAgICAgICAgICAgICAiZGlhZ25vc3RpY1NldmVy
-            aXR5IjogZGlhZywKICAgICAgICAgICAgICAgICJzY2FuUmVsYXRpb24iOiByZWxhdGlvbiwKICAgICAgICAgICAgICAgICJjb3Vu
-            dCI6IGNvdW50LAogICAgICAgICAgICB9CiAgICAgICAgICAgIGZvciAocnVsZSwgc2VjLCBkaWFnLCByZWxhdGlvbiksIGNvdW50
-            IGluIHNvcnRlZCh1bm1hdGNoZWQuaXRlbXMoKSkKICAgICAgICBdLAogICAgICAgICJjb3ZlcmFnZSI6ICJVTkFTU0VTU0VEIiwK
+            IGlkcyBhbmQgbnVtYmVyIG5vdCBpbiBwcm9qZWN0ZWQsICJBTEVSVF9EVVBMSUNBVEVfSU5fUEFHRSIpCiAgICAgICAgdG9vbCA9
+            IHJvdy5nZXQoInRvb2wiKQogICAgICAgIHJ1bGUgPSByb3cuZ2V0KCJydWxlIikKICAgICAgICBuZWVkKGJhc2UsIHR5cGUodG9v
+            bCkgaXMgZGljdCBhbmQgdHlwZShydWxlKSBpcyBkaWN0LCAiQUxFUlRfQ0xBU1MiKQogICAgICAgIHRvb2xfbmFtZSwgdG9vbF9k
+            aWdlc3QgPSBmaWVsZChiYXNlLCB0b29sLmdldCgibmFtZSIpKQogICAgICAgIHJ1bGVfaWQsIHJ1bGVfZGlnZXN0ID0gZmllbGQo
+            YmFzZSwgcnVsZS5nZXQoImlkIikpCiAgICAgICAgc2V2ZXJpdHksIHNldmVyaXR5X2RpZ2VzdCA9IGZpZWxkKGJhc2UsIHJ1bGUu
+            Z2V0KCJzZXZlcml0eSIpKQogICAgICAgIHNlY3VyaXR5LCBzZWN1cml0eV9kaWdlc3QgPSBmaWVsZChiYXNlLCBydWxlLmdldCgi
+            c2VjdXJpdHlfc2V2ZXJpdHlfbGV2ZWwiKSkKICAgICAgICBuZWVkKGJhc2UsIHRvb2xfbmFtZSA9PSAiQ29kZVFMIiwgIlRPT0xf
+            U0NPUEUiKQogICAgICAgIHRvb2xfY2xhc3MgPSAiQ09ERVFMIgogICAgICAgIGRpYWdub3N0aWMgPSBlbnVtX2NsYXNzKHNldmVy
+            aXR5LCAoImVycm9yIiwgIndhcm5pbmciLCAibm90ZSIpKQogICAgICAgIHNlYyA9IGVudW1fY2xhc3Moc2VjdXJpdHksICgiY3Jp
+            dGljYWwiLCAiaGlnaCIsICJtZWRpdW0iLCAibG93IikpCiAgICAgICAgdGFyZ2V0ZWQgPSBSVUxFX0NMQVNTRVNbUlVMRVMuaW5k
+            ZXgocnVsZV9pZCldIGlmIHJ1bGVfaWQgaW4gUlVMRVMgZWxzZSBOb25lCiAgICAgICAgbG9jYXRlZCA9IGxvY2F0aW9uKGJhc2Us
+            IHJvd1sibW9zdF9yZWNlbnRfaW5zdGFuY2UiXSwgcm9zdGVyLCBjdXJyZW50KSBpZiB0YXJnZXRlZCBpcyBub3QgTm9uZSBlbHNl
+            IE5vbmUKICAgICAgICBwcm9qZWN0ZWRbbnVtYmVyXSA9ICgKICAgICAgICAgICAgdG9vbF9jbGFzcywKICAgICAgICAgICAgdGFy
+            Z2V0ZWQsCiAgICAgICAgICAgIHNlYywKICAgICAgICAgICAgZGlhZ25vc3RpYywKICAgICAgICAgICAgbG9jYXRlZCwKICAgICAg
+            ICAgICAgdG9vbF9kaWdlc3QsCiAgICAgICAgICAgIHJ1bGVfZGlnZXN0LAogICAgICAgICAgICBzZXZlcml0eV9kaWdlc3QsCiAg
+            ICAgICAgICAgIHNlY3VyaXR5X2RpZ2VzdCwKICAgICAgICApCiAgICBuZWVkKGJhc2UsIGZyb3plbnNldChwcm9qZWN0ZWQpID09
+            IGZyb3plbnNldChpZHMpLCAiQUxFUlRfU0hBUEUiKQogICAgcmV0dXJuIHByb2plY3RlZAoKCmRlZiBwYXNzX29uY2UoYmFzZSwg
+            cm9zdGVyLCBjdXJyZW50LCBmZXRjaCwgZGVhZGxpbmUsIGNsb2NrLCBwcm9ncmVzcywgcGFzc19ubyk6CiAgICByZXBvID0gUkVQ
+            T1NJVE9SWQogICAgbGFuZSA9ICJjb2RlIgogICAgYmFzZVsicmVwb19vayJdKHJlcG8pCiAgICBiYXNlWyJsYW5lX29rIl0obGFu
+            ZSkKICAgIHBhZ2luYXRpb24gPSBOb25lCiAgICB0b2tlbnMgPSBzZXQoKQogICAgb2JzZXJ2ZWQgPSB7fQogICAgc2VsZWN0ZWRf
+            Y291bnQgPSAwCiAgICB0b3RhbF9ieXRlcyA9IDAKICAgIGZvciBwYWdlIGluIHJhbmdlKDEsIGJhc2VbIk1BWF9QQUdFUyJdICsg
+            MSk6CiAgICAgICAgcHJvZ3Jlc3NbOl0gPSBbcGFzc19ubywgcGFnZV0KICAgICAgICBuZWVkKGJhc2UsIGNsb2NrKCkgPCBkZWFk
+            bGluZSwgIkRFQURMSU5FIikKICAgICAgICBuZWVkKGJhc2UsIHRvdGFsX2J5dGVzIDwgYmFzZVsiTUFYX1BBU1NfQllURVMiXSwg
+            IkJZVEVfTElNSVQiKQogICAgICAgIHJhdywgbGluayA9IGZldGNoKHJlcG8sIGxhbmUsIHBhZ2luYXRpb24sIGJhc2VbIk1BWF9Q
+            QVNTX0JZVEVTIl0gLSB0b3RhbF9ieXRlcywgZGVhZGxpbmUpCiAgICAgICAgbmVlZChiYXNlLCB0eXBlKHJhdykgaXMgYnl0ZXMs
+            ICJKU09OIikKICAgICAgICB0b3RhbF9ieXRlcyArPSBsZW4ocmF3KQogICAgICAgIG5lZWQoYmFzZSwgdG90YWxfYnl0ZXMgPD0g
+            YmFzZVsiTUFYX1BBU1NfQllURVMiXSwgIkJZVEVfTElNSVQiKQogICAgICAgIHJlY29yZHMgPSBwYWdlX3JlY29yZHMoYmFzZSwg
+            cmF3LCByb3N0ZXIsIGN1cnJlbnQpCiAgICAgICAgbmVlZChiYXNlLCBjbG9jaygpIDwgZGVhZGxpbmUsICJERUFETElORSIpCiAg
+            ICAgICAgbmVlZChiYXNlLCBub3QgKG9ic2VydmVkLmtleXMoKSAmIHJlY29yZHMua2V5cygpKSwgIkFMRVJUX0RVUExJQ0FURV9C
+            RVRXRUVOX1BBR0VTIikKICAgICAgICBvYnNlcnZlZC51cGRhdGUocmVjb3JkcykKICAgICAgICBuZWVkKGJhc2UsIGxlbihvYnNl
+            cnZlZCkgPD0gYmFzZVsiTUFYX0FMRVJUUyJdLCAiQUxFUlRfTElNSVQiKQogICAgICAgIHNlbGVjdGVkX2NvdW50ICs9IHN1bSh2
+            YWx1ZVsxXSBpcyBub3QgTm9uZSBmb3IgdmFsdWUgaW4gcmVjb3Jkcy52YWx1ZXMoKSkKICAgICAgICBuZWVkKGJhc2UsIHNlbGVj
+            dGVkX2NvdW50IDw9IE1BWF9TRUxFQ1RFRCwgIlNFTEVDVEVEX0xJTUlUIikKICAgICAgICBuZXh0X3BhZ2UgPSBiYXNlWyJuZXh0
+            X2xpbmsiXShyZXBvLCBsYW5lLCBsaW5rKQogICAgICAgIGlmIG5leHRfcGFnZSBpcyBOb25lOgogICAgICAgICAgICByZXR1cm4g
+            b2JzZXJ2ZWQsIHBhZ2UsIHRvdGFsX2J5dGVzCiAgICAgICAgbmVlZChiYXNlLCBib29sKHJlY29yZHMpIGFuZCBuZXh0X3BhZ2Ug
+            bm90IGluIHRva2VucywgIlBBR0lOQVRJT04iKQogICAgICAgIGlmIHBhZ2luYXRpb24gaXMgbm90IE5vbmU6CiAgICAgICAgICAg
+            IG5lZWQoYmFzZSwgbmV4dF9wYWdlWzBdID09IHBhZ2luYXRpb25bMF0sICJQQUdJTkFUSU9OIikKICAgICAgICAgICAgaWYgbmV4
+            dF9wYWdlWzBdID09ICJwYWdlIjoKICAgICAgICAgICAgICAgIG5lZWQoYmFzZSwgaW50KG5leHRfcGFnZVsxXSkgPT0gaW50KHBh
+            Z2luYXRpb25bMV0pICsgMSwgIlBBR0lOQVRJT04iKQogICAgICAgIGVsaWYgbmV4dF9wYWdlWzBdID09ICJwYWdlIjoKICAgICAg
+            ICAgICAgbmVlZChiYXNlLCBuZXh0X3BhZ2VbMV0gPT0gIjIiLCAiUEFHSU5BVElPTiIpCiAgICAgICAgdG9rZW5zLmFkZChuZXh0
+            X3BhZ2UpCiAgICAgICAgcGFnaW5hdGlvbiA9IG5leHRfcGFnZQogICAgcmFpc2UgYmFzZVsiSG9sZCJdKCJQQUdFX0xJTUlUIikK
+            CgpkZWYgY29kZV9wcm9qZWN0aW9uKGJhc2UsIHJvd3MsIHAxLCBwMiwgYjEsIGIyLCBtYW5pZmVzdF9zaGEpOgogICAgc2VjdXJp
+            dHkgPSB7fQogICAgZGlhZ25vc3RpYyA9IHt9CiAgICBmb3IgdG9vbCBpbiBUT09MUzoKICAgICAgICBmb3Igc2V2IGluIFNFQ1VS
+            SVRZOgogICAgICAgICAgICBzZWN1cml0eVsodG9vbCwgc2V2KV0gPSAwCiAgICAgICAgZm9yIHNldiBpbiBESUFHTk9TVElDOgog
+            ICAgICAgICAgICBkaWFnbm9zdGljWyh0b29sLCBzZXYpXSA9IDAKICAgIHRhcmdldGVkID0ge3I6IDAgZm9yIHIgaW4gUlVMRV9D
+            TEFTU0VTfQogICAgbG9jYXRvcnMgPSB7fQogICAgdW5tYXRjaGVkID0ge30KICAgIGZvciBpbmZvIGluIHJvd3MudmFsdWVzKCk6
+            CiAgICAgICAgdG9vbCwgdGFyZ2V0LCBzZWMsIGRpYWcsIGxvY2F0ZWQgPSBpbmZvWzo1XQogICAgICAgIHNlY3VyaXR5Wyh0b29s
+            LCBzZWMpXSArPSAxCiAgICAgICAgZGlhZ25vc3RpY1sodG9vbCwgZGlhZyldICs9IDEKICAgICAgICBpZiB0YXJnZXQgaXMgTm9u
+            ZToKICAgICAgICAgICAgY29udGludWUKICAgICAgICB0YXJnZXRlZFt0YXJnZXRdICs9IDEKICAgICAgICByZWxhdGlvbiwgb3Jk
+            aW5hbCwgbDEsIGwyLCBjMSwgYzIgPSBsb2NhdGVkWzo2XQogICAgICAgIGlmIG9yZGluYWwgaXMgTm9uZToKICAgICAgICAgICAg
+            a2V5ID0gKHRhcmdldCwgc2VjLCBkaWFnLCByZWxhdGlvbikKICAgICAgICAgICAgdW5tYXRjaGVkW2tleV0gPSB1bm1hdGNoZWQu
+            Z2V0KGtleSwgMCkgKyAxCiAgICAgICAgZWxzZToKICAgICAgICAgICAgIyBTb3J0IHRoZSBleHBsaWNpdCBudWxsYWJsZSBjb2x1
+            bW5zIGJ5IHNlbnRpbmVsIDAsIG5vdCBhbGVydCBJRC4KICAgICAgICAgICAga2V5ID0gKHRhcmdldCwgc2VjLCBkaWFnLCByZWxh
+            dGlvbiwgb3JkaW5hbCwgbDEsIGwyLCBjMSBvciAwLCBjMiBvciAwKQogICAgICAgICAgICBsb2NhdG9yc1trZXldID0gbG9jYXRv
+            cnMuZ2V0KGtleSwgMCkgKyAxCiAgICBzZWxlY3RlZCA9IHN1bSh0YXJnZXRlZC52YWx1ZXMoKSkKICAgIG5lZWQoCiAgICAgICAg
+            YmFzZSwKICAgICAgICBzZWxlY3RlZCA8PSBNQVhfU0VMRUNURUQgYW5kIHNlbGVjdGVkID09IHN1bShsb2NhdG9ycy52YWx1ZXMo
+            KSkgKyBzdW0odW5tYXRjaGVkLnZhbHVlcygpKSwKICAgICAgICAiU0VMRUNURURfTElNSVQiLAogICAgKQogICAgcmVzdWx0ID0g
+            ewogICAgICAgICJzdGF0ZSI6ICJPQlNFUlZFRCIsCiAgICAgICAgInJlcG8iOiAiWklQIiwKICAgICAgICAic2NvcGUiOiAiT1BF
+            Tl9NQUlOX0NPREVRTF9PTkxZIiwKICAgICAgICAic25hcHNob3QiOiAiTk9OX0FUT01JQ19SRVBFQVRFRF9QUklWQVRFX0NMQVNT
+            X0xPQ0FUT1JfTUFQIiwKICAgICAgICAiY291bnQiOiBsZW4ocm93cyksCiAgICAgICAgInBhZ2VzIjogW3AxLCBwMl0sCiAgICAg
+            ICAgInJlc3BvbnNlQnl0ZXMiOiBbYjEsIGIyXSwKICAgICAgICAicGFzc2VzIjogMiwKICAgICAgICAiaHR0cCI6IDIwMCwKICAg
+            ICAgICAibWFuaWZlc3RTaGEyNTYiOiBtYW5pZmVzdF9zaGEsCiAgICAgICAgImxvY2F0b3JSb3N0ZXJTY29wZSI6ICJUUkFDS0VE
+            X0NPTlZFTlRJT05BTF9DUFBfU09VUkNFIiwKICAgICAgICAic2VjdXJpdHlTZXZlcml0eSI6IFsKICAgICAgICAgICAgeyJ0b29s
+            IjogdG9vbCwgInNldmVyaXR5Ijogc2V2LCAiY291bnQiOiBzZWN1cml0eVsodG9vbCwgc2V2KV19IGZvciB0b29sIGluIFRPT0xT
+            IGZvciBzZXYgaW4gU0VDVVJJVFkKICAgICAgICBdLAogICAgICAgICJkaWFnbm9zdGljU2V2ZXJpdHkiOiBbCiAgICAgICAgICAg
+            IHsidG9vbCI6IHRvb2wsICJzZXZlcml0eSI6IHNldiwgImNvdW50IjogZGlhZ25vc3RpY1sodG9vbCwgc2V2KV19IGZvciB0b29s
+            IGluIFRPT0xTIGZvciBzZXYgaW4gRElBR05PU1RJQwogICAgICAgIF0sCiAgICAgICAgInRhcmdldGVkIjogW3sicnVsZSI6IHJ1
+            bGUsICJjb3VudCI6IHRhcmdldGVkW3J1bGVdfSBmb3IgcnVsZSBpbiBSVUxFX0NMQVNTRVNdLAogICAgICAgICJ0cmFja2VkTG9j
+            YXRvcnMiOiBbCiAgICAgICAgICAgIHsKICAgICAgICAgICAgICAgICJydWxlIjogcnVsZSwKICAgICAgICAgICAgICAgICJzZWN1
+            cml0eVNldmVyaXR5Ijogc2VjLAogICAgICAgICAgICAgICAgImRpYWdub3N0aWNTZXZlcml0eSI6IGRpYWcsCiAgICAgICAgICAg
+            ICAgICAic2NhblJlbGF0aW9uIjogcmVsYXRpb24sCiAgICAgICAgICAgICAgICAicGF0aE9yZGluYWwiOiBvcmRpbmFsLAogICAg
+            ICAgICAgICAgICAgInN0YXJ0TGluZSI6IGwxLAogICAgICAgICAgICAgICAgImVuZExpbmUiOiBsMiwKICAgICAgICAgICAgICAg
+            ICJzdGFydENvbHVtbiI6IGMxIG9yIE5vbmUsCiAgICAgICAgICAgICAgICAiZW5kQ29sdW1uIjogYzIgb3IgTm9uZSwKICAgICAg
+            ICAgICAgICAgICJjb3VudCI6IGNvdW50LAogICAgICAgICAgICB9CiAgICAgICAgICAgIGZvciAocnVsZSwgc2VjLCBkaWFnLCBy
+            ZWxhdGlvbiwgb3JkaW5hbCwgbDEsIGwyLCBjMSwgYzIpLCBjb3VudCBpbiBzb3J0ZWQobG9jYXRvcnMuaXRlbXMoKSkKICAgICAg
           FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_01: |2
-            ICAgICAgICAiZGVwZW5kYWJvdCI6ICJVTkFTU0VTU0VEIiwKICAgICAgICAiYWxlcnRXcml0ZXMiOiBGYWxzZSwKICAgICAgICAi
-            cmF3QWxlcnRJRHNPdXRwdXQiOiBGYWxzZSwKICAgICAgICAicmF3UGF0aE91dHB1dCI6IEZhbHNlLAogICAgICAgICJyYXdDb21t
-            aXRPdXRwdXQiOiBGYWxzZSwKICAgICAgICAic25pcHBldHNPdXRwdXQiOiBGYWxzZSwKICAgICAgICAibWVzc2FnZXNPdXRwdXQi
-            OiBGYWxzZSwKICAgICAgICAiY3JlZGVudGlhbE91dHB1dCI6IEZhbHNlLAogICAgfQogICAgbmVlZChiYXNlLCBsZW4oY2Fub25p
-            Y2FsKHJlc3VsdCkpIDw9IE1BWF9MT0NBVE9SX0JPRFksICJPVVRQVVRfTElNSVQiKQogICAgcmV0dXJuIHJlc3VsdAoKCmRlZiBv
-            YnNlcnZlKGJhc2UsIHJvd3MsIG1hbmlmZXN0X3NoYSwgY3VycmVudCwgZmV0Y2gsIGNsb2NrKToKICAgIHRyeToKICAgICAgICBu
-            ZWVkKGJhc2UsIG5hdGl2ZShjdXJyZW50KSwgIkFVVEhPUklUWSIpCiAgICAgICAgcm9zdGVyID0gbWFuaWZlc3RfYmluZChiYXNl
-            LCByb3dzLCBtYW5pZmVzdF9zaGEpCiAgICAgICAgZGVhZGxpbmUgPSBjbG9jaygpICsgYmFzZVsiTUFYX1NFQ09ORFMiXQogICAg
-            ICAgIGZpcnN0LCBwMSwgYjEgPSBwYXNzX29uY2UoYmFzZSwgcm9zdGVyLCBjdXJyZW50LCBmZXRjaCwgZGVhZGxpbmUsIGNsb2Nr
-            KQogICAgICAgIHNlY29uZCwgcDIsIGIyID0gcGFzc19vbmNlKGJhc2UsIHJvc3RlciwgY3VycmVudCwgZmV0Y2gsIGRlYWRsaW5l
-            LCBjbG9jaykKICAgICAgICBuZWVkKGJhc2UsIGNsb2NrKCkgPCBkZWFkbGluZSwgIkRFQURMSU5FIikKICAgICAgICBuZWVkKGJh
-            c2UsIGZpcnN0ID09IHNlY29uZCwgIlVOU1RBQkxFIikKICAgICAgICByZXN1bHQgPSBjb2RlX3Byb2plY3Rpb24oYmFzZSwgZmly
-            c3QsIHAxLCBwMiwgYjEsIGIyLCBtYW5pZmVzdF9zaGEpCiAgICAgICAgbmVlZChiYXNlLCBjbG9jaygpIDwgZGVhZGxpbmUsICJE
-            RUFETElORSIpCiAgICAgICAgcmV0dXJuIHJlc3VsdAogICAgZXhjZXB0IGJhc2VbIkhvbGQiXSBhcyBlcnJvcjoKICAgICAgICBy
-            ZWFzb24gPSBlcnJvci5hcmdzWzBdIGlmIGxlbihlcnJvci5hcmdzKSA9PSAxIGFuZCB0eXBlKGVycm9yLmFyZ3NbMF0pIGlzIHN0
-            ciBlbHNlICJVTkVYUEVDVEVEIgogICAgICAgIHJlYXNvbiA9IHJlYXNvbiBpZiByZWFzb24gaW4gYmFzZVsiUkVBU09OX0NPREVT
-            Il0gb3IgcmVhc29uIGluIEVYVFJBX1JFQVNPTlMgZWxzZSAiVU5FWFBFQ1RFRCIKICAgIGV4Y2VwdCBCYXNlRXhjZXB0aW9uOgog
-            ICAgICAgIHJlYXNvbiA9ICJVTkVYUEVDVEVEIgogICAgcmV0dXJuIHsKICAgICAgICAic3RhdGUiOiAiSE9MRCIsCiAgICAgICAg
-            InJlYXNvbiI6IHJlYXNvbiwKICAgICAgICAiYWxlcnRXcml0ZXMiOiBGYWxzZSwKICAgICAgICAicmF3QWxlcnRJRHNPdXRwdXQi
-            OiBGYWxzZSwKICAgICAgICAicmF3UGF0aE91dHB1dCI6IEZhbHNlLAogICAgICAgICJyYXdDb21taXRPdXRwdXQiOiBGYWxzZSwK
-            ICAgICAgICAic25pcHBldHNPdXRwdXQiOiBGYWxzZSwKICAgICAgICAibWVzc2FnZXNPdXRwdXQiOiBGYWxzZSwKICAgICAgICAi
-            Y3JlZGVudGlhbE91dHB1dCI6IEZhbHNlLAogICAgfQo=
+            ICBdLAogICAgICAgICJvdXRzaWRlRWxpZ2libGVDb3VudHMiOiBbCiAgICAgICAgICAgIHsKICAgICAgICAgICAgICAgICJydWxl
+            IjogcnVsZSwKICAgICAgICAgICAgICAgICJzZWN1cml0eVNldmVyaXR5Ijogc2VjLAogICAgICAgICAgICAgICAgImRpYWdub3N0
+            aWNTZXZlcml0eSI6IGRpYWcsCiAgICAgICAgICAgICAgICAic2NhblJlbGF0aW9uIjogcmVsYXRpb24sCiAgICAgICAgICAgICAg
+            ICAiY291bnQiOiBjb3VudCwKICAgICAgICAgICAgfQogICAgICAgICAgICBmb3IgKHJ1bGUsIHNlYywgZGlhZywgcmVsYXRpb24p
+            LCBjb3VudCBpbiBzb3J0ZWQodW5tYXRjaGVkLml0ZW1zKCkpCiAgICAgICAgXSwKICAgICAgICAiY292ZXJhZ2UiOiAiVU5BU1NF
+            U1NFRCIsCiAgICAgICAgImRlcGVuZGFib3QiOiAiVU5BU1NFU1NFRCIsCiAgICAgICAgImFsZXJ0V3JpdGVzIjogRmFsc2UsCiAg
+            ICAgICAgInJhd0FsZXJ0SURzT3V0cHV0IjogRmFsc2UsCiAgICAgICAgInJhd1BhdGhPdXRwdXQiOiBGYWxzZSwKICAgICAgICAi
+            cmF3Q29tbWl0T3V0cHV0IjogRmFsc2UsCiAgICAgICAgInNuaXBwZXRzT3V0cHV0IjogRmFsc2UsCiAgICAgICAgIm1lc3NhZ2Vz
+            T3V0cHV0IjogRmFsc2UsCiAgICAgICAgImNyZWRlbnRpYWxPdXRwdXQiOiBGYWxzZSwKICAgIH0KICAgIG5lZWQoYmFzZSwgbGVu
+            KGNhbm9uaWNhbChyZXN1bHQpKSA8PSBNQVhfTE9DQVRPUl9CT0RZLCAiT1VUUFVUX0xJTUlUIikKICAgIHJldHVybiByZXN1bHQK
+            CgpkZWYgb2JzZXJ2ZShiYXNlLCByb3dzLCBtYW5pZmVzdF9zaGEsIGN1cnJlbnQsIGZldGNoLCBjbG9jayk6CiAgICBwcm9ncmVz
+            cyA9IFswLCAwXQogICAgdHJ5OgogICAgICAgIG5lZWQoYmFzZSwgbmF0aXZlKGN1cnJlbnQpLCAiQVVUSE9SSVRZIikKICAgICAg
+            ICByb3N0ZXIgPSBtYW5pZmVzdF9iaW5kKGJhc2UsIHJvd3MsIG1hbmlmZXN0X3NoYSkKICAgICAgICBkZWFkbGluZSA9IGNsb2Nr
+            KCkgKyBiYXNlWyJNQVhfU0VDT05EUyJdCiAgICAgICAgZmlyc3QsIHAxLCBiMSA9IHBhc3Nfb25jZShiYXNlLCByb3N0ZXIsIGN1
+            cnJlbnQsIGZldGNoLCBkZWFkbGluZSwgY2xvY2ssIHByb2dyZXNzLCAxKQogICAgICAgIHNlY29uZCwgcDIsIGIyID0gcGFzc19v
+            bmNlKGJhc2UsIHJvc3RlciwgY3VycmVudCwgZmV0Y2gsIGRlYWRsaW5lLCBjbG9jaywgcHJvZ3Jlc3MsIDIpCiAgICAgICAgbmVl
+            ZChiYXNlLCBjbG9jaygpIDwgZGVhZGxpbmUsICJERUFETElORSIpCiAgICAgICAgbmVlZChiYXNlLCBmaXJzdCA9PSBzZWNvbmQs
+            ICJVTlNUQUJMRSIpCiAgICAgICAgcmVzdWx0ID0gY29kZV9wcm9qZWN0aW9uKGJhc2UsIGZpcnN0LCBwMSwgcDIsIGIxLCBiMiwg
+            bWFuaWZlc3Rfc2hhKQogICAgICAgIG5lZWQoYmFzZSwgY2xvY2soKSA8IGRlYWRsaW5lLCAiREVBRExJTkUiKQogICAgICAgIHJl
+            dHVybiByZXN1bHQKICAgIGV4Y2VwdCBiYXNlWyJIb2xkIl0gYXMgZXJyb3I6CiAgICAgICAgcmVhc29uID0gZXJyb3IuYXJnc1sw
+            XSBpZiBsZW4oZXJyb3IuYXJncykgPT0gMSBhbmQgdHlwZShlcnJvci5hcmdzWzBdKSBpcyBzdHIgZWxzZSAiVU5FWFBFQ1RFRCIK
+            ICAgICAgICBpZiByZWFzb24gPT0gIkFMRVJUX0RVUExJQ0FURSIgb3IgcmVhc29uIG5vdCBpbiBiYXNlWyJSRUFTT05fQ09ERVMi
+            XSB8IEVYVFJBX1JFQVNPTlM6CiAgICAgICAgICAgIHJlYXNvbiA9ICJVTkVYUEVDVEVEIgogICAgZXhjZXB0IEJhc2VFeGNlcHRp
+            b246CiAgICAgICAgcmVhc29uID0gIlVORVhQRUNURUQiCiAgICBkdXBsaWNhdGUgPSB7InBhc3NPcmRpbmFsIjogcHJvZ3Jlc3Nb
+            MF0sICJwYWdlT3JkaW5hbCI6IHByb2dyZXNzWzFdfSBpZiByZWFzb24gaW4gRFVQTElDQVRFX1JFQVNPTlMgZWxzZSB7fQogICAg
+            cmV0dXJuIHsKICAgICAgICAic3RhdGUiOiAiSE9MRCIsCiAgICAgICAgInNjb3BlIjogIk9QRU5fTUFJTl9DT0RFUUxfT05MWSIs
+            CiAgICAgICAgInJlYXNvbiI6IHJlYXNvbiwKICAgICAgICAqKmR1cGxpY2F0ZSwKICAgICAgICAiYWxlcnRXcml0ZXMiOiBGYWxz
+            ZSwKICAgICAgICAicmF3QWxlcnRJRHNPdXRwdXQiOiBGYWxzZSwKICAgICAgICAicmF3UGF0aE91dHB1dCI6IEZhbHNlLAogICAg
+            ICAgICJyYXdDb21taXRPdXRwdXQiOiBGYWxzZSwKICAgICAgICAic25pcHBldHNPdXRwdXQiOiBGYWxzZSwKICAgICAgICAibWVz
+            c2FnZXNPdXRwdXQiOiBGYWxzZSwKICAgICAgICAiY3JlZGVudGlhbE91dHB1dCI6IEZhbHNlLAogICAgfQo=
           FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00: |2
             IiIiQ2xvc2VkIGF1dGhvcml0eSBhbmQgcHJpdmFjeS1vbmx5IHJlY2VpcHQgZm9yIGJvdW5kZWQgRmxpdHpaaXAgbG9jYXRvciBv
             YnNlcnZhdGlvbnMuIiIiCmltcG9ydCBodHRwLmNsaWVudAppbXBvcnQganNvbgppbXBvcnQgb3MKaW1wb3J0IHNzbAppbXBvcnQg
@@ -768,146 +782,169 @@ jobs:
             SU1QQUNUX1RPS0VOIgpQUklWQVRFX0ZMQUdTID0gKAogICAgImFsZXJ0V3JpdGVzIiwKICAgICJyYXdBbGVydElEc091dHB1dCIs
             CiAgICAicmF3UGF0aE91dHB1dCIsCiAgICAicmF3Q29tbWl0T3V0cHV0IiwKICAgICJzbmlwcGV0c091dHB1dCIsCiAgICAibWVz
             c2FnZXNPdXRwdXQiLAogICAgImNyZWRlbnRpYWxPdXRwdXQiLAopClJVTEVTID0gKCJTVEFDS19BRERSRVNTX0VTQ0FQRSIsICJT
-            VVNQSUNJT1VTX0FERF9TSVpFT0YiKQpUT09MUyA9ICgiQ09ERVFMIiwgIk9USEVSIikKU0VDVVJJVFkgPSAoIkNSSVRJQ0FMIiwg
-            IkhJR0giLCAiTUVESVVNIiwgIkxPVyIsICJOT05FIiwgIk9USEVSIikKRElBR05PU1RJQyA9ICgiRVJST1IiLCAiV0FSTklORyIs
-            ICJOT1RFIiwgIk5PTkUiLCAiT1RIRVIiKQpSRUxBVElPTlMgPSAoIkNVUlJFTlRfU0NBTiIsICJQUklPUl9TQ0FOIikKUkVBU09O
-            UyA9IGZyb3plbnNldCgKICAgICgKICAgICAgICAiQVVUSE9SSVRZIiwKICAgICAgICAiVE9LRU4iLAogICAgICAgICJQQVRIIiwK
-            ICAgICAgICAiTElOSyIsCiAgICAgICAgIlBBR0lOQVRJT04iLAogICAgICAgICJQQUdFX0xJTUlUIiwKICAgICAgICAiQUxFUlRf
-            TElNSVQiLAogICAgICAgICJCWVRFX0xJTUlUIiwKICAgICAgICAiREVBRExJTkUiLAogICAgICAgICJIVFRQX0FVVEgiLAogICAg
-            ICAgICJIVFRQX0ZPUkJJRERFTiIsCiAgICAgICAgIkhUVFBfTk9UX0ZPVU5EIiwKICAgICAgICAiSFRUUF9SQVRFIiwKICAgICAg
-            ICAiSFRUUF9VTkFWQUlMQUJMRSIsCiAgICAgICAgIkhUVFBfUkVESVJFQ1QiLAogICAgICAgICJIVFRQX09USEVSIiwKICAgICAg
-            ICAiSFRUUF9IRUFERVIiLAogICAgICAgICJIVFRQX0xFTkdUSCIsCiAgICAgICAgIlRSQU5TUE9SVCIsCiAgICAgICAgIkNMT1NF
-            X1VOS05PV04iLAogICAgICAgICJKU09OIiwKICAgICAgICAiSlNPTl9ERVBUSCIsCiAgICAgICAgIkFMRVJUX1NIQVBFIiwKICAg
-            ICAgICAiQUxFUlRfRFVQTElDQVRFIiwKICAgICAgICAiTUFJTl9SRUYiLAogICAgICAgICJVTlNUQUJMRSIsCiAgICAgICAgIlVO
-            RVhQRUNURUQiLAogICAgICAgICJNQU5JRkVTVCIsCiAgICAgICAgIkFMRVJUX0NMQVNTIiwKICAgICAgICAiTE9DQVRPUl9TSEFQ
-            RSIsCiAgICAgICAgIlNFTEVDVEVEX0xJTUlUIiwKICAgICAgICAiT1VUUFVUX0xJTUlUIiwKICAgICkKKQpNQVhfU0VMRUNURUQg
-            PSA2NApNQVhfTE9DQVRPUl9CT0RZID0gMzI3NjgKCgpkZWYgam9iX2F1dGhvcml0eShiYXNlLCBlbnYpOgogICAgYmFzZVsibmVl
-            ZCJdKAogICAgICAgIGVudi5nZXQoIkdJVEhVQl9SRVBPU0lUT1JZIikgPT0gUkVQTwogICAgICAgIGFuZCBlbnYuZ2V0KCJHSVRI
-            VUJfUkVQT1NJVE9SWV9PV05FUiIpID09ICJzdHJtdDciCiAgICAgICAgYW5kIGVudi5nZXQoIkdJVEhVQl9SRUYiKSA9PSAicmVm
-            cy9oZWFkcy9tYWluIgogICAgICAgIGFuZCBlbnYuZ2V0KCJHSVRIVUJfUkVGX1RZUEUiKSA9PSAiYnJhbmNoIgogICAgICAgIGFu
-            ZCBlbnYuZ2V0KCJHSVRIVUJfQVBJX1VSTCIpID09ICJodHRwczovL2FwaS5naXRodWIuY29tIgogICAgICAgIGFuZCBlbnYuZ2V0
-            KCJHSVRIVUJfU0VSVkVSX1VSTCIpID09ICJodHRwczovL2dpdGh1Yi5jb20iCiAgICAgICAgYW5kIGVudi5nZXQoIkdJVEhVQl9S
-            VU5fQVRURU1QVCIpID09ICIxIgogICAgICAgIGFuZCBlbnYuZ2V0KCJHSVRIVUJfRVZFTlRfTkFNRSIpID09ICJwdXNoIgogICAg
-            ICAgIGFuZCBlbnYuZ2V0KCJHSVRIVUJfQUNUT1IiKSA9PSAic3RybXQ3IgogICAgICAgIGFuZCBlbnYuZ2V0KCJHSVRIVUJfVFJJ
-            R0dFUklOR19BQ1RPUiIpID09ICJzdHJtdDciCiAgICAgICAgYW5kIGVudi5nZXQoIlJVTk5FUl9FTlZJUk9OTUVOVCIpID09ICJn
-            aXRodWItaG9zdGVkIgogICAgICAgIGFuZCBlbnYuZ2V0KCJSVU5ORVJfT1MiKSA9PSAiTGludXgiCiAgICAgICAgYW5kIGVudi5n
-            ZXQoIlJVTk5FUl9BUkNIIikgPT0gIlg2NCIKICAgICAgICBhbmQgZW52LmdldCgiR0lUSFVCX1dPUktGTE9XX1JFRiIpID09IFdP
-            UktGTE9XX1JFRgogICAgICAgIGFuZCBlbnYuZ2V0KCJGTElUWl9ISUdIX0lNUEFDVF9QVUJMSUMiKSA9PSAidHJ1ZSIKICAgICAg
-            ICBhbmQgZW52LmdldCgiRkxJVFpfSElHSF9JTVBBQ1RfQ1JFQVRFRCIpID09ICJmYWxzZSIKICAgICAgICBhbmQgZW52LmdldCgi
-            RkxJVFpfSElHSF9JTVBBQ1RfREVMRVRFRCIpID09ICJmYWxzZSIKICAgICAgICBhbmQgZW52LmdldCgiRkxJVFpfSElHSF9JTVBB
-            Q1RfRk9SQ0VEIikgPT0gImZhbHNlIiwKICAgICAgICAiQVVUSE9SSVRZIiwKICAgICkKICAgIGJlZm9yZSA9IGVudi5nZXQoIkZM
-            SVRaX0hJR0hfSU1QQUNUX0JFRk9SRSIpCiAgICByZXF1aXJlZCA9IGVudi5nZXQoIkZMSVRaX0hJR0hfSU1QQUNUX1JFUVVJUkVE
-            X1BBUkVOVCIpCiAgICBhZnRlciA9IGVudi5nZXQoIkZMSVRaX0hJR0hfSU1QQUNUX0FGVEVSIikKICAgIHNoYSA9IGVudi5nZXQo
-            IkdJVEhVQl9TSEEiKQogICAgd29ya2Zsb3dfc2hhID0gZW52LmdldCgiR0lUSFVCX1dPUktGTE9XX1NIQSIpCiAgICBiYXNlWyJu
-            ZWVkIl0oCiAgICAgICAgYWxsKAogICAgICAgICAgICB0eXBlKHZhbHVlKSBpcyBzdHIKICAgICAgICAgICAgYW5kIGxlbih2YWx1
-            ZSkgPT0gNDAKICAgICAgICAgICAgYW5kIHZhbHVlICE9ICIwIiAqIDQwCiAgICAgICAgICAgIGFuZCBhbGwoY2hhciBpbiAiMDEy
-            MzQ1Njc4OWFiY2RlZiIgZm9yIGNoYXIgaW4gdmFsdWUpCiAgICAgICAgICAgIGZvciB2YWx1ZSBpbiAoYmVmb3JlLCByZXF1aXJl
-            ZCwgYWZ0ZXIsIHNoYSwgd29ya2Zsb3dfc2hhKQogICAgICAgICksCiAgICAgICAgIkFVVEhPUklUWSIsCiAgICApCiAgICBiYXNl
-            WyJuZWVkIl0oYmVmb3JlID09IHJlcXVpcmVkIGFuZCBhZnRlciA9PSBzaGEgPT0gd29ya2Zsb3dfc2hhIGFuZCBiZWZvcmUgIT0g
-            YWZ0ZXIsICJBVVRIT1JJVFkiKQogICAgcmV0dXJuIHNoYQoKCmRlZiBob2xkKHJlYXNvbik6CiAgICByZXR1cm4gewogICAgICAg
-            ICJzdGF0ZSI6ICJIT0xEIiwKICAgICAgICAicmVhc29uIjogcmVhc29uIGlmIHJlYXNvbiBpbiBSRUFTT05TIGVsc2UgIlVORVhQ
-            RUNURUQiLAogICAgICAgICoqZGljdC5mcm9ta2V5cyhQUklWQVRFX0ZMQUdTLCBGYWxzZSksCiAgICB9CgoKZGVmIG5lZWQob2sp
-            OgogICAgaWYgb2sgaXMgbm90IFRydWU6CiAgICAgICAgcmFpc2UgVmFsdWVFcnJvcigiZml4ZWQgY2xvc2VkIGhpZ2gtaW1wYWN0
-            IGxvY2F0b3IgcmVjZWlwdCIpCgoKZGVmIGJvdW5kZWRfaW50KHZhbHVlLCBsb3csIGhpZ2gpOgogICAgcmV0dXJuIHR5cGUodmFs
-            dWUpIGlzIGludCBhbmQgbG93IDw9IHZhbHVlIDw9IGhpZ2gKCgpkZWYgZXhhY3Rfcm93cyh2YWx1ZXMsIGtleV9maWVsZHMsIGRp
-            bWVuc2lvbnMsIG1heF9lYWNoKToKICAgIG5lZWQodHlwZSh2YWx1ZXMpIGlzIGxpc3QpCiAgICBleHBlY3RlZCA9IFsoYSwgYikg
-            Zm9yIGEgaW4gZGltZW5zaW9uc1swXSBmb3IgYiBpbiBkaW1lbnNpb25zWzFdXQogICAgbmVlZChsZW4odmFsdWVzKSA9PSBsZW4o
-            ZXhwZWN0ZWQpKQogICAgcmVzdWx0ID0ge30KICAgIGZvciB2YWx1ZSwga2V5IGluIHppcCh2YWx1ZXMsIGV4cGVjdGVkLCBzdHJp
-            Y3Q9VHJ1ZSk6CiAgICAgICAgbmVlZCh0eXBlKHZhbHVlKSBpcyBkaWN0IGFuZCBzZXQodmFsdWUpID09IHsqa2V5X2ZpZWxkcywg
-            ImNvdW50In0pCiAgICAgICAgbmVlZCh0dXBsZSh2YWx1ZVtuYW1lXSBmb3IgbmFtZSBpbiBrZXlfZmllbGRzKSA9PSBrZXkpCiAg
-            ICAgICAgbmVlZChib3VuZGVkX2ludCh2YWx1ZVsiY291bnQiXSwgMCwgbWF4X2VhY2gpKQogICAgICAgIHJlc3VsdFtrZXldID0g
-            dmFsdWVbImNvdW50Il0KICAgIHJldHVybiByZXN1bHQKCgpkZWYgZ3JvdXBfY2xhc3Mocm93LCBmaXhlZF9maWVsZHMpOgogICAg
-            bmVlZCh0eXBlKHJvdykgaXMgZGljdCBhbmQgc2V0KHJvdykgPT0gZml4ZWRfZmllbGRzKQogICAgcnVsZSA9IHJvd1sicnVsZSJd
-            CiAgICBzZWMgPSByb3dbInNlY3VyaXR5U2V2ZXJpdHkiXQogICAgZGlhZyA9IHJvd1siZGlhZ25vc3RpY1NldmVyaXR5Il0KICAg
-            IHJlbGF0aW9uID0gcm93WyJzY2FuUmVsYXRpb24iXQogICAgbmVlZChydWxlIGluIFJVTEVTIGFuZCBzZWMgaW4gU0VDVVJJVFkg
-            YW5kIGRpYWcgaW4gRElBR05PU1RJQyBhbmQgcmVsYXRpb24gaW4gUkVMQVRJT05TKQogICAgbmVlZChib3VuZGVkX2ludChyb3db
-            ImNvdW50Il0sIDEsIE1BWF9TRUxFQ1RFRCkpCiAgICByZXR1cm4gcnVsZSwgc2VjLCBkaWFnLCByZWxhdGlvbgoKCmRlZiByZWNl
-            aXB0KHJlc3VsdCwgcmMsIG1hbmlmZXN0X3NoYSwgcm9zdGVyX3NpemUpOgogICAgbmVlZCh0eXBlKHJlc3VsdCkgaXMgZGljdCBh
-            bmQgdHlwZShyYykgaXMgaW50IGFuZCByYyBpbiAoMCwgNzgpKQogICAgbmVlZChhbGwocmVzdWx0LmdldChrZXkpIGlzIEZhbHNl
-            IGZvciBrZXkgaW4gUFJJVkFURV9GTEFHUykpCiAgICBuZWVkKGJvdW5kZWRfaW50KHJvc3Rlcl9zaXplLCAxLCA0MDAwKSkKICAg
-            IG5lZWQoCiAgICAgICAgdHlwZShtYW5pZmVzdF9zaGEpIGlzIHN0cgogICAgICAgIGFuZCBsZW4obWFuaWZlc3Rfc2hhKSA9PSA2
-            NAogICAgICAgIGFuZCBhbGwoY2hhciBpbiAiMDEyMzQ1Njc4OWFiY2RlZiIgZm9yIGNoYXIgaW4gbWFuaWZlc3Rfc2hhKQogICAg
-            KQogICAgaWYgcmVzdWx0LmdldCgic3RhdGUiKSA9PSAiSE9MRCI6CiAgICAgICAgbmVlZChzZXQocmVzdWx0KSA9PSB7InN0YXRl
-            IiwgInJlYXNvbiIsICpQUklWQVRFX0ZMQUdTfSkKICAgICAgICBuZWVkKHJjID09IDc4IGFuZCB0eXBlKHJlc3VsdFsicmVhc29u
-            Il0pIGlzIHN0ciBhbmQgcmVzdWx0WyJyZWFzb24iXSBpbiBSRUFTT05TKQogICAgICAgIHJldHVybgogICAgbmVlZChyZXN1bHQu
-            Z2V0KCJzdGF0ZSIpID09ICJPQlNFUlZFRCIgYW5kIHJjID09IDApCiAgICBuZWVkKHNldChyZXN1bHQpID09IHsKICAgICAgICAi
-            c3RhdGUiLCAicmVwbyIsICJzY29wZSIsICJzbmFwc2hvdCIsICJjb3VudCIsICJwYWdlcyIsICJyZXNwb25zZUJ5dGVzIiwgInBh
-            c3NlcyIsICJodHRwIiwKICAgICAgICAibWFuaWZlc3RTaGEyNTYiLCAibG9jYXRvclJvc3RlclNjb3BlIiwgInNlY3VyaXR5U2V2
-            ZXJpdHkiLCAiZGlhZ25vc3RpY1NldmVyaXR5IiwgInRhcmdldGVkIiwKICAgICAgICAidHJhY2tlZExvY2F0b3JzIiwgIm91dHNp
-            ZGVFbGlnaWJsZUNvdW50cyIsICJjb3ZlcmFnZSIsICJkZXBlbmRhYm90IiwgKlBSSVZBVEVfRkxBR1MsCiAgICB9KQogICAgbmVl
-            ZCgKICAgICAgICByZXN1bHRbInJlcG8iXSA9PSAiWklQIgogICAgICAgIGFuZCByZXN1bHRbInNjb3BlIl0gPT0gIk9QRU5fTUFJ
-            TiIKICAgICAgICBhbmQgcmVzdWx0WyJzbmFwc2hvdCJdID09ICJOT05fQVRPTUlDX1JFUEVBVEVEX1BSSVZBVEVfQ0xBU1NfTE9D
-            QVRPUl9NQVAiCiAgICAgICAgYW5kIHJlc3VsdFsibWFuaWZlc3RTaGEyNTYiXSA9PSBtYW5pZmVzdF9zaGEKICAgICAgICBhbmQg
-            cmVzdWx0WyJsb2NhdG9yUm9zdGVyU2NvcGUiXSA9PSAiVFJBQ0tFRF9DT05WRU5USU9OQUxfQ1BQX1NPVVJDRSIKICAgICAgICBh
-            bmQgcmVzdWx0WyJjb3ZlcmFnZSJdID09IHJlc3VsdFsiZGVwZW5kYWJvdCJdID09ICJVTkFTU0VTU0VEIgogICAgICAgIGFuZCBy
-            ZXN1bHRbInBhc3NlcyJdID09IDIKICAgICAgICBhbmQgcmVzdWx0WyJodHRwIl0gPT0gMjAwCiAgICAgICAgYW5kIHR5cGUocmVz
-            dWx0WyJwYXNzZXMiXSkgaXMgdHlwZShyZXN1bHRbImh0dHAiXSkgaXMgaW50CiAgICApCiAgICBjb3VudCA9IHJlc3VsdFsiY291
-            bnQiXQogICAgbmVlZChib3VuZGVkX2ludChjb3VudCwgMCwgODAwMCkpCiAgICBwYWdlcywgc2l6ZXMgPSByZXN1bHRbInBhZ2Vz
-            Il0sIHJlc3VsdFsicmVzcG9uc2VCeXRlcyJdCiAgICBuZWVkKHR5cGUocGFnZXMpIGlzIGxpc3QgYW5kIGxlbihwYWdlcykgPT0g
-            MiBhbmQgYWxsKGJvdW5kZWRfaW50KHgsIDEsIDgwKSBmb3IgeCBpbiBwYWdlcykpCiAgICBuZWVkKHR5cGUoc2l6ZXMpIGlzIGxp
-            c3QgYW5kIGxlbihzaXplcykgPT0gMiBhbmQgYWxsKGJvdW5kZWRfaW50KHgsIDIsIDY3MTA4ODY0KSBmb3IgeCBpbiBzaXplcykp
-            CiAgICBuZWVkKGNvdW50IDw9IDEwMCAqIG1pbihwYWdlcykpCiAgICBzZWN1cml0eSA9IGV4YWN0X3Jvd3MocmVzdWx0WyJzZWN1
-            cml0eVNldmVyaXR5Il0sICgidG9vbCIsICJzZXZlcml0eSIpLCAoVE9PTFMsIFNFQ1VSSVRZKSwgY291bnQpCiAgICBkaWFnbm9z
-            dGljID0gZXhhY3Rfcm93cyhyZXN1bHRbImRpYWdub3N0aWNTZXZlcml0eSJdLCAoInRvb2wiLCAic2V2ZXJpdHkiKSwgKFRPT0xT
-            LCBESUFHTk9TVElDKSwgY291bnQpCiAgICBuZWVkKHN1bShzZWN1cml0eS52YWx1ZXMoKSkgPT0gc3VtKGRpYWdub3N0aWMudmFs
-            dWVzKCkpID09IGNvdW50KQogICAgZm9yIHRvb2wgaW4gVE9PTFM6CiAgICAgICAgbmVlZChzdW0oc2VjdXJpdHlbKHRvb2wsIHNl
-            dildIGZvciBzZXYgaW4gU0VDVVJJVFkpID09IHN1bShkaWFnbm9zdGljWyh0b29sLCBzZXYpXSBmb3Igc2V2IGluIERJQUdOT1NU
-            SUMpKQogICAgdGFyZ2V0cyA9IHJlc3VsdFsidGFyZ2V0ZWQiXQogICAgbmVlZCh0eXBlKHRhcmdldHMpIGlzIGxpc3QgYW5kIGxl
-            bih0YXJnZXRzKSA9PSBsZW4oUlVMRVMpKQogICAgdGFyZ2V0X2NvdW50cyA9IHt9CiAgICBmb3Igcm93LCBydWxlIGluIHppcCh0
-            YXJnZXRzLCBSVUxFUywgc3RyaWN0PVRydWUpOgogICAgICAgIG5lZWQodHlwZShyb3cpIGlzIGRpY3QgYW5kIHNldChyb3cpID09
-            IHsicnVsZSIsICJjb3VudCJ9IGFuZCByb3dbInJ1bGUiXSA9PSBydWxlKQogICAgICAgIG5lZWQoYm91bmRlZF9pbnQocm93WyJj
-            b3VudCJdLCAwLCBNQVhfU0VMRUNURUQpKQogICAgICAgIHRhcmdldF9jb3VudHNbcnVsZV0gPSByb3dbImNvdW50Il0KICAgIG5l
-            ZWQoc3VtKHRhcmdldF9jb3VudHMudmFsdWVzKCkpIDw9IG1pbihNQVhfU0VMRUNURUQsIHN1bShzZWN1cml0eVsoIkNPREVRTCIs
-            IHgpXSBmb3IgeCBpbiBTRUNVUklUWSkpKQoKICAgIHRyYWNrZWQgPSByZXN1bHRbInRyYWNrZWRMb2NhdG9ycyJdCiAgICBvdXRz
-            aWRlID0gcmVzdWx0WyJvdXRzaWRlRWxpZ2libGVDb3VudHMiXQogICAgbmVlZCh0eXBlKHRyYWNrZWQpIGlzIGxpc3QgYW5kIHR5
-            cGUob3V0c2lkZSkgaXMgbGlzdCBhbmQgbGVuKHRyYWNrZWQpICsgbGVuKG91dHNpZGUpIDw9IE1BWF9TRUxFQ1RFRCkKICAgIGNv
-            dW50cyA9IGRpY3QuZnJvbWtleXMoUlVMRVMsIDApCiAgICBzZWNfY291bnRzID0gZGljdC5mcm9ta2V5cyhTRUNVUklUWSwgMCkK
-            ICAgIGRpYWdfY291bnRzID0gZGljdC5mcm9ta2V5cyhESUFHTk9TVElDLCAwKQogICAgc2hhcmVkID0geyJydWxlIiwgInNlY3Vy
-            aXR5U2V2ZXJpdHkiLCAiZGlhZ25vc3RpY1NldmVyaXR5IiwgInNjYW5SZWxhdGlvbiIsICJjb3VudCJ9CiAgICBmb3Igcm93cywg
-            aXNfdHJhY2tlZCBpbiAoKHRyYWNrZWQsIFRydWUpLCAob3V0c2lkZSwgRmFsc2UpKToKICAgICAgICBwcmV2aW91cyA9IE5vbmUK
-            ICAgICAgICBmb3Igcm93IGluIHJvd3M6CiAgICAgICAgICAgIGV4dHJhID0geyJwYXRoT3JkaW5hbCIsICJzdGFydExpbmUiLCAi
-            ZW5kTGluZSIsICJzdGFydENvbHVtbiIsICJlbmRDb2x1bW4ifSBpZiBpc190cmFja2VkIGVsc2Ugc2V0KCkKICAgICAgICAgICAg
-            a2V5ID0gZ3JvdXBfY2xhc3Mocm93LCBzaGFyZWQgfCBleHRyYSkKICAgICAgICAgICAgcnVsZSwgc2VjLCBkaWFnLCBfcmVsYXRp
-            b24gPSBrZXkKICAgICAgICAgICAgaWYgaXNfdHJhY2tlZDoKICAgICAgICAgICAgICAgIG9yZGluYWwsIGwxLCBsMiwgYzEsIGMy
-            ID0gKAogICAgICAgICAgICAgICAgICAgIHJvd1sicGF0aE9yZGluYWwiXSwgcm93WyJzdGFydExpbmUiXSwgcm93WyJlbmRMaW5l
-            Il0sIHJvd1sic3RhcnRDb2x1bW4iXSwgcm93WyJlbmRDb2x1bW4iXQogICAgICAgICAgICAgICAgKQogICAgICAgICAgICAgICAg
-            bmVlZChib3VuZGVkX2ludChvcmRpbmFsLCAwLCByb3N0ZXJfc2l6ZSAtIDEpIGFuZCBib3VuZGVkX2ludChsMSwgMSwgMTAwMDAw
-            MDApCiAgICAgICAgICAgICAgICAgICAgIGFuZCBib3VuZGVkX2ludChsMiwgbDEsIDEwMDAwMDAwKSkKICAgICAgICAgICAgICAg
-            IG5lZWQoCiAgICAgICAgICAgICAgICAgICAgKGMxIGlzIE5vbmUgYW5kIGMyIGlzIE5vbmUpCiAgICAgICAgICAgICAgICAgICAg
-            b3IgKGJvdW5kZWRfaW50KGMxLCAxLCAxMDAwMDAwKSBhbmQgYm91bmRlZF9pbnQoYzIsIDEsIDEwMDAwMDApCiAgICAgICAgICAg
-            ICAgICAgICAgICAgIGFuZCAobDEgPCBsMiBvciBjMSA8PSBjMikpCiAgICAgICAgICAgICAgICApCiAgICAgICAgICAgICAgICBr
-            ZXkgKz0gKG9yZGluYWwsIGwxLCBsMiwgYzEgb3IgMCwgYzIgb3IgMCkKICAgICAgICAgICAgbmVlZChwcmV2aW91cyBpcyBOb25l
-            IG9yIHByZXZpb3VzIDwga2V5KQogICAgICAgICAgICBwcmV2aW91cyA9IGtleQogICAgICAgICAgICBuID0gcm93WyJjb3VudCJd
-            CiAgICAgICAgICAgIGNvdW50c1tydWxlXSArPSBuCiAgICAgICAgICAgIHNlY19jb3VudHNbc2VjXSArPSBuCiAgICAgICAgICAg
-            IGRpYWdfY291bnRzW2RpYWddICs9IG4KICAgIG5lZWQoY291bnRzID09IHRhcmdldF9jb3VudHMpCiAgICBuZWVkKGFsbChzZWNf
-            Y291bnRzW3Nldl0gPD0gc2VjdXJpdHlbKCJDT0RFUUwiLCBzZXYpXSBmb3Igc2V2IGluIFNFQ1VSSVRZKSkKICAgIG5lZWQoYWxs
-            KGRpYWdfY291bnRzW3Nldl0gPD0gZGlhZ25vc3RpY1soIkNPREVRTCIsIHNldildIGZvciBzZXYgaW4gRElBR05PU1RJQykpCiAg
-            ICBuZWVkKGxlbihqc29uLmR1bXBzKHJlc3VsdCwgc29ydF9rZXlzPVRydWUsIHNlcGFyYXRvcnM9KCIsIiwgIjoiKSwgZW5zdXJl
-            X2FzY2lpPVRydWUsCiAgICAgICAgICAgICAgICAgICAgICAgIGFsbG93X25hbj1GYWxzZSkuZW5jb2RlKCJhc2NpaSIpKSA8PSBN
-            QVhfTE9DQVRPUl9CT0RZKQoKCmRlZiBydW4oYmFzZSwgbG9jYXRvciwgcm93cywgbWFuaWZlc3Rfc2hhKToKICAgIHRyeToKICAg
-            ICAgICBjdXJyZW50ID0gam9iX2F1dGhvcml0eShiYXNlLCBvcy5lbnZpcm9uKQogICAgICAgIGxvY2F0b3JbIm1hbmlmZXN0X2Jp
-            bmQiXShiYXNlLCByb3dzLCBtYW5pZmVzdF9zaGEpCiAgICAgICAgdG9rZW4gPSBvcy5lbnZpcm9uLnBvcChUT0tFTl9OQU1FLCBO
-            b25lKQogICAgICAgIGJhc2VbIm5lZWQiXShiYXNlWyJ0b2tlbl9vayJdKHRva2VuKSwgIlRPS0VOIikKICAgICAgICBjb250ZXh0
-            ID0gc3NsLlNTTENvbnRleHQoc3NsLlBST1RPQ09MX1RMU19DTElFTlQpCiAgICAgICAgY29udGV4dC5sb2FkX3ZlcmlmeV9sb2Nh
-            dGlvbnMoY2FmaWxlPSIvZXRjL3NzbC9jZXJ0cy9jYS1jZXJ0aWZpY2F0ZXMuY3J0IikKICAgICAgICBiYXNlWyJuZWVkIl0oY29u
-            dGV4dC5jaGVja19ob3N0bmFtZSBpcyBUcnVlIGFuZCBjb250ZXh0LnZlcmlmeV9tb2RlID09IHNzbC5DRVJUX1JFUVVJUkVELCAi
-            VFJBTlNQT1JUIikKCiAgICAgICAgZGVmIGNvbm5lY3Rpb25fZmFjdG9yeShob3N0LCB0aW1lb3V0KToKICAgICAgICAgICAgYmFz
-            ZVsibmVlZCJdKGhvc3QgPT0gYmFzZVsiQVBJX0hPU1QiXSwgIlBBVEgiKQogICAgICAgICAgICByZXR1cm4gaHR0cC5jbGllbnQu
-            SFRUUFNDb25uZWN0aW9uKGJhc2VbIkFQSV9IT1NUIl0sIHBvcnQ9NDQzLCB0aW1lb3V0PXRpbWVvdXQsIGNvbnRleHQ9Y29udGV4
-            dCkKCiAgICAgICAgZGVmIGZldGNoKHJlcG8sIGxhbmUsIHBhZ2luYXRpb24sIHJlbWFpbmluZywgZGVhZGxpbmUpOgogICAgICAg
-            ICAgICBiYXNlWyJuZWVkIl0ocmVwbyA9PSBSRVBPIGFuZCBsYW5lID09ICJjb2RlIiwgIkFVVEhPUklUWSIpCiAgICAgICAgICAg
-            IHJldHVybiBiYXNlWyJmZXRjaF9wYWdlIl0oCiAgICAgICAgICAgICAgICByZXBvLCBsYW5lLCBwYWdpbmF0aW9uLCByZW1haW5p
-            bmcsIGRlYWRsaW5lLCB0b2tlbiwgY29ubmVjdGlvbl9mYWN0b3J5LCB0aW1lLm1vbm90b25pYwogICAgICAgICAgICApCgogICAg
-            ICAgIHJlc3VsdCA9IGxvY2F0b3JbIm9ic2VydmUiXShiYXNlLCByb3dzLCBtYW5pZmVzdF9zaGEsIGN1cnJlbnQsIGZldGNoLCB0
-            aW1lLm1vbm90b25pYykKICAgIGV4Y2VwdCBiYXNlWyJIb2xkIl0gYXMgZXJyb3I6CiAgICAgICAgcmVhc29uID0gZXJyb3IuYXJn
-            c1swXSBpZiBsZW4oZXJyb3IuYXJncykgPT0gMSBhbmQgdHlwZShlcnJvci5hcmdzWzBdKSBpcyBzdHIgZWxzZSAiVU5FWFBFQ1RF
-            RCIKICAgICAgICByZXN1bHQgPSBob2xkKHJlYXNvbikKICAgIGV4Y2VwdCBCYXNlRXhjZXB0aW9uOgogICAgICAgIHJlc3VsdCA9
-            IGhvbGQoIlVORVhQRUNURUQiKQogICAgcmMgPSAwIGlmIHJlc3VsdFsic3RhdGUiXSA9PSAiT0JTRVJWRUQiIGVsc2UgNzgKICAg
-            IHRyeToKICAgICAgICByZWNlaXB0KHJlc3VsdCwgcmMsIG1hbmlmZXN0X3NoYSwgbGVuKHJvd3MpKQogICAgZXhjZXB0IEJhc2VF
-            eGNlcHRpb246CiAgICAgICAgcmVzdWx0ID0gaG9sZCgiVU5FWFBFQ1RFRCIpCiAgICAgICAgcmMgPSA3OAogICAgcHJpbnQoIkZM
-            SVRaX1pJUF9ISUdIX0lNUEFDVF9MT0NBVE9SUyAiICsganNvbi5kdW1wcygKICAgICAgICByZXN1bHQsIHNvcnRfa2V5cz1UcnVl
-            LCBzZXBhcmF0b3JzPSgiLCIsICI6IiksIGVuc3VyZV9hc2NpaT1UcnVlLCBhbGxvd19uYW49RmFsc2UpLCBmbHVzaD1UcnVlKQog
-            ICAgcmV0dXJuIHJjCg==
+            VVNQSUNJT1VTX0FERF9TSVpFT0YiKQpUT09MUyA9ICgiQ09ERVFMIiwpClNFQ1VSSVRZID0gKCJDUklUSUNBTCIsICJISUdIIiwg
+            Ik1FRElVTSIsICJMT1ciLCAiTk9ORSIsICJPVEhFUiIpCkRJQUdOT1NUSUMgPSAoIkVSUk9SIiwgIldBUk5JTkciLCAiTk9URSIs
+            ICJOT05FIiwgIk9USEVSIikKUkVMQVRJT05TID0gKCJDVVJSRU5UX1NDQU4iLCAiUFJJT1JfU0NBTiIpClJFQVNPTlMgPSBmcm96
+            ZW5zZXQoCiAgICAoCiAgICAgICAgIkFVVEhPUklUWSIsCiAgICAgICAgIlRPS0VOIiwKICAgICAgICAiUEFUSCIsCiAgICAgICAg
+            IkxJTksiLAogICAgICAgICJQQUdJTkFUSU9OIiwKICAgICAgICAiUEFHRV9MSU1JVCIsCiAgICAgICAgIkFMRVJUX0xJTUlUIiwK
+            ICAgICAgICAiQllURV9MSU1JVCIsCiAgICAgICAgIkRFQURMSU5FIiwKICAgICAgICAiSFRUUF9BVVRIIiwKICAgICAgICAiSFRU
+            UF9GT1JCSURERU4iLAogICAgICAgICJIVFRQX05PVF9GT1VORCIsCiAgICAgICAgIkhUVFBfUkFURSIsCiAgICAgICAgIkhUVFBf
+            VU5BVkFJTEFCTEUiLAogICAgICAgICJIVFRQX1JFRElSRUNUIiwKICAgICAgICAiSFRUUF9PVEhFUiIsCiAgICAgICAgIkhUVFBf
+            SEVBREVSIiwKICAgICAgICAiSFRUUF9MRU5HVEgiLAogICAgICAgICJUUkFOU1BPUlQiLAogICAgICAgICJDTE9TRV9VTktOT1dO
+            IiwKICAgICAgICAiSlNPTiIsCiAgICAgICAgIkpTT05fREVQVEgiLAogICAgICAgICJBTEVSVF9TSEFQRSIsCiAgICAgICAgIkFM
+            RVJUX0RVUExJQ0FURV9JTl9QQUdFIiwKICAgICAgICAiQUxFUlRfRFVQTElDQVRFX0JFVFdFRU5fUEFHRVMiLAogICAgICAgICJU
+            T09MX1NDT1BFIiwKICAgICAgICAiTUFJTl9SRUYiLAogICAgICAgICJVTlNUQUJMRSIsCiAgICAgICAgIlVORVhQRUNURUQiLAog
+            ICAgICAgICJNQU5JRkVTVCIsCiAgICAgICAgIkFMRVJUX0NMQVNTIiwKICAgICAgICAiTE9DQVRPUl9TSEFQRSIsCiAgICAgICAg
+            IlNFTEVDVEVEX0xJTUlUIiwKICAgICAgICAiT1VUUFVUX0xJTUlUIiwKICAgICkKKQpEVVBMSUNBVEVfUkVBU09OUyA9IGZyb3pl
+            bnNldCgoIkFMRVJUX0RVUExJQ0FURV9JTl9QQUdFIiwgIkFMRVJUX0RVUExJQ0FURV9CRVRXRUVOX1BBR0VTIikpCkJBU0VfQ09E
+            RV9RVUVSWSA9IHsKICAgICJzdGF0ZSI6ICJvcGVuIiwKICAgICJwZXJfcGFnZSI6ICIxMDAiLAogICAgInNvcnQiOiAiY3JlYXRl
+            ZCIsCiAgICAiZGlyZWN0aW9uIjogImFzYyIsCiAgICAicmVmIjogInJlZnMvaGVhZHMvbWFpbiIsCn0KTUFYX1NFTEVDVEVEID0g
+            NjQKTUFYX0xPQ0FUT1JfQk9EWSA9IDMyNzY4CgoKZGVmIGpvYl9hdXRob3JpdHkoYmFzZSwgZW52KToKICAgIGJhc2VbIm5lZWQi
+            XSgKICAgICAgICBlbnYuZ2V0KCJHSVRIVUJfUkVQT1NJVE9SWSIpID09IFJFUE8KICAgICAgICBhbmQgZW52LmdldCgiR0lUSFVC
+            X1JFUE9TSVRPUllfT1dORVIiKSA9PSAic3RybXQ3IgogICAgICAgIGFuZCBlbnYuZ2V0KCJHSVRIVUJfUkVGIikgPT0gInJlZnMv
+            aGVhZHMvbWFpbiIKICAgICAgICBhbmQgZW52LmdldCgiR0lUSFVCX1JFRl9UWVBFIikgPT0gImJyYW5jaCIKICAgICAgICBhbmQg
+            ZW52LmdldCgiR0lUSFVCX0FQSV9VUkwiKSA9PSAiaHR0cHM6Ly9hcGkuZ2l0aHViLmNvbSIKICAgICAgICBhbmQgZW52LmdldCgi
+            R0lUSFVCX1NFUlZFUl9VUkwiKSA9PSAiaHR0cHM6Ly9naXRodWIuY29tIgogICAgICAgIGFuZCBlbnYuZ2V0KCJHSVRIVUJfUlVO
+            X0FUVEVNUFQiKSA9PSAiMSIKICAgICAgICBhbmQgZW52LmdldCgiR0lUSFVCX0VWRU5UX05BTUUiKSA9PSAicHVzaCIKICAgICAg
+            ICBhbmQgZW52LmdldCgiR0lUSFVCX0FDVE9SIikgPT0gInN0cm10NyIKICAgICAgICBhbmQgZW52LmdldCgiR0lUSFVCX1RSSUdH
+            RVJJTkdfQUNUT1IiKSA9PSAic3RybXQ3IgogICAgICAgIGFuZCBlbnYuZ2V0KCJSVU5ORVJfRU5WSVJPTk1FTlQiKSA9PSAiZ2l0
+            aHViLWhvc3RlZCIKICAgICAgICBhbmQgZW52LmdldCgiUlVOTkVSX09TIikgPT0gIkxpbnV4IgogICAgICAgIGFuZCBlbnYuZ2V0
+            KCJSVU5ORVJfQVJDSCIpID09ICJYNjQiCiAgICAgICAgYW5kIGVudi5nZXQoIkdJVEhVQl9XT1JLRkxPV19SRUYiKSA9PSBXT1JL
+            RkxPV19SRUYKICAgICAgICBhbmQgZW52LmdldCgiRkxJVFpfSElHSF9JTVBBQ1RfUFVCTElDIikgPT0gInRydWUiCiAgICAgICAg
+            YW5kIGVudi5nZXQoIkZMSVRaX0hJR0hfSU1QQUNUX0NSRUFURUQiKSA9PSAiZmFsc2UiCiAgICAgICAgYW5kIGVudi5nZXQoIkZM
+            SVRaX0hJR0hfSU1QQUNUX0RFTEVURUQiKSA9PSAiZmFsc2UiCiAgICAgICAgYW5kIGVudi5nZXQoIkZMSVRaX0hJR0hfSU1QQUNU
+            X0ZPUkNFRCIpID09ICJmYWxzZSIsCiAgICAgICAgIkFVVEhPUklUWSIsCiAgICApCiAgICBiZWZvcmUgPSBlbnYuZ2V0KCJGTElU
+            Wl9ISUdIX0lNUEFDVF9CRUZPUkUiKQogICAgcmVxdWlyZWQgPSBlbnYuZ2V0KCJGTElUWl9ISUdIX0lNUEFDVF9SRVFVSVJFRF9Q
+            QVJFTlQiKQogICAgYWZ0ZXIgPSBlbnYuZ2V0KCJGTElUWl9ISUdIX0lNUEFDVF9BRlRFUiIpCiAgICBzaGEgPSBlbnYuZ2V0KCJH
+            SVRIVUJfU0hBIikKICAgIHdvcmtmbG93X3NoYSA9IGVudi5nZXQoIkdJVEhVQl9XT1JLRkxPV19TSEEiKQogICAgYmFzZVsibmVl
+            ZCJdKAogICAgICAgIGFsbCgKICAgICAgICAgICAgdHlwZSh2YWx1ZSkgaXMgc3RyCiAgICAgICAgICAgIGFuZCBsZW4odmFsdWUp
+            ID09IDQwCiAgICAgICAgICAgIGFuZCB2YWx1ZSAhPSAiMCIgKiA0MAogICAgICAgICAgICBhbmQgYWxsKGNoYXIgaW4gIjAxMjM0
+            NTY3ODlhYmNkZWYiIGZvciBjaGFyIGluIHZhbHVlKQogICAgICAgICAgICBmb3IgdmFsdWUgaW4gKGJlZm9yZSwgcmVxdWlyZWQs
+            IGFmdGVyLCBzaGEsIHdvcmtmbG93X3NoYSkKICAgICAgICApLAogICAgICAgICJBVVRIT1JJVFkiLAogICAgKQogICAgYmFzZVsi
+            bmVlZCJdKGJlZm9yZSA9PSByZXF1aXJlZCBhbmQgYWZ0ZXIgPT0gc2hhID09IHdvcmtmbG93X3NoYSBhbmQgYmVmb3JlICE9IGFm
+            dGVyLCAiQVVUSE9SSVRZIikKICAgIHJldHVybiBzaGEKCgpkZWYgYmluZF9jb2RlcWxfc2NvcGUoYmFzZSk6CiAgICAjIFRoZSBs
+            b2FkZXIgb3ducyBvbmUgZnJlc2ggbmFtZXNwYWNlIGNvbnRhaW5pbmcgdGhlIGV4YWN0IHBpbm5lZCBiYXNlCiAgICAjIHNvdXJj
+            ZS4gQm90aCBVUkwgcmVjb25zdHJ1Y3Rpb24gYW5kIExpbmsgdmFsaWRhdGlvbiByZWFkIHRoaXMgc2FtZSBxdWVyeQogICAgIyBm
+            dW5jdGlvbi4gVGhlIHNoYXJlZCBjb3VudCBhY3RvcidzIHRyYWNrZWQgc291cmNlIGlzIG5vdCBjaGFuZ2VkLgogICAgb3JpZ2lu
+            YWwgPSBiYXNlWyJiYXNlX3F1ZXJ5Il0KICAgIGJhc2VbIm5lZWQiXSgKICAgICAgICBhbGwoCiAgICAgICAgICAgIGJhc2VbbmFt
+            ZV0uX19nbG9iYWxzX18gaXMgYmFzZQogICAgICAgICAgICBmb3IgbmFtZSBpbiAoImJhc2VfcXVlcnkiLCAicmVxdWVzdF9wYXRo
+            IiwgImxpbmtfcGFnZSIsICJuZXh0X2xpbmsiLCAiZmV0Y2hfcGFnZSIpCiAgICAgICAgKQogICAgICAgIGFuZCBvcmlnaW5hbCgi
+            Y29kZSIpID09IEJBU0VfQ09ERV9RVUVSWSwKICAgICAgICAiQVVUSE9SSVRZIiwKICAgICkKCiAgICBkZWYgc2NvcGVkX3F1ZXJ5
+            KGxhbmUpOgogICAgICAgIGJhc2VbIm5lZWQiXShsYW5lID09ICJjb2RlIiwgIlBBVEgiKQogICAgICAgIHF1ZXJ5ID0gb3JpZ2lu
+            YWwobGFuZSkKICAgICAgICBiYXNlWyJuZWVkIl0ocXVlcnkgPT0gQkFTRV9DT0RFX1FVRVJZLCAiQVVUSE9SSVRZIikKICAgICAg
+            ICBxdWVyeVsidG9vbF9uYW1lIl0gPSAiQ29kZVFMIgogICAgICAgIHJldHVybiBxdWVyeQoKICAgIGJhc2VbImJhc2VfcXVlcnki
+            XSA9IHNjb3BlZF9xdWVyeQoKCmRlZiBob2xkKHJlYXNvbik6CiAgICByZXR1cm4gewogICAgICAgICJzdGF0ZSI6ICJIT0xEIiwK
+            ICAgICAgICAic2NvcGUiOiAiT1BFTl9NQUlOX0NPREVRTF9PTkxZIiwKICAgICAgICAicmVhc29uIjogcmVhc29uIGlmIHJlYXNv
+            biBpbiBSRUFTT05TIC0gRFVQTElDQVRFX1JFQVNPTlMgZWxzZSAiVU5FWFBFQ1RFRCIsCiAgICAgICAgKipkaWN0LmZyb21rZXlz
+            KFBSSVZBVEVfRkxBR1MsIEZhbHNlKSwKICAgIH0KCgpkZWYgbmVlZChvayk6CiAgICBpZiBvayBpcyBub3QgVHJ1ZToKICAgICAg
+            ICByYWlzZSBWYWx1ZUVycm9yKCJmaXhlZCBjbG9zZWQgaGlnaC1pbXBhY3QgbG9jYXRvciByZWNlaXB0IikKCgpkZWYgYm91bmRl
+            ZF9pbnQodmFsdWUsIGxvdywgaGlnaCk6CiAgICByZXR1cm4gdHlwZSh2YWx1ZSkgaXMgaW50IGFuZCBsb3cgPD0gdmFsdWUgPD0g
+            aGlnaAoKCmRlZiBleGFjdF9yb3dzKHZhbHVlcywga2V5X2ZpZWxkcywgZGltZW5zaW9ucywgbWF4X2VhY2gpOgogICAgbmVlZCh0
+            eXBlKHZhbHVlcykgaXMgbGlzdCkKICAgIGV4cGVjdGVkID0gWyhhLCBiKSBmb3IgYSBpbiBkaW1lbnNpb25zWzBdIGZvciBiIGlu
+            IGRpbWVuc2lvbnNbMV1dCiAgICBuZWVkKGxlbih2YWx1ZXMpID09IGxlbihleHBlY3RlZCkpCiAgICByZXN1bHQgPSB7fQogICAg
+            Zm9yIHZhbHVlLCBrZXkgaW4gemlwKHZhbHVlcywgZXhwZWN0ZWQsIHN0cmljdD1UcnVlKToKICAgICAgICBuZWVkKHR5cGUodmFs
+            dWUpIGlzIGRpY3QgYW5kIHNldCh2YWx1ZSkgPT0geyprZXlfZmllbGRzLCAiY291bnQifSkKICAgICAgICBuZWVkKHR1cGxlKHZh
+            bHVlW25hbWVdIGZvciBuYW1lIGluIGtleV9maWVsZHMpID09IGtleSkKICAgICAgICBuZWVkKGJvdW5kZWRfaW50KHZhbHVlWyJj
+            b3VudCJdLCAwLCBtYXhfZWFjaCkpCiAgICAgICAgcmVzdWx0W2tleV0gPSB2YWx1ZVsiY291bnQiXQogICAgcmV0dXJuIHJlc3Vs
+            dAoKCmRlZiBncm91cF9jbGFzcyhyb3csIGZpeGVkX2ZpZWxkcyk6CiAgICBuZWVkKHR5cGUocm93KSBpcyBkaWN0IGFuZCBzZXQo
+            cm93KSA9PSBmaXhlZF9maWVsZHMpCiAgICBydWxlID0gcm93WyJydWxlIl0KICAgIHNlYyA9IHJvd1sic2VjdXJpdHlTZXZlcml0
+            eSJdCiAgICBkaWFnID0gcm93WyJkaWFnbm9zdGljU2V2ZXJpdHkiXQogICAgcmVsYXRpb24gPSByb3dbInNjYW5SZWxhdGlvbiJd
+            CiAgICBuZWVkKHJ1bGUgaW4gUlVMRVMgYW5kIHNlYyBpbiBTRUNVUklUWSBhbmQgZGlhZyBpbiBESUFHTk9TVElDIGFuZCByZWxh
+            dGlvbiBpbiBSRUxBVElPTlMpCiAgICBuZWVkKGJvdW5kZWRfaW50KHJvd1siY291bnQiXSwgMSwgTUFYX1NFTEVDVEVEKSkKICAg
+            IHJldHVybiBydWxlLCBzZWMsIGRpYWcsIHJlbGF0aW9uCgoKZGVmIHJlY2VpcHQocmVzdWx0LCByYywgbWFuaWZlc3Rfc2hhLCBy
+            b3N0ZXJfc2l6ZSk6CiAgICBuZWVkKHR5cGUocmVzdWx0KSBpcyBkaWN0IGFuZCB0eXBlKHJjKSBpcyBpbnQgYW5kIHJjIGluICgw
+            LCA3OCkpCiAgICBuZWVkKGFsbChyZXN1bHQuZ2V0KGtleSkgaXMgRmFsc2UgZm9yIGtleSBpbiBQUklWQVRFX0ZMQUdTKSkKICAg
+            IG5lZWQoYm91bmRlZF9pbnQocm9zdGVyX3NpemUsIDEsIDQwMDApKQogICAgbmVlZCgKICAgICAgICB0eXBlKG1hbmlmZXN0X3No
+            YSkgaXMgc3RyCiAgICAgICAgYW5kIGxlbihtYW5pZmVzdF9zaGEpID09IDY0CiAgICAgICAgYW5kIGFsbChjaGFyIGluICIwMTIz
+            NDU2Nzg5YWJjZGVmIiBmb3IgY2hhciBpbiBtYW5pZmVzdF9zaGEpCiAgICApCiAgICBpZiByZXN1bHQuZ2V0KCJzdGF0ZSIpID09
+            ICJIT0xEIjoKICAgICAgICBuZWVkKAogICAgICAgICAgICByYyA9PSA3OAogICAgICAgICAgICBhbmQgcmVzdWx0LmdldCgic2Nv
+            cGUiKSA9PSAiT1BFTl9NQUlOX0NPREVRTF9PTkxZIgogICAgICAgICAgICBhbmQgdHlwZShyZXN1bHQuZ2V0KCJyZWFzb24iKSkg
+            aXMgc3RyCiAgICAgICAgICAgIGFuZCByZXN1bHRbInJlYXNvbiJdIGluIFJFQVNPTlMKICAgICAgICApCiAgICAgICAgZXh0cmEg
+            PSB7InBhc3NPcmRpbmFsIiwgInBhZ2VPcmRpbmFsIn0gaWYgcmVzdWx0WyJyZWFzb24iXSBpbiBEVVBMSUNBVEVfUkVBU09OUyBl
+            bHNlIHNldCgpCiAgICAgICAgbmVlZChzZXQocmVzdWx0KSA9PSB7InN0YXRlIiwgInNjb3BlIiwgInJlYXNvbiIsICpQUklWQVRF
+            X0ZMQUdTfSB8IGV4dHJhKQogICAgICAgIGlmIGV4dHJhOgogICAgICAgICAgICBuZWVkKGJvdW5kZWRfaW50KHJlc3VsdFsicGFz
+            c09yZGluYWwiXSwgMSwgMikgYW5kIGJvdW5kZWRfaW50KHJlc3VsdFsicGFnZU9yZGluYWwiXSwgMSwgODApKQogICAgICAgICAg
+            ICBuZWVkKHJlc3VsdFsicmVhc29uIl0gIT0gIkFMRVJUX0RVUExJQ0FURV9CRVRXRUVOX1BBR0VTIiBvciByZXN1bHRbInBhZ2VP
+            cmRpbmFsIl0gPj0gMikKICAgICAgICByZXR1cm4KICAgIG5lZWQocmVzdWx0LmdldCgic3RhdGUiKSA9PSAiT0JTRVJWRUQiIGFu
+            ZCByYyA9PSAwKQogICAgbmVlZChzZXQocmVzdWx0KSA9PSB7CiAgICAgICAgInN0YXRlIiwgInJlcG8iLCAic2NvcGUiLCAic25h
+            cHNob3QiLCAiY291bnQiLCAicGFnZXMiLCAicmVzcG9uc2VCeXRlcyIsICJwYXNzZXMiLCAiaHR0cCIsCiAgICAgICAgIm1hbmlm
+            ZXN0U2hhMjU2IiwgImxvY2F0b3JSb3N0ZXJTY29wZSIsICJzZWN1cml0eVNldmVyaXR5IiwgImRpYWdub3N0aWNTZXZlcml0eSIs
+            ICJ0YXJnZXRlZCIsCiAgICAgICAgInRyYWNrZWRMb2NhdG9ycyIsICJvdXRzaWRlRWxpZ2libGVDb3VudHMiLCAiY292ZXJhZ2Ui
+            LCAiZGVwZW5kYWJvdCIsICpQUklWQVRFX0ZMQUdTLAogICAgfSkKICAgIG5lZWQoCiAgICAgICAgcmVzdWx0WyJyZXBvIl0gPT0g
+            IlpJUCIKICAgICAgICBhbmQgcmVzdWx0WyJzY29wZSJdID09ICJPUEVOX01BSU5fQ09ERVFMX09OTFkiCiAgICAgICAgYW5kIHJl
+            c3VsdFsic25hcHNob3QiXSA9PSAiTk9OX0FUT01JQ19SRVBFQVRFRF9QUklWQVRFX0NMQVNTX0xPQ0FUT1JfTUFQIgogICAgICAg
+            IGFuZCByZXN1bHRbIm1hbmlmZXN0U2hhMjU2Il0gPT0gbWFuaWZlc3Rfc2hhCiAgICAgICAgYW5kIHJlc3VsdFsibG9jYXRvclJv
+            c3RlclNjb3BlIl0gPT0gIlRSQUNLRURfQ09OVkVOVElPTkFMX0NQUF9TT1VSQ0UiCiAgICAgICAgYW5kIHJlc3VsdFsiY292ZXJh
+            Z2UiXSA9PSByZXN1bHRbImRlcGVuZGFib3QiXSA9PSAiVU5BU1NFU1NFRCIKICAgICAgICBhbmQgcmVzdWx0WyJwYXNzZXMiXSA9
+            PSAyCiAgICAgICAgYW5kIHJlc3VsdFsiaHR0cCJdID09IDIwMAogICAgICAgIGFuZCB0eXBlKHJlc3VsdFsicGFzc2VzIl0pIGlz
+            IHR5cGUocmVzdWx0WyJodHRwIl0pIGlzIGludAogICAgKQogICAgY291bnQgPSByZXN1bHRbImNvdW50Il0KICAgIG5lZWQoYm91
+            bmRlZF9pbnQoY291bnQsIDAsIDgwMDApKQogICAgcGFnZXMsIHNpemVzID0gcmVzdWx0WyJwYWdlcyJdLCByZXN1bHRbInJlc3Bv
+            bnNlQnl0ZXMiXQogICAgbmVlZCh0eXBlKHBhZ2VzKSBpcyBsaXN0IGFuZCBsZW4ocGFnZXMpID09IDIgYW5kIGFsbChib3VuZGVk
+            X2ludCh4LCAxLCA4MCkgZm9yIHggaW4gcGFnZXMpKQogICAgbmVlZCh0eXBlKHNpemVzKSBpcyBsaXN0IGFuZCBsZW4oc2l6ZXMp
+            ID09IDIgYW5kIGFsbChib3VuZGVkX2ludCh4LCAyLCA2NzEwODg2NCkgZm9yIHggaW4gc2l6ZXMpKQogICAgbmVlZChjb3VudCA8
+            PSAxMDAgKiBtaW4ocGFnZXMpKQogICAgc2VjdXJpdHkgPSBleGFjdF9yb3dzKHJlc3VsdFsic2VjdXJpdHlTZXZlcml0eSJdLCAo
+            InRvb2wiLCAic2V2ZXJpdHkiKSwgKFRPT0xTLCBTRUNVUklUWSksIGNvdW50KQogICAgZGlhZ25vc3RpYyA9IGV4YWN0X3Jvd3Mo
+            cmVzdWx0WyJkaWFnbm9zdGljU2V2ZXJpdHkiXSwgKCJ0b29sIiwgInNldmVyaXR5IiksIChUT09MUywgRElBR05PU1RJQyksIGNv
+            dW50KQogICAgbmVlZChzdW0oc2VjdXJpdHkudmFsdWVzKCkpID09IHN1bShkaWFnbm9zdGljLnZhbHVlcygpKSA9PSBjb3VudCkK
+            ICAgIGZvciB0b29sIGluIFRPT0xTOgogICAgICAgIG5lZWQoc3VtKHNlY3VyaXR5Wyh0b29sLCBzZXYpXSBmb3Igc2V2IGluIFNF
+            Q1VSSVRZKSA9PSBzdW0oZGlhZ25vc3RpY1sodG9vbCwgc2V2KV0gZm9yIHNldiBpbiBESUFHTk9TVElDKSkKICAgIHRhcmdldHMg
+            PSByZXN1bHRbInRhcmdldGVkIl0KICAgIG5lZWQodHlwZSh0YXJnZXRzKSBpcyBsaXN0IGFuZCBsZW4odGFyZ2V0cykgPT0gbGVu
+            KFJVTEVTKSkKICAgIHRhcmdldF9jb3VudHMgPSB7fQogICAgZm9yIHJvdywgcnVsZSBpbiB6aXAodGFyZ2V0cywgUlVMRVMsIHN0
+            cmljdD1UcnVlKToKICAgICAgICBuZWVkKHR5cGUocm93KSBpcyBkaWN0IGFuZCBzZXQocm93KSA9PSB7InJ1bGUiLCAiY291bnQi
+            fSBhbmQgcm93WyJydWxlIl0gPT0gcnVsZSkKICAgICAgICBuZWVkKGJvdW5kZWRfaW50KHJvd1siY291bnQiXSwgMCwgTUFYX1NF
+            TEVDVEVEKSkKICAgICAgICB0YXJnZXRfY291bnRzW3J1bGVdID0gcm93WyJjb3VudCJdCiAgICBuZWVkKHN1bSh0YXJnZXRfY291
+            bnRzLnZhbHVlcygpKSA8PSBtaW4oTUFYX1NFTEVDVEVELCBzdW0oc2VjdXJpdHlbKCJDT0RFUUwiLCB4KV0gZm9yIHggaW4gU0VD
+            VVJJVFkpKSkKCiAgICB0cmFja2VkID0gcmVzdWx0WyJ0cmFja2VkTG9jYXRvcnMiXQogICAgb3V0c2lkZSA9IHJlc3VsdFsib3V0
+            c2lkZUVsaWdpYmxlQ291bnRzIl0KICAgIG5lZWQodHlwZSh0cmFja2VkKSBpcyBsaXN0IGFuZCB0eXBlKG91dHNpZGUpIGlzIGxp
+            c3QgYW5kIGxlbih0cmFja2VkKSArIGxlbihvdXRzaWRlKSA8PSBNQVhfU0VMRUNURUQpCiAgICBjb3VudHMgPSBkaWN0LmZyb21r
+            ZXlzKFJVTEVTLCAwKQogICAgc2VjX2NvdW50cyA9IGRpY3QuZnJvbWtleXMoU0VDVVJJVFksIDApCiAgICBkaWFnX2NvdW50cyA9
+            IGRpY3QuZnJvbWtleXMoRElBR05PU1RJQywgMCkKICAgIHNoYXJlZCA9IHsicnVsZSIsICJzZWN1cml0eVNldmVyaXR5IiwgImRp
+            YWdub3N0aWNTZXZlcml0eSIsICJzY2FuUmVsYXRpb24iLCAiY291bnQifQogICAgZm9yIHJvd3MsIGlzX3RyYWNrZWQgaW4gKCh0
+            cmFja2VkLCBUcnVlKSwgKG91dHNpZGUsIEZhbHNlKSk6CiAgICAgICAgcHJldmlvdXMgPSBOb25lCiAgICAgICAgZm9yIHJvdyBp
+            biByb3dzOgogICAgICAgICAgICBleHRyYSA9IHsicGF0aE9yZGluYWwiLCAic3RhcnRMaW5lIiwgImVuZExpbmUiLCAic3RhcnRD
+            b2x1bW4iLCAiZW5kQ29sdW1uIn0gaWYgaXNfdHJhY2tlZCBlbHNlIHNldCgpCiAgICAgICAgICAgIGtleSA9IGdyb3VwX2NsYXNz
+            KHJvdywgc2hhcmVkIHwgZXh0cmEpCiAgICAgICAgICAgIHJ1bGUsIHNlYywgZGlhZywgX3JlbGF0aW9uID0ga2V5CiAgICAgICAg
+            ICAgIGlmIGlzX3RyYWNrZWQ6CiAgICAgICAgICAgICAgICBvcmRpbmFsLCBsMSwgbDIsIGMxLCBjMiA9ICgKICAgICAgICAgICAg
+            ICAgICAgICByb3dbInBhdGhPcmRpbmFsIl0sIHJvd1sic3RhcnRMaW5lIl0sIHJvd1siZW5kTGluZSJdLCByb3dbInN0YXJ0Q29s
+            dW1uIl0sIHJvd1siZW5kQ29sdW1uIl0KICAgICAgICAgICAgICAgICkKICAgICAgICAgICAgICAgIG5lZWQoYm91bmRlZF9pbnQo
+            b3JkaW5hbCwgMCwgcm9zdGVyX3NpemUgLSAxKSBhbmQgYm91bmRlZF9pbnQobDEsIDEsIDEwMDAwMDAwKQogICAgICAgICAgICAg
+            ICAgICAgICBhbmQgYm91bmRlZF9pbnQobDIsIGwxLCAxMDAwMDAwMCkpCiAgICAgICAgICAgICAgICBuZWVkKAogICAgICAgICAg
+            ICAgICAgICAgIChjMSBpcyBOb25lIGFuZCBjMiBpcyBOb25lKQogICAgICAgICAgICAgICAgICAgIG9yIChib3VuZGVkX2ludChj
+            MSwgMSwgMTAwMDAwMCkgYW5kIGJvdW5kZWRfaW50KGMyLCAxLCAxMDAwMDAwKQogICAgICAgICAgICAgICAgICAgICAgICBhbmQg
+            KGwxIDwgbDIgb3IgYzEgPD0gYzIpKQogICAgICAgICAgICAgICAgKQogICAgICAgICAgICAgICAga2V5ICs9IChvcmRpbmFsLCBs
+            MSwgbDIsIGMxIG9yIDAsIGMyIG9yIDApCiAgICAgICAgICAgIG5lZWQocHJldmlvdXMgaXMgTm9uZSBvciBwcmV2aW91cyA8IGtl
+            eSkKICAgICAgICAgICAgcHJldmlvdXMgPSBrZXkKICAgICAgICAgICAgbiA9IHJvd1siY291bnQiXQogICAgICAgICAgICBjb3Vu
+            dHNbcnVsZV0gKz0gbgogICAgICAgICAgICBzZWNfY291bnRzW3NlY10gKz0gbgogICAgICAgICAgICBkaWFnX2NvdW50c1tkaWFn
+            XSArPSBuCiAgICBuZWVkKGNvdW50cyA9PSB0YXJnZXRfY291bnRzKQogICAgbmVlZChhbGwoc2VjX2NvdW50c1tzZXZdIDw9IHNl
+            Y3VyaXR5WygiQ09ERVFMIiwgc2V2KV0gZm9yIHNldiBpbiBTRUNVUklUWSkpCiAgICBuZWVkKGFsbChkaWFnX2NvdW50c1tzZXZd
+            IDw9IGRpYWdub3N0aWNbKCJDT0RFUUwiLCBzZXYpXSBmb3Igc2V2IGluIERJQUdOT1NUSUMpKQogICAgbmVlZChsZW4oanNvbi5k
+            dW1wcyhyZXN1bHQsIHNvcnRfa2V5cz1UcnVlLCBzZXBhcmF0b3JzPSgiLCIsICI6IiksIGVuc3VyZV9hc2NpaT1UcnVlLAogICAg
+            ICAgICAgICAgICAgICAgICAgICBhbGxvd19uYW49RmFsc2UpLmVuY29kZSgiYXNjaWkiKSkgPD0gTUFYX0xPQ0FUT1JfQk9EWSkK
+            CgpkZWYgcnVuKGJhc2UsIGxvY2F0b3IsIHJvd3MsIG1hbmlmZXN0X3NoYSk6CiAgICB0cnk6CiAgICAgICAgY3VycmVudCA9IGpv
+            Yl9hdXRob3JpdHkoYmFzZSwgb3MuZW52aXJvbikKICAgICAgICBsb2NhdG9yWyJtYW5pZmVzdF9iaW5kIl0oYmFzZSwgcm93cywg
+            bWFuaWZlc3Rfc2hhKQogICAgICAgIGJpbmRfY29kZXFsX3Njb3BlKGJhc2UpCiAgICAgICAgdG9rZW4gPSBvcy5lbnZpcm9uLnBv
+            cChUT0tFTl9OQU1FLCBOb25lKQogICAgICAgIGJhc2VbIm5lZWQiXShiYXNlWyJ0b2tlbl9vayJdKHRva2VuKSwgIlRPS0VOIikK
+            ICAgICAgICBjb250ZXh0ID0gc3NsLlNTTENvbnRleHQoc3NsLlBST1RPQ09MX1RMU19DTElFTlQpCiAgICAgICAgY29udGV4dC5s
+            b2FkX3ZlcmlmeV9sb2NhdGlvbnMoY2FmaWxlPSIvZXRjL3NzbC9jZXJ0cy9jYS1jZXJ0aWZpY2F0ZXMuY3J0IikKICAgICAgICBi
+            YXNlWyJuZWVkIl0oY29udGV4dC5jaGVja19ob3N0bmFtZSBpcyBUcnVlIGFuZCBjb250ZXh0LnZlcmlmeV9tb2RlID09IHNzbC5D
+            RVJUX1JFUVVJUkVELCAiVFJBTlNQT1JUIikKCiAgICAgICAgZGVmIGNvbm5lY3Rpb25fZmFjdG9yeShob3N0LCB0aW1lb3V0KToK
+            ICAgICAgICAgICAgYmFzZVsibmVlZCJdKGhvc3QgPT0gYmFzZVsiQVBJX0hPU1QiXSwgIlBBVEgiKQogICAgICAgICAgICByZXR1
+            cm4gaHR0cC5jbGllbnQuSFRUUFNDb25uZWN0aW9uKGJhc2VbIkFQSV9IT1NUIl0sIHBvcnQ9NDQzLCB0aW1lb3V0PXRpbWVvdXQs
+            IGNvbnRleHQ9Y29udGV4dCkKCiAgICAgICAgZGVmIGZldGNoKHJlcG8sIGxhbmUsIHBhZ2luYXRpb24sIHJlbWFpbmluZywgZGVh
+            ZGxpbmUpOgogICAgICAgICAgICBiYXNlWyJuZWVkIl0ocmVwbyA9PSBSRVBPIGFuZCBsYW5lID09ICJjb2RlIiwgIkFVVEhPUklU
+            WSIpCiAgICAgICAgICAgIHJldHVybiBiYXNlWyJmZXRjaF9wYWdlIl0oCiAgICAgICAgICAgICAgICByZXBvLCBsYW5lLCBwYWdp
+            bmF0aW9uLCByZW1haW5pbmcsIGRlYWRsaW5lLCB0b2tlbiwgY29ubmVjdGlvbl9mYWN0b3J5LCB0aW1lLm1vbm90b25pYwogICAg
+            ICAgICAgICApCgogICAgICAgIHJlc3VsdCA9IGxvY2F0b3JbIm9ic2VydmUiXShiYXNlLCByb3dzLCBtYW5pZmVzdF9zaGEsIGN1
+          FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01: |2
+            cnJlbnQsIGZldGNoLCB0aW1lLm1vbm90b25pYykKICAgIGV4Y2VwdCBiYXNlWyJIb2xkIl0gYXMgZXJyb3I6CiAgICAgICAgcmVh
+            c29uID0gZXJyb3IuYXJnc1swXSBpZiBsZW4oZXJyb3IuYXJncykgPT0gMSBhbmQgdHlwZShlcnJvci5hcmdzWzBdKSBpcyBzdHIg
+            ZWxzZSAiVU5FWFBFQ1RFRCIKICAgICAgICByZXN1bHQgPSBob2xkKHJlYXNvbikKICAgIGV4Y2VwdCBCYXNlRXhjZXB0aW9uOgog
+            ICAgICAgIHJlc3VsdCA9IGhvbGQoIlVORVhQRUNURUQiKQogICAgcmMgPSAwIGlmIHJlc3VsdFsic3RhdGUiXSA9PSAiT0JTRVJW
+            RUQiIGVsc2UgNzgKICAgIHRyeToKICAgICAgICByZWNlaXB0KHJlc3VsdCwgcmMsIG1hbmlmZXN0X3NoYSwgbGVuKHJvd3MpKQog
+            ICAgZXhjZXB0IEJhc2VFeGNlcHRpb246CiAgICAgICAgcmVzdWx0ID0gaG9sZCgiVU5FWFBFQ1RFRCIpCiAgICAgICAgcmMgPSA3
+            OAogICAgcHJpbnQoIkZMSVRaX1pJUF9ISUdIX0lNUEFDVF9MT0NBVE9SUyAiICsganNvbi5kdW1wcygKICAgICAgICByZXN1bHQs
+            IHNvcnRfa2V5cz1UcnVlLCBzZXBhcmF0b3JzPSgiLCIsICI6IiksIGVuc3VyZV9hc2NpaT1UcnVlLCBhbGxvd19uYW49RmFsc2Up
+            LCBmbHVzaD1UcnVlKQogICAgcmV0dXJuIHJjCg==
           FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00: |2
             W1siY2xlYW5fcHJvZHVjdC9mbHppcF9yYXdfY29udHJhY3QuY3BwIiwiMTAwNjQ0IiwiYjY2MDU2Y2NmMzJmNjg4MWRkZGI5MDhi
             MDBiZTRlMTE4OTBlMTkyNiIsNTYxN10sWyJjbGVhbl9wcm9kdWN0L2ZsemlwX3Jhd19jb3JlLmNwcCIsIjEwMDY0NCIsImFhNTky
@@ -1235,8 +1272,8 @@ jobs:
             ZjhjYjhmYzI4YmM1NjQ5NWI1MjhlYmRmNzM3NmZlIiw2ODQxMV0sWyJzcmMvY2xpL21lbW9yeV9iZW5jaG1hcmsuY3BwIiwiMTAw
             NjQ0IiwiZjRmMWZhMjVlOGZkMDBiNDk0NTdiMDc0MmQ2Y2Q2ZWJhMTU4Y2E4ZSIsNTE3NjBdLFsic3JjL2NsaS9tZW1vcnlfYmVu
             Y2htYXJrLmhwcCIsIjEwMDY0NCIsImQ5NjMxNDlmNzRjMDJhNzQ2OWRiNDA0OTRmYTkzMmZkNDk4NWIwYTQiLDQ5MTZdLFsic3Jj
-            L2NsaS9tZW1vcnlfYmVuY2htYXJrX3NvdXJjZS5jcHAiLCIxMDA2NDQiLCJkMzkyMDk4YTA3OTlkZmQxNDM3NGQzNTRhNDUzNGRk
-            M2RlMWNjYjMwIiwxNDU1Ml0sWyJzcmMvY2xpL21lbW9yeV9iZW5jaG1hcmtfc291cmNlLmhwcCIsIjEwMDY0NCIsIjE5MGMzMjI5
+            L2NsaS9tZW1vcnlfYmVuY2htYXJrX3NvdXJjZS5jcHAiLCIxMDA2NDQiLCI0YmE4OTI0Y2U5ODg2MDU3Y2VlYTQzNWRlMzAzNTMy
+            ODcwZTg3NWNkIiwxNDcyNF0sWyJzcmMvY2xpL21lbW9yeV9iZW5jaG1hcmtfc291cmNlLmhwcCIsIjEwMDY0NCIsIjE5MGMzMjI5
             MGVkMDFhOTc5YjZmZDhhZWNiNmU2NjM0MzRjYzRhMmEiLDMxODVdLFsic3JjL2NsaS9zdGF0aXN0aWNzX291dHB1dC5ocHAiLCIx
             MDA2NDQiLCI4YmY2NzJiNzAxNTQ4NTc5ZjQ4ZjI5ZjQxY2JiODU2MGZhYzRhNzczIiwzNzM1XSxbInNyYy9jbGkvdXNhZ2Vfb3V0
             cHV0LmhwcCIsIjEwMDY0NCIsIjM0OTJhZjkxZDYwNDllY2NkMjZlMzU5ZWY5NjBkMTQ1YTdiMGI3MTUiLDgxNDVdLFsic3JjL2Ns
@@ -1693,8 +1730,8 @@ jobs:
             ODgxZiIsNzczMV0sWyJ0ZXN0cy9jcHAvdGVzdF9tYWluX3dpbmRvd19xdWV1ZV9jb250cm9scy5jcHAiLCIxMDA2NDQiLCIzYjQx
             YjhkOGVlYTg5MWJiYWJhZmY2YzU4YzMyNDQ0NTBjODljMzdmIiwyMTc3N10sWyJ0ZXN0cy9jcHAvdGVzdF9tYWluX3dpbmRvd19z
             ZXR0aW5ncy5jcHAiLCIxMDA2NDQiLCJjZGExMDgzYjRjMGMzZjFjZWVjYWIxYTliN2UzMzIxNDMxZTBhNzQyIiw5NjI2XSxbInRl
-            c3RzL2NwcC90ZXN0X21lbW9yeV9iZW5jaG1hcmtfc291cmNlLmNwcCIsIjEwMDY0NCIsIjM4ZWEzNzc1ODEyNWVjNjg0M2U1MWEz
-            NDU0ODEyN2ZhMDNlODY5NTAiLDM5Nzk1XSxbInRlc3RzL2NwcC90ZXN0X25hdGl2ZV93aW5kb3dfcmVhZGluZXNzLmNwcCIsIjEw
+            c3RzL2NwcC90ZXN0X21lbW9yeV9iZW5jaG1hcmtfc291cmNlLmNwcCIsIjEwMDY0NCIsImE3OTNmODMzYzk4ZTZlNjQ2MTllMzdl
+            NDQ4NDg1ZWEzNjFlOWE0ZDYiLDQxMTgyXSxbInRlc3RzL2NwcC90ZXN0X25hdGl2ZV93aW5kb3dfcmVhZGluZXNzLmNwcCIsIjEw
             MDY0NCIsImYxODU1ZWE2OWNmNjZhMGU2ZDc2MGVkZmYzNjgwZTgzMTg3NWI5ZmQiLDU2NTFdLFsidGVzdHMvY3BwL3Rlc3RfbmV1
             dHJvbl9kaWN0aW9uYXJ5LmNwcCIsIjEwMDY0NCIsIjU4MjFjMjIxYTE5OWNkNDg5MTk5OWYzMjg1ZGZjYWMxYTUyM2ZiZDUiLDUz
             ODU1XSxbInRlc3RzL2NwcC90ZXN0X25ldXRyb25fc3RhZ2VfY2xvY2suY3BwIiwiMTAwNjQ0IiwiNWVkNTA3ZjhkNGExYWEyN2E0
@@ -2164,6 +2201,7 @@ jobs:
           unset flitz_saved_flitz_zip_locator_chunk_locator_00
           unset flitz_saved_flitz_zip_locator_chunk_locator_01
           unset flitz_saved_flitz_zip_locator_chunk_carrier_00
+          unset flitz_saved_flitz_zip_locator_chunk_carrier_01
           unset flitz_saved_flitz_zip_locator_chunk_manifest_00
           unset flitz_saved_flitz_zip_locator_chunk_manifest_01
           unset flitz_saved_flitz_zip_locator_chunk_manifest_02
@@ -2178,6 +2216,7 @@ jobs:
           flitz_saved_flitz_zip_locator_chunk_locator_00=${FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00-}
           flitz_saved_flitz_zip_locator_chunk_locator_01=${FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_01-}
           flitz_saved_flitz_zip_locator_chunk_carrier_00=${FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00-}
+          flitz_saved_flitz_zip_locator_chunk_carrier_01=${FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01-}
           flitz_saved_flitz_zip_locator_chunk_manifest_00=${FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00-}
           flitz_saved_flitz_zip_locator_chunk_manifest_01=${FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_01-}
           flitz_saved_flitz_zip_locator_chunk_manifest_02=${FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_02-}
@@ -2192,6 +2231,7 @@ jobs:
           export -n flitz_saved_flitz_zip_locator_chunk_locator_00
           export -n flitz_saved_flitz_zip_locator_chunk_locator_01
           export -n flitz_saved_flitz_zip_locator_chunk_carrier_00
+          export -n flitz_saved_flitz_zip_locator_chunk_carrier_01
           export -n flitz_saved_flitz_zip_locator_chunk_manifest_00
           export -n flitz_saved_flitz_zip_locator_chunk_manifest_01
           export -n flitz_saved_flitz_zip_locator_chunk_manifest_02
@@ -2206,6 +2246,7 @@ jobs:
           unset FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00
           unset FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_01
           unset FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00
+          unset FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01
           unset FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00
           unset FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_01
           unset FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_02
@@ -2223,6 +2264,7 @@ jobs:
           FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00="$flitz_saved_flitz_zip_locator_chunk_locator_00" \
           FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_01="$flitz_saved_flitz_zip_locator_chunk_locator_01" \
           FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00="$flitz_saved_flitz_zip_locator_chunk_carrier_00" \
+          FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01="$flitz_saved_flitz_zip_locator_chunk_carrier_01" \
           FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00="$flitz_saved_flitz_zip_locator_chunk_manifest_00" \
           FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_01="$flitz_saved_flitz_zip_locator_chunk_manifest_01" \
           FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_02="$flitz_saved_flitz_zip_locator_chunk_manifest_02" \
@@ -2269,17 +2311,20 @@ jobs:
                     '9927b0d59adaa8ec6c836406e97e2600b250a0535b57d3d93b34a19178cf49fb'),
            'locator': ((('FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00',
                          12000,
-                         '3a0ac693cae66cd096da1ef15bbc47cf111a3b482b02d88fdd3099972a220d96'),
+                         'ea17e1f113fa52fe9d36aa6212f277e8ad85b6de00462f2e02f6dd5f2d669e38'),
                         ('FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_01',
-                         1607,
-                         'a04259859fcf23c67b4dc2feeaf4876eb66deadafd10a0a857fc93c48509cd98')),
-                       13607,
-                       'cd33fd78c519b3ed2d7ab118cacf1ea106d60a31de9ccd508678e9c333d57795'),
+                         2237,
+                         '79090b9acaacb94576574a8b7cbab651c0c4ea14ef0cc9a5da97637d8a510d7b')),
+                       14237,
+                       'c8a2a9192ab06c171675ff2bb07e5f23e779242d8ff3e7ab90722dfd0f2dda9b'),
            'carrier': ((('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00',
-                         10963,
-                         '4b10d613d0ce644581110b5a84e1a1c1b69c900e309846c6a7741e91a9884ae7'),),
-                       10963,
-                       '4b10d613d0ce644581110b5a84e1a1c1b69c900e309846c6a7741e91a9884ae7'),
+                         12000,
+                         '1489b7b605106024e7a9ef54860c2a6c88e51a0f56e52bb51a8d7dccccd19dda'),
+                        ('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01',
+                         628,
+                         'f2544b48d5d88365f941e69c333b597b914c9ed9930696001ec9e2988551f8d1')),
+                       12628,
+                       'bdf6fd87ec146e50ac1d5bae541543b1b01d0edf124144e33e8f554fc1b16761'),
            'manifest': ((('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00',
                           12000,
                           '0e14071c53514cf0ab0eb028d23093f55b037a7f3d45f6131b041dddb9a59eba'),
@@ -2288,13 +2333,13 @@ jobs:
                           'a77ae2af70bf4138ddaa86ec703434efb721d5f7aa66f61174e09c708fbd39db'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_02',
                           12000,
-                          '325cffb035348c2cd6147822ccc4d944b5dc9b4c231dd6986340eb21abeb3263'),
+                          'e458b52255721a3dd07349f9c38511f187f07de17a1a259c572eb8fbf3c7b2e1'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_03',
                           12000,
                           '92ba26f25aad7028a12d49235063ac5cc5f723094e9d7c46aa147b65254af4c3'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_04',
                           12000,
-                          '319228c5b99ebfb46f12ae02a2e399c8894319664a154bc4679c78c65cea6d17'),
+                          '3fae518eb9fb09f05c875c0854540b6f798ebc09f97ec38a8896408578457892'),
                          ('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_05',
                           12000,
                           'bd2a92e28dd2fb28d4d2ec32fab211291b0ee4e49499c2782de2e994f684567f'),
@@ -2305,7 +2350,7 @@ jobs:
                           8670,
                           'cfa8897f20ae6c97d0fa254be5987ea1e4671cc22ec994ea3a3360323cb10073')),
                         92670,
-                        '2137a9b28ed7ac1055715b7db8e8c68f9dbe8dd36fc2bb6e5052b052bbe39b25')}
+                        '7cb14b682637ec41090e4182e2ef565cbd06b808896571af56eb25979caede30')}
 
           try:
               sources = {role: load_chunks(*spec) for role, spec in CHUNK_SPECS.items()}
@@ -2337,6 +2382,7 @@ jobs:
           unset flitz_saved_flitz_zip_locator_chunk_manifest_06
           unset flitz_saved_flitz_zip_locator_chunk_manifest_07
           FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00="$flitz_saved_flitz_zip_locator_chunk_carrier_00" \
+          FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01="$flitz_saved_flitz_zip_locator_chunk_carrier_01" \
           /usr/bin/python3 -I -S -B - "$private" "$rc" <<'PY'
           import ast
           import base64
@@ -2419,12 +2465,15 @@ jobs:
 
 
           CARRIER_SPEC = ((('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00',
-             10963,
-             '4b10d613d0ce644581110b5a84e1a1c1b69c900e309846c6a7741e91a9884ae7'),),
-           10963,
-           '4b10d613d0ce644581110b5a84e1a1c1b69c900e309846c6a7741e91a9884ae7')
+             12000,
+             '1489b7b605106024e7a9ef54860c2a6c88e51a0f56e52bb51a8d7dccccd19dda'),
+            ('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01',
+             628,
+             'f2544b48d5d88365f941e69c333b597b914c9ed9930696001ec9e2988551f8d1')),
+           12628,
+           'bdf6fd87ec146e50ac1d5bae541543b1b01d0edf124144e33e8f554fc1b16761')
 
-          MANIFEST_SHA = '2137a9b28ed7ac1055715b7db8e8c68f9dbe8dd36fc2bb6e5052b052bbe39b25'
+          MANIFEST_SHA = '7cb14b682637ec41090e4182e2ef565cbd06b808896571af56eb25979caede30'
 
           def file_role(path):
               value = path.lstat()
@@ -2455,7 +2504,7 @@ jobs:
               carrier_raw = load_chunks(*CARRIER_SPEC)
               need(not any(key.startswith("FLITZ_ZIP_LOCATOR_CHUNK_") for key in os.environ))
               tree = ast.parse(carrier_raw)
-              need(sum(1 for _ in ast.walk(tree)) == 2365)
+              need(sum(1 for _ in ast.walk(tree)) == 2598)
               body = [node for node in tree.body if type(node) not in (ast.Import, ast.ImportFrom, ast.If)
                       and not (type(node) is ast.FunctionDef and node.name == "run")]
               carrier = {"__name__": "flitz-closed-receipt", "json": json}
