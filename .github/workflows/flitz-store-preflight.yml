@@ -515,7 +515,7 @@ jobs:
           import stat
           import sys
           import time
-          
+
           PROFILE = (
               (".gitattributes", "100644", [9777,"f8162949ae475710bcd5e3d2df0ab8e38bf078431d892aed790ba695e00cd41f","e94cc4bf48d2e3bd6fc965c02295a3b6255ddae4","63f8a16af3b8eb43bb39f6ccaa78e48d99c2576e9a3030b29191d428ec639713"], [9979,"ba4fa75324a5d05d108926dca964035344acf70e4fa98c93854b2a4707a2d128","5401aaaa5d5bb7ed607b0a33edc47459d4b97c8f","1b50928b6ab09ae39c1cb9dc611f297ea4d5189f32cba3d2ae5c201f67ba1868"]),
               ("LICENSE", "100644", [2413,"dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2","129ec85614fa8c7303afb4bf4cd14c599a160091","99997b40fdb0003cc77f75994e3e4c199ff9a35e37bc7c13a573d8b93f7ebdda"], [2460,"0755fbd5d2dd008f2931d4309e1eecb876c0bfc15a4c21c391d8f5034f170cdb","cd1175c4716f6cf3ebf2c36ada73789dac95e1ce","7c2ffc6e7a9ac106ed1349549e1f67927384f47b46717aeb807f3de3f6a87141"]),
@@ -562,23 +562,23 @@ jobs:
           sticky = False
           audit_count = 0
           allowed = set()
-          
+
           class Hold(Exception):
               pass
-          
+
           def need(good, reason):
               if not good:
                   raise Hold(reason)
-          
+
           def within():
               need(time.monotonic() - started < LIMIT, "DEADLINE")
-          
+
           def pin(raw):
               framed = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
               return [len(raw), hashlib.sha256(raw).hexdigest(),
                       hashlib.sha1(framed, usedforsecurity=False).hexdigest(),
                       hashlib.sha256(framed).hexdigest()]
-          
+
           def classify(raw, lf, crlf):
               actual = pin(raw)
               if actual == lf:
@@ -586,7 +586,7 @@ jobs:
               if actual == crlf:
                   return "CRLF"
               return "OTHER"
-          
+
           def pure():
               base = b"a\nb\n"
               crlf = b"a\r\nb\r\n"
@@ -597,7 +597,7 @@ jobs:
                   need(classify(raw, lf_pin, crlf_pin) == expected, "PURE")
               same = b"same-no-newline"
               need(classify(same, pin(same), pin(same)) == "LF", "PURE")
-          
+
           def audit(event, args):
               global sticky, audit_count
               if event == "flitz.store.checkout.diag":
@@ -627,11 +627,11 @@ jobs:
               if deny:
                   sticky = True
                   raise Hold("AUDIT")
-          
+
           def mark(s):
               return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink,
                       s.st_size, s.st_ctime_ns, s.st_mtime_ns)
-          
+
           def chain(path):
               need(path.is_absolute() and ".." not in path.parts, "PATH")
               result = []
@@ -641,7 +641,7 @@ jobs:
                   result.append(mark(m))
               need(not path.is_symlink() and path.resolve(strict=True) == path, "PATH")
               return tuple(result)
-          
+
           def exact(fd, extent):
               data = bytearray()
               while len(data) < extent:
@@ -651,7 +651,7 @@ jobs:
                   data.extend(part)
               need(os.pread(fd, 1, extent) == b"", "BODY_EOF")
               return bytes(data)
-          
+
           def read_held(path, cap, stock=False):
               within()
               need(owner["fd"] is None and not owner["pending"] and str(path) in allowed, "OWNER")
@@ -694,17 +694,17 @@ jobs:
               need(mark(path.lstat()) == m and chain(path) == ancestors, "POST")
               within()
               return raw
-          
+
           def unique(pairs):
               value = {}
               for key, entry in pairs:
                   need(key not in value, "EVENT")
                   value[key] = entry
               return value
-          
+
           def nonfinite(_value):
               raise Hold("EVENT")
-          
+
           def run():
               global phase, ordinal, total
               env = os.environ
@@ -778,7 +778,7 @@ jobs:
                     " closed=27 pure=8 audit=1 rows=" + summary +
                     " shipping=HOLD title=UNASSESSED package=NO scanner=NO upload=NO sourceWrite=NO raw=NO")
               return 0
-          
+
           try:
               result = run()
           except Exception as error:
