@@ -128,17 +128,17 @@ jobs:
               root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
               need(root == pathlib.Path.cwd() == root.resolve(strict=True))
               need("FLITZ_ALERT_COUNT_TOKEN" not in os.environ)
-              actor = read_role(root, "tools/ci/flitz_code_alert_counts.py", 19859,
-                                "1854b5c6804973e9e7167ccc2524c779a3ae4b67e57f737b0fc4ff7dd8047d4d")
-              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 21316,
-                                "58f98d89cb2de79f87a93f20af267d2243c0b8fb8d2e640226eddae4f473be59")
+              actor = read_role(root, "tools/ci/flitz_code_alert_counts.py", 20457,
+                                "a3a4b818267af2a3b635818821d654bf3ff4ed981589f5dd4d48a9942408df3b")
+              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 25007,
+                                "09fa57fc6eb66ecb998cc77ad725af95bfe153d369cb5ab23e865c365aacfbeb")
               workflow_name = ".github/workflows/flitz-code-alert-counts.yml"
               workflow_size = (root / workflow_name).lstat().st_size
               need(0 < workflow_size <= 65536)
               workflow = read_role(root, workflow_name, workflow_size, None)
               pieces = (actor[:9921], actor[9921:])
               expected = ((9921, "c6f669b9b72d071e7a88edc7f7d337593da8ad0239aa5e9fd2f6679b1e5cd6c8"),
-                          (9938, "9f3a0d668490038763a94303a3b604661ce02c7a45286c96c09c2192c480bf0e"))
+                          (10536, "d7177c9bcb2f5c049feaef7ec101171561cf69adbe7e32ac508591c0c4caf001"))
               for ordinal, (piece, (extent, digest)) in enumerate(zip(pieces, expected)):
                   need(len(piece) == extent and hashlib.sha256(piece).hexdigest() == digest)
                   literal = f"          FLITZ_ALERT_COUNT_SOURCE_{ordinal:02d}: |2\n".encode("ascii") + b"".join(
@@ -147,11 +147,11 @@ jobs:
                   need(workflow.count(literal) == 1)
               actor_tree = ast.parse(actor)
               test_tree = ast.parse(tests)
-              need(sum(1 for _ in ast.walk(actor_tree)) == 3694)
-              need(sum(1 for _ in ast.walk(test_tree)) == 3724)
+              need(sum(1 for _ in ast.walk(actor_tree)) == 3752)
+              need(sum(1 for _ in ast.walk(test_tree)) == 4293)
               body = [node for node in actor_tree.body if type(node) not in (ast.Import, ast.ImportFrom, ast.If)]
               test_body = [node for node in test_tree.body if type(node) is ast.FunctionDef]
-              need(len(test_body) == 1 and test_body[0].name == "verify")
+              need(tuple(node.name for node in test_body) == ("verify_tls", "verify"))
               scope = {"__name__":"flitz_alert_counts_contract","json":json,"math":math,"re":re,"urllib":urllib}
               controls = {"__name__":"flitz_alert_counts_fixture"}
               blocked = []
@@ -755,6 +755,27 @@ jobs:
                 return repo
 
 
+            def tls_context(ssl_module):
+                # The explicit floor is independent of CPython/OpenSSL build defaults.
+                # No default context helper: the trust bundle and key logging are fixed.
+                try:
+                    context = ssl_module.SSLContext(ssl_module.PROTOCOL_TLS_CLIENT)
+                    context.minimum_version = ssl_module.TLSVersion.TLSv1_2
+                    context.load_verify_locations(cafile="/etc/ssl/certs/ca-certificates.crt")
+                    need(
+                        context.minimum_version is ssl_module.TLSVersion.TLSv1_2
+                        and context.check_hostname is True
+                        and context.verify_mode == ssl_module.CERT_REQUIRED
+                        and context.keylog_filename is None,
+                        "TRANSPORT",
+                    )
+                except Hold:
+                    raise
+                except BaseException:
+                    raise Hold("TRANSPORT") from None
+                return context
+
+
             def main():
                 try:
                     repo = job_authority(os.environ)
@@ -762,9 +783,7 @@ jobs:
                     need(token_ok(token), "TOKEN")
                     # No proxy, redirects, ambient CA overrides, external transport, token
                     # retrieval, subprocess, package installation, or API mutation.
-                    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-                    context.load_verify_locations(cafile="/etc/ssl/certs/ca-certificates.crt")
-                    need(context.check_hostname is True and context.verify_mode == ssl.CERT_REQUIRED, "TRANSPORT")
+                    context = tls_context(ssl)
 
                     def connection_factory(host, timeout):
                         need(host == API_HOST, "PATH")
@@ -830,7 +849,7 @@ jobs:
           import os
           pieces = []
           expected = ((9921, "c6f669b9b72d071e7a88edc7f7d337593da8ad0239aa5e9fd2f6679b1e5cd6c8"),
-                      (9938, "9f3a0d668490038763a94303a3b604661ce02c7a45286c96c09c2192c480bf0e"))
+                      (10536, "d7177c9bcb2f5c049feaef7ec101171561cf69adbe7e32ac508591c0c4caf001"))
           for ordinal, (extent, digest) in enumerate(expected):
               source = os.environ.pop(f"FLITZ_ALERT_COUNT_SOURCE_{ordinal:02d}", None)
               if type(source) is not str:
@@ -842,8 +861,8 @@ jobs:
                   raise SystemExit(78)
               pieces.append(body)
           raw = b"".join(pieces)
-          if any(key.startswith("FLITZ_ALERT_COUNT_SOURCE") for key in os.environ) or len(raw) != 19859 or hashlib.sha256(raw).hexdigest() != (
-                  "1854b5c6804973e9e7167ccc2524c779a3ae4b67e57f737b0fc4ff7dd8047d4d"):
+          if any(key.startswith("FLITZ_ALERT_COUNT_SOURCE") for key in os.environ) or len(raw) != 20457 or hashlib.sha256(raw).hexdigest() != (
+                  "a3a4b818267af2a3b635818821d654bf3ff4ed981589f5dd4d48a9942408df3b"):
               print("FLITZ_CODE_ALERT_COUNTS HOLD source=IDENTITY dependabot=UNASSESSED")
               raise SystemExit(78)
           exec(compile(raw, "flitz-code-alert-counts-reviewed-source", "exec"), {"__name__":"__main__"})

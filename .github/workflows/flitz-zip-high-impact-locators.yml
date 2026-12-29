@@ -134,8 +134,8 @@ jobs:
 
 
           ROLE_SPECS = {'base': ('tools/ci/flitz_code_alert_counts.py',
-                    19859,
-                    '1854b5c6804973e9e7167ccc2524c779a3ae4b67e57f737b0fc4ff7dd8047d4d',
+                    20457,
+                    'a3a4b818267af2a3b635818821d654bf3ff4ed981589f5dd4d48a9942408df3b',
                     65536),
            'locator': ('tools/ci/flitz_zip_high_impact_locators.py',
                        14237,
@@ -146,8 +146,8 @@ jobs:
                             '89ca797974c199c3cc299376b923171f281f3ff85a7e41df2df9d5bcd14f0c8a',
                             65536),
            'carrier': ('tools/ci/flitz_zip_high_impact_receipt.py',
-                       13045,
-                       '3a94df129143a6745e426ddbbd9c017996650369b0c8bdb040ac4d22f4748982',
+                       12836,
+                       'fd4ac7a6bc6464cc13a5bdefbe27ecdd79d310dfc21219844acc8165486c7905',
                        65536),
            'test_carrier': ('tools/ci/test_flitz_zip_high_impact_receipt.py',
                             8943,
@@ -162,10 +162,10 @@ jobs:
                       12000,
                       '4806553c38652fa142629111dfc8c1fd1fd79e3f900c02f4b9cd1f6f69ee3c21'),
                      ('FLITZ_ZIP_LOCATOR_CHUNK_BASE_01',
-                      7859,
-                      'f8de1c30aaac3bc6f6ea59e9e4508d7acbc35d82874b7c13db5b333c70697028')),
-                    19859,
-                    '1854b5c6804973e9e7167ccc2524c779a3ae4b67e57f737b0fc4ff7dd8047d4d'),
+                      8457,
+                      'a8b188505a8d7e034cf0e2a29c4729f3b85977d6e20ec021462d56fb62cd87ed')),
+                    20457,
+                    'a3a4b818267af2a3b635818821d654bf3ff4ed981589f5dd4d48a9942408df3b'),
            'locator': ((('FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00',
                          12000,
                          'ea17e1f113fa52fe9d36aa6212f277e8ad85b6de00462f2e02f6dd5f2d669e38'),
@@ -176,12 +176,12 @@ jobs:
                        'c8a2a9192ab06c171675ff2bb07e5f23e779242d8ff3e7ab90722dfd0f2dda9b'),
            'carrier': ((('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00',
                          12000,
-                         '73272666a873b05ed28a1a3d311d8f3a97425c86070ec8c5f1b35b7777dbe5bf'),
+                         'ad78f6ffa8792384301d8112e7ac0012ee9d0482cb6af5f790ade1fa5982e294'),
                         ('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01',
-                         1045,
-                         '78607b13ff2beec950188fde9db2f399d6ea43b6fb707ee3a594b998706317ee')),
-                       13045,
-                       '3a94df129143a6745e426ddbbd9c017996650369b0c8bdb040ac4d22f4748982'),
+                         836,
+                         '3b1a6183378943d93479bad805900116aa4dd71e36e2f66f6ec261328ac5ada0')),
+                       12836,
+                       'fd4ac7a6bc6464cc13a5bdefbe27ecdd79d310dfc21219844acc8165486c7905'),
            'manifest': ((('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00',
                           12000,
                           '0e14071c53514cf0ab0eb028d23093f55b037a7f3d45f6131b041dddb9a59eba'),
@@ -209,7 +209,7 @@ jobs:
                         92670,
                         '587d3a05aeb72ae8bc20e08c595580107245882a4e4242e7e75ceaccc4b6a694')}
 
-          AST_COUNTS = {'base': 3694, 'locator': 2856, 'test_locator': 2516, 'carrier': 2598, 'test_carrier': 1387}
+          AST_COUNTS = {'base': 3752, 'locator': 2856, 'test_locator': 2516, 'carrier': 2562, 'test_carrier': 1387}
 
           try:
               root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
@@ -565,35 +565,43 @@ jobs:
             MjM0NTY3ODlhYmNkZWYiIGZvciBjaGFyIGluIHZhbHVlKQogICAgICAgICAgICBmb3IgdmFsdWUgaW4gKGJlZm9yZSwgcmVxdWly
             ZWQsIGFmdGVyLCBzaGEsIHdvcmtmbG93X3NoYSkKICAgICAgICApLAogICAgICAgICJBVVRIT1JJVFkiLAogICAgKQogICAgbmVl
             ZChiZWZvcmUgPT0gcmVxdWlyZWQgYW5kIGFmdGVyID09IHNoYSA9PSB3b3JrZmxvd19zaGEgYW5kIGJlZm9yZSAhPSBhZnRlciwg
-            IkFVVEhPUklUWSIpCiAgICByZXR1cm4gcmVwbwoKCmRlZiBtYWluKCk6CiAgICB0cnk6CiAgICAgICAgcmVwbyA9IGpvYl9hdXRo
-            b3JpdHkob3MuZW52aXJvbikKICAgICAgICB0b2tlbiA9IG9zLmVudmlyb24ucG9wKFRPS0VOX0VOViwgTm9uZSkKICAgICAgICBu
-            ZWVkKHRva2VuX29rKHRva2VuKSwgIlRPS0VOIikKICAgICAgICAjIE5vIHByb3h5LCByZWRpcmVjdHMsIGFtYmllbnQgQ0Egb3Zl
-            cnJpZGVzLCBleHRlcm5hbCB0cmFuc3BvcnQsIHRva2VuCiAgICAgICAgIyByZXRyaWV2YWwsIHN1YnByb2Nlc3MsIHBhY2thZ2Ug
-            aW5zdGFsbGF0aW9uLCBvciBBUEkgbXV0YXRpb24uCiAgICAgICAgY29udGV4dCA9IHNzbC5TU0xDb250ZXh0KHNzbC5QUk9UT0NP
-            TF9UTFNfQ0xJRU5UKQogICAgICAgIGNvbnRleHQubG9hZF92ZXJpZnlfbG9jYXRpb25zKGNhZmlsZT0iL2V0Yy9zc2wvY2VydHMv
-            Y2EtY2VydGlmaWNhdGVzLmNydCIpCiAgICAgICAgbmVlZChjb250ZXh0LmNoZWNrX2hvc3RuYW1lIGlzIFRydWUgYW5kIGNvbnRl
-            eHQudmVyaWZ5X21vZGUgPT0gc3NsLkNFUlRfUkVRVUlSRUQsICJUUkFOU1BPUlQiKQoKICAgICAgICBkZWYgY29ubmVjdGlvbl9m
-            YWN0b3J5KGhvc3QsIHRpbWVvdXQpOgogICAgICAgICAgICBuZWVkKGhvc3QgPT0gQVBJX0hPU1QsICJQQVRIIikKICAgICAgICAg
-            ICAgcmV0dXJuIGh0dHAuY2xpZW50LkhUVFBTQ29ubmVjdGlvbihBUElfSE9TVCwgcG9ydD00NDMsIHRpbWVvdXQ9dGltZW91dCwg
-            Y29udGV4dD1jb250ZXh0KQoKICAgICAgICBkZWYgZmV0Y2gocmVwb18sIGxhbmUsIHBhZ2luYXRpb24sIHJlbWFpbmluZywgZGVh
-            ZGxpbmUpOgogICAgICAgICAgICBuZWVkKHJlcG9fID09IHJlcG8sICJBVVRIT1JJVFkiKQogICAgICAgICAgICByZXR1cm4gZmV0
-            Y2hfcGFnZShyZXBvLCBsYW5lLCBwYWdpbmF0aW9uLCByZW1haW5pbmcsIGRlYWRsaW5lLCB0b2tlbiwgY29ubmVjdGlvbl9mYWN0
-            b3J5LCB0aW1lLm1vbm90b25pYykKCiAgICAgICAgcmVzdWx0ID0gb2JzZXJ2ZShyZXBvLCBmZXRjaCwgdGltZS5tb25vdG9uaWMp
-            CiAgICBleGNlcHQgSG9sZCBhcyBlcnJvcjoKICAgICAgICByZWFzb24gPSBlcnJvci5hcmdzWzBdIGlmIGxlbihlcnJvci5hcmdz
-            KSA9PSAxIGFuZCB0eXBlKGVycm9yLmFyZ3NbMF0pIGlzIHN0ciBlbHNlICJVTkVYUEVDVEVEIgogICAgICAgIHJlc3VsdCA9IHsK
-            ICAgICAgICAgICAgInN0YXRlIjogIkhPTEQiLAogICAgICAgICAgICAicmVhc29uIjogaG9sZF9yb3cocmVhc29uKVsicmVhc29u
-            Il0sCiAgICAgICAgICAgICJkZXBlbmRhYm90IjogeyJzdGF0ZSI6ICJVTkFTU0VTU0VEIn0sCiAgICAgICAgICAgICJkZXBlbmRh
-            Ym90U2NvcGUiOiAiVU5BU1NFU1NFRCIsCiAgICAgICAgICAgICJjb3ZlcmFnZSI6ICJVTkFTU0VTU0VEIiwKICAgICAgICAgICAg
-            ImFsZXJ0V3JpdGVzIjogRmFsc2UsCiAgICAgICAgICAgICJkZXRhaWxzT3V0cHV0IjogRmFsc2UsCiAgICAgICAgICAgICJjcmVk
-            ZW50aWFsT3V0cHV0IjogRmFsc2UsCiAgICAgICAgfQogICAgZXhjZXB0IEJhc2VFeGNlcHRpb246CiAgICAgICAgcmVzdWx0ID0g
-            ewogICAgICAgICAgICAic3RhdGUiOiAiSE9MRCIsCiAgICAgICAgICAgICJyZWFzb24iOiAiVU5FWFBFQ1RFRCIsCiAgICAgICAg
-            ICAgICJkZXBlbmRhYm90IjogeyJzdGF0ZSI6ICJVTkFTU0VTU0VEIn0sCiAgICAgICAgICAgICJkZXBlbmRhYm90U2NvcGUiOiAi
-            VU5BU1NFU1NFRCIsCiAgICAgICAgICAgICJjb3ZlcmFnZSI6ICJVTkFTU0VTU0VEIiwKICAgICAgICAgICAgImFsZXJ0V3JpdGVz
-            IjogRmFsc2UsCiAgICAgICAgICAgICJkZXRhaWxzT3V0cHV0IjogRmFsc2UsCiAgICAgICAgICAgICJjcmVkZW50aWFsT3V0cHV0
-            IjogRmFsc2UsCiAgICAgICAgfQogICAgcHJpbnQoCiAgICAgICAgIkZMSVRaX0NPREVfQUxFUlRfQ09VTlRTICIgKyBqc29uLmR1
-            bXBzKHJlc3VsdCwgc29ydF9rZXlzPVRydWUsIHNlcGFyYXRvcnM9KCIsIiwgIjoiKSwgZW5zdXJlX2FzY2lpPVRydWUpLAogICAg
-            ICAgIGZsdXNoPVRydWUsCiAgICApCiAgICByZXR1cm4gMCBpZiByZXN1bHRbInN0YXRlIl0gPT0gIk9CU0VSVkVEIiBlbHNlIDc4
-            CgoKaWYgX19uYW1lX18gPT0gIl9fbWFpbl9fIjoKICAgIHJhaXNlIFN5c3RlbUV4aXQobWFpbigpKQo=
+            IkFVVEhPUklUWSIpCiAgICByZXR1cm4gcmVwbwoKCmRlZiB0bHNfY29udGV4dChzc2xfbW9kdWxlKToKICAgICMgVGhlIGV4cGxp
+            Y2l0IGZsb29yIGlzIGluZGVwZW5kZW50IG9mIENQeXRob24vT3BlblNTTCBidWlsZCBkZWZhdWx0cy4KICAgICMgTm8gZGVmYXVs
+            dCBjb250ZXh0IGhlbHBlcjogdGhlIHRydXN0IGJ1bmRsZSBhbmQga2V5IGxvZ2dpbmcgYXJlIGZpeGVkLgogICAgdHJ5OgogICAg
+            ICAgIGNvbnRleHQgPSBzc2xfbW9kdWxlLlNTTENvbnRleHQoc3NsX21vZHVsZS5QUk9UT0NPTF9UTFNfQ0xJRU5UKQogICAgICAg
+            IGNvbnRleHQubWluaW11bV92ZXJzaW9uID0gc3NsX21vZHVsZS5UTFNWZXJzaW9uLlRMU3YxXzIKICAgICAgICBjb250ZXh0Lmxv
+            YWRfdmVyaWZ5X2xvY2F0aW9ucyhjYWZpbGU9Ii9ldGMvc3NsL2NlcnRzL2NhLWNlcnRpZmljYXRlcy5jcnQiKQogICAgICAgIG5l
+            ZWQoCiAgICAgICAgICAgIGNvbnRleHQubWluaW11bV92ZXJzaW9uIGlzIHNzbF9tb2R1bGUuVExTVmVyc2lvbi5UTFN2MV8yCiAg
+            ICAgICAgICAgIGFuZCBjb250ZXh0LmNoZWNrX2hvc3RuYW1lIGlzIFRydWUKICAgICAgICAgICAgYW5kIGNvbnRleHQudmVyaWZ5
+            X21vZGUgPT0gc3NsX21vZHVsZS5DRVJUX1JFUVVJUkVECiAgICAgICAgICAgIGFuZCBjb250ZXh0LmtleWxvZ19maWxlbmFtZSBp
+            cyBOb25lLAogICAgICAgICAgICAiVFJBTlNQT1JUIiwKICAgICAgICApCiAgICBleGNlcHQgSG9sZDoKICAgICAgICByYWlzZQog
+            ICAgZXhjZXB0IEJhc2VFeGNlcHRpb246CiAgICAgICAgcmFpc2UgSG9sZCgiVFJBTlNQT1JUIikgZnJvbSBOb25lCiAgICByZXR1
+            cm4gY29udGV4dAoKCmRlZiBtYWluKCk6CiAgICB0cnk6CiAgICAgICAgcmVwbyA9IGpvYl9hdXRob3JpdHkob3MuZW52aXJvbikK
+            ICAgICAgICB0b2tlbiA9IG9zLmVudmlyb24ucG9wKFRPS0VOX0VOViwgTm9uZSkKICAgICAgICBuZWVkKHRva2VuX29rKHRva2Vu
+            KSwgIlRPS0VOIikKICAgICAgICAjIE5vIHByb3h5LCByZWRpcmVjdHMsIGFtYmllbnQgQ0Egb3ZlcnJpZGVzLCBleHRlcm5hbCB0
+            cmFuc3BvcnQsIHRva2VuCiAgICAgICAgIyByZXRyaWV2YWwsIHN1YnByb2Nlc3MsIHBhY2thZ2UgaW5zdGFsbGF0aW9uLCBvciBB
+            UEkgbXV0YXRpb24uCiAgICAgICAgY29udGV4dCA9IHRsc19jb250ZXh0KHNzbCkKCiAgICAgICAgZGVmIGNvbm5lY3Rpb25fZmFj
+            dG9yeShob3N0LCB0aW1lb3V0KToKICAgICAgICAgICAgbmVlZChob3N0ID09IEFQSV9IT1NULCAiUEFUSCIpCiAgICAgICAgICAg
+            IHJldHVybiBodHRwLmNsaWVudC5IVFRQU0Nvbm5lY3Rpb24oQVBJX0hPU1QsIHBvcnQ9NDQzLCB0aW1lb3V0PXRpbWVvdXQsIGNv
+            bnRleHQ9Y29udGV4dCkKCiAgICAgICAgZGVmIGZldGNoKHJlcG9fLCBsYW5lLCBwYWdpbmF0aW9uLCByZW1haW5pbmcsIGRlYWRs
+            aW5lKToKICAgICAgICAgICAgbmVlZChyZXBvXyA9PSByZXBvLCAiQVVUSE9SSVRZIikKICAgICAgICAgICAgcmV0dXJuIGZldGNo
+            X3BhZ2UocmVwbywgbGFuZSwgcGFnaW5hdGlvbiwgcmVtYWluaW5nLCBkZWFkbGluZSwgdG9rZW4sIGNvbm5lY3Rpb25fZmFjdG9y
+            eSwgdGltZS5tb25vdG9uaWMpCgogICAgICAgIHJlc3VsdCA9IG9ic2VydmUocmVwbywgZmV0Y2gsIHRpbWUubW9ub3RvbmljKQog
+            ICAgZXhjZXB0IEhvbGQgYXMgZXJyb3I6CiAgICAgICAgcmVhc29uID0gZXJyb3IuYXJnc1swXSBpZiBsZW4oZXJyb3IuYXJncykg
+            PT0gMSBhbmQgdHlwZShlcnJvci5hcmdzWzBdKSBpcyBzdHIgZWxzZSAiVU5FWFBFQ1RFRCIKICAgICAgICByZXN1bHQgPSB7CiAg
+            ICAgICAgICAgICJzdGF0ZSI6ICJIT0xEIiwKICAgICAgICAgICAgInJlYXNvbiI6IGhvbGRfcm93KHJlYXNvbilbInJlYXNvbiJd
+            LAogICAgICAgICAgICAiZGVwZW5kYWJvdCI6IHsic3RhdGUiOiAiVU5BU1NFU1NFRCJ9LAogICAgICAgICAgICAiZGVwZW5kYWJv
+            dFNjb3BlIjogIlVOQVNTRVNTRUQiLAogICAgICAgICAgICAiY292ZXJhZ2UiOiAiVU5BU1NFU1NFRCIsCiAgICAgICAgICAgICJh
+            bGVydFdyaXRlcyI6IEZhbHNlLAogICAgICAgICAgICAiZGV0YWlsc091dHB1dCI6IEZhbHNlLAogICAgICAgICAgICAiY3JlZGVu
+            dGlhbE91dHB1dCI6IEZhbHNlLAogICAgICAgIH0KICAgIGV4Y2VwdCBCYXNlRXhjZXB0aW9uOgogICAgICAgIHJlc3VsdCA9IHsK
+            ICAgICAgICAgICAgInN0YXRlIjogIkhPTEQiLAogICAgICAgICAgICAicmVhc29uIjogIlVORVhQRUNURUQiLAogICAgICAgICAg
+            ICAiZGVwZW5kYWJvdCI6IHsic3RhdGUiOiAiVU5BU1NFU1NFRCJ9LAogICAgICAgICAgICAiZGVwZW5kYWJvdFNjb3BlIjogIlVO
+            QVNTRVNTRUQiLAogICAgICAgICAgICAiY292ZXJhZ2UiOiAiVU5BU1NFU1NFRCIsCiAgICAgICAgICAgICJhbGVydFdyaXRlcyI6
+            IEZhbHNlLAogICAgICAgICAgICAiZGV0YWlsc091dHB1dCI6IEZhbHNlLAogICAgICAgICAgICAiY3JlZGVudGlhbE91dHB1dCI6
+            IEZhbHNlLAogICAgICAgIH0KICAgIHByaW50KAogICAgICAgICJGTElUWl9DT0RFX0FMRVJUX0NPVU5UUyAiICsganNvbi5kdW1w
+            cyhyZXN1bHQsIHNvcnRfa2V5cz1UcnVlLCBzZXBhcmF0b3JzPSgiLCIsICI6IiksIGVuc3VyZV9hc2NpaT1UcnVlKSwKICAgICAg
+            ICBmbHVzaD1UcnVlLAogICAgKQogICAgcmV0dXJuIDAgaWYgcmVzdWx0WyJzdGF0ZSJdID09ICJPQlNFUlZFRCIgZWxzZSA3OAoK
+            CmlmIF9fbmFtZV9fID09ICJfX21haW5fXyI6CiAgICByYWlzZSBTeXN0ZW1FeGl0KG1haW4oKSkK
           FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00: |2
             IiIiUmVhZC1vbmx5LCBib3VuZGVkIEZsaXR6WmlwIGhpZ2gtaW1wYWN0IGNvZGUtYWxlcnQgbG9jYXRvciBwcm9qZWN0aW9uLgoK
             VGhpcyBpcyBhIGRpc3RpbmN0IHByb3NwZWN0aXZlIHNvdXJjZSBtb2R1bGUuIFRoZSBxdWFsaWZpZWQgYmFzZSB0cmFuc3BvcnQg
@@ -941,27 +949,25 @@ jobs:
             ICAgICAgICBjdXJyZW50ID0gam9iX2F1dGhvcml0eShiYXNlLCBvcy5lbnZpcm9uKQogICAgICAgIGxvY2F0b3JbIm1hbmlmZXN0
             X2JpbmQiXShiYXNlLCByb3dzLCBtYW5pZmVzdF9zaGEpCiAgICAgICAgYmluZF9jb2RlcWxfc2NvcGUoYmFzZSkKICAgICAgICB0
             b2tlbiA9IG9zLmVudmlyb24ucG9wKFRPS0VOX05BTUUsIE5vbmUpCiAgICAgICAgYmFzZVsibmVlZCJdKGJhc2VbInRva2VuX29r
-            Il0odG9rZW4pLCAiVE9LRU4iKQogICAgICAgIGNvbnRleHQgPSBzc2wuU1NMQ29udGV4dChzc2wuUFJPVE9DT0xfVExTX0NMSUVO
-            VCkKICAgICAgICBjb250ZXh0LmxvYWRfdmVyaWZ5X2xvY2F0aW9ucyhjYWZpbGU9Ii9ldGMvc3NsL2NlcnRzL2NhLWNlcnRpZmlj
-            YXRlcy5jcnQiKQogICAgICAgIGJhc2VbIm5lZWQiXShjb250ZXh0LmNoZWNrX2hvc3RuYW1lIGlzIFRydWUgYW5kIGNvbnRleHQu
-            dmVyaWZ5X21vZGUgPT0gc3NsLkNFUlRfUkVRVUlSRUQsICJUUkFOU1BPUlQiKQoKICAgICAgICBkZWYgY29ubmVjdGlvbl9mYWN0
-            b3J5KGhvc3QsIHRpbWVvdXQpOgogICAgICAgICAgICBiYXNlWyJuZWVkIl0oaG9zdCA9PSBiYXNlWyJBUElfSE9TVCJdLCAiUEFU
-            SCIpCiAgICAgICAgICAgIHJldHVybiBodHRwLmNsaWVudC5IVFRQU0Nvbm5lY3Rpb24oYmFzZVsiQVBJX0hPU1QiXSwgcG9ydD00
+            Il0odG9rZW4pLCAiVE9LRU4iKQogICAgICAgIGNvbnRleHQgPSBiYXNlWyJ0bHNfY29udGV4dCJdKHNzbCkKCiAgICAgICAgZGVm
+            IGNvbm5lY3Rpb25fZmFjdG9yeShob3N0LCB0aW1lb3V0KToKICAgICAgICAgICAgYmFzZVsibmVlZCJdKGhvc3QgPT0gYmFzZVsi
+            QVBJX0hPU1QiXSwgIlBBVEgiKQogICAgICAgICAgICByZXR1cm4gaHR0cC5jbGllbnQuSFRUUFNDb25uZWN0aW9uKGJhc2VbIkFQ
+            SV9IT1NUIl0sIHBvcnQ9NDQzLCB0aW1lb3V0PXRpbWVvdXQsIGNvbnRleHQ9Y29udGV4dCkKCiAgICAgICAgZGVmIGZldGNoKHJl
+            cG8sIGxhbmUsIHBhZ2luYXRpb24sIHJlbWFpbmluZywgZGVhZGxpbmUpOgogICAgICAgICAgICBiYXNlWyJuZWVkIl0ocmVwbyA9
+            PSBSRVBPIGFuZCBsYW5lID09ICJjb2RlIiwgIkFVVEhPUklUWSIpCiAgICAgICAgICAgIHJldHVybiBiYXNlWyJmZXRjaF9wYWdl
           FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01: |2
-            NDMsIHRpbWVvdXQ9dGltZW91dCwgY29udGV4dD1jb250ZXh0KQoKICAgICAgICBkZWYgZmV0Y2gocmVwbywgbGFuZSwgcGFnaW5h
-            dGlvbiwgcmVtYWluaW5nLCBkZWFkbGluZSk6CiAgICAgICAgICAgIGJhc2VbIm5lZWQiXShyZXBvID09IFJFUE8gYW5kIGxhbmUg
-            PT0gImNvZGUiLCAiQVVUSE9SSVRZIikKICAgICAgICAgICAgcmV0dXJuIGJhc2VbImZldGNoX3BhZ2UiXSgKICAgICAgICAgICAg
-            ICAgIHJlcG8sIGxhbmUsIHBhZ2luYXRpb24sIHJlbWFpbmluZywgZGVhZGxpbmUsIHRva2VuLCBjb25uZWN0aW9uX2ZhY3Rvcnks
-            IHRpbWUubW9ub3RvbmljCiAgICAgICAgICAgICkKCiAgICAgICAgcmVzdWx0ID0gbG9jYXRvclsib2JzZXJ2ZSJdKGJhc2UsIHJv
-            d3MsIG1hbmlmZXN0X3NoYSwgY3VycmVudCwgZmV0Y2gsIHRpbWUubW9ub3RvbmljKQogICAgZXhjZXB0IGJhc2VbIkhvbGQiXSBh
-            cyBlcnJvcjoKICAgICAgICByZWFzb24gPSBlcnJvci5hcmdzWzBdIGlmIGxlbihlcnJvci5hcmdzKSA9PSAxIGFuZCB0eXBlKGVy
-            cm9yLmFyZ3NbMF0pIGlzIHN0ciBlbHNlICJVTkVYUEVDVEVEIgogICAgICAgIHJlc3VsdCA9IGhvbGQocmVhc29uKQogICAgZXhj
-            ZXB0IEJhc2VFeGNlcHRpb246CiAgICAgICAgcmVzdWx0ID0gaG9sZCgiVU5FWFBFQ1RFRCIpCiAgICByYyA9IDAgaWYgcmVzdWx0
-            WyJzdGF0ZSJdID09ICJPQlNFUlZFRCIgZWxzZSA3OAogICAgdHJ5OgogICAgICAgIHJlY2VpcHQocmVzdWx0LCByYywgbWFuaWZl
-            c3Rfc2hhLCBsZW4ocm93cykpCiAgICBleGNlcHQgQmFzZUV4Y2VwdGlvbjoKICAgICAgICByZXN1bHQgPSBob2xkKCJVTkVYUEVD
-            VEVEIikKICAgICAgICByYyA9IDc4CiAgICBwcmludCgKICAgICAgICAiRkxJVFpfWklQX0hJR0hfSU1QQUNUX0xPQ0FUT1JTICIK
-            ICAgICAgICArIGpzb24uZHVtcHMocmVzdWx0LCBzb3J0X2tleXM9VHJ1ZSwgc2VwYXJhdG9ycz0oIiwiLCAiOiIpLCBlbnN1cmVf
-            YXNjaWk9VHJ1ZSwgYWxsb3dfbmFuPUZhbHNlKSwKICAgICAgICBmbHVzaD1UcnVlLAogICAgKQogICAgcmV0dXJuIHJjCg==
+            Il0oCiAgICAgICAgICAgICAgICByZXBvLCBsYW5lLCBwYWdpbmF0aW9uLCByZW1haW5pbmcsIGRlYWRsaW5lLCB0b2tlbiwgY29u
+            bmVjdGlvbl9mYWN0b3J5LCB0aW1lLm1vbm90b25pYwogICAgICAgICAgICApCgogICAgICAgIHJlc3VsdCA9IGxvY2F0b3JbIm9i
+            c2VydmUiXShiYXNlLCByb3dzLCBtYW5pZmVzdF9zaGEsIGN1cnJlbnQsIGZldGNoLCB0aW1lLm1vbm90b25pYykKICAgIGV4Y2Vw
+            dCBiYXNlWyJIb2xkIl0gYXMgZXJyb3I6CiAgICAgICAgcmVhc29uID0gZXJyb3IuYXJnc1swXSBpZiBsZW4oZXJyb3IuYXJncykg
+            PT0gMSBhbmQgdHlwZShlcnJvci5hcmdzWzBdKSBpcyBzdHIgZWxzZSAiVU5FWFBFQ1RFRCIKICAgICAgICByZXN1bHQgPSBob2xk
+            KHJlYXNvbikKICAgIGV4Y2VwdCBCYXNlRXhjZXB0aW9uOgogICAgICAgIHJlc3VsdCA9IGhvbGQoIlVORVhQRUNURUQiKQogICAg
+            cmMgPSAwIGlmIHJlc3VsdFsic3RhdGUiXSA9PSAiT0JTRVJWRUQiIGVsc2UgNzgKICAgIHRyeToKICAgICAgICByZWNlaXB0KHJl
+            c3VsdCwgcmMsIG1hbmlmZXN0X3NoYSwgbGVuKHJvd3MpKQogICAgZXhjZXB0IEJhc2VFeGNlcHRpb246CiAgICAgICAgcmVzdWx0
+            ID0gaG9sZCgiVU5FWFBFQ1RFRCIpCiAgICAgICAgcmMgPSA3OAogICAgcHJpbnQoCiAgICAgICAgIkZMSVRaX1pJUF9ISUdIX0lN
+            UEFDVF9MT0NBVE9SUyAiCiAgICAgICAgKyBqc29uLmR1bXBzKHJlc3VsdCwgc29ydF9rZXlzPVRydWUsIHNlcGFyYXRvcnM9KCIs
+            IiwgIjoiKSwgZW5zdXJlX2FzY2lpPVRydWUsIGFsbG93X25hbj1GYWxzZSksCiAgICAgICAgZmx1c2g9VHJ1ZSwKICAgICkKICAg
+            IHJldHVybiByYwo=
           FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00: |2
             W1siY2xlYW5fcHJvZHVjdC9mbHppcF9yYXdfY29udHJhY3QuY3BwIiwiMTAwNjQ0IiwiYjY2MDU2Y2NmMzJmNjg4MWRkZGI5MDhi
             MDBiZTRlMTE4OTBlMTkyNiIsNTYxN10sWyJjbGVhbl9wcm9kdWN0L2ZsemlwX3Jhd19jb3JlLmNwcCIsIjEwMDY0NCIsImFhNTky
@@ -2322,10 +2328,10 @@ jobs:
                       12000,
                       '4806553c38652fa142629111dfc8c1fd1fd79e3f900c02f4b9cd1f6f69ee3c21'),
                      ('FLITZ_ZIP_LOCATOR_CHUNK_BASE_01',
-                      7859,
-                      'f8de1c30aaac3bc6f6ea59e9e4508d7acbc35d82874b7c13db5b333c70697028')),
-                    19859,
-                    '1854b5c6804973e9e7167ccc2524c779a3ae4b67e57f737b0fc4ff7dd8047d4d'),
+                      8457,
+                      'a8b188505a8d7e034cf0e2a29c4729f3b85977d6e20ec021462d56fb62cd87ed')),
+                    20457,
+                    'a3a4b818267af2a3b635818821d654bf3ff4ed981589f5dd4d48a9942408df3b'),
            'locator': ((('FLITZ_ZIP_LOCATOR_CHUNK_LOCATOR_00',
                          12000,
                          'ea17e1f113fa52fe9d36aa6212f277e8ad85b6de00462f2e02f6dd5f2d669e38'),
@@ -2336,12 +2342,12 @@ jobs:
                        'c8a2a9192ab06c171675ff2bb07e5f23e779242d8ff3e7ab90722dfd0f2dda9b'),
            'carrier': ((('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00',
                          12000,
-                         '73272666a873b05ed28a1a3d311d8f3a97425c86070ec8c5f1b35b7777dbe5bf'),
+                         'ad78f6ffa8792384301d8112e7ac0012ee9d0482cb6af5f790ade1fa5982e294'),
                         ('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01',
-                         1045,
-                         '78607b13ff2beec950188fde9db2f399d6ea43b6fb707ee3a594b998706317ee')),
-                       13045,
-                       '3a94df129143a6745e426ddbbd9c017996650369b0c8bdb040ac4d22f4748982'),
+                         836,
+                         '3b1a6183378943d93479bad805900116aa4dd71e36e2f66f6ec261328ac5ada0')),
+                       12836,
+                       'fd4ac7a6bc6464cc13a5bdefbe27ecdd79d310dfc21219844acc8165486c7905'),
            'manifest': ((('FLITZ_ZIP_LOCATOR_CHUNK_MANIFEST_00',
                           12000,
                           '0e14071c53514cf0ab0eb028d23093f55b037a7f3d45f6131b041dddb9a59eba'),
@@ -2483,12 +2489,12 @@ jobs:
 
           CARRIER_SPEC = ((('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_00',
              12000,
-             '73272666a873b05ed28a1a3d311d8f3a97425c86070ec8c5f1b35b7777dbe5bf'),
+             'ad78f6ffa8792384301d8112e7ac0012ee9d0482cb6af5f790ade1fa5982e294'),
             ('FLITZ_ZIP_LOCATOR_CHUNK_CARRIER_01',
-             1045,
-             '78607b13ff2beec950188fde9db2f399d6ea43b6fb707ee3a594b998706317ee')),
-           13045,
-           '3a94df129143a6745e426ddbbd9c017996650369b0c8bdb040ac4d22f4748982')
+             836,
+             '3b1a6183378943d93479bad805900116aa4dd71e36e2f66f6ec261328ac5ada0')),
+           12836,
+           'fd4ac7a6bc6464cc13a5bdefbe27ecdd79d310dfc21219844acc8165486c7905')
 
           MANIFEST_SHA = '587d3a05aeb72ae8bc20e08c595580107245882a4e4242e7e75ceaccc4b6a694'
 
@@ -2521,7 +2527,7 @@ jobs:
               carrier_raw = load_chunks(*CARRIER_SPEC)
               need(not any(key.startswith("FLITZ_ZIP_LOCATOR_CHUNK_") for key in os.environ))
               tree = ast.parse(carrier_raw)
-              need(sum(1 for _ in ast.walk(tree)) == 2598)
+              need(sum(1 for _ in ast.walk(tree)) == 2562)
               body = [node for node in tree.body if type(node) not in (ast.Import, ast.ImportFrom, ast.If)
                       and not (type(node) is ast.FunctionDef and node.name == "run")]
               carrier = {"__name__": "flitz-closed-receipt", "json": json}

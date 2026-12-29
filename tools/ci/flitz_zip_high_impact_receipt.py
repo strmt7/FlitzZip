@@ -315,9 +315,7 @@ def run(base, locator, rows, manifest_sha):
         bind_codeql_scope(base)
         token = os.environ.pop(TOKEN_NAME, None)
         base["need"](base["token_ok"](token), "TOKEN")
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.load_verify_locations(cafile="/etc/ssl/certs/ca-certificates.crt")
-        base["need"](context.check_hostname is True and context.verify_mode == ssl.CERT_REQUIRED, "TRANSPORT")
+        context = base["tls_context"](ssl)
 
         def connection_factory(host, timeout):
             base["need"](host == base["API_HOST"], "PATH")

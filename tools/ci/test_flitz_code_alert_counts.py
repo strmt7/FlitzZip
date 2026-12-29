@@ -1,7 +1,110 @@
 """Original fake API/transport controls. No credential, HTTP, supplier or actual scan."""
 
 
+def verify_tls(actor):
+    """Use only invented SSL-shaped objects; never construct an actual context."""
+    protocol = object()
+    required = object()
+
+    class Versions:
+        TLSv1_2 = object()
+        TLSv1_3 = object()
+
+    class Context:
+        def __init__(self, mode, trace):
+            self.mode = mode
+            self.trace = trace
+            self.check_hostname = True
+            self.verify_mode = required
+            self.keylog_filename = None
+            self._minimum_version = None
+            if mode == "hostname_false":
+                self.check_hostname = False
+            if mode == "hostname_integer":
+                self.check_hostname = 1
+            if mode == "certificate_none":
+                self.verify_mode = None
+            if mode == "keylog_enabled":
+                self.keylog_filename = "invented-not-written"
+            if mode == "keylog_missing":
+                del self.keylog_filename
+
+        @property
+        def minimum_version(self):
+            self.trace.append("readback")
+            if self.mode == "readback_missing":
+                raise AttributeError("invented")
+            if self.mode == "readback_wrong":
+                return Versions.TLSv1_3
+            return self._minimum_version
+
+        @minimum_version.setter
+        def minimum_version(self, value):
+            assert value is Versions.TLSv1_2
+            self.trace.append("minimum")
+            if self.mode == "minimum_failure":
+                raise ValueError("invented")
+            self._minimum_version = value
+
+        def load_verify_locations(self, *, cafile):
+            assert cafile == "/etc/ssl/certs/ca-certificates.crt"
+            self.trace.append("trust")
+            if self.mode == "trust_failure":
+                raise OSError("invented")
+
+    class Module:
+        def __init__(self, mode):
+            self.mode = mode
+            self.trace = []
+            self.context = None
+            self.PROTOCOL_TLS_CLIENT = protocol
+            self.CERT_REQUIRED = required
+            self.TLSVersion = Versions
+            self.SSLContext = self.make_context
+            if mode == "protocol_missing":
+                del self.PROTOCOL_TLS_CLIENT
+            if mode == "version_missing":
+                del self.TLSVersion
+
+        def make_context(self, value):
+            assert value is protocol
+            self.trace.append("construct")
+            if self.mode == "constructor_failure":
+                raise OSError("invented")
+            self.context = Context(self.mode, self.trace)
+            return self.context
+
+    complete = ["construct", "minimum", "trust", "readback"]
+    module = Module("positive")
+    assert actor["tls_context"](module) is module.context
+    assert module.trace == complete
+    for mode, expected in (
+        ("protocol_missing", []),
+        ("constructor_failure", ["construct"]),
+        ("version_missing", ["construct"]),
+        ("minimum_failure", ["construct", "minimum"]),
+        ("trust_failure", ["construct", "minimum", "trust"]),
+        ("readback_missing", complete),
+        ("readback_wrong", complete),
+        ("hostname_false", complete),
+        ("hostname_integer", complete),
+        ("certificate_none", complete),
+        ("keylog_enabled", complete),
+        ("keylog_missing", complete),
+    ):
+        module = Module(mode)
+        try:
+            actor["tls_context"](module)
+        except actor["Hold"] as error:
+            assert error.args == ("TRANSPORT",)
+        else:
+            raise AssertionError("invented insecure TLS context admitted")
+        assert module.trace == expected
+    return 1, 12
+
+
 def verify(actor, json, urllib):
+    assert verify_tls(actor) == (1, 12)
     hold = actor["Hold"]
     repo = "strmt7/FlitzZip"
     api = "https://api.github.com"

@@ -531,6 +531,27 @@ def job_authority(environ):
     return repo
 
 
+def tls_context(ssl_module):
+    # The explicit floor is independent of CPython/OpenSSL build defaults.
+    # No default context helper: the trust bundle and key logging are fixed.
+    try:
+        context = ssl_module.SSLContext(ssl_module.PROTOCOL_TLS_CLIENT)
+        context.minimum_version = ssl_module.TLSVersion.TLSv1_2
+        context.load_verify_locations(cafile="/etc/ssl/certs/ca-certificates.crt")
+        need(
+            context.minimum_version is ssl_module.TLSVersion.TLSv1_2
+            and context.check_hostname is True
+            and context.verify_mode == ssl_module.CERT_REQUIRED
+            and context.keylog_filename is None,
+            "TRANSPORT",
+        )
+    except Hold:
+        raise
+    except BaseException:
+        raise Hold("TRANSPORT") from None
+    return context
+
+
 def main():
     try:
         repo = job_authority(os.environ)
@@ -538,9 +559,7 @@ def main():
         need(token_ok(token), "TOKEN")
         # No proxy, redirects, ambient CA overrides, external transport, token
         # retrieval, subprocess, package installation, or API mutation.
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-        context.load_verify_locations(cafile="/etc/ssl/certs/ca-certificates.crt")
-        need(context.check_hostname is True and context.verify_mode == ssl.CERT_REQUIRED, "TRANSPORT")
+        context = tls_context(ssl)
 
         def connection_factory(host, timeout):
             need(host == API_HOST, "PATH")
