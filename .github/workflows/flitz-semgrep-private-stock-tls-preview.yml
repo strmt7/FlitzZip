@@ -16,23 +16,50 @@ jobs:
   stock-preview:
     name: "Protected stock tag and TLS metadata only"
     if: >-
+      false &&
       github.event_name == 'push' &&
       github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
       github.event.repository.private == false &&
+      github.event.repository.visibility == 'public' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.workflow_ref == 'strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-stock-tls-preview.yml@refs/heads/main' &&
+      github.workflow_sha == github.sha &&
       github.run_attempt == 1 &&
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == 'b15f49e560d3f6a85d45b2f7b61592d6cd86568e' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before != github.event.after &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Observe stock interpreter, tag matrix and TLS trust store without network
+        if: >-
+          false &&
+          github.event_name == 'push' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event.repository.private == false &&
+          github.event.repository.visibility == 'public' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.workflow_ref == 'strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-stock-tls-preview.yml@refs/heads/main' &&
+          github.workflow_sha == github.sha &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before != github.event.after &&
+          github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         working-directory: /
         env:
@@ -555,7 +582,7 @@ jobs:
                     need(args == ("fixed-stock-registration", 1) and AUDIT_PROBE == 0, "AUDIT_PROBE")
                     AUDIT_PROBE = 1
                     return
-                forbidden = event.startswith(("socket.", "ctypes.", "subprocess.")) or event in {
+                forbidden = event.startswith(("socket.", "http.client.", "ctypes.", "subprocess.")) or event in {
                     "os.system", "os.exec", "os.posix_spawn", "os.fork", "os.forkpty", "os.kill", "os.remove",
                     "os.rename", "os.mkdir", "os.rmdir", "os.link", "os.symlink", "os.chmod", "os.chdir",
                 }
@@ -568,6 +595,87 @@ jobs:
                 if forbidden:
                     AUDIT_STICKY = True
                     raise Hold("AUDIT")
+
+
+            CAPTURE_MODULES = (
+                "http.client", "socket", "ssl", "time", "threading", "typing",
+                "hashlib", "_ssl", "_socket", "_thread", "_hashlib",
+            )
+
+
+            def capture_bindings(threading_module, typing_module):
+                # No class or method is invoked by this identity snapshot.
+                return (
+                    http.client.HTTPSConnection, http.client.HTTPSConnection.__init__,
+                    http.client.HTTPSConnection.connect, http.client.HTTPConnection.request,
+                    http.client.HTTPConnection.getresponse, http.client.HTTPConnection.close,
+                    http.client.HTTPResponse, http.client.HTTPResponse.read,
+                    http.client.HTTPResponse.close, http.client.HTTPResponse.isclosed,
+                    socket.create_connection, ssl.SSLContext, ssl.SSLContext.wrap_socket,
+                    ssl.SSLContext.load_verify_locations, time.monotonic,
+                    threading_module.Lock, typing_module.NamedTuple, hashlib.sha256,
+                )
+
+
+            def capture_roles(first, threading_module, typing_module):
+                modules = (
+                    http.client, socket, ssl, time, threading_module, typing_module, hashlib,
+                    sys.modules.get("_ssl"), sys.modules.get("_socket"), sys.modules.get("_thread"),
+                    sys.modules.get("_hashlib"),
+                )
+                rows = []
+                for name, module in zip(CAPTURE_MODULES, modules, strict=True):
+                    need(type(module) is types.ModuleType and sys.modules.get(name) is module
+                         and module.__name__ == name, "CAPTURE_ROLE")
+                    spec = module.__spec__
+                    need(spec is not None and spec.name == name and type(spec.origin) is str, "CAPTURE_ROLE")
+                    if spec.origin in ("built-in", "frozen"):
+                        expected = machinery.BuiltinImporter if spec.origin == "built-in" else machinery.FrozenImporter
+                        need(spec.loader is expected, "CAPTURE_ROLE")
+                        rows.append({"role": name, "origin": "BUILTIN" if spec.origin == "built-in" else "FROZEN",
+                                     "bytes": None, "sha256": None})
+                    else:
+                        origin = pathlib.Path(spec.origin)
+                        need(origin.is_absolute() and origin.resolve(strict=True) == origin
+                             and str(origin) in first, "CAPTURE_ROLE")
+                        row = first[str(origin)]
+                        rows.append({"role": name, "origin": "FILE", "bytes": row[0][6], "sha256": row[1]})
+                return rows
+
+
+            # Retain a single constructor owner for this process and one-event source.
+            # UNKNOWN cannot be retired or reused, even if an external callback returns.
+            CAPTURE_CONSTRUCTOR_SLOT = {"state": "FRESH", "owner": None}
+
+
+            def capture_constructor(context):
+                # The exact supplied-context constructor does not connect. Audit forbids
+                # network operations. Reserve before entry, attach returned owner first.
+                slot = CAPTURE_CONSTRUCTOR_SLOT
+                need(slot["state"] == "FRESH" and slot["owner"] is None, "CAPTURE_OWNER")
+                slot["state"] = "RESERVED"
+                try:
+                    connection = http.client.HTTPSConnection("semgrep.dev", port=443, timeout=10, context=context)
+                    slot["owner"] = connection
+                    need(
+                        slot["state"] == "RESERVED" and slot["owner"] is connection
+                        and type(connection) is http.client.HTTPSConnection
+                        and connection.host == "semgrep.dev" and connection.port == 443
+                        and connection.timeout == 10 and connection.source_address is None
+                        and connection._context is context and connection._tunnel_host is None
+                        and connection.sock is None and connection._HTTPConnection__response is None
+                        and connection.response_class is http.client.HTTPResponse
+                        and connection._create_connection is socket.create_connection
+                        and connection.debuglevel == 0, "CAPTURE_OWNER",
+                    )
+                    need(connection.close() is None and connection.sock is None
+                         and connection._HTTPConnection__response is None
+                         and slot["state"] == "RESERVED" and slot["owner"] is connection, "CAPTURE_OWNER")
+                except BaseException:
+                    slot["state"] = "UNKNOWN"
+                    raise Hold("CAPTURE_OWNER") from None
+                slot["state"] = "RETIRED"
+                slot["owner"] = None
 
 
             def main():
@@ -603,6 +711,12 @@ jobs:
                 context.verify_mode = ssl.CERT_REQUIRED
                 context.minimum_version = ssl.TLSVersion.TLSv1_2
                 context.load_verify_locations(cadata=ca.decode("ascii", "strict"))
+                need(
+                    type(context) is ssl.SSLContext and context.check_hostname is True
+                    and context.verify_mode == ssl.CERT_REQUIRED
+                    and context.minimum_version is ssl.TLSVersion.TLSv1_2
+                    and context.keylog_filename is None, "CAPTURE_TLS",
+                )
                 counts = context.cert_store_stats()
                 need(
                     set(counts) == {"x509", "x509_ca", "crl"}
@@ -633,8 +747,58 @@ jobs:
                 canonical = json.dumps(first, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
                 content = {path: (row[0][6], row[1]) for path, row in first.items()}
                 content_raw = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
+                # The unchanged prior baseline must match the earlier same-image actual
+                # content roster before adding only the capture-specific imports.
+                need(len(first) == 92 and total == 25101676
+                     and hashlib.sha256(content_raw).hexdigest() == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"
+                     and len(ca) == 167431 and ca_sha == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"
+                     and counts == {"x509": 112, "x509_ca": 112, "crl": 0}
+                     and ssl.OPENSSL_VERSION == "OpenSSL 3.5.5 27 Jan 2026", "CAPTURE_BASELINE")
+                baseline_roles = len(first)
+                baseline_bytes = total
+                baseline_content_sha = hashlib.sha256(content_raw).hexdigest()
+                PHASE = "capture-bindings"
+                import threading
+                import typing
+
+                bindings = capture_bindings(threading, typing)
+                need(len(bindings) == 18 and all(callable(value) for value in bindings), "CAPTURE_BINDING")
+                capture_constructor(context)
+                fd_roster({0, 1, 2})
+                expanded, expanded_total = stock_closure()
+                need(all(path in expanded and expanded[path] == row for path, row in first.items())
+                     and len(expanded) >= baseline_roles and expanded_total >= baseline_bytes
+                     and all(sys.modules.get(name) is module for name, module in module_roster.items()),
+                     "CAPTURE_BASELINE")
+                expanded_modules = dict(sys.modules)
+                expanded_hooks, expanded_cache = identity_roster(), stock_cache()
+                expanded_repeat, repeat_total = stock_closure()
+                roles = capture_roles(expanded, threading, typing)
+                need(expanded_repeat == expanded and repeat_total == expanded_total
+                     and roles == capture_roles(expanded_repeat, threading, typing)
+                     and all(a is b for a, b in zip(bindings, capture_bindings(threading, typing), strict=True))
+                     and set(sys.modules) == set(expanded_modules)
+                     and all(sys.modules[name] is module for name, module in expanded_modules.items())
+                     and identity_roster() == expanded_hooks and cache_matches(expanded_cache)
+                     and not AUDIT_STICKY and AUDIT_PROBE == 1, "CAPTURE_BINDING")
+                ca_last, sha_last, body_last = stable_path(CA, 4 * 1024**2, collect=True)
+                need((ca_last, sha_last, body_last) == (ca_mark, ca_sha, ca)
+                     and time.monotonic() < DEADLINE, "CA_REPEAT")
+                fd_roster({0, 1, 2})
+                first, total = expanded, expanded_total
+                canonical = json.dumps(first, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
+                content = {path: (row[0][6], row[1]) for path, row in first.items()}
+                content_raw = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
                 result = {
-                    "state": "STOCK_TAG_TLS_PREVIEW_ONLY",
+                    "state": "STOCK_TAG_TLS_CAPTURE_CALLABLE_PREVIEW_ONLY",
+                    "capture_baseline_roles": baseline_roles,
+                    "capture_baseline_bytes": baseline_bytes,
+                    "capture_baseline_content_sha256": baseline_content_sha,
+                    "capture_added_roles": len(first) - baseline_roles,
+                    "capture_roles": roles,
+                    "capture_bindings": len(bindings),
+                    "capture_constructor_closed": True,
+                    "capture_tls_verified": True,
                     "stock_roles": len(first),
                     "stock_bytes": total,
                     "stock_sha256": hashlib.sha256(canonical).hexdigest(),
@@ -663,6 +827,11 @@ jobs:
                 "CA_PIN",
                 "CA_REPEAT",
                 "CA_STORE",
+                "CAPTURE_BASELINE",
+                "CAPTURE_BINDING",
+                "CAPTURE_OWNER",
+                "CAPTURE_ROLE",
+                "CAPTURE_TLS",
                 "ELF_EXTENT",
                 "ELF_FD",
                 "ELF_HEADER",
@@ -741,7 +910,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (26231, "c4d84993a057a6fad1b85813f4e518dba03e5bf24dafe85378b17e4ffd3065b4")
+            SOURCE_PIN = (33696, "00503935b1e6ca9c94d40553370d8d70d53d430b74b7ae243b6aae8dcd8f48f8")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-private-wheel-stock-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -1165,15 +1334,22 @@ jobs:
                 "state", "stock_roles", "stock_bytes", "stock_sha256", "stock_content_sha256", "python",
                 "python_bytes", "python_sha256", "tags", "tag_sha256", "ca_bytes", "ca_sha256", "ca_count",
                 "openssl", "source_and_stock_repeat", "known_local_close", "network", "supplier_execution", "successor",
+                "capture_baseline_roles", "capture_baseline_bytes", "capture_baseline_content_sha256",
+                "capture_added_roles", "capture_roles", "capture_bindings", "capture_constructor_closed", "capture_tls_verified",
             })
             HOLD_FIELDS = frozenset({"state", "phase", "reason", "ordinal", "network", "supplier_execution", "successor"})
-            HOLD_PHASES = frozenset({"bootstrap", "boundary", "stock-tag", "stock-ca", "stock-closure", "unknown"})
+            HOLD_PHASES = frozenset({"bootstrap", "boundary", "stock-tag", "stock-ca", "stock-closure", "capture-bindings", "unknown"})
             HOLD_REASONS = frozenset({
                 "AUDIT",
                 "AUDIT_PROBE",
                 "CA_PIN",
                 "CA_REPEAT",
                 "CA_STORE",
+                "CAPTURE_BASELINE",
+                "CAPTURE_BINDING",
+                "CAPTURE_OWNER",
+                "CAPTURE_ROLE",
+                "CAPTURE_TLS",
                 "ELF_EXTENT",
                 "ELF_FD",
                 "ELF_HEADER",
@@ -1241,7 +1417,7 @@ jobs:
                     return row
                 exact(row, CHILD_FIELDS)
                 need(
-                    row["state"] == "STOCK_TAG_TLS_PREVIEW_ONLY" and row["python"] == "3.14.4"
+                    row["state"] == "STOCK_TAG_TLS_CAPTURE_CALLABLE_PREVIEW_ONLY" and row["python"] == "3.14.4"
                     and (row["python_bytes"], row["python_sha256"]) == PYTHON_PIN
                     and row["source_and_stock_repeat"] is True and row["known_local_close"] is True
                     and type(row["stock_roles"]) is int and 1 <= row["stock_roles"] <= 256
@@ -1255,7 +1431,32 @@ jobs:
                 counts = row["ca_count"]
                 exact(counts, {"x509", "x509_ca", "crl"})
                 need(all(type(value) is int and 0 <= value <= 4096 for value in counts.values()))
-                need(counts["x509_ca"] > 0 and counts["x509"] >= counts["x509_ca"])
+                need(counts == {"x509": 112, "x509_ca": 112, "crl": 0})
+                need(
+                    type(row["capture_baseline_roles"]) is int and row["capture_baseline_roles"] == 92
+                    and type(row["capture_baseline_bytes"]) is int and row["capture_baseline_bytes"] == 25101676
+                    and row["capture_baseline_content_sha256"] == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"
+                    and type(row["capture_added_roles"]) is int and 0 <= row["capture_added_roles"] <= 164
+                    and row["stock_roles"] == 92 + row["capture_added_roles"]
+                    and row["stock_bytes"] >= 25101676
+                    and row["ca_bytes"] == 167431
+                    and row["ca_sha256"] == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"
+                    and row["openssl"] == "OpenSSL 3.5.5 27 Jan 2026"
+                    and type(row["capture_bindings"]) is int and row["capture_bindings"] == 18
+                    and row["capture_constructor_closed"] is True and row["capture_tls_verified"] is True
+                )
+                names = ("http.client", "socket", "ssl", "time", "threading", "typing",
+                         "hashlib", "_ssl", "_socket", "_thread", "_hashlib")
+                roles = row["capture_roles"]
+                need(type(roles) is list and len(roles) == len(names))
+                for role, name in zip(roles, names, strict=True):
+                    exact(role, {"role", "origin", "bytes", "sha256"})
+                    need(role["role"] == name and role["origin"] in ("FILE", "BUILTIN", "FROZEN"))
+                    if role["origin"] == "FILE":
+                        need(type(role["bytes"]) is int and 0 < role["bytes"] <= 64 * MIB
+                             and type(role["sha256"]) is str and HEX.fullmatch(role["sha256"]) is not None)
+                    else:
+                        need(role["bytes"] is None and role["sha256"] is None)
                 return row
 
 
@@ -1288,7 +1489,7 @@ jobs:
                     need(stock_repeat)
                     phase = "child-receipt"
                     projection = child_projection(stdout, stderr, transport)
-                    phase = "complete" if projection["state"] == "STOCK_TAG_TLS_PREVIEW_ONLY" else "child-hold"
+                    phase = "complete" if projection["state"] == "STOCK_TAG_TLS_CAPTURE_CALLABLE_PREVIEW_ONLY" else "child-hold"
                 except CloseHold:
                     known_close = False
                 except (Hold, OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError):
@@ -1305,13 +1506,13 @@ jobs:
                     except (Hold, OSError):
                         known_close = False
                 ok = (
-                    phase == "complete" and projection is not None and projection["state"] == "STOCK_TAG_TLS_PREVIEW_ONLY"
+                    phase == "complete" and projection is not None and projection["state"] == "STOCK_TAG_TLS_CAPTURE_CALLABLE_PREVIEW_ONLY"
                     and source_repeat and stock_repeat and known_close and transport is not None and transport["knownClose"] is True
                 )
                 if not ok and projection is not None and projection["state"] != "HOLD":
                     projection = {"state": "HOLD", "reason": "PARENT_HOLD", "successor": False}
                 receipt = {
-                    "state": "STOCK_TAG_TLS_PREVIEW_ONLY" if ok else "HOLD", "phase": phase, "direct": transport,
+                    "state": "STOCK_TAG_TLS_CAPTURE_CALLABLE_PREVIEW_ONLY" if ok else "HOLD", "phase": phase, "direct": transport,
                     "sourceRepeat": source_repeat, "stockRepeat": stock_repeat, "knownLocalClose": known_close,
                     "stockScope": "PROTECTED_PARENT_CP_BINARY_ONLY_CHILD_FULL_STOCK_SEPARATE",
                     "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER", "inheritedClasses": inherited, "child": projection,
@@ -1337,11 +1538,11 @@ jobs:
           export PATH=/usr/bin:/bin
           [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
           "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
-          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REPOSITORY_OWNER" == strmt7 && "$GITHUB_REF" == refs/heads/main && "$GITHUB_REF_TYPE" == branch &&
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-stock-tls-preview.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == b15f49e560d3f6a85d45b2f7b61592d6cd86568e &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -1389,8 +1590,8 @@ jobs:
           parent="$FLITZ_STOCK_PARENT_SOURCE"
           readonly child parent
           source_digests(){
-          piece_digest "$child" 26231 c4d84993a057a6fad1b85813f4e518dba03e5bf24dafe85378b17e4ffd3065b4
-          piece_digest "$parent" 22816 df48e518b7e59599ddea92226ad2a37b9808d3726c0031f8ecf724bbefae0b4e
+          piece_digest "$child" 33696 00503935b1e6ca9c94d40553370d8d70d53d430b74b7ae243b6aae8dcd8f48f8
+          piece_digest "$parent" 24839 ce7645d3888f3a4aa0113e61c7cd0ef52b5f9ed17cf39a301e4af2e88dc6a542
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-private-wheel-stock-XXXXXXXX") || hold private-stage
@@ -1407,9 +1608,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 26231 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 33696 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == c4d84993a057a6fad1b85813f4e518dba03e5bf24dafe85378b17e4ffd3065b4 ]] || hold private-source
+          [[ "$digest" == 00503935b1e6ca9c94d40553370d8d70d53d430b74b7ae243b6aae8dcd8f48f8 ]] || hold private-source
           }
           stage_source
           rc=0
