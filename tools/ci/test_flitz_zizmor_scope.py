@@ -189,6 +189,82 @@ class ScopeTest(unittest.TestCase):
                 admit(candidate)
         self.assertEqual(admit(copy.deepcopy(report())), {"note": 0, "warning": 1, "error": 0})
 
+    def test_closed_rule_family_catalog_and_privacy(self):
+        names = G["KNOWN_RULE_FAMILIES"]
+        self.assertEqual(len(names), 42)
+        self.assertEqual(len(set(names)), 42)
+        cases = [("zizmor/" + name, "review", "note", "Informational") for name in names]
+        cases.append(("zizmor/invented-private", "fail", "note", "Low"))
+        candidate = self.family_report(cases)
+        raw = json.dumps(candidate).encode()
+        count, summary = G["validate_sarif"](raw, SOURCES, with_families=True)
+        self.assertEqual(count, {"note": 43, "warning": 0, "error": 0})
+        self.assertEqual(G["validate_sarif"](raw, SOURCES), count)
+        self.assertEqual(
+            [row["family"] for row in summary["families"]],
+            [name.upper().replace("-", "_") for name in names] + ["UNKNOWN"],
+        )
+        self.assertTrue(all(row["sarif"]["note"] == 1 for row in summary["families"]))
+        self.assertEqual(summary["unknownRuleResults"], 1)
+        self.assertEqual(summary["unknownNativeSeverityResults"], 0)
+        self.assertEqual(summary["results"], 43)
+        rendered = G["canonical"](summary)
+        for private in (b"invented-private", b"zizmor/", b"synthetic", OWN.encode(), OTHER.encode()):
+            self.assertNotIn(private, rendered)
+        self.assertIs(summary["rawIdentifiersOutput"], False)
+        self.assertIs(summary["rawMessagesOutput"], False)
+        self.assertIs(summary["alertWrites"], False)
+
+    @staticmethod
+    def family_report(cases):
+        value = report()
+        run = value["runs"][0]
+        template = run["results"][0]
+        run["results"] = []
+        ids = []
+        for rule, kind, level, severity in cases:
+            if rule not in ids:
+                ids.append(rule)
+            result = copy.deepcopy(template)
+            result.update(ruleId=rule, kind=kind, level=level)
+            result["properties"]["zizmor/severity"] = severity
+            run["results"].append(result)
+        run["tool"]["driver"]["rules"] = [{"id": rule, "name": "synthetic"} for rule in ids]
+        return value
+
+    def test_family_severity_dimensions_and_unknown(self):
+        known = "zizmor/template-injection"
+        cases = (
+            (known, "review", "note", "Informational"),
+            (known, "fail", "note", "Low"),
+            (known, "fail", "warning", "Medium"),
+            (known, "fail", "error", "High"),
+            ("zizmor/unrecognized-private", "fail", "warning", "High"),
+            ("zizmor/secrets-outside-env", "fail", "note", {"invented": "private-value"}),
+        )
+        raw = json.dumps(self.family_report(cases)).encode()
+        count, summary = G["validate_sarif"](raw, SOURCES, with_families=True)
+        self.assertEqual(count, {"note": 3, "warning": 2, "error": 1})
+        self.assertEqual(G["validate_sarif"](raw, SOURCES), count)
+        rows = {row["family"]: row for row in summary["families"]}
+        self.assertEqual(set(rows), {"TEMPLATE_INJECTION", "SECRETS_OUTSIDE_ENV", "UNKNOWN"})
+        self.assertEqual(rows["TEMPLATE_INJECTION"]["sarif"], {"note": 2, "warning": 1, "error": 1})
+        self.assertEqual(
+            rows["TEMPLATE_INJECTION"]["nativeSeverity"],
+            {"informational": 1, "low": 1, "medium": 1, "high": 1, "unknown": 0},
+        )
+        self.assertEqual(rows["SECRETS_OUTSIDE_ENV"]["nativeSeverity"]["unknown"], 1)
+        self.assertEqual(rows["UNKNOWN"]["nativeSeverity"]["unknown"], 1)
+        self.assertEqual(summary["unknownRuleResults"], 1)
+        self.assertEqual(summary["unknownNativeSeverityResults"], 2)
+        self.assertEqual(summary["results"], 6)
+        self.assertNotIn(b"private-value", G["canonical"](summary))
+        count, summary = G["validate_sarif"](json.dumps(report(empty=True)).encode(), SOURCES, with_families=True)
+        self.assertEqual(count, {"note": 0, "warning": 0, "error": 0})
+        self.assertEqual([row["family"] for row in summary["families"]], ["UNKNOWN"])
+        self.assertEqual(summary["results"], 0)
+        self.assertEqual(summary["unknownNativeSeverityResults"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

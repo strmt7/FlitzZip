@@ -41,6 +41,63 @@ REPORT_CAP = 8 * 1024 * 1024
 MAX_FILES = 256
 MAX_RESULTS = 5000
 
+# Exact public audit family names from zizmor v1.33.1's documented catalogue.
+# Never echo a report's identifiers; unmatched names have one closed bucket.
+KNOWN_RULE_FAMILIES = (
+    "adhoc-packages",
+    "anonymous-definition",
+    "archived-uses",
+    "artipacked",
+    "bot-conditions",
+    "cache-poisoning",
+    "concurrency-limits",
+    "dangerous-triggers",
+    "dangerous-checkout",
+    "dependabot-cooldown",
+    "dependabot-execution",
+    "excessive-permissions",
+    "forbidden-uses",
+    "github-app",
+    "github-env",
+    "hardcoded-container-credentials",
+    "impostor-commit",
+    "insecure-commands",
+    "insecure-url-scheme",
+    "known-vulnerable-actions",
+    "misfeature",
+    "obfuscation",
+    "overprovisioned-secrets",
+    "ref-confusion",
+    "ref-version-mismatch",
+    "secrets-inherit",
+    "secrets-outside-env",
+    "self-hosted-runner",
+    "self-repository",
+    "stale-action-refs",
+    "superfluous-actions",
+    "template-injection",
+    "typosquat-uses",
+    "undocumented-permissions",
+    "unpinned-images",
+    "unpinned-tools",
+    "unpinned-uses",
+    "unredacted-secrets",
+    "unsound-condition",
+    "unsound-contains",
+    "unsound-ternary",
+    "use-trusted-publishing",
+)
+RULE_FAMILY = {"zizmor/" + name: name.upper().replace("-", "_") for name in KNOWN_RULE_FAMILIES}
+FAMILY_LABELS = tuple(RULE_FAMILY.values()) + ("UNKNOWN",)
+NATIVE_SEVERITIES = ("informational", "low", "medium", "high", "unknown")
+# Exact upstream v1.33.1 finding enum and SARIF result mapping.
+SOURCE_SEVERITY = {
+    "Informational": ("review", "note", "informational"),
+    "Low": ("fail", "note", "low"),
+    "Medium": ("fail", "warning", "medium"),
+    "High": ("fail", "error", "high"),
+}
+
 
 class Hold(ValueError):
     """Fixed typed refusal; never include a source, URI, or report body."""
@@ -430,7 +487,8 @@ def check_location(location, sources):
     )
 
 
-def validate_sarif(raw, sources):
+def validate_sarif(raw, sources, *, with_families=False):
+    need(type(with_families) is bool, "SARIF_FAMILY_MODE")
     report = parse_json(raw, REPORT_CAP)
     need(
         type(report) is dict
@@ -484,6 +542,14 @@ def validate_sarif(raw, sources):
         ids.add(entry["id"])
     found = set()
     count = {"note": 0, "warning": 0, "error": 0}
+    families = (
+        {
+            label: {"sarif": dict.fromkeys(count, 0), "nativeSeverity": dict.fromkeys(NATIVE_SEVERITIES, 0)}
+            for label in FAMILY_LABELS
+        }
+        if with_families
+        else None
+    )
     for result in results:
         need(
             type(result) is dict
@@ -506,6 +572,17 @@ def validate_sarif(raw, sources):
         )
         found.add(result["ruleId"])
         count[result["level"]] += 1
+        if families is not None:
+            family = RULE_FAMILY.get(result["ruleId"], "UNKNOWN")
+            severity = result["properties"]["zizmor/severity"]
+            source = SOURCE_SEVERITY.get(severity) if type(severity) is str else None
+            # Preserve the admitted result and its actual SARIF level. An
+            # unknown or contradictory property is not evidence of native severity.
+            native_severity = (
+                source[2] if source is not None and source[:2] == (result["kind"], result["level"]) else "unknown"
+            )
+            families[family]["sarif"][result["level"]] += 1
+            families[family]["nativeSeverity"][native_severity] += 1
         locations = result["locations"]
         need(type(locations) is list and len(locations) == 1, "SARIF_PRIMARY")
         check_location(locations[0], sources)
@@ -536,7 +613,29 @@ def validate_sarif(raw, sources):
             )
             check_location(entry["location"], sources)
     need(found == ids, "SARIF_RULE_JOIN")
-    return count
+    if families is None:
+        return count
+    # Every admitted result appears exactly once in both closed dimensions.
+    need(
+        all(sum(row["sarif"][level] for row in families.values()) == count[level] for level in count)
+        and all(sum(row["sarif"].values()) == sum(row["nativeSeverity"].values()) for row in families.values()),
+        "SARIF_FAMILY_JOIN",
+    )
+    rows = [
+        {"family": label, **families[label]}
+        for label in FAMILY_LABELS
+        if label == "UNKNOWN" or sum(families[label]["sarif"].values()) > 0
+    ]
+    return count, {
+        "coverage": "WORKFLOW_YAML_ONLY",
+        "results": sum(count.values()),
+        "families": rows,
+        "unknownRuleResults": sum(families["UNKNOWN"]["sarif"].values()),
+        "unknownNativeSeverityResults": sum(row["nativeSeverity"]["unknown"] for row in families.values()),
+        "rawIdentifiersOutput": False,
+        "rawMessagesOutput": False,
+        "alertWrites": False,
+    }
 
 
 def main():
@@ -580,7 +679,7 @@ def main():
                     return 0
                 need(held(scratch / "installed.json", 4096) == executable, "INSTALLED_REPEAT")
                 raw = held(scratch / "results.sarif", REPORT_CAP)
-                count = validate_sarif(raw, sources)
+                count, family_summary = validate_sarif(raw, sources, with_families=True)
                 print(
                     "FLITZ_ZIZMOR_REPORT state=UPLOAD_READY files="
                     + str(len(sources))
@@ -598,6 +697,7 @@ def main():
                     + digest(raw)
                     + " coverage=WORKFLOW_YAML_ONLY findings_are_not_scan_status=YES"
                 )
+                print("FLITZ_ZIZMOR_FAMILY_COUNTS_R1 " + canonical(family_summary).decode("ascii").rstrip("\n"))
     except (
         Hold,
         OSError,
