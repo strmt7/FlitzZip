@@ -39,6 +39,16 @@ option(FLITZ_COMMON_CPU_BLOCK_CODEC_V1_SANITIZERS
     "Select separate GNU ASan/UBSan controls" OFF)
 option(FLITZ_ENABLE_COMMON_CPU_BLOCK_FAST_NOMATCH_DEV
     "Admit separate explicit V1 no-match correctness controls" OFF)
+option(FLITZ_ENABLE_COMMON_CPU_PAID_RECORD_LANE_DEV
+    "Admit separate original paid record-lane correctness controls" OFF)
+if(FLITZ_ENABLE_COMMON_CPU_PAID_RECORD_LANE_DEV)
+  string(FIND "${REPO_ROOT}/" "${BINARY_DIR}/" RECORD_LANE_REPO_IN_BINARY)
+  if(FLITZ_COMMON_CPU_BLOCK_CODEC_V1_MSVC_DEV
+      OR BINARY_DIR STREQUAL "/" OR RECORD_LANE_REPO_IN_BINARY EQUAL 0)
+    message(FATAL_ERROR
+      "Paid record-lane controls require a disjoint GNU build route.")
+  endif()
+endif()
 if(NOT CMAKE_GENERATOR STREQUAL "Ninja"
    OR NOT "${CMAKE_GENERATOR_PLATFORM}" STREQUAL ""
    OR NOT "${CMAKE_GENERATOR_TOOLSET}" STREQUAL ""
@@ -316,6 +326,74 @@ if(FLITZ_ENABLE_COMMON_CPU_BLOCK_FAST_NOMATCH_DEV)
     set_tests_properties(flitz_common_cpu_block_v1_fast_nomatch_correctness
       PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
   endif()
+endif()
+# Original complete-price record-lane research only; no default dispatch.
+if(FLITZ_ENABLE_COMMON_CPU_PAID_RECORD_LANE_DEV)
+  require_exact_role(
+    "research/common_cpu_block/owned_paid_record_lane_v1.cpp"
+    18386
+    "22a1a1814013e701f29a4e7c1b618f940641b86dfb93ec083df8666a539efc76"
+  )
+  require_exact_role(
+    "research/common_cpu_block/owned_paid_record_lane_v1.hpp"
+    3654
+    "d89ac81e1b7de8634fc9200a057dd74199afe6aa1eb58f4eb98339825291167e"
+  )
+  require_exact_role(
+    "research/common_cpu_block/test_owned_paid_record_lane_v1.cpp"
+    19690
+    "488900157e952e19eac8c556282bf6c4ad7c9d4acb029fd44af253507446e865"
+  )
+  add_library(flitz_paid_record_lane_v1 STATIC
+    owned_paid_record_lane_v1.cpp
+  )
+  target_include_directories(flitz_paid_record_lane_v1 PRIVATE
+    "${SOURCE_DIR}"
+    "${REPO_ROOT}/research/private_app_cpu/owned_clean_phrase"
+  )
+  target_link_libraries(flitz_paid_record_lane_v1 PRIVATE
+    flitz_common_cpu_block_v1
+  )
+  block_compile_profile(flitz_paid_record_lane_v1)
+  set_target_properties(flitz_paid_record_lane_v1 PROPERTIES
+    ARCHIVE_OUTPUT_DIRECTORY "${BINARY_DIR}"
+  )
+  add_executable(flitz_paid_record_lane_v1_controls
+    test_owned_paid_record_lane_v1.cpp
+  )
+  target_include_directories(flitz_paid_record_lane_v1_controls PRIVATE
+    "${SOURCE_DIR}"
+    "${REPO_ROOT}/research/private_app_cpu/owned_clean_phrase"
+  )
+  target_link_libraries(flitz_paid_record_lane_v1_controls PRIVATE
+    flitz_paid_record_lane_v1 flitz_common_cpu_block_v1
+  )
+  block_compile_profile(flitz_paid_record_lane_v1_controls)
+  set_target_properties(flitz_paid_record_lane_v1_controls PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${BINARY_DIR}"
+  )
+  target_link_options(flitz_paid_record_lane_v1_controls PRIVATE -fno-lto)
+  if(FLITZ_COMMON_CPU_BLOCK_CODEC_V1_SANITIZERS)
+    target_link_options(flitz_paid_record_lane_v1_controls PRIVATE
+      -fsanitize=address,undefined -fno-sanitize-recover=all -no-pie
+    )
+  endif()
+  foreach(mode IN ITEMS
+    KAT CASE0 CASE1 CASE2 CASE3 CASE4 CASE5 CASE6 CASE7 CASE8
+  )
+    add_test(NAME "flitz_paid_record_lane_v1_${mode}"
+      COMMAND "$<TARGET_FILE:flitz_paid_record_lane_v1_controls>" "${mode}"
+    )
+    set_tests_properties("flitz_paid_record_lane_v1_${mode}" PROPERTIES
+      WORKING_DIRECTORY "${BINARY_DIR}" TIMEOUT 480 LABELS correctness
+      RUN_SERIAL TRUE
+    )
+    if(FLITZ_COMMON_CPU_BLOCK_CODEC_V1_SANITIZERS)
+      set_tests_properties("flitz_paid_record_lane_v1_${mode}"
+        PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0"
+      )
+    endif()
+  endforeach()
 endif()
 # No install, package, external dependency, product/default or device target.
 # The origin direct correctness observations are separate; CMake/archive

@@ -17,14 +17,14 @@ from types import SimpleNamespace
 REPO = Path(__file__).absolute().parents[1]
 ROLES = {
     "research/common_cpu_block/CMakeLists.txt": (
-        16597,
-        "16a7dfa9fb812b27cc612aab73bada1b3130e259b350542205776642c3be1ee9",
-        "8f19ebb11ae4b4f41594bc93f696e1b2a0983ab1ec464c733630d5bd0f102c74",
+        19650,
+        "8d419d47bd3fe6553c9f5a5c51d7f2678fa0f100b5a50bb52a8696b4cbd66a51",
+        "bb7fba16b9a399c59964a7c483f213aa9a1960c7b2a8e8ae89faac191be0ff11",
     ),
     "research/common_cpu_block/README.md": (
-        3246,
-        "8a3d0f5caba3f92c2a2e050d4975ddccd70da197b97d574b695e845bcf6c50f9",
-        "59ea9f571ac520ed2cd01a34455da52a872e986129e063eb3019ae876d138152",
+        4789,
+        "ccd81fa58c55812a68ff0ac20313850c1a18ab29ab0d8074d9913fe3208de162",
+        "bfeb6f641352c313f80f9545dce7db76354c2860e1b724caad9f98409d7e5112",
     ),
     "research/common_cpu_block/block_codec_v1.cpp": (
         27906,
@@ -65,6 +65,21 @@ ROLES = {
         9047,
         "870c1c8ffda16a3132810133a09bc1bbe2fe3ea167637c98a5805dd4be3aa908",
         "fe22d2fd27d83cfc4f6fd488b58709a764a99537645bb7fe1d914cc92dfc3344",
+    ),
+    "research/common_cpu_block/owned_paid_record_lane_v1.cpp": (
+        18386,
+        "22a1a1814013e701f29a4e7c1b618f940641b86dfb93ec083df8666a539efc76",
+        "069a3f0c62b4f5ab1a7471552c2aadd7549946aa50db96a54e6394aa8fc9ca19",
+    ),
+    "research/common_cpu_block/owned_paid_record_lane_v1.hpp": (
+        3654,
+        "d89ac81e1b7de8634fc9200a057dd74199afe6aa1eb58f4eb98339825291167e",
+        "b0c44bf06a99eb538b9edb0d94433133316cabe3c04c10fb490c8e27170ed8b6",
+    ),
+    "research/common_cpu_block/test_owned_paid_record_lane_v1.cpp": (
+        19690,
+        "488900157e952e19eac8c556282bf6c4ad7c9d4acb029fd44af253507446e865",
+        "dd8bb45a533a2411d466a86ba6534088de7f848754bb8f60aea2e296cc44d09f",
     ),
     "research/decimal_lane/adaptive_context/adaptive_context_frame.hpp": (
         11466,
@@ -213,7 +228,7 @@ ROLES = {
     ),
 }
 MAX_ROLE = 65536
-MAX_TOTAL = 512 * 1024
+MAX_TOTAL = 543534
 MAX_DIRS = 7
 # These two separately qualified ZIP source roots are not shared codec roles.
 # Only their exact ordinary directory names are admitted at the research root.
@@ -240,7 +255,7 @@ def roster():
         for index in range(1, len(parts)):
             parent = "/".join(parts[:index])
             result.setdefault(parent, set()).add(parts[index])
-    if len(result) != MAX_DIRS or len(ROLES) != 39:
+    if len(result) != MAX_DIRS or len(ROLES) != 42:
         raise ValueError("shared source shape changed")
     if result["research"] & ZIP_OWNED_RESEARCH_SIBLINGS:
         raise ValueError("shared source sibling role collision")
@@ -253,7 +268,7 @@ def roster():
 
 
 def verify_bodies(bodies):
-    """Admit only the exact frozen 39-role byte set; never execute those bytes."""
+    """Admit only the exact frozen 42-role byte set; never execute those bytes."""
     if type(bodies) is not dict or any(type(key) is not str for key in bodies):
         raise ValueError("shared source body shape")
     if set(bodies) != set(ROLES):
@@ -489,7 +504,8 @@ class SharedCommonCpuBlockContracts(unittest.TestCase):
                 "c1cf6e465077930e88dc5136641d402f72a229ddd996f627d60e9639eaba35a6",
             ),
         )
-        self.assertEqual(len(self.bodies), 39)
+        self.assertEqual(len(self.bodies), 42)
+        self.assertEqual(sum(len(body) for body in self.bodies.values()), MAX_TOTAL)
         self.assertEqual(len(roster()), 7)
         self.assertEqual(
             roster()["research"],
@@ -513,7 +529,7 @@ class SharedCommonCpuBlockContracts(unittest.TestCase):
         self.assertFalse(ordinary_clean_sibling("foreign", directory))
         cpp = [role for role in self.bodies if role.endswith(".cpp")]
         headers = [role for role in self.bodies if role.endswith(".hpp")]
-        self.assertEqual((len(cpp), len(headers)), (4, 33))
+        self.assertEqual((len(cpp), len(headers)), (6, 34))
 
     def test_closed_body_refusals(self):
         first = next(iter(ROLES))
@@ -527,6 +543,18 @@ class SharedCommonCpuBlockContracts(unittest.TestCase):
         for malformed in variants:
             with self.assertRaises(ValueError):
                 verify_bodies(malformed)
+        for role in (
+            "research/common_cpu_block/owned_paid_record_lane_v1.cpp",
+            "research/common_cpu_block/owned_paid_record_lane_v1.hpp",
+            "research/common_cpu_block/test_owned_paid_record_lane_v1.cpp",
+        ):
+            with self.subTest(role=role):
+                for malformed in (
+                    {name: body for name, body in self.bodies.items() if name != role},
+                    {**self.bodies, role: b"x" + self.bodies[role][1:]},
+                ):
+                    with self.assertRaises(ValueError):
+                        verify_bodies(malformed)
 
     def test_standalone_graph_remains_opt_in(self):
         cmake = self.bodies["research/common_cpu_block/CMakeLists.txt"]
@@ -538,6 +566,7 @@ class SharedCommonCpuBlockContracts(unittest.TestCase):
             b"FLITZ_COMMON_CPU_BLOCK_CODEC_V1_MSVC_DEV",
             b"FLITZ_COMMON_CPU_BLOCK_CODEC_V1_SANITIZERS",
             b"FLITZ_ENABLE_COMMON_CPU_BLOCK_FAST_NOMATCH_DEV",
+            b"FLITZ_ENABLE_COMMON_CPU_PAID_RECORD_LANE_DEV",
         )
         for name in options:
             start = b"option(" + name + b"\n"

@@ -181,3 +181,8 @@ docs/STORE_WACK_READINESS.md text eol=lf
 /tools/ci/flitz_zip_high_impact_receipt.py text eol=lf
 /tools/ci/test_flitz_zip_high_impact_locators.py text eol=lf
 /tools/ci/test_flitz_zip_high_impact_receipt.py text eol=lf
+
+# Original optional common paid record-lane source, exact LF.
+/research/common_cpu_block/owned_paid_record_lane_v1.hpp text eol=lf
+/research/common_cpu_block/owned_paid_record_lane_v1.cpp text eol=lf
+/research/common_cpu_block/test_owned_paid_record_lane_v1.cpp text eol=lf
