@@ -124,3 +124,49 @@ copy-crossing behavior and earlier hard zero-count refusal remained valid.
 This direct public-decoder result is not a full native Windows, product
 extraction, fuzzing, commercial rights, security advisory or alert-closure
 qualification. The two prior local provenance records remain unchanged.
+
+## Dated local PM2 tree-geometry regression verification
+
+On 2026-12-29, a separate local PM2-only correction was verified against
+the exact preimage held from FlitzZip commit
+`bed9965e49171fe033d89fc3626a999d583da85b`. The finite queue and child
+allocation are checked before the existing tree builder. The generic tree
+implementation and other decoders remain unchanged. Representable incomplete
+trees and the existing special single-code paths are retained. A geometry
+rebuild failure retains the already validated current copy, with no successor;
+previous hard invalid-count behavior is unchanged.
+
+Exact source identity (raw SHA-256, with native Git blobs in parentheses):
+
+- Old `lib/pm2_decoder.c`: 14,941 bytes;
+  `061338bbca8cc536d9f284749d49d5448b77c091050e2815a2111d5d66a6ad65`
+  (`97d074f8eb374706832600a17860daa53fad16ab`).
+- Selected `lib/pm2_decoder.c`: 16,433 bytes;
+  `945f9e97d32b9094149e5121d6d298ab42f2053312025ff94337384bf0cb01e3`
+  (`3429ea9f2f3b47e2fa23a64571b718dd42305100`).
+- Selected regression file: 71,317 bytes;
+  `2f157b0582540a763d924902aef7559b676a2e10b84ab9b0deb0286245b8788c`
+  (`4689c94a3fdda81a9fffd880cbc9f5aa30f2f77d`).
+
+A direct public-decoder probe was generated from the five retained and six
+new regressions in
+[`tests/cpp/test_lha_compat.cpp`](../../tests/cpp/test_lha_compat.cpp).
+The controls are invented bounded in-memory field sequences, not upstream
+malformed files. Each ordinary and AddressSanitizer/UndefinedBehaviorSanitizer
+arm compiled 13 C and one C++ translation units. All 56 compilations and
+four links completed. The old implementation passed six of eleven tests
+(return code 78); the selected implementation passed all eleven (return
+code 0). Exact bounded result hashes were identical between ordinary and
+sanitized runs within each version:
+
+- Old 194 bytes: `4986fcf4c7e9c3f0e217e64c653acba2215058a2a99f935c884f560be83505d1`.
+- Selected 195 bytes: `4963b6d8b20c173df1c0e06ec7283219f3fb2ec4615451338040ad11e3dc0f59`.
+
+All 29 staged input roles (316,524 bytes) matched before and after the
+observation. Test and link stderr were empty; compilation retained the
+existing common C helper warnings with only path-dependent diagnostic
+differences. The selected rebuild retained exactly 1,200 previously validated
+copy bytes rather than the old 1,400-byte output. This is a direct portable
+source regression result, not a full native Windows, product extraction,
+leak, CVE, security advisory or alert-closure qualification. Existing ISC
+copyright and permission notices and prior advisory provenance are unchanged.

@@ -2028,3 +2028,19 @@ the selected leading-space alias refusal and positive significant-name
 behavior under the measured portable source closure only; this does not
 grant third-party title, commercial distribution, native Windows, Store,
 signing, release or fee-free deployment rights.
+
+### Original PM2 tree-geometry regression coverage and dated evidence
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the six bounded PM2 tree-geometry regressions in
+`tests/cpp/test_lha_compat.cpp` and the separate dated local verification
+documentation in `third_party/lhasa/README.FLITZZIP.md` is designated under
+the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that the owner holds the applicable rights. The local modification to the
+vendored `third_party/lhasa/lib/pm2_decoder.c` retains its existing ISC
+copyright and permission notices; no third-party source is relicensed and
+no prior independently applicable permission, grant or advisory provenance
+is changed. The invented direct portable old/new regression is evidence for
+the bounded tree-geometry correction only, not a grant of title, commercial
+distribution, native Windows, Store, signing, release or fee-free deployment
+rights, or security advisory or alert closure.

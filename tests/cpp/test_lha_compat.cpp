@@ -1332,3 +1332,86 @@ TEST_CASE(lha_pm2_known_invalid_count_precedes_truncated_minimum) {
         require_pm2_spaces(read_pm2_fixture(input.bytes, 4352U, chunk), 4096U);
     }
 }
+
+// Purpose: Reject code lengths that consume more leaves than the pending queue allows.
+// Inputs: Invented lengths (1, 1, 1) and (1, 1, 2), followed by an otherwise decodable literal.
+// Outputs: No initial decoded byte when the queue is exhausted at either depth.
+TEST_CASE(lha_pm2_code_tree_requires_available_leaf_slots) {
+    const std::array<unsigned char, 3> same_depth{0x0cU, 0xa5U, 0x40U};
+    const std::array<unsigned char, 3> deeper{0x0cU, 0xa5U, 0x80U};
+    for (const auto chunk : {1U, 4U}) {
+        REQUIRE_TRUE(read_pm2_fixture(same_depth, 1U, chunk).empty());
+        REQUIRE_TRUE(read_pm2_fixture(deeper, 1U, chunk).empty());
+    }
+}
+
+// Purpose: Reject a code-tree expansion beyond the existing fixed child storage.
+// Inputs: Invented one-code length-seven geometry and a bounded literal field.
+// Outputs: No decoded byte from a silently shortened tree.
+TEST_CASE(lha_pm2_code_tree_requires_bounded_child_storage) {
+    const std::array<unsigned char, 3> input{0x07U, 0x98U, 0x00U};
+    for (const auto chunk : {1U, 4U}) {
+        REQUIRE_TRUE(read_pm2_fixture(input, 1U, chunk).empty());
+    }
+}
+
+// Purpose: Apply the same pending-leaf rule to the independently read offset tree.
+// Inputs: A single three-byte copy code and invented offset lengths (1, 1, 1, 0, 0).
+// Outputs: No decoded copy from an exhausted offset queue.
+TEST_CASE(lha_pm2_offset_tree_requires_available_leaf_slots) {
+    const std::array<unsigned char, 4> input{0x28U, 0x12U, 0x40U, 0x00U};
+    for (const auto chunk : {1U, 4U}) {
+        REQUIRE_TRUE(read_pm2_fixture(input, 3U, chunk).empty());
+    }
+}
+
+// Purpose: Reject an offset-tree expansion beyond the smaller fixed child storage.
+// Inputs: A single three-byte copy code and invented offset lengths (4, 4, 0, 0, 0).
+// Outputs: No decoded copy from a silently shortened tree.
+TEST_CASE(lha_pm2_offset_tree_requires_bounded_child_storage) {
+    const std::array<unsigned char, 5> input{0x28U, 0x48U, 0x00U, 0x00U, 0x00U};
+    for (const auto chunk : {1U, 4U}) {
+        REQUIRE_TRUE(read_pm2_fixture(input, 3U, chunk).empty());
+    }
+}
+
+// Purpose: A failed offset geometry rebuild must not start another code.
+// Inputs: Six already validated 200-byte copies, an exhausted rebuild queue, and another copy.
+// Outputs: The copy crossing 1 KiB is retained through byte 1200, with no successor copy.
+TEST_CASE(lha_pm2_failed_geometry_rebuild_preserves_only_validated_copy) {
+    Pm2FixtureBits input;
+    input.single_code(28U);
+    input.single_offset(5U);
+    for (unsigned index = 0; index < 6U; ++index) {
+        input.copy_200();
+    }
+    for (const auto length : {1U, 1U, 1U, 0U, 0U, 0U}) {
+        input.append(length, 3U);
+    }
+    input.append(71U, 7U);
+    input.append(0U, 7U);
+    for (const auto chunk : {1U, 4U}) {
+        require_pm2_spaces(read_pm2_fixture(input.bytes, 1400U, chunk), 1200U);
+    }
+}
+
+// Purpose: Preserve representable complete, incomplete, and special single-node tree behavior.
+// Inputs: Invented code lengths (1, 1), (5, 5), (0, 0); offset lengths (3, 3, 0, 0, 0),
+//         (7, 0, 0, 0, 0), and (0, 0, 0, 0, 0).
+// Outputs: The same exact space bytes; no completeness requirement is introduced.
+TEST_CASE(lha_pm2_representable_and_special_tree_geometry_is_retained) {
+    const std::array<unsigned char, 3> complete{0x08U, 0x9cU, 0x00U};
+    const std::array<unsigned char, 3> incomplete{0x0aU, 0x9cU, 0x00U};
+    const std::array<unsigned char, 3> unused{0x08U, 0x90U, 0x00U};
+    const std::array<unsigned char, 5> offset_incomplete{0x28U, 0x36U, 0x00U, 0x00U, 0x00U};
+    const std::array<unsigned char, 4> offset_single{0x28U, 0x70U, 0x00U, 0x00U};
+    const std::array<unsigned char, 4> offset_unused{0x28U, 0x00U, 0x00U, 0x00U};
+    for (const auto chunk : {1U, 4U}) {
+        require_pm2_spaces(read_pm2_fixture(complete, 1U, chunk), 1U);
+        require_pm2_spaces(read_pm2_fixture(incomplete, 1U, chunk), 1U);
+        require_pm2_spaces(read_pm2_fixture(unused, 1U, chunk), 1U);
+        require_pm2_spaces(read_pm2_fixture(offset_incomplete, 3U, chunk), 3U);
+        require_pm2_spaces(read_pm2_fixture(offset_single, 3U, chunk), 3U);
+        require_pm2_spaces(read_pm2_fixture(offset_unused, 3U, chunk), 3U);
+    }
+}

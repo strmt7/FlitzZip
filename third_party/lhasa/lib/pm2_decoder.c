@@ -173,6 +173,51 @@ static int lha_pm2_decoder_init(void *data, LHADecoderCallback callback,
 	return 1;
 }
 
+// Check only the geometry required by the existing queue-based tree builder.
+// A pending entry needs two new children at each depth. Each code then
+// consumes one pending entry. An incomplete but representable tree is
+// unchanged; only exhausting the queue or child storage is a failure.
+
+static int pm2_tree_geometry_fits(const uint8_t *lengths,
+                                  unsigned int num_lengths,
+                                  size_t tree_len)
+{
+	size_t allocated = 1, waiting = 1;
+	unsigned int i, depth, last_depth = 1;
+
+	if (tree_len == 0) {
+		return 0;
+	}
+
+	for (i = 0; i < num_lengths; ++i) {
+		if (lengths[i] > last_depth) {
+			last_depth = lengths[i];
+		}
+	}
+
+	// build_tree expands once even when no code has a nonzero length.
+	for (depth = 1; depth <= last_depth; ++depth) {
+		if (waiting > (tree_len - allocated) / 2) {
+			return 0;
+		}
+
+		waiting *= 2;
+		allocated += waiting;
+
+		for (i = 0; i < num_lengths; ++i) {
+			if (lengths[i] == depth) {
+				if (waiting == 0) {
+					return 0;
+				}
+
+				--waiting;
+			}
+		}
+	}
+
+	return 1;
+}
+
 // Read the list of code lengths to use for the code tree and construct
 // the code_tree structure.
 
@@ -247,6 +292,13 @@ static int read_code_tree(LHAPM2Decoder *decoder)
 		}
 	}
 
+	// Reject an exhausted queue or child storage before building the tree.
+
+	if (!pm2_tree_geometry_fits(code_lengths, (unsigned int) num_codes,
+	                            sizeof(decoder->code_tree))) {
+		return 0;
+	}
+
 	// Build the tree.
 
 	build_tree(decoder->code_tree, sizeof(decoder->code_tree),
@@ -300,6 +352,13 @@ static int read_offset_tree(LHAPM2Decoder *decoder,
 	if (num_codes == 1) {
 		set_tree_single(decoder->offset_tree, single_offset);
 		return 1;
+	}
+
+	// Reject an exhausted queue or child storage before building the tree.
+
+	if (!pm2_tree_geometry_fits(offset_lengths, num_offsets,
+	                            sizeof(decoder->offset_tree))) {
+		return 0;
 	}
 
 	// Build the tree.
