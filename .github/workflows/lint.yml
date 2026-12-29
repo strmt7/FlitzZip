@@ -30,6 +30,7 @@ jobs:
         with:
           python-version: "3.14.8"
       - name: Install Python linters
+        id: install_python_linters
         shell: pwsh
         run: |
           python -m pip install `
@@ -86,4 +87,267 @@ jobs:
               }
             }
             tools/lint.ps1 -CppMode Changed -BaseRef "$baseRef" -HeadRef "$env:FLITZZIP_HEAD_SHA"
+          }
+      - name: Observe one exact current clang-format replacement (read only)
+        if: >-
+          always() &&
+          steps.install_python_linters.outcome == 'success' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.event.before == '757b25478ee0505b0e0211ec04130c6705c6f6fa' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref == 'strmt7/FlitzZip/.github/workflows/lint.yml@refs/heads/main' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.created == false
+        shell: pwsh
+        env:
+          FLITZ_FORMAT_DIAG_PARENT: '757b25478ee0505b0e0211ec04130c6705c6f6fa'
+          FLITZ_FORMAT_DIAG_BEFORE: ${{ github.event.before }}
+          FLITZ_FORMAT_DIAG_AFTER: ${{ github.event.after }}
+        run: |
+          # Original one-event diagnostic. Reuse existing already installed lint tool; no acquisition or source edit.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          function Need([bool]$ok,[string]$reason){if(!$ok){throw [InvalidOperationException]::new($reason)}}
+          function Eq([string]$a,[string]$b){return [String]::Equals($a,$b,[StringComparison]::Ordinal)}
+          function Sha([byte[]]$b){return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($b)).ToLowerInvariant()}
+          function GitPin([byte[]]$b,[bool]$strong){
+              $p=[Text.Encoding]::ASCII.GetBytes('blob '+$b.Length.ToString([Globalization.CultureInfo]::InvariantCulture)+[char]0)
+              $f=[byte[]]::new($p.Length+$b.Length);[Array]::Copy($p,0,$f,0,$p.Length);[Array]::Copy($b,0,$f,$p.Length,$b.Length)
+              if($strong){return Sha $f}
+              return [Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($f)).ToLowerInvariant()
+          }
+          $script:phase='ENTRY';$script:held=[Collections.Generic.List[object]]::new(5);$script:proc=$null
+          $script:closed=0;$script:direct=0;$script:eof=0
+          function Check-Path([string]$path){
+              Need ([IO.Path]::IsPathFullyQualified($path) -and [String]::Equals([IO.Path]::GetFullPath($path),$path,[StringComparison]::OrdinalIgnoreCase)) 'PATH'
+              $p=$path;$leaf=$true;$count=0
+              while($null-ne$p){
+                  Need ($count-lt24) 'PATH'
+                  $a=[IO.File]::GetAttributes($p)
+                  Need (([long]$a-band0x455640L)-eq0 -and
+                        (([long]$a-band16L)-ne0)-eq(!$leaf)) 'PATH'
+                  $parent=[IO.Path]::GetDirectoryName($p);$leaf=$false;$p=$parent;$count++
+              }
+          }
+          function Read-Held($slot,[int]$cap){
+              Need ($slot.state-eq'HELD' -and $slot.stream.Length-ge1 -and $slot.stream.Length-le$cap) 'SOURCE_EXTENT'
+              Check-Path $slot.path
+              $slot.state='READ_PENDING';$n=[int]$slot.stream.Length;$b=[byte[]]::new($n)
+              $slot.stream.Position=0;$slot.stream.ReadExactly($b,0,$n)
+              Need ($slot.stream.Position-eq$n -and $slot.stream.ReadByte()-eq-1 -and $slot.stream.Length-eq$n) 'SOURCE_EOF'
+              Check-Path $slot.path
+              $slot.state='HELD'
+              return @{Body=$b;Sha=(Sha $b)}
+          }
+          function Hold-Source([string]$path,[int]$cap,[string[]]$pins){
+              Check-Path $path
+              $slot=@{path=$path;state='OPEN_PENDING';stream=$null;cap=$cap;sha='';extent=0}
+              $script:held.Add($slot)
+              $slot.stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              Need ($null-ne$slot.stream -and $slot.stream.CanRead -and $slot.stream.CanSeek) 'SOURCE_OPEN'
+              $slot.state='HELD';$v=Read-Held $slot $cap
+              if($null-ne$pins -and $pins.Length-gt0){
+                  $matched=$false
+                  foreach($pin in $pins){if(Eq $v.Sha $pin){$matched=$true}}
+                  Need $matched 'SOURCE_PIN'
+              }
+              $slot.sha=$v.Sha;$slot.extent=$v.Body.Length
+              return @{Body=$v.Body;Sha=$v.Sha}
+          }
+          function Repeat-Source{
+              foreach($slot in $script:held){
+                  $v=Read-Held $slot $slot.cap
+                  Need ($v.Body.Length-eq$slot.extent -and (Eq $v.Sha $slot.sha)) 'SOURCE_REPEAT'
+              }
+          }
+          function Close-Source{
+              for($i=$script:held.Count-1;$i-ge0;$i--){
+                  $slot=$script:held[$i]
+                  Need ($slot.state-eq'HELD') 'SOURCE_STATE'
+                  $slot.state='CLOSE_PENDING';$slot.stream.Dispose();$slot.stream=$null;$slot.state='CLOSED';$script:closed++
+              }
+          }
+          function Invoke-Direct([string]$tool,[string[]]$argv,[int]$maxOut,[int]$maxErr,[string]$root,[string]$python){
+              Need ($null-eq$script:proc -and $argv.Count-ge1 -and $argv.Count-le2 -and $maxOut-le16384 -and $maxErr-le4096) 'PROCESS_STATE'
+              $info=[Diagnostics.ProcessStartInfo]::new()
+              $info.FileName=$tool;$info.WorkingDirectory=$root;$info.UseShellExecute=$false
+              $info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true;$info.CreateNoWindow=$true
+              foreach($a in $argv){$info.ArgumentList.Add($a)}
+              $info.Environment.Clear()
+              $info.Environment['SystemRoot']='C:\Windows';$info.Environment['WINDIR']='C:\Windows'
+              $info.Environment['SystemDrive']='C:'
+              $info.Environment['PATH']=$python+'\Scripts;'+$python+';C:\Windows\System32;C:\Windows'
+              $info.Environment['TEMP']=$env:RUNNER_TEMP;$info.Environment['TMP']=$env:RUNNER_TEMP
+              $info.Environment['PYTHONDONTWRITEBYTECODE']='1';$info.Environment['PYTHONNOUSERSITE']='1'
+              $script:proc=@{state='START_PENDING';p=[Diagnostics.Process]::new();streams=$null}
+              $p=$script:proc.p;$p.StartInfo=$info
+              Need ($p.Start()) 'PROCESS_START'
+              $script:direct++;$script:proc.state='RUNNING'
+              $streams=@(
+                  @{s=$p.StandardOutput.BaseStream;buffer=[byte[]]::new($maxOut+1);cap=$maxOut;used=0;task=$null;eof=$false},
+                  @{s=$p.StandardError.BaseStream;buffer=[byte[]]::new($maxErr+1);cap=$maxErr;used=0;task=$null;eof=$false}
+              )
+              $script:proc.streams=$streams
+              foreach($row in $streams){$row.task=$row.s.ReadAsync($row.buffer,0,$row.buffer.Length)}
+              $watch=[Diagnostics.Stopwatch]::StartNew()
+              while($true){
+                  Need ($watch.ElapsedMilliseconds-lt20000L) 'PROCESS_DEADLINE'
+                  foreach($row in $streams){
+                      if($row.eof -or !$row.task.IsCompleted){continue}
+                      $n=$row.task.GetAwaiter().GetResult()
+                      Need ($n-ge0 -and $n-le($row.buffer.Length-$row.used)) 'CAPTURE_SHAPE'
+                      if($n-eq0){$row.eof=$true;$script:eof++;continue}
+                      $row.used+=$n
+                      Need ($row.used-le$row.cap) 'CAPTURE_CAP'
+                      $row.task=$row.s.ReadAsync($row.buffer,$row.used,$row.buffer.Length-$row.used)
+                  }
+                  if($p.HasExited -and $streams[0].eof -and $streams[1].eof){break}
+                  [Threading.Thread]::Sleep(10)
+              }
+              Need ($watch.ElapsedMilliseconds-lt20000L) 'PROCESS_DEADLINE'
+              $rc=$p.ExitCode
+              $script:proc.state='CLOSE_PENDING'
+              # Natural direct process and both task EOFs; reverse readers, then process.
+              $p.StandardError.Dispose();$p.StandardOutput.Dispose();$p.Dispose();$script:proc=$null
+              Need ($rc-eq0 -and $streams[1].used-eq0) 'PROCESS_TERMINAL'
+              $out=[byte[]]::new($streams[0].used)
+              [Array]::Copy($streams[0].buffer,0,$out,0,$out.Length)
+              return @{Body=$out}
+          }
+          function Decode-Replacement([byte[]]$raw,[int]$offset,[byte[]]$source){
+              Need ($raw.Length-ge1 -and $raw.Length-le16384) 'XML_EXTENT'
+              foreach($b in $raw){Need ($b-eq9 -or $b-eq10 -or $b-eq13 -or ($b-ge32 -and $b-le126)) 'XML_ASCII'}
+              $text=[Text.Encoding]::ASCII.GetString($raw)
+              # Exact clang-format 23.1.5 emitter shape, no generic XML resolver or untrusted entity parsing.
+              $m=[regex]::Match($text,"\A<\?xml version='1\.0'\?>\r?\n<replacements xml:space='preserve' incomplete_format='false'>\r?\n<replacement offset='(0|[1-9][0-9]{0,5})' length='(0|[1-9][0-9]{0,2})'>((?:[ \t]|&#10;|&#13;){0,128})</replacement>\r?\n</replacements>\r?\n\z",
+                  [Text.RegularExpressions.RegexOptions]::CultureInvariant)
+              Need $m.Success 'XML_SHAPE'
+              $start=[int]$m.Groups[1].Value;$length=[int]$m.Groups[2].Value
+              Need ($start-eq$offset -and $length-le1 -and $start-ge0 -and $start-le($source.Length-$length)) 'XML_REGION'
+              Need ($source[$start]-eq32) 'XML_REGION'
+              $value=$m.Groups[3].Value.Replace('&#10;',[string][char]10).Replace('&#13;',[string][char]13)
+              $bytes=[Text.Encoding]::ASCII.GetBytes($value)
+              Need ($bytes.Length-le128 -and ($length-ne$bytes.Length -or $length-eq0 -or $bytes[0]-ne32) -and
+                    ($length-ne0 -or $bytes.Length-ne0)) 'XML_NO_CHANGE'
+              foreach($b in $bytes){Need ($b -in @(9,10,13,32)) 'XML_WHITESPACE'}
+              return @{Offset=$start;Length=$length;Bytes=$bytes}
+          }
+          function Test-ReplacementPure {
+              $source=[byte[]]@(65,66,67,32,68)
+              $prefix="<?xml version='1.0'?>"+[char]10+"<replacements xml:space='preserve' incomplete_format='false'>"+[char]10
+              $suffix=[string][char]10+'</replacements>'+[char]10
+              $one="<replacement offset='3' length='1'>&#10;    </replacement>"
+              $good=Decode-Replacement ([Text.Encoding]::ASCII.GetBytes($prefix+$one+$suffix)) 3 $source
+              Need ($good.Offset-eq3 -and $good.Length-eq1 -and
+                    (Eq ([Convert]::ToHexString($good.Bytes)) '0A20202020')) 'PURE_KAT'
+              $rows=@(
+                  @{Text=($prefix.Replace("incomplete_format='false'","incomplete_format='true'")+$one+$suffix);Reason='XML_SHAPE'},
+                  @{Text=($prefix+$one+[char]10+$one+$suffix);Reason='XML_SHAPE'},
+                  @{Text=($prefix+$one.Replace("offset='3'","offset='2'")+$suffix);Reason='XML_REGION'},
+                  @{Text=($prefix+$one.Replace("length='1'","length='2'")+$suffix);Reason='XML_REGION'},
+                  @{Text=($prefix+$one.Replace('&#10;    ','&lt;')+$suffix);Reason='XML_SHAPE'},
+                  @{Text=($prefix+$one.Replace('&#10;    ',' ')+$suffix);Reason='XML_NO_CHANGE'}
+              )
+              foreach($row in $rows){
+                  $reason=''
+                  try{$null=Decode-Replacement ([Text.Encoding]::ASCII.GetBytes($row.Text)) 3 $source}
+                  catch{$reason=$_.Exception.Message}
+                  Need (Eq $reason $row.Reason) 'PURE_KAT'
+              }
+          }
+          try{
+              $parent=$env:FLITZ_FORMAT_DIAG_PARENT
+              Need ((Eq $env:GITHUB_ACTIONS 'true') -and (Eq $env:RUNNER_ENVIRONMENT 'github-hosted') -and
+                    (Eq $env:GITHUB_REPOSITORY 'strmt7/FlitzZip') -and (Eq $env:GITHUB_EVENT_NAME 'push') -and
+                    (Eq $env:GITHUB_REF 'refs/heads/main') -and (Eq $env:GITHUB_RUN_ATTEMPT '1') -and
+                    (Eq $env:GITHUB_ACTOR 'strmt7') -and (Eq $env:GITHUB_TRIGGERING_ACTOR 'strmt7') -and
+                    (Eq $env:GITHUB_WORKFLOW_REF 'strmt7/FlitzZip/.github/workflows/lint.yml@refs/heads/main') -and
+                    (Eq $env:GITHUB_WORKFLOW_SHA $env:GITHUB_SHA) -and $env:GITHUB_SHA-cmatch'\A[0-9a-f]{40}\z' -and
+                    $parent-cmatch'\A[0-9a-f]{40}\z' -and !(Eq $parent ('0'*40)) -and !(Eq $env:GITHUB_SHA ('0'*40)) -and
+                    (Eq $env:FLITZ_FORMAT_DIAG_BEFORE $parent) -and (Eq $env:FLITZ_FORMAT_DIAG_AFTER $env:GITHUB_SHA) -and
+                    !(Eq $parent $env:GITHUB_SHA) -and [string]::IsNullOrEmpty($env:GH_TOKEN) -and
+                    [string]::IsNullOrEmpty($env:GITHUB_TOKEN)) 'ENTRY'
+              $root='D:\a\FlitzZip\FlitzZip';$python='C:\hostedtoolcache\windows\Python\3.14.8\x64'
+              Need ((Eq $env:RUNNER_OS 'Windows') -and (Eq $env:RUNNER_ARCH 'X64') -and
+                    [String]::Equals($env:GITHUB_WORKSPACE,$root,[StringComparison]::OrdinalIgnoreCase) -and
+                    [String]::Equals($env:pythonLocation,$python,[StringComparison]::OrdinalIgnoreCase) -and
+                    [String]::Equals($env:RUNNER_TEMP,'D:\a\_temp',[StringComparison]::OrdinalIgnoreCase) -and
+                    [Environment]::Is64BitProcess -and [BitConverter]::IsLittleEndian) 'HOST'
+              $script:phase='PURE';Test-ReplacementPure
+              $script:phase='PROVENANCE'
+              Need (!(Test-Path -LiteralPath ($root+'\.venv-lint')) -and
+                    !(Test-Path -LiteralPath ($root+'\tests\.clang-format')) -and
+                    !(Test-Path -LiteralPath ($root+'\tests\cpp\.clang-format')) -and
+                    !(Test-Path -LiteralPath ($root+'\tests\_clang-format')) -and
+                    !(Test-Path -LiteralPath ($root+'\tests\cpp\_clang-format')) -and
+                    !(Test-Path -LiteralPath ($root+'\_clang-format')) -and
+                    !(Test-Path -LiteralPath ($root+'\.clang-format-ignore')) -and
+                    !(Test-Path -LiteralPath ($root+'\tests\.clang-format-ignore')) -and
+                    !(Test-Path -LiteralPath ($root+'\tests\cpp\.clang-format-ignore'))) 'TOOL_OVERRIDE'
+              $tool=$python+'\Scripts\clang-format.exe'
+              $resolved=Get-Command clang-format
+              Need ($resolved -is [Management.Automation.ApplicationInfo] -and [String]::Equals($resolved.Source,$tool,[StringComparison]::OrdinalIgnoreCase)) 'TOOL_PATH'
+              $script:phase='SOURCE'
+              $test=Hold-Source ($root+'\tests\cpp\test_zip_verification.cpp') 53093 @(
+                  '2f28665d3da0a334370d91713b89f27d642e0354a481a79aef3ab3978f5aff23',
+                  '85be8bcceb78396f9db8ded81bb29545aef2be9cf39c5bad353c6b329ce9c4ef')
+              $null=Hold-Source ($root+'\.clang-format') 308 @('0da498037e2eaea2a293671e35f269a125ed1f741ae80ed85ad2309a6e970d91','2b2d008edc83378df1b8940eff648c688837b2d556f8d163f3b2d72c0e34e3ef')
+              $null=Hold-Source ($root+'\.github\requirements\requirements-lint-windows.txt') 34193 @('ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959','2183ed8067873ac8d95c306e2b360f54934264f5c3b5257a49f2ffd9870fa7bd')
+              $null=Hold-Source ($root+'\tools\lint.ps1') 25399 @('52a177e0298d87dec8de5551590d5b87c45b0a1500d5e2110ce35a4d20fa275a','9ed562ba3855107e22849e60bf7a255dce5ef78d9d1e08da3f49dd8037b27437')
+              $launcher=Hold-Source $tool 2097152 @()
+              Repeat-Source
+              $script:phase='VERSION'
+              $version=(Invoke-Direct $tool @('--version') 1024 4096 $root $python).Body
+              foreach($b in $version){Need ($b-eq10 -or $b-eq13 -or ($b-ge32 -and $b-le126)) 'TOOL_VERSION'}
+              $v=[Text.Encoding]::ASCII.GetString($version)
+              Need ([regex]::IsMatch($v,"\Aclang-format version 23\.1\.5(?: [\x20-\x7e]{1,180})?\r?\n\z",
+                  [Text.RegularExpressions.RegexOptions]::CultureInvariant)) 'TOOL_VERSION'
+              Repeat-Source
+              $script:phase='XML'
+              $xml=(Invoke-Direct $tool @('--output-replacements-xml','tests/cpp/test_zip_verification.cpp') 16384 4096 $root $python).Body
+              $lf=Eq $test.Sha '2f28665d3da0a334370d91713b89f27d642e0354a481a79aef3ab3978f5aff23'
+              Need (($lf -and $test.Body.Length-eq52141) -or (!$lf -and $test.Body.Length-eq53093)) 'SOURCE_PIN'
+              $offset=if($lf){50798}else{51727}
+              $patch=Decode-Replacement $xml $offset $test.Body
+              $out=[byte[]]::new($test.Body.Length-$patch.Length+$patch.Bytes.Length)
+              [Array]::Copy($test.Body,0,$out,0,$patch.Offset)
+              [Array]::Copy($patch.Bytes,0,$out,$patch.Offset,$patch.Bytes.Length)
+              [Array]::Copy($test.Body,$patch.Offset+$patch.Length,$out,$patch.Offset+$patch.Bytes.Length,
+                  $test.Body.Length-$patch.Offset-$patch.Length)
+              $word=if($lf){'LF'}else{'CRLF'}
+              $text=[Text.UTF8Encoding]::new($false,$true).GetString($out)
+              if($lf){Need ($text.IndexOf([char]13)-lt0) 'XML_EOL'}
+              else{Need (![regex]::IsMatch($text,'(?<!\r)\n|\r(?!\n)')) 'XML_EOL'}
+              $script:phase='REPEAT';Repeat-Source;Close-Source
+              Need ($script:closed-eq5 -and $script:direct-eq2 -and $script:eof-eq4 -and $null-eq$script:proc) 'OWNER_STATE'
+              Write-Output ('ZIP_CLANG_FORMAT_MEASURED_REPLACEMENT_R0 PASS version=23.1.5 launcher_bytes='+$launcher.Body.Length+
+                  ' launcher_sha256='+$launcher.Sha+' source='+$word+' offset='+$patch.Offset+' length='+$patch.Length+
+                  ' replacement_hex='+[Convert]::ToHexString($patch.Bytes).ToLowerInvariant()+' selected_bytes='+$out.Length+
+                  ' selected_sha256='+(Sha $out)+' selected_git1='+(GitPin $out $false)+' selected_git256='+(GitPin $out $true)+
+                  ' source_closed=5 process_direct=2 eof=4 existing_install=REUSED diagnostic_install=NO source_write=NO raw=NO')
+              exit 0
+          }catch{
+              $known=@('ENTRY','HOST','TOOL_OVERRIDE','TOOL_PATH','PATH','SOURCE_EXTENT','SOURCE_EOF','SOURCE_OPEN','SOURCE_PIN',
+                  'SOURCE_REPEAT','SOURCE_STATE','PROCESS_STATE','PROCESS_START','PROCESS_DEADLINE','CAPTURE_SHAPE','CAPTURE_CAP',
+                  'PROCESS_TERMINAL','XML_EXTENT','XML_ASCII','XML_SHAPE','XML_REGION','XML_NO_CHANGE','XML_WHITESPACE','XML_EOL',
+                  'TOOL_VERSION','OWNER_STATE','PURE_KAT')
+              $reason='MANAGED_UNKNOWN'
+              foreach($r in $known){if(Eq $_.Exception.Message $r){$reason=$r;break}}
+              $retained=$script:held.Count-$script:closed
+              $processRetained=if($null-ne$script:proc){1}else{0}
+              Write-Output ('ZIP_CLANG_FORMAT_MEASURED_REPLACEMENT_R0 HOLD phase='+$script:phase+' reason='+$reason+
+                  ' source_closed='+$script:closed+' source_retained='+$retained+' process_retained='+$processRetained+
+                  ' process_direct='+$script:direct+' eof='+$script:eof+' source_write=NO raw=NO')
+              exit 78
           }
