@@ -17,6 +17,7 @@ INPUT_FILES = (
     "include/flitz/commerce/store_entitlement_gate.hpp",
     "include/flitz/commerce/store_feature_policy.hpp",
     "include/flitz/commerce/store_provider_owner_model.hpp",
+    "include/flitz/commerce/store_entitlement_adapter_r0.hpp",
     "LICENSE",
     "LICENSES/AGPL-3.0-historical-root.txt",
     "tools/build.ps1",

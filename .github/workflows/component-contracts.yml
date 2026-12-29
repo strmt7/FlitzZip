@@ -45,10 +45,14 @@ on:
       - tests/store_entitlement_gate_tests.cpp
       - tests/store_feature_policy_tests.cpp
       - tests/store_provider_owner_model_tests.cpp
+      - tests/store_entitlement_adapter_r0_tests.cpp
+      - '[tT][eE][sS][tT][sS]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0_[tT][eE][sS][tT][sS].[cC][pP][pP]'
       - tests/commerce/CMakeLists.txt
       - include/flitz/commerce/store_entitlement_gate.hpp
       - include/flitz/commerce/store_feature_policy.hpp
       - include/flitz/commerce/store_provider_owner_model.hpp
+      - include/flitz/commerce/store_entitlement_adapter_r0.hpp
+      - '[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[cC][oO][mM][mM][eE][rR][cC][eE]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0.[hH][pP][pP]'
       - tests/portable/**
       - tests/installer/**
       - tests/cmake/test_zstd*.cmake

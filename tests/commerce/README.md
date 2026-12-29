@@ -32,3 +32,16 @@ address/undefined-behavior sanitizer runs qualify the observed source controls;
 the standalone three-target configured build and CTest receipt are separate
 qualification steps. No thread-race exhaustiveness, leak, native provider,
 Store licence, offline retail policy or purchase is established.
+
+## Original injectable entitlement transport relation
+
+The fourth test-only target, `flitz_store_entitlement_adapter_r0`, preserves
+the existing gate, feature policy and provider-owner model controls. It
+adds closed logical Store query and user-consent/window relations through
+an invented transport, not a second production licensing implementation.
+Direct strict and address/undefined-behavior sanitizer evidence covers
+the eight baseline groups and separate real C++ thread supplement. The
+configured fourth-target build and CTest receipt remain separate claims.
+No payment, StoreContext, real SKU, native provider or release is admitted.
+A future native adapter must independently validate actual package, user,
+catalogue, UI thread and owner/callback retirement.

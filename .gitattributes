@@ -194,3 +194,9 @@ docs/STORE_WACK_READINESS.md text eol=lf
 /tools/ci/flitz_zip_high_workflow_receipt.py text eol=lf
 /tools/ci/test_flitz_zip_high_workflow_locators.py text eol=lf
 /tools/ci/test_flitz_zip_high_workflow_receipt.py text eol=lf
+
+# Original bounded Store adapter and clean shipping source relations (LF).
+/include/flitz/commerce/store_entitlement_adapter_r0.hpp text eol=lf
+/tests/store_entitlement_adapter_r0_tests.cpp text eol=lf
+/tools/ci/flitz_clean_shipping_closure.py text eol=lf
+/tools/ci/test_flitz_clean_shipping_closure.py text eol=lf

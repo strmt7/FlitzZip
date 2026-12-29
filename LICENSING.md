@@ -2259,3 +2259,38 @@ entries and nonempty restore behavior remain unchanged by this amendment.
 The bounded invented portable contrast is not a Windows native, whole-format,
 CVE, scanner-alert, production, package, Store, title or fee-free deployment
 qualification.
+
+### Original portable Store entitlement adapter and clean source shipping relations
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the separately introduced
+`include/flitz/commerce/store_entitlement_adapter_r0.hpp`,
+`tests/store_entitlement_adapter_r0_tests.cpp`,
+`tools/ci/flitz_clean_shipping_closure.py` and
+`tools/ci/test_flitz_clean_shipping_closure.py`, together with the original
+source-observation and test-only enrollment additions in
+`tools/ci/flitz_store_preflight_hosted.py`,
+`tools/ci/test_flitz_store_preflight_hosted.py`,
+`.github/workflows/flitz-store-preflight.yml`,
+`tests/commerce/CMakeLists.txt` and `tests/commerce/README.md`, is designated
+under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the
+extent that the project owner holds the applicable rights. The earlier
+entitlement, feature-policy, provider-owner, source-provenance, source
+preflight, legacy source, notices and independent grants remain
+unaffected. The original source relation observes first-party public
+development roles; it does not license historical AGPL or third-party
+components for a different use or establish exclusive title. The portable
+adapter uses invented transport and consent controls, not actual Store
+licensing, purchasing or a native provider. No supplier body, compiler
+runtime, SDK, driver, product installation, package, signing, Store
+submission, commercial release or fee-free deployment is granted.
+
+### Clarification of independently applicable AGPL rights
+
+Nothing in any original-expression designation in this file limits any rights
+available under applicable AGPL terms in a covered modified or combined work.
+Where AGPL applies, the work as a whole, including these changes, remains
+available under those terms. No fee, separate agreement or other restriction
+is imposed by these designations on the exercise of rights under the AGPL.
+This clarification establishes no separate proprietary shipping entitlement
+and preserves independently applicable grants and third-party notices.

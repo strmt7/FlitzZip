@@ -133,6 +133,7 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'tools/fixtures/hip_coverage_probe.hip.cpp', 'tools/new_native_tool.hpp',
     'include/flitz/commerce/store_entitlement_gate.hpp', 'include/flitz/commerce/store_feature_policy.hpp',
     'include/flitz/commerce/store_provider_owner_model.hpp',
+    'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp',
     'clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.cpp',
     'clean_product/flzip_raw_contract.cpp', 'clean_product/flzip_raw_v3_fixture_restore.hpp',
     'clean_product/flzip_raw_cross_contract.cpp', 'clean_product/flzip_raw_multi.hpp',
@@ -169,8 +170,14 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'research/clean_archive_transactions/flzip_fill_transactions.hpp',
     'research/clean_archive_transactions/flzip_fill_transactions.cpp',
     'research/clean_archive_transactions/flzip_fill_transactions_contract.cpp') + $sharedCpp
+$ignoredLintChar = [string][char]0x00ad
+$adapterLintAliases = @(
+    'include/flitz/commerce/store_entitlement_adapter_r0.hpp'.Replace('entitlement_', ('entitlement_' + $ignoredLintChar)),
+    'tests/store_entitlement_adapter_r0_tests.cpp'.Replace('entitlement_', ('entitlement_' + $ignoredLintChar)))
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
+    'Include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/Store_entitlement_adapter_r0_tests.cpp',
+    'include/flitz/commerce/store_entitlement_adapter_r0_extra.hpp',
     'Clean_Product/flzip_raw_core.cpp', 'Clean_Product/flzip_raw_cross_contract.cpp',
     'clean_product/Flzip_raw_v3_fixture_restore.hpp', 'clean_product/Flzip_raw_multi.hpp',
     'Clean_Product/flzip_raw_multi_contract.cpp', 'clean_product/Flzip_raw_extract.hpp',
@@ -204,9 +211,20 @@ $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party
     'research/common_cpu_block/owned_paid_record_lane_v1.cpp.bak',
     'research/common_cpu_block/owned_paid_record_lane_v1_backup.cpp',
     'research/common_cpu_block/Test_owned_paid_record_lane_v1.cpp',
-    'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp.bak')))
+    'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp.bak') + $adapterLintAliases))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
+}
+foreach ($adapterLintRole in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
+    if (@($cppSelected | Where-Object { [StringComparer]::Ordinal.Equals($_, $adapterLintRole) }).Count -ne 1) {
+        throw 'The new adapter lint roles require exact Git path spelling.'
+    }
+}
+foreach ($foreignAdapterLint in (@('Include/flitz/commerce/store_entitlement_adapter_r0.hpp',
+        'tests/Store_entitlement_adapter_r0_tests.cpp') + $adapterLintAliases)) {
+    if (@($cppSelected | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreignAdapterLint) }).Count) {
+        throw 'The new adapter lint roles may not include a foreign alias.'
+    }
 }
 
 # Inspect the actual All-mode tracked roster; not a duplicate selector policy.
@@ -267,7 +285,7 @@ $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.
     'research/clean_archive_transactions/flzip_fill_transactions.cpp',
     'research/clean_archive_transactions/flzip_fill_transactions_contract.cpp')
 $allOwnedCpp = @(Select-FlitzZipCppLintFile -Path @(Get-TrackedLintFile -Pathspec $cppSpecs))
-foreach ($cleanPath in ($cleanCpp + $sharedCpp)) {
+foreach ($cleanPath in ($cleanCpp + $sharedCpp + @('include/flitz/commerce/store_entitlement_adapter_r0.hpp'))) {
     if ($cleanPath -cnotin $cppSpecs -or $cleanPath -cnotin $allOwnedCpp) {
         throw "All-mode C++ lint omitted qualified clean source: $cleanPath"
     }

@@ -133,9 +133,9 @@ jobs:
           "tools/ci/flitz_store_audit_security.py":[26043,
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
-          "tools/ci/flitz_store_preflight_hosted.py":[52899,
-          "da980a03678b24b62b0ff95fdd798dfaddb5eac8b928b1bd7626d4b6f4403d70","aec8f510a6567e20cda17af0c9d6ab4cf8bca58b",
-          "f2ea47c0b68171109015e7823888089dcea90bea6e95ffaa885c96bc251804cc"],
+          "tools/ci/flitz_store_preflight_hosted.py":[88968,
+          "388ee89f183e6217fe2222b5f93beb40f66e75220647f15ae970e677d6686d70","d2a00321ba89bbb27438f1da7305dc5c148e7e36",
+          "e1551c79ff4468278841102e158b3f292454b7c96024923b29caed8fef08dded"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -163,9 +163,9 @@ jobs:
           "tools/ci/test_flitz_store_audit_security.py":[30658,
           "196f2bcb61007fb63f9a04c54adfc8e1dde917d68d267e63d8941c92f213d9b7","8ede2af85f4684ecff7c334ed63edb793ea0845d",
           "3ee5e6acb208aa7c3898e43b8dc7c7e894b1c2bd621b31825940e87a143dadf5"],
-          "tools/ci/test_flitz_store_preflight_hosted.py":[12795,
-          "e8a4ab9cb7aff5234c3e7b29cbd4b42ae6698d0e5455c8a4c6b9b206e1433bf5","3fcf0d6390bc913bd3b7579783d25acfa40d94df",
-          "90a59fe419829639516bb1a2799bdf9aa22d49e8a28b09977e568dc2c6edfc6d"],
+          "tools/ci/test_flitz_store_preflight_hosted.py":[25189,
+          "48169dbb7eb448fb6bb72a7df43a8bbf3a4a8cb559635abddf5caa6e75a32b72","ab1a89202a53a080e54b0b59bce39a7396012adf",
+          "de1e297a0d47a93e79477215999e62fd34c34f51b96304dd614c5ff20cd6abf4"],
           "tools/ci/test_flitz_store_preflight_native_route.py":[12737,
           "8b8627e8b405df406fe3b94e99f49ea9c6180203fa0d3005fea5b5e8848846e5","b00f2ab376e62289d79b4a138723dc5fd1183b45",
           "ad4e2bf873e87617db3c4c1953265b66aaed7c9bb6731991c7451d59b7f0e0fb"],
@@ -178,6 +178,27 @@ jobs:
           "tools/ci/test_flitz_store_ui_selector.py":[21228,
           "a315f6cb76dc3304a63fd1e67682aba52b5cf0eef0c554972c8a7fec93064f94","d53bf7ea022e2698e300b2e84884a8469960f3ac",
           "8195905a772b0264f1217a94d29bc08f88488fef89157078e34c460762a4b1ac"],
+          "include/flitz/commerce/store_entitlement_adapter_r0.hpp":[21960,
+          "0294ae763e7a9f5c8fa025e4b13af6e938b4cf3bdfa4daa57d64acc63b93c654","66f997335c22569e4c582be291007542df4e0569",
+          "ecc4d92a200f6db98c315bb2b48c1941df1801980369351475e8be08ff4fd881"],
+          "include/flitz/commerce/store_entitlement_gate.hpp":[9792,
+          "a277a302c9f098d17c30a29f9e0fe707131877703585a9814ee11ceb95547df4","a9e01f07d15b43a3aef03c6df6cc96993d22abef",
+          "d4de495cd811658f9c20fbd83f6d0b8fad81fb8b19a555b4ddd8ac1d4e20c682"],
+          "tests/commerce/CMakeLists.txt":[5184,
+          "a568fc49754165b5823806c73dead55bc35d1815f6014bce4ca83f5f7a1a00ce","65e268ca261f5bf79179ade7a4bb18b606fe89ae",
+          "7e759e1c9542b7effbc9e6c75d01c7d8f7455833080b9b4f9d9cbb18231893a4"],
+          "tests/commerce/README.md":[2569,
+          "3b17ac816bccc9fdd0f24b804416280a645a2df81fbd9d234977865d4ada3b2e","f94f17009e655afbef2a2d2d40a2ae97b841d17f",
+          "42245cd28c7b83783773260e533f2cd638659dddb3176e992f03cac8b30d0778"],
+          "tests/store_entitlement_adapter_r0_tests.cpp":[24792,
+          "b73f6ad0ad0165f209e9f2efddb6b1fb5ccd626a822a90442e43018d80951e24","c4eb59ebd91f7c7204f3a23cd8d97d11cff44b4c",
+          "457920810e56d11f00ff0d8b00977957bf371d07e35f53492e9cb97fd8474028"],
+          "tools/ci/flitz_clean_shipping_closure.py":[59451,
+          "e6ab4c47c8288281e59cfff5e9fc6b4fedbee81e7e8e9d4eb570b9bb80c78387","82408d998112118b6910ca60eded9c31729f8183",
+          "e195bf9d597aa257827234a251fe39513e79d5a07f0bf919d6e6391ca2427f18"],
+          "tools/ci/test_flitz_clean_shipping_closure.py":[108201,
+          "fbf1fc74d3da1d227b2c7d3c57a8f6b4fd0ed0df1b55b6ab7ad11305bf352ecd","1a4cda5fe566aed46407849162f5a1e9c397975b",
+          "9be184a9a6a8e80cd5c1423ef9ae31dd09cb0fc905ccbc5e973f80dd240469ff"],
           }
           ACTOR="tools/ci/flitz_store_preflight_hosted.py"
           NAME="flitz_store_preflight_hosted"
@@ -323,7 +344,7 @@ jobs:
                    and sys.platform=="linux" and os.uname().machine=="x86_64"
                    and sys.executable==str(PY) and pathlib.Path("/proc/self/exe").resolve(strict=True)==PY
                    and os.getuid()==os.geteuid()>0 and os.getgid()==os.getegid()>0 and sys.path==STOCK)
-              need(len(PINS)==26 and ACTOR in PINS and os.environ["ImageVersion"]=="20261129.29.1")
+              need(len(PINS)==33 and ACTOR in PINS and os.environ["ImageVersion"]=="20261129.29.1")
               hooks=stock_hooks();stock=stock_snapshot();cached=dict(sys.path_importer_cache);modules=dict(sys.modules)
               need(not zipimport._zip_directory_cache and all((p==STOCK[0] or p==STOCK[1] or p.startswith(STOCK[1]+"/"))
                    and (v is None or (type(v) is importlib.machinery.FileFinder and v.path==p)) for p,v in cached.items()))
@@ -394,10 +415,20 @@ jobs:
               result=actor.run(PINS,str(actor_path))
               phase="bootstrap-repeat"
               need(type(result) is dict and result["state"]=="SOURCE_PREFLIGHT_OBSERVED"
-                   and result["tests"]==105 and result["staticImports"]==21 and result["auditRegistration"]==1
+                   and result["tests"]==126 and result["staticImports"]==23 and result["auditRegistration"]==1
                    and result["actualCoverage"]=="UNASSESSED" and not sticky
                    and all(result[k] is False for k in ("scannerExecution","packageExecution","install","sign","submit",
                                                         "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
+              shipping_expected={"strmt7/FlitzZip":(24,462504),
+                                 "strmt7/FlitzFS":(14,343679),
+                                 "strmt7/FlitzRAM":(41,831561)}
+              need(result["repository"]==os.environ["GITHUB_REPOSITORY"]
+                   and result["shippingState"]=="SOURCE_RELATION_ONLY"
+                   and result["shippingRelease"]=="HOLD" and result["shippingTitle"]=="UNASSESSED"
+                   and type(result["shippingRoles"]) is int and type(result["shippingBytes"]) is int
+                   and (result["shippingRoles"],result["shippingBytes"])==shipping_expected[result["repository"]]
+                   and type(result["shippingProfileSHA256"]) is str
+                   and re.fullmatch(r"[0-9a-f]{64}",result["shippingProfileSHA256"]) is not None)
               stock_sha=hashlib.sha256(json.dumps(stock,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")).hexdigest()
               need(stock_hooks()==hooks and stock_snapshot()==stock and all(sys.modules[k] is v for k,v in modules.items())
                    and result["protectedStockFiles"]==len(stock) and result["protectedStockBytes"]==sum(v[0][6] for v in stock.values())
@@ -443,6 +474,6 @@ jobs:
           payload=json.dumps(result,ensure_ascii=True,sort_keys=True,separators=(",",":"))
           need(len(payload)<=4096 and payload.isascii())
           print(payload,flush=True)
-          print("FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=OBSERVED_SOURCE_ONLY tests=105 nativeCommands="+str(result["nativeCommands"])+
+          print("FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=OBSERVED_SOURCE_ONLY tests=126 shipping=SOURCE_RELATION_ONLY release=HOLD nativeCommands="+str(result["nativeCommands"])+
                 " graph=UNASSESSED scanner=NO package=NO upload=NO",flush=True)
           PY

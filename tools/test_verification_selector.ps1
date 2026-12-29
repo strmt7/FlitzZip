@@ -74,6 +74,14 @@ function Test-OwnedWorkflowPathFilter {
             if ($Path -cmatch '^([rR][eE][sS][eE][aA][rR][cC][hH])/') { return $true }
             continue
         }
+        # The two new adapter paths have exact ASCII case-family trigger-only globs.
+        if ($Workflow -ceq 'component-contracts' -and $glob -cin @(
+                "'[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[cC][oO][mM][mM][eE][rR][cC][eE]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0.[hH][pP][pP]'",
+                "'[tT][eE][sS][tT][sS]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0_[tT][eE][sS][tT][sS].[cC][pP][pP]'")) {
+            $shape = $glob.Substring(1, $glob.Length - 2).Replace('.', '\.')
+            if ($Path -cmatch ('^' + $shape + '$')) { return $true }
+            continue
+        }
         Assert-Selector ($glob -notmatch '[!\[\]?]') "fixture reader supports only owned positive literal/star globs: $Workflow"
         if ($Path -clike $glob) { return $true }
     }
@@ -104,11 +112,12 @@ function Test-Workflow {
     return @($Plan.postPushWorkflows | Where-Object { $_ -eq $Name }).Count -gt 0
 }
 
-# All three isolated commerce CTests are exact native/security/contract inputs.
+# All four isolated commerce CTests are exact native/security/contract inputs.
 foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
         'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
         'tests/store_entitlement_gate_tests.cpp', 'tests/store_feature_policy_tests.cpp',
-        'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
+        'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt',
+        'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
     $commercePlan = Get-FlitzZipVerificationPlan -ChangedPath @($commercePath)
     Assert-Selector (-not $commercePlan.scope.requiresClassificationReview -and
         $commercePlan.scope.touchesCpp -and $commercePlan.scope.touchesNativeBuildInputs -and
@@ -124,6 +133,72 @@ foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
     $commerceCommand = @($commercePlan.requiredLocalCommands | Where-Object id -CEQ 'unit-tests')
     Assert-Selector ($commerceCommand.Count -eq 1 -and 'tools/test.ps1' -in $commerceCommand[0].arguments) "Commerce CTest must retain broad native execution: $commercePath"
 }
+# New adapter roles are ordinal exact; prior commerce paths retain their existing policy.
+foreach ($adapterPair in @(
+        @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'Include/flitz/commerce/store_entitlement_adapter_r0.hpp'),
+        @('tests/store_entitlement_adapter_r0_tests.cpp', 'tests/Store_entitlement_adapter_r0_tests.cpp'))) {
+    $exactAdapter = $adapterPair[0]
+    $aliasAdapter = $adapterPair[1]
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'windows-ci' -Path $exactAdapter) `
+        "Exact adapter reaches Windows build: $exactAdapter"
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $aliasAdapter) `
+        "Case alias still triggers review: $aliasAdapter"
+    $aliasScope = Get-FlitzZipVerificationScope -ChangedPath @($aliasAdapter)
+    Assert-Selector ($aliasScope.pathCount -eq 1 -and $aliasScope.requiresClassificationReview -and
+        $aliasAdapter -cin $aliasScope.unknownPaths) "Adapter case alias alone stays HOLD: $aliasAdapter"
+    foreach ($firstAdapter in @($exactAdapter, $aliasAdapter)) {
+        $secondAdapter = if ($firstAdapter -ceq $exactAdapter) { $aliasAdapter } else { $exactAdapter }
+        $scopeAdapter = Get-FlitzZipVerificationScope -ChangedPath @($firstAdapter, $secondAdapter)
+        Assert-Selector ($scopeAdapter.pathCount -eq 2 -and $scopeAdapter.requiresClassificationReview -and
+            $aliasAdapter -cin $scopeAdapter.unknownPaths -and $exactAdapter -cnotin $scopeAdapter.unknownPaths) `
+            "Adapter exact and alias must both survive either input order: $firstAdapter"
+        $rejectedAdapter = $false
+        try { Get-FlitzZipVerificationPlan -ChangedPath @($firstAdapter, $secondAdapter) | Out-Null }
+        catch {
+            if ($_.Exception.Message -like '*Classify these changed paths*' -and
+                $_.Exception.Message.Contains($aliasAdapter)) { $rejectedAdapter = $true }
+            else { throw }
+        }
+        Assert-Selector $rejectedAdapter "Adapter case alias may not select a plan: $firstAdapter"
+        $rejectedAdapter = $false
+        try { Get-FlitzZipVerificationPlan -ChangedPath @($firstAdapter, $secondAdapter) -SuspectGlobalBug | Out-Null }
+        catch {
+            if ($_.Exception.Message -like '*Classify these changed paths*' -and
+                $_.Exception.Message.Contains($aliasAdapter)) { $rejectedAdapter = $true }
+            else { throw }
+        }
+        Assert-Selector $rejectedAdapter "Adapter case alias may not use global fallback: $firstAdapter"
+    }
+}
+$ignoredPathChar = [string][char]0x00ad
+foreach ($exactAdapter in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
+    $ignoredAdapter = $exactAdapter.Replace('entitlement_', ('entitlement_' + $ignoredPathChar))
+    Assert-Selector ($ignoredAdapter -ieq $exactAdapter -and
+        -not [StringComparer]::Ordinal.Equals($ignoredAdapter, $exactAdapter)) 'Invented linguistic alias is not ordinal.'
+    foreach ($inputAdapter in @(@($ignoredAdapter, $exactAdapter), @($exactAdapter, $ignoredAdapter))) {
+        $scopeAdapter = Get-FlitzZipVerificationScope -ChangedPath $inputAdapter
+        Assert-Selector ($scopeAdapter.pathCount -eq 2 -and $scopeAdapter.requiresClassificationReview -and
+            @($scopeAdapter.unknownPaths | Where-Object { [StringComparer]::Ordinal.Equals($_, $ignoredAdapter) }).Count -eq 1) `
+            'New adapter linguistic alias survives mixed classification and remains unknown.'
+        $rejectedAdapter = $false
+        try { Get-FlitzZipVerificationPlan -ChangedPath $inputAdapter -SuspectGlobalBug | Out-Null }
+        catch {
+            if ($_.Exception.Message -like '*Classify these changed paths*' -and
+                $_.Exception.Message.Contains($ignoredAdapter)) { $rejectedAdapter = $true }
+            else { throw }
+        }
+        Assert-Selector $rejectedAdapter 'Adapter linguistic alias may not select a global plan.'
+    }
+    $aloneAdapter = Get-FlitzZipVerificationScope -ChangedPath @($ignoredAdapter)
+    Assert-Selector ($aloneAdapter.pathCount -eq 1 -and $aloneAdapter.requiresClassificationReview) `
+        'Adapter linguistic alias alone remains unknown.'
+}
+$nearAdapter = 'include/flitz/commerce/store_entitlement_adapter_r0_extra.hpp'
+$nearAdapterScope = Get-FlitzZipVerificationScope -ChangedPath @($nearAdapter)
+Assert-Selector ($nearAdapterScope.requiresClassificationReview -and
+    $nearAdapter -cin $nearAdapterScope.unknownPaths) 'Near adapter header must not become a commerce role.'
+Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $nearAdapter)) `
+    'The adapter trigger must not admit a near header.'
 # The exact independent clean seed is its own mandatory source contract.
 foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_raw_core.hpp',
         'clean_product/flzip_raw_core.cpp', 'clean_product/flzip_raw_contract.cpp',

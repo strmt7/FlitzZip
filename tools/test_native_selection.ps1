@@ -240,17 +240,32 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/wim
         'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared WIM multi-image fixture cannot disappear in a mapped component batch'
 Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/wim_streamed_ordinary_attributes_fixture.hpp',
         'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared WIM ordinary-attribute fixture cannot disappear in a mapped component batch'
-# All three common commerce controls are separate correctness CTests.
+# All four common commerce controls are separate correctness CTests.
 foreach ($source in @('include/flitz/commerce/store_entitlement_gate.hpp',
         'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
         'tests/store_entitlement_gate_tests.cpp', 'tests/store_feature_policy_tests.cpp',
-        'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
+        'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt',
+        'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Shared commerce CTest retains full native coverage: $source"
 }
 foreach ($header in @('include/flitz/commerce/store_entitlement_gate.hpp',
-        'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp')) {
+        'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
+        'include/flitz/commerce/store_entitlement_adapter_r0.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($header,
             'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared commerce header cannot disappear in a mapped component batch'
+}
+$ignoredNativeChar = [string][char]0x00ad
+$nativeAdapterAliases = @('Include/flitz/commerce/store_entitlement_adapter_r0.hpp',
+    'tests/Store_entitlement_adapter_r0_tests.cpp',
+    'include/flitz/commerce/store_entitlement_adapter_r0.hpp'.Replace('entitlement_', ('entitlement_' + $ignoredNativeChar)),
+    'tests/store_entitlement_adapter_r0_tests.cpp'.Replace('entitlement_', ('entitlement_' + $ignoredNativeChar)))
+foreach ($aliasAdapter in $nativeAdapterAliases) {
+    Assert-NativeSelectionRejected {
+        Get-FlitzZipNativeTestSelection -Paths @($aliasAdapter, 'tests/cpp/test_rans_block.cpp')
+    } 'exact ordinal source path'
+    Assert-NativeSelectionRejected {
+        Get-FlitzZipNativeTestSelection -Paths @($aliasAdapter) -Full
+    } 'exact ordinal source path'
 }
 foreach ($source in @('src/gpu/hip_rans.cpp', 'src/gpu/hip_rans.hpp',
         'src/gpu/hip_rans.hip.cpp', 'src/gpu/rans_decode_plan.hpp')) {
@@ -514,6 +529,83 @@ foreach ($invalid in @(
         Assert-FlitzZipStoreProviderOwnerReceipt -Admission $invalid -Root $root -Command ([IO.Path]::GetFullPath($providerPath))
     } 'Store provider owner CTest'
 }
+$adapterPath = Join-Path $root 'build/Release/flitz_store_entitlement_adapter_r0_tests.exe'
+$adapterFixture = [pscustomobject]@{ tests = @(
+    [pscustomobject]@{ name = 'flitz_store_entitlement_adapter_r0'; command = @($adapterPath)
+        properties = @([pscustomobject]@{ name = 'LABELS'; value = @('correctness') }) }) }
+Assert-NativeSelection ((Get-FlitzZipStoreEntitlementAdapterCTestCommand -Inventory $adapterFixture) -ceq
+    [IO.Path]::GetFullPath($adapterPath)) 'Store entitlement adapter exact standalone CTest command'
+foreach ($invalid in @(
+        [pscustomobject]@{ tests = @() },
+        [pscustomobject]@{ tests = @($storeFixture.tests[0]) },
+        [pscustomobject]@{ tests = @($adapterFixture.tests[0], $adapterFixture.tests[0]) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'Flitz_store_entitlement_adapter_r0'
+                command = @($adapterPath); properties = $adapterFixture.tests[0].properties }) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_entitlement_adapter_r0'
+                command = @($adapterPath, '--skip'); properties = $adapterFixture.tests[0].properties }) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_entitlement_adapter_r0'
+                command = @('relative.exe'); properties = $adapterFixture.tests[0].properties }) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_entitlement_adapter_r0'
+                command = @($adapterPath); properties = @([pscustomobject]@{ name = 'LABELS'; value = @('measurement') }) }) })) {
+    Assert-NativeSelectionRejected { Get-FlitzZipStoreEntitlementAdapterCTestCommand -Inventory $invalid } 'Store entitlement adapter CTest'
+}
+$ignoredSuiteChar = [string][char]0x00ad
+$foreignAdapterName = 'flitz_store_entitlement_' + $ignoredSuiteChar + 'adapter_r0'
+$foreignLabelName = 'LA' + $ignoredSuiteChar + 'BELS'
+$foreignLabelValue = 'correct' + $ignoredSuiteChar + 'ness'
+$foreignAdapterSuite = [pscustomobject]@{ name = $foreignAdapterName; command = @($adapterPath)
+    properties = $adapterFixture.tests[0].properties }
+$foreignCaseAdapterSuite = [pscustomobject]@{ name = 'Flitz_store_entitlement_adapter_r0'; command = @($adapterPath)
+    properties = $adapterFixture.tests[0].properties }
+foreach ($foreignSuite in @($foreignAdapterSuite, $foreignCaseAdapterSuite)) {
+    foreach ($candidateSuites in @(@($foreignSuite), @($foreignSuite, $adapterFixture.tests[0]),
+            @($adapterFixture.tests[0], $foreignSuite))) {
+        Assert-NativeSelectionRejected {
+            Get-FlitzZipStoreEntitlementAdapterCTestCommand -Inventory ([pscustomobject]@{ tests = $candidateSuites })
+        } 'Store entitlement adapter CTest'
+    }
+}
+foreach ($foreignLabel in @(
+        @([pscustomobject]@{ name = $foreignLabelName; value = @('correctness') }),
+        @([pscustomobject]@{ name = 'LABELS'; value = @($foreignLabelValue) }),
+        @([pscustomobject]@{ name = 'LABELS'; value = @(1) }),
+        @([pscustomobject]@{ name = 'LABELS'; value = @('correctness') },
+            [pscustomobject]@{ name = $foreignLabelName; value = @('correctness') }))) {
+    $foreignLabelSuite = [pscustomobject]@{ name = 'flitz_store_entitlement_adapter_r0'; command = @($adapterPath)
+        properties = $foreignLabel }
+    Assert-NativeSelectionRejected {
+        Get-FlitzZipStoreEntitlementAdapterCTestCommand -Inventory ([pscustomobject]@{ tests = @($foreignLabelSuite) })
+    } 'Store entitlement adapter CTest'
+}
+$adapterRelative = 'build/Release/flitz_store_entitlement_adapter_r0_tests.exe'
+$adapterTarget = [pscustomobject]@{ target = 'flitz_store_entitlement_adapter_r0_tests'; path = $adapterRelative }
+Assert-FlitzZipStoreEntitlementAdapterReceipt -Admission ([pscustomobject]@{ executables = @($storeTarget, $adapterTarget) }) `
+    -Root $root -Command ([IO.Path]::GetFullPath($adapterPath))
+foreach ($invalid in @(
+        [pscustomobject]@{ executables = @() },
+        [pscustomobject]@{ executables = @($storeTarget) },
+        [pscustomobject]@{ executables = @($adapterTarget, $adapterTarget) },
+        [pscustomobject]@{ executables = @([pscustomobject]@{ target = 'Flitz_store_entitlement_adapter_r0_tests'
+                path = $adapterRelative }) },
+        [pscustomobject]@{ executables = @([pscustomobject]@{ target = 'flitz_store_entitlement_adapter_r0_tests'
+                path = $storeRelative }) })) {
+    Assert-NativeSelectionRejected {
+        Assert-FlitzZipStoreEntitlementAdapterReceipt -Admission $invalid -Root $root -Command ([IO.Path]::GetFullPath($adapterPath))
+    } 'Store entitlement adapter CTest'
+}
+$foreignAdapterTarget = [pscustomobject]@{ target = ('flitz_store_entitlement_' + $ignoredSuiteChar + 'adapter_r0_tests')
+    path = $adapterRelative }
+$foreignCaseAdapterTarget = [pscustomobject]@{ target = 'Flitz_store_entitlement_adapter_r0_tests'
+    path = $adapterRelative }
+foreach ($foreignTarget in @($foreignAdapterTarget, $foreignCaseAdapterTarget)) {
+    foreach ($candidateTargets in @(@($foreignTarget), @($foreignTarget, $adapterTarget),
+            @($adapterTarget, $foreignTarget))) {
+        Assert-NativeSelectionRejected {
+            Assert-FlitzZipStoreEntitlementAdapterReceipt -Admission ([pscustomobject]@{ executables = $candidateTargets }) `
+                -Root $root -Command ([IO.Path]::GetFullPath($adapterPath))
+        } 'Store entitlement adapter CTest'
+    }
+}
 Assert-NativeSelectionRejected {
     Get-FlitzZipStoreControlCTestCommand -Inventory $providerFixture -FeaturePolicy -ProviderOwner
 } 'one exact role'
@@ -521,6 +613,17 @@ Assert-NativeSelectionRejected {
     Assert-FlitzZipStoreControlReceipt -Admission ([pscustomobject]@{ executables = @($providerTarget) }) `
         -Root $root -Command ([IO.Path]::GetFullPath($providerPath)) -FeaturePolicy -ProviderOwner
 } 'one exact role'
+foreach ($oldSwitch in @('FeaturePolicy', 'ProviderOwner')) {
+    $flags = @{ EntitlementAdapter = $true }
+    $flags[$oldSwitch] = $true
+    Assert-NativeSelectionRejected {
+        Get-FlitzZipStoreControlCTestCommand -Inventory $adapterFixture @flags
+    } 'one exact role'
+    Assert-NativeSelectionRejected {
+        Assert-FlitzZipStoreControlReceipt -Admission ([pscustomobject]@{ executables = @($adapterTarget) }) `
+            -Root $root -Command ([IO.Path]::GetFullPath($adapterPath)) @flags
+    } 'one exact role'
+}
 # Missing or aliased commerce commands refuse before the receipt-admission backend.
 Assert-NativeSelectionRejected {
     Assert-FlitzZipCTestExecutableAdmission -Inventory $storeFixture -Root $root -RequireStoreEntitlement
@@ -546,6 +649,28 @@ foreach ($aliasedCommerce in @(
         Assert-FlitzZipCTestExecutableAdmission -Inventory $aliasedCommerce -Root $root -RequireStoreEntitlement
     } 'Store commerce CTests require distinct'
 }
+
+$missingAdapter = [pscustomobject]@{ tests = @($storeFixture.tests[0], $featureFixture.tests[0], $providerFixture.tests[0]) }
+Assert-NativeSelectionRejected {
+    Assert-FlitzZipCTestExecutableAdmission -Inventory $missingAdapter -Root $root -RequireStoreEntitlement
+} 'Store entitlement adapter CTest'
+foreach ($aliasAdapterCommand in @($storePath, $featurePath, $providerPath, $providerPath.ToUpperInvariant())) {
+    $aliasedAdapterTest = [pscustomobject]@{ name = 'flitz_store_entitlement_adapter_r0'; command = @($aliasAdapterCommand)
+        properties = $adapterFixture.tests[0].properties }
+    $aliasedAdapterInventory = [pscustomobject]@{ tests = @($storeFixture.tests[0], $featureFixture.tests[0],
+            $providerFixture.tests[0], $aliasedAdapterTest) }
+    Assert-NativeSelectionRejected {
+        Assert-FlitzZipCTestExecutableAdmission -Inventory $aliasedAdapterInventory -Root $root -RequireStoreEntitlement
+    } 'Store commerce CTests require distinct'
+}
+$outsideAdapter = [pscustomobject]@{ name = 'flitz_store_entitlement_adapter_r0'
+    command = @((Join-Path $root 'outside/flitz_store_entitlement_adapter_r0_tests.exe'))
+    properties = $adapterFixture.tests[0].properties }
+$outsideAdapterInventory = [pscustomobject]@{ tests = @($storeFixture.tests[0], $featureFixture.tests[0],
+        $providerFixture.tests[0], $outsideAdapter) }
+Assert-NativeSelectionRejected {
+    Assert-FlitzZipCTestExecutableAdmission -Inventory $outsideAdapterInventory -Root $root -RequireStoreEntitlement
+} 'Store entitlement adapter CTest executable is outside'
 
 foreach ($invalid in @(
         $ctestFixture.Replace('"major":1', '"major":2'),

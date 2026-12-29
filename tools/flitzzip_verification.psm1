@@ -1,7 +1,8 @@
 $Script:FlitzZipVerificationRepoRoot = Split-Path -Parent $PSScriptRoot
 $Script:FlitzZipReviewEvidencePattern = '^docs/(?:(?:history/security/)?security-(?:nltk-ssrf-fixture|crawl4ai-public-(?:proxy|test))-review-[0-9-]+|security-reviews/[^/]+)\.md$'
 $Script:FlitzZipAgentToolPattern = '^tools/(?:(?:agent_context|test_agent_context|atomic_file|test_atomic_file|cocoindex_agent_search|test_cocoindex_agent_search)\.py|requirements/(?:requirements-)?cocoindex-code\.(?:in|txt))$'
-$Script:FlitzZipCommerceControlPattern = '^(include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)\.hpp|tests/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)_tests\.cpp|tests/commerce/CMakeLists\.txt)$'
+$Script:FlitzZipCommerceControlPattern = '^(include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)\.hpp|tests/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)_tests\.cpp|tests/commerce/CMakeLists\.txt|(?-i:include/flitz/commerce/store_entitlement_adapter_r0\.hpp|tests/store_entitlement_adapter_r0_tests\.cpp))$'
+$Script:FlitzZipCommerceAdapterPaths = @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')
 $Script:FlitzZipCleanRawSeedPattern = '^(?-i:(?:clean_product/(?:CMakeLists\.txt|flzip_raw_core\.(?:hpp|cpp)|flzip_raw_contract\.cpp|flzip_raw_v3_fixture_restore\.hpp|flzip_raw_cross_contract\.cpp|flzip_raw_multi\.(?:hpp|cpp)|flzip_raw_multi_contract\.cpp|flzip_raw_extract\.(?:hpp|cpp)|flzip_raw_extract_controller\.hpp|flzip_raw_extract_contract\.cpp|flzip_raw_extract_native_tree\.hpp|flzip_raw_extract_native_tree_contract\.cpp|flzip_raw_extract_win32_directory_records\.hpp|flzip_raw_extract_win32_directory_records_contract\.cpp|flzip_raw_extract_win32_transport\.hpp|flzip_raw_extract_win32_hosted_parent\.hpp|flzip_raw_extract_win32_hosted_fixture\.cpp|README\.md)|clean_product_create/(?:CMakeLists\.txt|README\.md|flzip_raw_create\.(?:hpp|cpp)|flzip_raw_create_controller\.hpp|flzip_raw_create_contract\.cpp|flzip_raw_create_native_shape(?:\.hpp|_contract\.cpp)|flzip_raw_create_win32_(?:records(?:\.hpp|_contract\.cpp)|owner_policy(?:\.hpp|_contract\.cpp)|transport(?:\.hpp|_compile_contract\.cpp)))|research/clean_archive_compression/(?:CMakeLists\.txt|README\.md|flzip_compression_plan\.(?:hpp|cpp)|flzip_compression_plan_contract\.cpp)|research/clean_raw_fill/(?:CMakeLists\.txt|README\.md|flzip_raw_fill\.(?:hpp|cpp)|flzip_raw_fill_contract\.cpp)|research/clean_archive_transactions/(?:CMakeLists\.txt|README\.md|flzip_decoded_roster\.(?:hpp|cpp)|flzip_decoded_roster_contract\.cpp|flzip_fill_transactions\.(?:hpp|cpp)|flzip_fill_transactions_contract\.cpp)))$'
 $Script:FlitzZipSharedCpuBlockPattern = '^(?-i:(?:research/common_cpu_block/(?:CMakeLists\.txt|README\.md|block_codec_v1\.cpp|block_codec_v1\.hpp|block_codec_v1_fast_nomatch\.hpp|block_codec_v1_fast_nomatch_tests\.cpp|block_codec_v1_public_consumer\.cpp|block_codec_v1_test_fixtures\.hpp|block_codec_v1_tests\.cpp|block_codec_v1_wire\.hpp|owned_paid_record_lane_v1\.(?:cpp|hpp)|test_owned_paid_record_lane_v1\.cpp)|research/decimal_lane/adaptive_context/(?:adaptive_context_frame\.hpp|adaptive_context_oracle\.hpp|adaptive_context_reference\.hpp|phrase_dependency_profile\.hpp)|research/decimal_lane/context_rank/(?:context_rank_frame\.hpp|context_rank_frame_oracle\.hpp|context_rank_oracle\.hpp|context_rank_reference\.hpp|cr_jl_oracle\.hpp|cr_jl_reference\.hpp|cr_jl_types\.hpp|cr_joint_literal_frame\.hpp|cr_joint_literal_frame_oracle\.hpp|cr_joint_residual_frame\.hpp|cr_joint_residual_frame_oracle\.hpp|cr_joint_residual_oracle\.hpp|cr_joint_residual_reference\.hpp|cr_joint_schedule_frame\.hpp|cr_joint_schedule_frame_oracle\.hpp|cr_joint_schedule_oracle\.hpp|cr_joint_schedule_reference\.hpp|cr_joint_tail_frame\.hpp|cr_joint_tail_frame_oracle\.hpp|cr_jt_oracle\.hpp|cr_jt_reference\.hpp|cr_jt_types\.hpp)|research/private_app_cpu/owned_clean_phrase/(?:owned_phrase_primitives\.hpp|owned_v2_sha256\.hpp|owned_wire_primitives\.hpp)))$'
 $Script:FlitzZipPrivateWheelPattern = '^tools/(?:flitz_semgrep_private_wheel_body_(?:child|parent)|(?:test_)?flitz_semgrep_private_wheel_(?:inventory|stock)|(?:test_)?flitz_private_held_source_loader)\.py$'
@@ -35,6 +36,19 @@ function ConvertTo-FlitzZipRelativePath {
     return $normalized.Trim("/")
 }
 
+# Purpose: Preserve both reviewed adapter paths and refuse spelling aliases without recasting older roles.
+# Inputs: A normalized path and optional exact-only mode. Outputs: membership in the exact or refusal-only family.
+function Test-FlitzZipCommerceAdapterPathFamily {
+    param([string]$Path, [switch]$ExactOnly)
+    foreach ($exact in $Script:FlitzZipCommerceAdapterPaths) {
+        if ([StringComparer]::Ordinal.Equals($Path, $exact)) { return $true }
+        # The inherited linguistic comparison is used only to detect foreign aliases, never to admit one.
+        if (-not $ExactOnly.IsPresent -and
+            ([StringComparer]::OrdinalIgnoreCase.Equals($Path, $exact) -or $Path -ieq $exact)) { return $true }
+    }
+    return $false
+}
+
 # Purpose: Return a stable unique path list from arbitrary path text.
 # Inputs: `Path` contains raw path strings that may include empty values or duplicates.
 # Outputs: Returns sorted repository-relative path strings.
@@ -42,7 +56,7 @@ function Select-FlitzZipUniquePath {
     param([string[]]$Path)
 
     $set = New-Object "System.Collections.Generic.HashSet[string]" ([System.StringComparer]::OrdinalIgnoreCase)
-    # The reviewed clean and shared research namespaces must not lose a foreign case variant before classification.
+    # The reviewed clean/shared namespaces and two new adapter paths retain foreign case variants.
     $cleanSet = New-Object "System.Collections.Generic.HashSet[string]" ([System.StringComparer]::Ordinal)
     foreach ($item in @($Path)) {
         if ([string]::IsNullOrWhiteSpace($item)) {
@@ -50,7 +64,8 @@ function Select-FlitzZipUniquePath {
         }
         $relative = ConvertTo-FlitzZipRelativePath -Path $item
         if (-not [string]::IsNullOrWhiteSpace($relative)) {
-            if ($relative -match '^(?i:clean_product(?:_create)?|research)(?:/|$)') {
+            if ($relative -match '^(?i:clean_product(?:_create)?|research)(?:/|$)' -or
+                (Test-FlitzZipCommerceAdapterPathFamily -Path $relative)) {
                 [void]$cleanSet.Add($relative)
             } else {
                 [void]$set.Add($relative)
@@ -309,7 +324,10 @@ function Get-FlitzZipVerificationScope {
     $patterns = Get-FlitzZipVerificationPathPolicy
     $unknown = @()
     foreach ($path in $paths) {
-        if (-not (Test-FlitzZipAnyPath -Path @($path) -Pattern $patterns.known)) {
+        if ((Test-FlitzZipCommerceAdapterPathFamily -Path $path) -and
+            -not (Test-FlitzZipCommerceAdapterPathFamily -Path $path -ExactOnly)) {
+            $unknown += $path
+        } elseif (-not (Test-FlitzZipAnyPath -Path @($path) -Pattern $patterns.known)) {
             $unknown += $path
         }
     }
@@ -790,7 +808,8 @@ function Get-FlitzZipVerificationPlan {
     )
     $paths = Get-FlitzZipChangedPath -ChangedPath $ChangedPath -BaseRef $BaseRef -HeadRef $HeadRef -IncludeUntracked:$IncludeUntracked
     $scope = Get-FlitzZipVerificationScope -ChangedPath $paths -SuspectGlobalBug:$SuspectGlobalBug
-    if ($scope.requiresClassificationReview -and -not $SuspectGlobalBug.IsPresent) {
+    $adapterAliases = @($scope.unknownPaths | Where-Object { Test-FlitzZipCommerceAdapterPathFamily -Path $_ })
+    if ($adapterAliases.Count -or ($scope.requiresClassificationReview -and -not $SuspectGlobalBug.IsPresent)) {
         throw "Classify these changed paths before selecting component checks: $($scope.unknownPaths -join ', ')"
     }
     $touchesBenchmarkGraph = Test-FlitzZipAnyPath -Path $paths -Pattern @(

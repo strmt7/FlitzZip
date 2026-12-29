@@ -117,6 +117,14 @@ function Assert-FlitzZipCTestExecutionInventory {
 # Outputs: Returns a deduplicated component cohort or the unchanged full driver for unmapped native inputs.
 function Get-FlitzZipNativeTestSelection {
     param([string[]]$Paths, [switch]$Full, [string]$Root = (Split-Path -Parent $PSScriptRoot))
+    foreach ($path in @($Paths)) {
+        foreach ($exact in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
+            if (-not [StringComparer]::Ordinal.Equals($path, $exact) -and
+                ([StringComparer]::OrdinalIgnoreCase.Equals($path, $exact) -or $path -ieq $exact)) {
+                throw 'Store entitlement adapter requires an exact ordinal source path.'
+            }
+        }
+    }
     $broad = [pscustomobject]@{ mode = 'full'; components = @(); tests = @(); requireHip = $false }
     if ($Full.IsPresent) { return $broad }
     $definitions = @(
@@ -196,7 +204,7 @@ function Get-FlitzZipNativeTestSelection {
         'tools/research/classic_wim_reference/wim_raw_owned_decode.hpp',
         'tools/research/classic_wim_reference/wim_security_dentry_reference_fixture.hpp')
     if (@($Paths | Where-Object { $_ -in $nativeWimFixtureInputs }).Count) { return $broad }
-    $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/|^include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)\.hpp$' })
+    $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/|^include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)\.hpp$|^(?-i:include/flitz/commerce/store_entitlement_adapter_r0\.hpp)$' })
     if (-not $native.Count) { return $broad }
     # This provider-neutral admission header is consumed by the production WIM
     # adapter. Keep the existing broad native qualification, not only the new
@@ -341,22 +349,48 @@ function Get-FlitzZipNativeExecutionAdmission {
 }
 
 
-# The three common controls are isolated default-built correctness CTests.
+# The four common controls are isolated default-built correctness CTests.
 # Resolve one exact fixed role without launching it or admitting a path.
 function Get-FlitzZipStoreControlCTestCommand {
-    param([Parameter(Mandatory = $true)]$Inventory, [switch]$FeaturePolicy, [switch]$ProviderOwner)
-    if ($FeaturePolicy.IsPresent -and $ProviderOwner.IsPresent) { throw 'A Store control requires one exact role.' }
-    $name = if ($ProviderOwner.IsPresent) { 'flitz_store_provider_owner_model' } elseif ($FeaturePolicy.IsPresent) { 'flitz_store_feature_policy' } else { 'flitz_store_entitlement_gate' }
-    $description = if ($ProviderOwner.IsPresent) { 'Store provider owner CTest' } elseif ($FeaturePolicy.IsPresent) { 'Store feature policy CTest' } else { 'Store entitlement CTest' }
-    $suite = @($Inventory.tests | Where-Object name -CEQ $name)
+    param([Parameter(Mandatory = $true)]$Inventory, [switch]$FeaturePolicy, [switch]$ProviderOwner,
+          [switch]$EntitlementAdapter)
+    if (($FeaturePolicy.IsPresent -and $ProviderOwner.IsPresent) -or
+        ($EntitlementAdapter.IsPresent -and ($FeaturePolicy.IsPresent -or $ProviderOwner.IsPresent))) {
+        throw 'A Store control requires one exact role.'
+    }
+    $name = if ($EntitlementAdapter.IsPresent) { 'flitz_store_entitlement_adapter_r0' } elseif ($ProviderOwner.IsPresent) { 'flitz_store_provider_owner_model' } elseif ($FeaturePolicy.IsPresent) { 'flitz_store_feature_policy' } else { 'flitz_store_entitlement_gate' }
+    $description = if ($EntitlementAdapter.IsPresent) { 'Store entitlement adapter CTest' } elseif ($ProviderOwner.IsPresent) { 'Store provider owner CTest' } elseif ($FeaturePolicy.IsPresent) { 'Store feature policy CTest' } else { 'Store entitlement CTest' }
+    if ($EntitlementAdapter.IsPresent) {
+        $suite = @($Inventory.tests | Where-Object {
+                $_.name -is [string] -and [StringComparer]::Ordinal.Equals($_.name, $name) })
+        $suiteAliases = @($Inventory.tests | Where-Object {
+                $_.name -is [string] -and -not [StringComparer]::Ordinal.Equals($_.name, $name) -and
+                ([StringComparer]::OrdinalIgnoreCase.Equals($_.name, $name) -or $_.name -ieq $name) })
+        if ($suiteAliases.Count) { throw "$description requires one exact standalone executable command." }
+    } else {
+        $suite = @($Inventory.tests | Where-Object name -CEQ $name)
+    }
     if ($suite.Count -ne 1 -or $suite[0].command -isnot [array] -or $suite[0].command.Count -ne 1 -or
         $suite[0].command[0] -isnot [string] -or -not [IO.Path]::IsPathRooted($suite[0].command[0])) {
         throw "$description requires one exact standalone executable command."
     }
-    $labels = @($suite[0].properties | Where-Object name -CEQ 'LABELS')
-    if ($labels.Count -ne 1 -or $labels[0].value -isnot [array] -or
-        $labels[0].value.Count -ne 1 -or $labels[0].value[0] -cne 'correctness') {
-        throw "$description requires its exact correctness role."
+    if ($EntitlementAdapter.IsPresent) {
+        $labels = @($suite[0].properties | Where-Object {
+                $_.name -is [string] -and [StringComparer]::Ordinal.Equals($_.name, 'LABELS') })
+        $labelAliases = @($suite[0].properties | Where-Object {
+                $_.name -is [string] -and -not [StringComparer]::Ordinal.Equals($_.name, 'LABELS') -and
+                ([StringComparer]::OrdinalIgnoreCase.Equals($_.name, 'LABELS') -or $_.name -ieq 'LABELS') })
+        if ($labelAliases.Count -or $labels.Count -ne 1 -or $labels[0].value -isnot [array] -or
+            $labels[0].value.Count -ne 1 -or $labels[0].value[0] -isnot [string] -or
+            -not [StringComparer]::Ordinal.Equals($labels[0].value[0], 'correctness')) {
+            throw "$description requires its exact correctness role."
+        }
+    } else {
+        $labels = @($suite[0].properties | Where-Object name -CEQ 'LABELS')
+        if ($labels.Count -ne 1 -or $labels[0].value -isnot [array] -or
+            $labels[0].value.Count -ne 1 -or $labels[0].value[0] -cne 'correctness') {
+            throw "$description requires its exact correctness role."
+        }
     }
     return [IO.Path]::GetFullPath($suite[0].command[0])
 }
@@ -376,16 +410,34 @@ function Get-FlitzZipStoreProviderOwnerCTestCommand {
     return Get-FlitzZipStoreControlCTestCommand -Inventory $Inventory -ProviderOwner
 }
 
+function Get-FlitzZipStoreEntitlementAdapterCTestCommand {
+    param([Parameter(Mandatory = $true)]$Inventory)
+    return Get-FlitzZipStoreControlCTestCommand -Inventory $Inventory -EntitlementAdapter
+}
+
 # Match one required standalone command against the already admitted current
 # executable inventory. This is a pure receipt join, not another invocation.
 function Assert-FlitzZipStoreControlReceipt {
     param([Parameter(Mandatory = $true)]$Admission,
           [Parameter(Mandatory = $true)][string]$Root,
-          [Parameter(Mandatory = $true)][string]$Command, [switch]$FeaturePolicy, [switch]$ProviderOwner)
-    if ($FeaturePolicy.IsPresent -and $ProviderOwner.IsPresent) { throw 'A Store control requires one exact role.' }
-    $name = if ($ProviderOwner.IsPresent) { 'flitz_store_provider_owner_model_tests' } elseif ($FeaturePolicy.IsPresent) { 'flitz_store_feature_policy_tests' } else { 'flitz_store_entitlement_gate_tests' }
-    $description = if ($ProviderOwner.IsPresent) { 'Store provider owner CTest' } elseif ($FeaturePolicy.IsPresent) { 'Store feature policy CTest' } else { 'Store entitlement CTest' }
-    $target = @($Admission.executables | Where-Object target -CEQ $name)
+          [Parameter(Mandatory = $true)][string]$Command, [switch]$FeaturePolicy, [switch]$ProviderOwner,
+          [switch]$EntitlementAdapter)
+    if (($FeaturePolicy.IsPresent -and $ProviderOwner.IsPresent) -or
+        ($EntitlementAdapter.IsPresent -and ($FeaturePolicy.IsPresent -or $ProviderOwner.IsPresent))) {
+        throw 'A Store control requires one exact role.'
+    }
+    $name = if ($EntitlementAdapter.IsPresent) { 'flitz_store_entitlement_adapter_r0_tests' } elseif ($ProviderOwner.IsPresent) { 'flitz_store_provider_owner_model_tests' } elseif ($FeaturePolicy.IsPresent) { 'flitz_store_feature_policy_tests' } else { 'flitz_store_entitlement_gate_tests' }
+    $description = if ($EntitlementAdapter.IsPresent) { 'Store entitlement adapter CTest' } elseif ($ProviderOwner.IsPresent) { 'Store provider owner CTest' } elseif ($FeaturePolicy.IsPresent) { 'Store feature policy CTest' } else { 'Store entitlement CTest' }
+    if ($EntitlementAdapter.IsPresent) {
+        $target = @($Admission.executables | Where-Object {
+                $_.target -is [string] -and [StringComparer]::Ordinal.Equals($_.target, $name) })
+        $targetAliases = @($Admission.executables | Where-Object {
+                $_.target -is [string] -and -not [StringComparer]::Ordinal.Equals($_.target, $name) -and
+                ([StringComparer]::OrdinalIgnoreCase.Equals($_.target, $name) -or $_.target -ieq $name) })
+        if ($targetAliases.Count) { throw "$description must use its exact receipt-admitted target." }
+    } else {
+        $target = @($Admission.executables | Where-Object target -CEQ $name)
+    }
     if ($target.Count -ne 1 -or $target[0].path -isnot [string] -or
         -not [StringComparer]::OrdinalIgnoreCase.Equals(
             [IO.Path]::GetFullPath((Join-Path $Root $target[0].path)), $Command)) {
@@ -414,6 +466,13 @@ function Assert-FlitzZipStoreProviderOwnerReceipt {
     Assert-FlitzZipStoreControlReceipt -Admission $Admission -Root $Root -Command $Command -ProviderOwner
 }
 
+function Assert-FlitzZipStoreEntitlementAdapterReceipt {
+    param([Parameter(Mandatory = $true)]$Admission,
+          [Parameter(Mandatory = $true)][string]$Root,
+          [Parameter(Mandatory = $true)][string]$Command)
+    Assert-FlitzZipStoreControlReceipt -Admission $Admission -Root $Root -Command $Command -EntitlementAdapter
+}
+
 # CTest's generated commands are the execution authority. Build-owned executable
 # commands must also be present in the current receipt; external controller tools
 # retain their separate toolchain qualification. This never launches a test.
@@ -422,7 +481,7 @@ function Assert-FlitzZipCTestExecutableAdmission {
           [string]$Root = (Split-Path -Parent $PSScriptRoot),
           [ValidateSet('', 'Debug', 'Release', 'RelWithDebInfo')][string]$Configuration = '',
           [string]$ExpectedReceiptSha256 = '', [switch]$RequireStoreEntitlement)
-    # The existing entitlement requirement now retains all three exact commerce roles.
+    # Retain the three prior exact roles and their refusal order before admitting the fourth.
     $storeCommand = if ($RequireStoreEntitlement.IsPresent) { Get-FlitzZipStoreEntitlementCTestCommand -Inventory $Inventory }
     $featureCommand = if ($RequireStoreEntitlement.IsPresent) { Get-FlitzZipStoreFeaturePolicyCTestCommand -Inventory $Inventory }
     $providerCommand = if ($RequireStoreEntitlement.IsPresent) { Get-FlitzZipStoreProviderOwnerCTestCommand -Inventory $Inventory }
@@ -430,6 +489,15 @@ function Assert-FlitzZipCTestExecutableAdmission {
         ([StringComparer]::OrdinalIgnoreCase.Equals($storeCommand, $featureCommand) -or
          [StringComparer]::OrdinalIgnoreCase.Equals($storeCommand, $providerCommand) -or
          [StringComparer]::OrdinalIgnoreCase.Equals($featureCommand, $providerCommand))) {
+        throw 'Store commerce CTests require distinct standalone executable commands.'
+    }
+    $adapterCommand = if ($RequireStoreEntitlement.IsPresent) {
+        Get-FlitzZipStoreEntitlementAdapterCTestCommand -Inventory $Inventory
+    }
+    if ($RequireStoreEntitlement.IsPresent -and
+        ([StringComparer]::OrdinalIgnoreCase.Equals($storeCommand, $adapterCommand) -or
+         [StringComparer]::OrdinalIgnoreCase.Equals($featureCommand, $adapterCommand) -or
+         [StringComparer]::OrdinalIgnoreCase.Equals($providerCommand, $adapterCommand))) {
         throw 'Store commerce CTests require distinct standalone executable commands.'
     }
     $binaryPrefix = [IO.Path]::GetFullPath((Join-Path $Root 'build')).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
@@ -454,6 +522,9 @@ function Assert-FlitzZipCTestExecutableAdmission {
         if (-not $artifacts.Contains($providerCommand)) {
             throw 'Store provider owner CTest executable is outside the current build inventory.'
         }
+        if (-not $artifacts.Contains($adapterCommand)) {
+            throw 'Store entitlement adapter CTest executable is outside the current build inventory.'
+        }
     }
     if (-not $artifacts.Count) { return }
     $arguments = @('validate-execution', '--root', $Root)
@@ -468,6 +539,7 @@ function Assert-FlitzZipCTestExecutableAdmission {
         Assert-FlitzZipStoreEntitlementReceipt -Admission $admitted -Root $Root -Command $storeCommand
         Assert-FlitzZipStoreFeaturePolicyReceipt -Admission $admitted -Root $Root -Command $featureCommand
         Assert-FlitzZipStoreProviderOwnerReceipt -Admission $admitted -Root $Root -Command $providerCommand
+        Assert-FlitzZipStoreEntitlementAdapterReceipt -Admission $admitted -Root $Root -Command $adapterCommand
     }
 }
 
