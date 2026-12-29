@@ -494,28 +494,26 @@ TEST_CASE(sevenzip_restore_preserves_defined_modification_times) {
 
     // The compatibility entry point hands directory times to the final merge.
     const auto stage = [&](flitzzip::DirectoryPublishTransaction& transaction, unsigned& finishing) {
-        return flitzzip::extract_7z_staged(
-            archive, transaction.staging_directory(), transaction, [&](const flitzzip::ProgressSnapshot& progress) {
-                if (progress.note == "Finishing") {
-                    ++finishing;
-                }
-            });
+        return flitzzip::extract_7z_staged(archive, transaction.staging_directory(), transaction,
+                                           [&](const flitzzip::ProgressSnapshot& progress) {
+                                               if (progress.note == "Finishing") {
+                                                   ++finishing;
+                                               }
+                                           });
     };
     for (const bool existing : {false, true}) {
         for (const bool overwrite : {false, true}) {
             if (!existing && overwrite) {
                 continue;
             }
-            const auto output =
-                root.path / (!existing ? "compat-new" : overwrite ? "compat-overwrite" : "compat-keep");
+            const auto output = root.path / (!existing ? "compat-new" : overwrite ? "compat-overwrite" : "compat-keep");
             const auto empty = output / "empty";
             if (existing) {
                 std::filesystem::create_directories(empty);
                 const auto path = flitzzip::windows_api_path(empty);
-                const flitzzip::windows_detail::HandleOwner handle(
-                    CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES,
-                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
-                                FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+                const flitzzip::windows_detail::HandleOwner handle(CreateFileW(
+                    path.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
                 REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
                 const ULARGE_INTEGER encoded{.QuadPart = old_time};
                 const FILETIME time{encoded.LowPart, encoded.HighPart};
@@ -558,13 +556,13 @@ TEST_CASE(sevenzip_restore_preserves_defined_modification_times) {
             flitzzip::DirectoryPublishTransaction transaction(output);
             staging = transaction.staging_directory();
             try {
-                (void)flitzzip::extract_7z_staged(
-                    archive, staging, transaction, [&](const flitzzip::ProgressSnapshot& progress) {
-                        if (progress.note == "Finishing") {
-                            ++finishing;
-                            throw Interrupted{};
-                        }
-                    });
+                (void)flitzzip::extract_7z_staged(archive, staging, transaction,
+                                                  [&](const flitzzip::ProgressSnapshot& progress) {
+                                                      if (progress.note == "Finishing") {
+                                                          ++finishing;
+                                                          throw Interrupted{};
+                                                      }
+                                                  });
             } catch (const Interrupted&) {
                 cancelled = true;
             }

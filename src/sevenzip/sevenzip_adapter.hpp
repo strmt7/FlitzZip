@@ -34,8 +34,7 @@ OperationStats extract_7z(const std::filesystem::path& archive_path, const std::
 // Outputs: Returns extraction statistics after every member validates in private and hands off directory times.
 // The caller owns the final merge and cleanup. A wrong staging path throws before opening the archive.
 OperationStats extract_7z_staged(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                                 DirectoryPublishTransaction& staging,
-                                 const ProgressCallback& progress_callback = {});
+                                 DirectoryPublishTransaction& staging, const ProgressCallback& progress_callback = {});
 
 // Purpose: Restore 7z payloads and modification times through direct or staged publication.
 // Inputs: `archive_path` names the source, `output` specifies the destination and transaction, and

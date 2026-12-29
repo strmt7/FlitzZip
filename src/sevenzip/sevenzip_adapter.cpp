@@ -766,8 +766,7 @@ OperationStats extract_7z(const std::filesystem::path& archive_path, const std::
 }
 
 OperationStats extract_7z_staged(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                                 DirectoryPublishTransaction& staging,
-                                 const ProgressCallback& progress_callback) {
+                                 DirectoryPublishTransaction& staging, const ProgressCallback& progress_callback) {
     if (!staging.owns_staging_directory(destination)) {
         throw ArchiveError("7z staging destination does not match an active publication transaction");
     }
