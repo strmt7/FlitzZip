@@ -1158,10 +1158,13 @@ def run_main():
             flush=True,
         )
         return 78
-    PHASE = "image-pull"
-    rc, _, _ = run(logs, env, "pull-image", [str(DOCKER), "pull", "--platform=linux/amd64", IMAGE], 900, receipts)
-    need(rc == 0 and shutil.disk_usage(temp).free >= POST_PULL_FREE)
-    PHASE = "image-inspect"
+    # Stock-only observations never fetch or pull an image. An absent exact
+    # local digest is a HOLD; full-wheel acquisition remains a distinct route.
+    if not stock_only:
+        PHASE = "image-pull"
+        rc, _, _ = run(logs, env, "pull-image", [str(DOCKER), "pull", "--platform=linux/amd64", IMAGE], 900, receipts)
+        need(rc == 0 and shutil.disk_usage(temp).free >= POST_PULL_FREE)
+    PHASE = "image-local-inspect" if stock_only else "image-inspect"
     rc, out, _ = run(logs, env, "image-inspect", [str(DOCKER), "image", "inspect", IMAGE], 30, receipts)
     try:
         images = json.loads(out) if rc == 0 else None
@@ -1184,9 +1187,15 @@ def run_main():
         flush=True,
     )
     if image_receipt["state"] != "ADMITTED":
-        print(
-            "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=image-inspect no_successor=YES source_execution=NO", flush=True
-        )
+        if stock_only:
+            print(
+                "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=image-local-inspect "
+                "image_pull=NO acquisition=NO no_successor=YES source_execution=NO", flush=True
+            )
+        else:
+            print(
+                "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=image-inspect no_successor=YES source_execution=NO", flush=True
+            )
         return 78
     image_id = images[0]["Id"]
     need(shutil.disk_usage(temp).free >= POST_PULL_FREE + INPUT_CAP)

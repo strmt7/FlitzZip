@@ -69,13 +69,13 @@ jobs:
             *) exit 78 ;;
           esac
           actor=tools/pillow_security_wheel_qualification.py
-          expected=22e09eac625614be0f786429f9d1b64631d71a471e417e990dfc784d292a5a29
-          [[ "$(wc -c < "$actor")" == 64683 ]]
+          expected=848023953916593b5043bf0a82de838fbe11798debec2357ebda0e2aa507661c
+          [[ "$(wc -c < "$actor")" == 65175 ]]
           printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
           set +e
           /opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14 -I -B -S "$actor" "$QUALIFICATION_MODE"
           status=$?
           set -e
-          [[ "$(wc -c < "$actor")" == 64683 ]]
+          [[ "$(wc -c < "$actor")" == 65175 ]]
           printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
           exit "$status"
