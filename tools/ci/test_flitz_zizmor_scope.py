@@ -1,4 +1,5 @@
 """Synthetic tests of the exact shared zizmor scope/admission contract."""
+
 import copy
 import json
 import runpy
@@ -16,37 +17,65 @@ HOLD = G["Hold"]
 
 def row(path, size=1, mode="100644", fmt="sha1"):
     width = 40 if fmt == "sha1" else 64
-    return (mode + " blob " + "a" * width + "  " + str(size)
-            + "\t" + path + "\0").encode()
+    return (mode + " blob " + "a" * width + "  " + str(size) + "\t" + path + "\0").encode()
 
 
 def location(path=OWN):
-    return {"logicalLocations": [{"properties": {"symbolic": {}}}],
-            "message": {"text": "synthetic"},
-            "physicalLocation": {"artifactLocation": {"uri": path},
-                                 "region": {"startLine": 1, "endLine": 1,
-                                            "startColumn": 1, "endColumn": 5,
-                                            "snippet": {"text": "name"},
-                                            "sourceLanguage": "yaml"}}}
+    return {
+        "logicalLocations": [{"properties": {"symbolic": {}}}],
+        "message": {"text": "synthetic"},
+        "physicalLocation": {
+            "artifactLocation": {"uri": path},
+            "region": {
+                "startLine": 1,
+                "endLine": 1,
+                "startColumn": 1,
+                "endColumn": 5,
+                "snippet": {"text": "name"},
+                "sourceLanguage": "yaml",
+            },
+        },
+    }
 
 
 def report(empty=False):
-    driver = {"downloadUri": "https://github.com/zizmorcore/zizmor",
-              "informationUri": "https://docs.zizmor.sh",
-              "name": "zizmor", "version": G["VERSION"], "semanticVersion": G["VERSION"]}
+    driver = {
+        "downloadUri": "https://github.com/zizmorcore/zizmor",
+        "informationUri": "https://docs.zizmor.sh",
+        "name": "zizmor",
+        "version": G["VERSION"],
+        "semanticVersion": G["VERSION"],
+    }
     results = []
     if not empty:
         driver["rules"] = [{"id": RULE, "name": "example"}]
-        results = [{"codeFlows": [{"threadFlows": [{"locations": [
-            {"importance": "essential", "location": location()},
-            {"importance": "important", "location": location(OTHER)}]}]}],
-                    "kind": "fail", "level": "warning", "locations": [location()],
-                    "message": {"text": "synthetic"}, "properties": {
-                        "zizmor/confidence": "High", "zizmor/severity": "Medium",
-                        "zizmor/persona": "Auditor"}, "ruleId": RULE}]
-    return {"$schema": G["SCHEMA"], "version": "2.1.0", "runs": [
-        {"invocations": [{"executionSuccessful": True}], "results": results,
-         "tool": {"driver": driver}}]}
+        results = [
+            {
+                "codeFlows": [
+                    {
+                        "threadFlows": [
+                            {
+                                "locations": [
+                                    {"importance": "essential", "location": location()},
+                                    {"importance": "important", "location": location(OTHER)},
+                                ]
+                            }
+                        ]
+                    }
+                ],
+                "kind": "fail",
+                "level": "warning",
+                "locations": [location()],
+                "message": {"text": "synthetic"},
+                "properties": {"zizmor/confidence": "High", "zizmor/severity": "Medium", "zizmor/persona": "Auditor"},
+                "ruleId": RULE,
+            }
+        ]
+    return {
+        "$schema": G["SCHEMA"],
+        "version": "2.1.0",
+        "runs": [{"invocations": [{"executionSuccessful": True}], "results": results, "tool": {"driver": driver}}],
+    }
 
 
 def admit(value):
@@ -62,13 +91,21 @@ class ScopeTest(unittest.TestCase):
             self.assertEqual(len(G["native"](b"source", fmt)), 40 if fmt == "sha1" else 64)
 
     def test_tree_refusals(self):
-        cases = (b"", row(OWN)[:-1], row(OTHER), row(OWN) * 2,
-                 row(OWN, mode="100755"), row(OWN, mode="120000"), row(OWN, size=0),
-                 row(OWN, size=G["FILE_CAP"] + 1), row(OWN, fmt="sha256"),
-                 row(OWN) + row(".github/workflows/nested/x.yml"),
-                 row(OWN) + row(".github/workflows/README.md"),
-                 row(OWN) + row(".github/workflows/-bad.yml"),
-                 row(OWN) + b"bad\0")
+        cases = (
+            b"",
+            row(OWN)[:-1],
+            row(OTHER),
+            row(OWN) * 2,
+            row(OWN, mode="100755"),
+            row(OWN, mode="120000"),
+            row(OWN, size=0),
+            row(OWN, size=G["FILE_CAP"] + 1),
+            row(OWN, fmt="sha256"),
+            row(OWN) + row(".github/workflows/nested/x.yml"),
+            row(OWN) + row(".github/workflows/README.md"),
+            row(OWN) + row(".github/workflows/-bad.yml"),
+            row(OWN) + b"bad\0",
+        )
         for raw in cases:
             with self.subTest(case=cases.index(raw)), self.assertRaises(HOLD):
                 G["tree_rows"](raw, "sha1")
@@ -79,36 +116,45 @@ class ScopeTest(unittest.TestCase):
         many = row(OWN) + b"".join(row(f".github/workflows/a-{i}.yml") for i in range(256))
         with self.assertRaises(HOLD):
             G["tree_rows"](many, "sha1")
-        large = row(OWN) + b"".join(row(f".github/workflows/b-{i}.yml", G["FILE_CAP"])
-                                   for i in range(16))
+        large = row(OWN) + b"".join(row(f".github/workflows/b-{i}.yml", G["FILE_CAP"]) for i in range(16))
         with self.assertRaises(HOLD):
             G["tree_rows"](large, "sha1")
 
     def test_json_duplicate_and_constant(self):
         self.assertEqual(G["parse_json"](b'{"x":[1,true]}', 100), {"x": [1, True]})
-        for raw in (b'{"x":1,"x":2}', b'{"x":NaN}', b'{"x":Infinity}', b''):
+        for raw in (b'{"x":1,"x":2}', b'{"x":NaN}', b'{"x":Infinity}', b""):
             with self.subTest(raw=raw), self.assertRaises(HOLD):
                 G["parse_json"](raw, 100)
         with self.assertRaises(ValueError):
             G["parse_json"](b'{"x":', 100)
         with self.assertRaises(HOLD):
-            G["parse_json"](b'{}', 1)
+            G["parse_json"](b"{}", 1)
 
     def test_positive_and_zero(self):
         self.assertEqual(admit(report()), {"note": 0, "warning": 1, "error": 0})
         self.assertEqual(admit(report(empty=True)), {"note": 0, "warning": 0, "error": 0})
 
     def test_scope_and_coordinates(self):
-        changes = (("uri", "../outside.yml"), ("uri", "https://example.test/a.yml"),
-                   ("startLine", 0), ("endLine", 9), ("startColumn", True),
-                   ("endColumn", 99), ("endColumn", 0), ("snippet", {"text": "invented"}),
-                   ("sourceLanguage", "not-yaml"))
+        changes = (
+            ("uri", "../outside.yml"),
+            ("uri", "https://example.test/a.yml"),
+            ("startLine", 0),
+            ("endLine", 9),
+            ("startColumn", True),
+            ("endColumn", 99),
+            ("endColumn", 0),
+            ("snippet", {"text": "invented"}),
+            ("sourceLanguage", "not-yaml"),
+        )
         for key, value in changes:
             for flow in (False, True):
                 candidate = report()
                 result = candidate["runs"][0]["results"][0]
-                loc = (result["codeFlows"][0]["threadFlows"][0]["locations"][1]["location"]
-                       if flow else result["locations"][0])
+                loc = (
+                    result["codeFlows"][0]["threadFlows"][0]["locations"][1]["location"]
+                    if flow
+                    else result["locations"][0]
+                )
                 physical = loc["physicalLocation"]
                 if key == "uri":
                     physical["artifactLocation"]["uri"] = value
@@ -122,6 +168,7 @@ class ScopeTest(unittest.TestCase):
             candidate = report()
             fn(candidate["runs"][0])
             return candidate
+
         cases = (
             changed(lambda run: run["invocations"][0].update(executionSuccessful=1)),
             changed(lambda run: run["invocations"].append({"executionSuccessful": True})),

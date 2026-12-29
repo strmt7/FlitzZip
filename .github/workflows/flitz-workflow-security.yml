@@ -113,12 +113,12 @@ jobs:
           
           actor_path, actor_body = load_source(
               "tools/ci/flitz_zizmor_scope.py", 21392,
-              "b6192a164404d47c9364f00a714883c4ac90690972b7d94071ce8653be2e2476")
+              "a2ae3ecea9929815ce592cb9a1e221d48a24d5617185f951a4f22473387f443d")
           phase = sys.argv[1]
           if phase == "test":
               test_path, test_body = load_source(
                   "tools/ci/test_flitz_zizmor_scope.py", 7096,
-                  "f5456a168eb1e194470286bf28a7b885f0657fcfd8883f907fbea23b5de0f2c4")
+                  "91a4b113c90be9e43e8553a345f69526f53d6a2b316ed31d7af004cc3435f6a8")
               G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
               exec(compile(actor_body, str(actor_path), "exec"), G)
               sys.argv = [str(test_path)]
@@ -193,12 +193,12 @@ jobs:
           
           actor_path, actor_body = load_source(
               "tools/ci/flitz_zizmor_scope.py", 21392,
-              "b6192a164404d47c9364f00a714883c4ac90690972b7d94071ce8653be2e2476")
+              "a2ae3ecea9929815ce592cb9a1e221d48a24d5617185f951a4f22473387f443d")
           phase = sys.argv[1]
           if phase == "test":
               test_path, test_body = load_source(
                   "tools/ci/test_flitz_zizmor_scope.py", 7096,
-                  "f5456a168eb1e194470286bf28a7b885f0657fcfd8883f907fbea23b5de0f2c4")
+                  "91a4b113c90be9e43e8553a345f69526f53d6a2b316ed31d7af004cc3435f6a8")
               G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
               exec(compile(actor_body, str(actor_path), "exec"), G)
               sys.argv = [str(test_path)]
@@ -320,12 +320,12 @@ jobs:
           
           actor_path, actor_body = load_source(
               "tools/ci/flitz_zizmor_scope.py", 21392,
-              "b6192a164404d47c9364f00a714883c4ac90690972b7d94071ce8653be2e2476")
+              "a2ae3ecea9929815ce592cb9a1e221d48a24d5617185f951a4f22473387f443d")
           phase = sys.argv[1]
           if phase == "test":
               test_path, test_body = load_source(
                   "tools/ci/test_flitz_zizmor_scope.py", 7096,
-                  "f5456a168eb1e194470286bf28a7b885f0657fcfd8883f907fbea23b5de0f2c4")
+                  "91a4b113c90be9e43e8553a345f69526f53d6a2b316ed31d7af004cc3435f6a8")
               G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
               exec(compile(actor_body, str(actor_path), "exec"), G)
               sys.argv = [str(test_path)]
