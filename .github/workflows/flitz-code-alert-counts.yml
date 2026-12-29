@@ -130,8 +130,8 @@ jobs:
               need("FLITZ_ALERT_COUNT_TOKEN" not in os.environ)
               actor = read_role(root, "tools/ci/flitz_code_alert_counts.py", 18773,
                                 "9927b0d59adaa8ec6c836406e97e2600b250a0535b57d3d93b34a19178cf49fb")
-              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 20586,
-                                "c9d3431a8345e842fa772a2f69886117d9e4ff0e464cf03932e665387158686e")
+              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 21316,
+                                "58f98d89cb2de79f87a93f20af267d2243c0b8fb8d2e640226eddae4f473be59")
               workflow_name = ".github/workflows/flitz-code-alert-counts.yml"
               workflow_size = (root / workflow_name).lstat().st_size
               need(0 < workflow_size <= 65536)

@@ -1,5 +1,6 @@
 """Original fake API/transport controls. No credential, HTTP, supplier or actual scan."""
 
+
 def verify(actor, json, urllib):
     hold = actor["Hold"]
     repo = "strmt7/FlitzZip"
@@ -12,16 +13,24 @@ def verify(actor, json, urllib):
         return json.dumps(value, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
     def body(lane, values):
-        return raw([{"number": n, "state": "open", **({"most_recent_instance": {"ref": "refs/heads/main"}}
-                   if lane == "code" else {}), "ignored": "never output"} for n in values])
+        return raw(
+            [
+                {
+                    "number": n,
+                    "state": "open",
+                    **({"most_recent_instance": {"ref": "refs/heads/main"}} if lane == "code" else {}),
+                    "ignored": "never output",
+                }
+                for n in values
+            ]
+        )
 
     def link(repo_, lane, key, value, rel="next", numeric=False):
-        path = ("/repositories/" + str(actor["REPOSITORIES"][repo_][0]) if numeric else "/repos/" + repo_)
+        path = "/repositories/" + str(actor["REPOSITORIES"][repo_][0]) if numeric else "/repos/" + repo_
         query = actor["base_query"](lane)
         query[key] = value
         return (
-            "<" + api + path + "/" + actor["LANES"][lane] + "?"
-            + urllib.parse.urlencode(query) + '>; rel="' + rel + '"'
+            "<" + api + path + "/" + actor["LANES"][lane] + "?" + urllib.parse.urlencode(query) + '>; rel="' + rel + '"'
         )
 
     def refused(fn, reason=None):
@@ -31,6 +40,7 @@ def verify(actor, json, urllib):
             assert reason is None or error.args == (reason,), (error.args, reason)
             return
         raise AssertionError("unexpected accepted fixture")
+
     # All three exact code-only repository and native-width authorities.
     assert actor["LANES"] == {"code": "code-scanning/alerts"}
     authority_positive = 0
@@ -40,25 +50,46 @@ def verify(actor, json, urllib):
         path = actor["request_path"](name, "code", None)
         assert path.startswith("/repos/" + name + "/code-scanning/alerts?")
         assert urllib.parse.parse_qs(urllib.parse.urlsplit(path).query) == {
-            key: [value] for key, value in actor["base_query"]("code").items()}
+            key: [value] for key, value in actor["base_query"]("code").items()
+        }
         assert actor["next_link"](name, "code", link(name, "code", "page", "2", numeric=True)) == ("page", "2")
         route_checks += 2
         width = 64 if name == "strmt7/FlitzRAM" else 40
         other_width = 40 if width == 64 else 64
-        env = {"GITHUB_REPOSITORY": name, "GITHUB_REPOSITORY_OWNER": "strmt7", "GITHUB_REF": "refs/heads/main",
-             "GITHUB_REF_TYPE": "branch", "GITHUB_API_URL": api, "GITHUB_SERVER_URL": "https://github.com",
-             "GITHUB_RUN_ATTEMPT": "1", "GITHUB_EVENT_NAME": "push", "GITHUB_ACTOR": "strmt7",
-             "GITHUB_TRIGGERING_ACTOR": "strmt7", "RUNNER_ENVIRONMENT": "github-hosted",
-             "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
-             "GITHUB_WORKFLOW_REF": name + "/.github/workflows/flitz-code-alert-counts.yml@refs/heads/main",
-             "FLITZ_ALERT_COUNT_PUBLIC": "true", "FLITZ_ALERT_COUNT_CREATED": "false",
-             "FLITZ_ALERT_COUNT_DELETED": "false", "FLITZ_ALERT_COUNT_FORCED": "false",
-             "FLITZ_ALERT_COUNT_BEFORE": "1" * width, "FLITZ_ALERT_COUNT_REQUIRED_PARENT": "1" * width,
-             "FLITZ_ALERT_COUNT_AFTER": "2" * width, "GITHUB_SHA": "2" * width, "GITHUB_WORKFLOW_SHA": "2" * width}
+        env = {
+            "GITHUB_REPOSITORY": name,
+            "GITHUB_REPOSITORY_OWNER": "strmt7",
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_REF_TYPE": "branch",
+            "GITHUB_API_URL": api,
+            "GITHUB_SERVER_URL": "https://github.com",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_ACTOR": "strmt7",
+            "GITHUB_TRIGGERING_ACTOR": "strmt7",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "GITHUB_WORKFLOW_REF": name + "/.github/workflows/flitz-code-alert-counts.yml@refs/heads/main",
+            "FLITZ_ALERT_COUNT_PUBLIC": "true",
+            "FLITZ_ALERT_COUNT_CREATED": "false",
+            "FLITZ_ALERT_COUNT_DELETED": "false",
+            "FLITZ_ALERT_COUNT_FORCED": "false",
+            "FLITZ_ALERT_COUNT_BEFORE": "1" * width,
+            "FLITZ_ALERT_COUNT_REQUIRED_PARENT": "1" * width,
+            "FLITZ_ALERT_COUNT_AFTER": "2" * width,
+            "GITHUB_SHA": "2" * width,
+            "GITHUB_WORKFLOW_SHA": "2" * width,
+        }
         assert actor["job_authority"](env) == name
         authority_positive += 1
-        for key in ("FLITZ_ALERT_COUNT_BEFORE", "FLITZ_ALERT_COUNT_REQUIRED_PARENT",
-                    "FLITZ_ALERT_COUNT_AFTER", "GITHUB_SHA", "GITHUB_WORKFLOW_SHA"):
+        for key in (
+            "FLITZ_ALERT_COUNT_BEFORE",
+            "FLITZ_ALERT_COUNT_REQUIRED_PARENT",
+            "FLITZ_ALERT_COUNT_AFTER",
+            "GITHUB_SHA",
+            "GITHUB_WORKFLOW_SHA",
+        ):
             for value in ("a" * other_width, "0" * width, "A" * width, "g" * width):
                 refused(lambda key=key, value=value, env=env: actor["job_authority"]({**env, key: value}), "AUTHORITY")
                 rejected += 1
@@ -66,16 +97,28 @@ def verify(actor, json, urllib):
             del invalid[key]
             refused(lambda invalid=invalid: actor["job_authority"](invalid), "AUTHORITY")
             rejected += 1
-    for key, value in (("GITHUB_REPOSITORY", "other/project"), ("GITHUB_REPOSITORY_OWNER", "other"),
-                      ("GITHUB_REF", "refs/pull/1/merge"), ("GITHUB_REF_TYPE", "tag"),
-                      ("GITHUB_API_URL", "https://else.invalid"), ("GITHUB_SERVER_URL", "https://else.invalid"),
-                      ("GITHUB_RUN_ATTEMPT", "2"), ("GITHUB_EVENT_NAME", "workflow_dispatch"),
-                      ("GITHUB_ACTOR", "other"), ("GITHUB_TRIGGERING_ACTOR", "other"),
-                      ("RUNNER_ENVIRONMENT", "self-hosted"), ("RUNNER_OS", "Windows"), ("RUNNER_ARCH", "ARM64"),
-                      ("GITHUB_WORKFLOW_REF", "strmt7/FlitzZip/.github/workflows/other.yml@refs/heads/main"),
-                      ("FLITZ_ALERT_COUNT_PUBLIC", "false"), ("FLITZ_ALERT_COUNT_CREATED", "true"),
-                      ("FLITZ_ALERT_COUNT_DELETED", "true"), ("FLITZ_ALERT_COUNT_FORCED", "true"),
-                      ("FLITZ_ALERT_COUNT_REQUIRED_PARENT", "3" * 64), ("GITHUB_WORKFLOW_SHA", "3" * 64)):
+    for key, value in (
+        ("GITHUB_REPOSITORY", "other/project"),
+        ("GITHUB_REPOSITORY_OWNER", "other"),
+        ("GITHUB_REF", "refs/pull/1/merge"),
+        ("GITHUB_REF_TYPE", "tag"),
+        ("GITHUB_API_URL", "https://else.invalid"),
+        ("GITHUB_SERVER_URL", "https://else.invalid"),
+        ("GITHUB_RUN_ATTEMPT", "2"),
+        ("GITHUB_EVENT_NAME", "workflow_dispatch"),
+        ("GITHUB_ACTOR", "other"),
+        ("GITHUB_TRIGGERING_ACTOR", "other"),
+        ("RUNNER_ENVIRONMENT", "self-hosted"),
+        ("RUNNER_OS", "Windows"),
+        ("RUNNER_ARCH", "ARM64"),
+        ("GITHUB_WORKFLOW_REF", "strmt7/FlitzZip/.github/workflows/other.yml@refs/heads/main"),
+        ("FLITZ_ALERT_COUNT_PUBLIC", "false"),
+        ("FLITZ_ALERT_COUNT_CREATED", "true"),
+        ("FLITZ_ALERT_COUNT_DELETED", "true"),
+        ("FLITZ_ALERT_COUNT_FORCED", "true"),
+        ("FLITZ_ALERT_COUNT_REQUIRED_PARENT", "3" * 64),
+        ("GITHUB_WORKFLOW_SHA", "3" * 64),
+    ):
         refused(lambda key=key, value=value: actor["job_authority"]({**env, key: value}), "AUTHORITY")
         rejected += 1
     # Stable offset and cursor pages; no other endpoint or false zero.
@@ -89,6 +132,7 @@ def verify(actor, json, urllib):
             return body(lane, range(1, 101)), link(repo_, lane, "page", "2", numeric=True)
         assert page == ("page", "2")
         return body(lane, (101, 102)), link(repo_, lane, "page", "1", "prev")
+
     result = actor["observe"](repo, fetch, clock)
     assert result["state"] == "OBSERVED" and result["code"]["count"] == 102
     assert result["code"]["pages"] == [2, 2] and result["dependabot"] == {"state": "UNASSESSED"}
@@ -108,6 +152,7 @@ def verify(actor, json, urllib):
             return body(lane, (1, 2)), link(repo, lane, "after", token)
         assert page == ("after", token)
         return body(lane, (3,)), None
+
     cursor_row = actor["observe"](repo, cursor, clock)
     assert cursor_row["state"] == "OBSERVED" and cursor_row["code"]["count"] == 3
     assert cursor_row["dependabot"] == {"state": "UNASSESSED"} and calls == [None, ("after", token)] * 2
@@ -118,6 +163,7 @@ def verify(actor, json, urllib):
         assert lane == "code"
         calls.append((lane, page))
         return body(lane, (1,) if len(calls) == 1 else (2,)), None
+
     unstable_row = actor["observe"](repo, unstable, clock)
     assert unstable_row["state"] == "HOLD" and unstable_row["code"] == {"state": "HOLD", "reason": "UNSTABLE"}
     assert unstable_row["dependabot"] == {"state": "UNASSESSED"} and len(calls) == 2
@@ -127,6 +173,7 @@ def verify(actor, json, urllib):
         assert lane == "code"
         calls.append((lane, page))
         raise hold("CLOSE_UNKNOWN")
+
     stopped = actor["observe"](repo, close_unknown, clock)
     assert calls == [("code", None)] and stopped["code"] == {"state": "HOLD", "reason": "CLOSE_UNKNOWN"}
     assert stopped["dependabot"] == {"state": "UNASSESSED"}
@@ -135,6 +182,7 @@ def verify(actor, json, urllib):
     def duplicate(_r, lane, page, _rem, _deadline):
         calls.append(page)
         return (body(lane, (1,)), link(repo, lane, "page", "2")) if page is None else (body(lane, (1,)), None)
+
     refused(lambda: actor["pass_once"](repo, "code", duplicate, 240, clock), "ALERT_DUPLICATE")
     assert calls == [None, ("page", "2")]
     rejected += 1
@@ -144,6 +192,7 @@ def verify(actor, json, urllib):
         calls.append(page)
         value = len(calls)
         return body(lane, (value,)), link(repo, lane, "after", "cursor" + str(value))
+
     refused(lambda: actor["pass_once"](repo, "code", page_cap, 240, clock), "PAGE_LIMIT")
     assert len(calls) == 80
     rejected += 1
@@ -188,9 +237,7 @@ def verify(actor, json, urllib):
             lambda page=page: actor["pass_once"](
                 repo,
                 "code",
-                lambda _r, lane, _p, _rem, _deadline, page=page: (
-                    body(lane, (1,)), link(repo, lane, "page", page)
-                ),
+                lambda _r, lane, _p, _rem, _deadline, page=page: (body(lane, (1,)), link(repo, lane, "page", page)),
                 240,
                 clock,
             ),
@@ -220,8 +267,8 @@ def verify(actor, json, urllib):
         (b'[{"number":1,"number":2,"state":"open"}]', "JSON"),
         (b'[{"number":1,"state":"open","ignored":NaN}]', "JSON"),
         (b'[{"number":1,"state":"open","ignored":1e9999}]', "JSON"),
-        (b'[' * 41 + b'0' + b']' * 41, "JSON_DEPTH"),
-        (b'\xff', "JSON"),
+        (b"[" * 41 + b"0" + b"]" * 41, "JSON_DEPTH"),
+        (b"\xff", "JSON"),
         (b'{"not":"array"}', "ALERT_SHAPE"),
     )
     for data, reason in bad_bodies:
@@ -286,12 +333,20 @@ def verify(actor, json, urllib):
         def close(self):
             self.closed += 1
             self.response.close()
+
     fixture_token = "synthetic-fake-token-only"
     transport_positives = 0
     requests = []
 
-    def actual(response, remaining=1024, deadline=240, token_=fixture_token, fail_request=False,
-               fail_response=False, fail_constructor=False):
+    def actual(
+        response,
+        remaining=1024,
+        deadline=240,
+        token_=fixture_token,
+        fail_request=False,
+        fail_response=False,
+        fail_constructor=False,
+    ):
         assert actor["RETAINED_TRANSPORT"] is None
         connection = Connection(response, fail_request, fail_response)
 
@@ -301,6 +356,7 @@ def verify(actor, json, urllib):
             if fail_constructor:
                 raise RuntimeError("fake uncertain constructor return")
             return connection
+
         try:
             return actor["fetch_page"](repo, "code", None, remaining, deadline, token_, factory, clock)
         finally:
@@ -322,8 +378,15 @@ def verify(actor, json, urllib):
                 else:
                     assert response.closed == connection.closed == 1 and connection.internal_close == 0
             graph = actor["RETAINED_TRANSPORT"]
-            uncertain = (fail_constructor or fail_request or fail_response or response.fail_read or response.bad_read
-                       or response.fail_close or type(response.will_close) is not bool)
+            uncertain = (
+                fail_constructor
+                or fail_request
+                or fail_response
+                or response.fail_read
+                or response.bad_read
+                or response.fail_close
+                or type(response.will_close) is not bool
+            )
             if uncertain:
                 assert type(graph) is dict and graph["known"] is False and graph["retired"] is False
                 assert graph["connectionReturned"] is (not fail_constructor)
@@ -331,31 +394,49 @@ def verify(actor, json, urllib):
                 returned = not (fail_constructor or fail_request or fail_response)
                 assert graph["responseReturned"] is returned
                 assert graph["response"] is (response if returned else None)
-                expected_owner = (response if response.will_close else connection) if (
-                    returned and type(response.will_close) is bool) else None
+                expected_owner = (
+                    (response if response.will_close else connection)
+                    if (returned and type(response.will_close) is bool)
+                    else None
+                )
                 assert graph["owner"] is expected_owner
                 assert graph["closeAttempted"] is (
-                    response.fail_close and not response.fail_read and not response.bad_read
-                    and returned and type(response.will_close) is bool
+                    response.fail_close
+                    and not response.fail_read
+                    and not response.bad_read
+                    and returned
+                    and type(response.will_close) is bool
                 )
                 before = len(requests)
-                refused(lambda: actor["fetch_page"](repo, "code", None, 1024, 240, fixture_token, factory, clock),
-                        "CLOSE_UNKNOWN")
+                refused(
+                    lambda: actor["fetch_page"](repo, "code", None, 1024, 240, fixture_token, factory, clock),
+                    "CLOSE_UNKNOWN",
+                )
                 assert len(requests) == before and actor["RETAINED_TRANSPORT"] is graph
                 # Fake fixture only: these are inert test objects, not actual
                 # owners. Simulate a fresh process for the next directed case.
                 actor["RETAINED_TRANSPORT"] = None
             else:
                 assert graph is None
+
     data = body("code", (1,))
     aa = [("Content-Type", "application/json; charset=utf-8"), ("Content-Length", str(len(data)))]
-    for headers, will_close in ((aa, True),
-            ([("Content-Type", "application/vnd.github+json"), ("Content-Encoding", "identity")], False)):
+    for headers, will_close in (
+        (aa, True),
+        ([("Content-Type", "application/vnd.github+json"), ("Content-Encoding", "identity")], False),
+    ):
         resp = Response(200, headers, data, will_close=will_close)
         assert actual(resp) == (data, None) and resp.reads >= 2
         transport_positives += 1
-    for status, reason in ((401, "HTTP_AUTH"), (403, "HTTP_FORBIDDEN"), (404, "HTTP_NOT_FOUND"), (429, "HTTP_RATE"),
-                          (503, "HTTP_UNAVAILABLE"), (302, "HTTP_REDIRECT"), (418, "HTTP_OTHER")):
+    for status, reason in (
+        (401, "HTTP_AUTH"),
+        (403, "HTTP_FORBIDDEN"),
+        (404, "HTTP_NOT_FOUND"),
+        (429, "HTTP_RATE"),
+        (503, "HTTP_UNAVAILABLE"),
+        (302, "HTTP_REDIRECT"),
+        (418, "HTTP_OTHER"),
+    ):
         resp = Response(status, [("Location", "https://not-followed.invalid")], b"never read error detail")
         refused(lambda resp=resp: actual(resp), reason)
         assert resp.reads == 0
@@ -386,6 +467,16 @@ def verify(actor, json, urllib):
     refused(lambda: actual(Response(200, aa, data), token_="short"), "TOKEN")
     assert len(requests) == prev
     rejected += 2
-    return {"authorityPositive": authority_positive, "routeChecks": route_checks, "countControls": 5,
-            "transportPositive": transport_positives, "refusals": rejected, "pageCap": 80,
-            "actualHTTP": False, "actualToken": False, "scanner": False, "writes": False, "detailsOutput": False}
+    return {
+        "authorityPositive": authority_positive,
+        "routeChecks": route_checks,
+        "countControls": 5,
+        "transportPositive": transport_positives,
+        "refusals": rejected,
+        "pageCap": 80,
+        "actualHTTP": False,
+        "actualToken": False,
+        "scanner": False,
+        "writes": False,
+        "detailsOutput": False,
+    }
