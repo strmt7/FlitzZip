@@ -5,6 +5,7 @@ trusted tracked manifest are supplied by a later, separately qualified carrier.
 No API token, networking, files, subprocess, or alert mutation are available
 to this module. The first successful public count-only actor remains unchanged.
 """
+
 import hashlib
 import json
 import re
@@ -52,8 +53,11 @@ def safe_path(value):
 
 
 def eligible_path(value):
-    return safe_path(value) and value.rsplit(".", 1)[-1].lower() in (
-        "c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx") and "." in value.rsplit("/", 1)[-1]
+    return (
+        safe_path(value)
+        and value.rsplit(".", 1)[-1].lower() in ("c", "cc", "cpp", "cxx", "h", "hh", "hpp", "hxx")
+        and "." in value.rsplit("/", 1)[-1]
+    )
 
 
 def native(value):
@@ -69,16 +73,23 @@ def manifest_bind(base, rows, expected):
     for ordinal, row in enumerate(rows):
         need(base, type(row) is list and len(row) == 4, "MANIFEST")
         path, mode, sha, size = row
-        need(base, eligible_path(path) and type(mode) is str and mode == "100644"
-             and native(sha) and type(size) is int and 0 <= size <= 134217728, "MANIFEST")
+        need(
+            base,
+            eligible_path(path)
+            and type(mode) is str
+            and mode == "100644"
+            and native(sha)
+            and type(size) is int
+            and 0 <= size <= 134217728,
+            "MANIFEST",
+        )
         need(base, previous is None or previous < path, "MANIFEST")
         previous = path
         size_sum += size
         need(base, size_sum <= 3000000000, "MANIFEST")
         roster[path] = ordinal
     encoded = canonical(rows)
-    need(base, len(encoded) <= MAX_MANIFEST_BODY and hashlib.sha256(encoded).hexdigest() == expected,
-         "MANIFEST")
+    need(base, len(encoded) <= MAX_MANIFEST_BODY and hashlib.sha256(encoded).hexdigest() == expected, "MANIFEST")
     return roster
 
 
@@ -87,9 +98,13 @@ def field(base, value):
     # rule/tool name can be emitted in a receipt.
     if value is None:
         return None, None
-    need(base, type(value) is str and 0 < len(value) <= MAX_FIELD
-         and all(ord(c) >= 32 and ord(c) != 127 and not 0xD800 <= ord(c) <= 0xDFFF for c in value),
-         "ALERT_CLASS")
+    need(
+        base,
+        type(value) is str
+        and 0 < len(value) <= MAX_FIELD
+        and all(ord(c) >= 32 and ord(c) != 127 and not 0xD800 <= ord(c) <= 0xDFFF for c in value),
+        "ALERT_CLASS",
+    )
     raw = value.encode("utf-8")
     need(base, len(raw) <= MAX_FIELD, "ALERT_CLASS")
     return value, hashlib.sha256(raw).digest()
@@ -113,12 +128,20 @@ def location(base, instance, roster, current):
     end = loc.get("end_line")
     c1 = loc.get("start_column")
     c2 = loc.get("end_column")
-    need(base, type(start) is int and type(end) is int and 1 <= start <= end <= MAX_LINE,
-         "LOCATOR_SHAPE")
+    need(base, type(start) is int and type(end) is int and 1 <= start <= end <= MAX_LINE, "LOCATOR_SHAPE")
     no_columns = c1 is None and c2 is None
-    need(base, no_columns or (type(c1) is int and type(c2) is int
-             and 1 <= c1 <= MAX_COLUMN and 1 <= c2 <= MAX_COLUMN
-             and (start < end or c1 <= c2)), "LOCATOR_SHAPE")
+    need(
+        base,
+        no_columns
+        or (
+            type(c1) is int
+            and type(c2) is int
+            and 1 <= c1 <= MAX_COLUMN
+            and 1 <= c2 <= MAX_COLUMN
+            and (start < end or c1 <= c2)
+        ),
+        "LOCATOR_SHAPE",
+    )
     # Paths outside the eligible conventional source roster never appear in the
     # receipt. Their digest and scan commit remain private for pass comparison.
     # Eligible tracked source paths are represented by trusted manifest ordinal.
@@ -159,10 +182,18 @@ def page_records(base, raw, roster, current):
         diagnostic = enum_class(severity, ("error", "warning", "note"))
         sec = enum_class(security, ("critical", "high", "medium", "low"))
         targeted = RULE_CLASSES[RULES.index(rule_id)] if tool_class == "CODEQL" and rule_id in RULES else None
-        located = (location(base, row["most_recent_instance"], roster, current)
-                   if targeted is not None else None)
-        projected[number] = (tool_class, targeted, sec, diagnostic, located,
-                             tool_digest, rule_digest, severity_digest, security_digest)
+        located = location(base, row["most_recent_instance"], roster, current) if targeted is not None else None
+        projected[number] = (
+            tool_class,
+            targeted,
+            sec,
+            diagnostic,
+            located,
+            tool_digest,
+            rule_digest,
+            severity_digest,
+            security_digest,
+        )
     need(base, frozenset(projected) == frozenset(ids), "ALERT_SHAPE")
     return projected
 
@@ -233,31 +264,64 @@ def code_projection(base, rows, p1, p2, b1, b2, manifest_sha):
             key = (target, sec, diag, relation, ordinal, l1, l2, c1 or 0, c2 or 0)
             locators[key] = locators.get(key, 0) + 1
     selected = sum(targeted.values())
-    need(base, selected <= MAX_SELECTED and selected == sum(locators.values()) + sum(unmatched.values()),
-         "SELECTED_LIMIT")
+    need(
+        base,
+        selected <= MAX_SELECTED and selected == sum(locators.values()) + sum(unmatched.values()),
+        "SELECTED_LIMIT",
+    )
     result = {
-        "state": "OBSERVED", "repo": "ZIP", "scope": "OPEN_MAIN",
+        "state": "OBSERVED",
+        "repo": "ZIP",
+        "scope": "OPEN_MAIN",
         "snapshot": "NON_ATOMIC_REPEATED_PRIVATE_CLASS_LOCATOR_MAP",
-        "count": len(rows), "pages": [p1, p2], "responseBytes": [b1, b2],
-        "passes": 2, "http": 200, "manifestSha256": manifest_sha,
+        "count": len(rows),
+        "pages": [p1, p2],
+        "responseBytes": [b1, b2],
+        "passes": 2,
+        "http": 200,
+        "manifestSha256": manifest_sha,
         "locatorRosterScope": "TRACKED_CONVENTIONAL_CPP_SOURCE",
-        "securitySeverity": [{"tool": tool, "severity": sev, "count": security[(tool, sev)]}
-                             for tool in TOOLS for sev in SECURITY],
-        "diagnosticSeverity": [{"tool": tool, "severity": sev, "count": diagnostic[(tool, sev)]}
-                               for tool in TOOLS for sev in DIAGNOSTIC],
+        "securitySeverity": [
+            {"tool": tool, "severity": sev, "count": security[(tool, sev)]} for tool in TOOLS for sev in SECURITY
+        ],
+        "diagnosticSeverity": [
+            {"tool": tool, "severity": sev, "count": diagnostic[(tool, sev)]} for tool in TOOLS for sev in DIAGNOSTIC
+        ],
         "targeted": [{"rule": rule, "count": targeted[rule]} for rule in RULE_CLASSES],
-        "trackedLocators": [{"rule": rule, "securitySeverity": sec, "diagnosticSeverity": diag,
-                             "scanRelation": relation, "pathOrdinal": ordinal,
-                             "startLine": l1, "endLine": l2,
-                             "startColumn": c1 or None, "endColumn": c2 or None, "count": count}
-                            for (rule, sec, diag, relation, ordinal, l1, l2, c1, c2), count
-                            in sorted(locators.items())],
-        "outsideEligibleCounts": [{"rule": rule, "securitySeverity": sec, "diagnosticSeverity": diag,
-                             "scanRelation": relation, "count": count}
-                            for (rule, sec, diag, relation), count in sorted(unmatched.items())],
-        "coverage": "UNASSESSED", "dependabot": "UNASSESSED", "alertWrites": False,
-        "rawAlertIDsOutput": False, "rawPathOutput": False, "rawCommitOutput": False,
-        "snippetsOutput": False, "messagesOutput": False, "credentialOutput": False,
+        "trackedLocators": [
+            {
+                "rule": rule,
+                "securitySeverity": sec,
+                "diagnosticSeverity": diag,
+                "scanRelation": relation,
+                "pathOrdinal": ordinal,
+                "startLine": l1,
+                "endLine": l2,
+                "startColumn": c1 or None,
+                "endColumn": c2 or None,
+                "count": count,
+            }
+            for (rule, sec, diag, relation, ordinal, l1, l2, c1, c2), count in sorted(locators.items())
+        ],
+        "outsideEligibleCounts": [
+            {
+                "rule": rule,
+                "securitySeverity": sec,
+                "diagnosticSeverity": diag,
+                "scanRelation": relation,
+                "count": count,
+            }
+            for (rule, sec, diag, relation), count in sorted(unmatched.items())
+        ],
+        "coverage": "UNASSESSED",
+        "dependabot": "UNASSESSED",
+        "alertWrites": False,
+        "rawAlertIDsOutput": False,
+        "rawPathOutput": False,
+        "rawCommitOutput": False,
+        "snippetsOutput": False,
+        "messagesOutput": False,
+        "credentialOutput": False,
     }
     need(base, len(canonical(result)) <= MAX_LOCATOR_BODY, "OUTPUT_LIMIT")
     return result
@@ -280,6 +344,14 @@ def observe(base, rows, manifest_sha, current, fetch, clock):
         reason = reason if reason in base["REASON_CODES"] or reason in EXTRA_REASONS else "UNEXPECTED"
     except BaseException:
         reason = "UNEXPECTED"
-    return {"state": "HOLD", "reason": reason, "alertWrites": False,
-            "rawAlertIDsOutput": False, "rawPathOutput": False, "rawCommitOutput": False,
-            "snippetsOutput": False, "messagesOutput": False, "credentialOutput": False}
+    return {
+        "state": "HOLD",
+        "reason": reason,
+        "alertWrites": False,
+        "rawAlertIDsOutput": False,
+        "rawPathOutput": False,
+        "rawCommitOutput": False,
+        "snippetsOutput": False,
+        "messagesOutput": False,
+        "credentialOutput": False,
+    }
