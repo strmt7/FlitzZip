@@ -9,7 +9,6 @@ import hashlib
 import json
 import re
 
-
 REPOSITORY = "strmt7/FlitzZip"
 RULES = ("cpp/stack-address-escape", "cpp/suspicious-add-sizeof")
 RULE_CLASSES = ("STACK_ADDRESS_ESCAPE", "SUSPICIOUS_ADD_SIZEOF")
