@@ -373,9 +373,12 @@ class SourceReader:
             for entry in self.slots[role]:
                 if entry.name not in expected or entry.name in seen:
                     raise ValueError("shared source directory roster")
-                if role == "research" and entry.name in ZIP_OWNED_RESEARCH_SIBLINGS:
-                    if not ordinary_clean_sibling(entry.name, entry.stat(follow_symlinks=False)):
-                        raise ValueError("separate clean source directory role")
+                if (
+                    role == "research"
+                    and entry.name in ZIP_OWNED_RESEARCH_SIBLINGS
+                    and not ordinary_clean_sibling(entry.name, entry.stat(follow_symlinks=False))
+                ):
+                    raise ValueError("separate clean source directory role")
                 seen.add(entry.name)
             if seen != expected:
                 raise ValueError("shared source directory missing role")
