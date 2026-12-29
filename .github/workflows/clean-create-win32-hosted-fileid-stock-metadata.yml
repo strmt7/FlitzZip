@@ -1,0 +1,1511 @@
+name: FlitzZip clean create hosted FileID source metadata
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/clean-create-win32-hosted-fileid-stock-metadata.yml
+
+permissions: {}
+
+concurrency:
+  group: flitzzip-clean-create-hosted-fileid-stock-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  source-contract:
+    name: Parse exact dormant observation actor without executing it
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.run_attempt == '1' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.after == github.sha &&
+      github.event.before != github.event.after &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref ==
+        'strmt7/FlitzZip/.github/workflows/clean-create-win32-hosted-fileid-stock-metadata.yml@refs/heads/main'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 5
+    permissions:
+      contents: read # only checkout and parse the exact current first-party workflow source
+    steps:
+      - name: Checkout only the current first-party workflow source
+        id: parser-source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          sparse-checkout: .github/workflows/clean-create-win32-hosted-fileid-stock-metadata.yml
+          sparse-checkout-cone-mode: false
+      - name: Parse source without any actor invocation
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_ZIP_PARSE_CHECKOUT: ${{ steps.parser-source.outputs.commit }}
+        run: |
+          # Original parser-only same-image source contract; no observation actor invocation.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $phase='HOST'
+          $stream=$null
+          $reserved=$false
+          $unknown=$false
+          $readCount=0
+          $knownClose=0
+          function Need-Parse([bool]$Ok,[string]$Code) {
+              if(!$Ok){throw [InvalidOperationException]::new($Code)}
+          }
+          function Exact-Parse([string]$A,[string]$B) {
+              return [String]::Equals($A,$B,[StringComparison]::Ordinal)
+          }
+          function Same-ParsePath([string]$A,[string]$B) {
+              return [String]::Equals($A,$B,[StringComparison]::OrdinalIgnoreCase)
+          }
+          function Hex-Parse([byte[]]$Body) {
+              return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Body)).ToLowerInvariant()
+          }
+          function Chain-Parse([string[]]$Paths) {
+              $out=[Collections.Generic.List[string]]::new()
+              foreach($path in $Paths){
+                  $d=[IO.DirectoryInfo]::new($path)
+                  $d.Refresh()
+                  Need-Parse ($d.Exists -and (Same-ParsePath $d.FullName $path) -and
+                      ($d.Attributes -band [IO.FileAttributes]::Directory) -ne 0 -and
+                      ($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) 'CHAIN'
+                  $out.Add(($d.FullName+'|'+[int]$d.Attributes+'|'+$d.CreationTimeUtc.Ticks+'|'+$d.LastWriteTimeUtc.Ticks))
+              }
+              return [string]::Join(';',$out.ToArray())
+          }
+          function Mark-Parse([string]$Path) {
+              $f=[IO.FileInfo]::new($Path)
+              $f.Refresh()
+              Need-Parse ($f.Exists -and (Same-ParsePath $f.FullName $Path) -and
+                  ($f.Attributes -band ([IO.FileAttributes]::Directory -bor [IO.FileAttributes]::ReparsePoint)) -eq 0 -and
+                  $f.Length -eq 116713) 'LEAF'
+              return ($f.FullName+'|'+$f.Length+'|'+[int]$f.Attributes+'|'+$f.CreationTimeUtc.Ticks+'|'+$f.LastWriteTimeUtc.Ticks)
+          }
+          function Read-Parse([IO.FileStream]$Held,[int]$Count) {
+              Need-Parse ($Held.CanRead -and $Held.CanSeek -and $Held.Length -eq $Count) 'STREAM'
+              $Held.Position=0
+              $body=[byte[]]::new($Count)
+              $offset=0
+              while($offset -lt $Count){
+                  $got=$Held.Read($body,$offset,$Count-$offset)
+                  Need-Parse ($got -gt 0 -and $got -le $Count-$offset) 'READ'
+                  $offset+=$got
+              }
+              Need-Parse ($Held.ReadByte() -eq -1 -and $Held.Length -eq $Count) 'EOF'
+              return ,$body
+          }
+          function Same-ParseBytes([byte[]]$A,[byte[]]$B) {
+              if($A.Length -ne $B.Length){return $false}
+              for($i=0;$i -lt $A.Length;$i++){if($A[$i] -ne $B[$i]){return $false}}
+              return $true
+          }
+          try {
+              Need-Parse ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
+                  [Runtime.InteropServices.OSPlatform]::Windows) -and
+                  [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Environment]::OSVersion.Version.Build -eq 26100 -and
+                  (Exact-Parse $PSVersionTable.PSEdition 'Core') -and
+                  (Exact-Parse ($PSVersionTable.PSVersion.ToString()) '7.6.11')) 'HOST'
+              $runtime=[Environment]::Version
+              Need-Parse ($runtime -is [Version] -and $runtime.Major -eq 10 -and $runtime.Minor -eq 0 -and
+                  $runtime.Build -ge 0 -and $runtime.Build -le 1024 -and
+                  $runtime.Revision -ge -1 -and $runtime.Revision -le 1024) 'HOST'
+              $ps='C:\Program Files\PowerShell\7'
+              $sma=$ps+'\System.Management.Automation.dll'
+              Need-Parse ((Same-ParsePath ([Environment]::ProcessPath) ($ps+'\pwsh.exe')) -and
+                  (Same-ParsePath ([System.Management.Automation.PSObject].Assembly.Location) $sma)) 'HOST'
+              $phase='AUTHORITY'
+              $commit=[Environment]::GetEnvironmentVariable('GITHUB_SHA')
+              $workflowCommit=[Environment]::GetEnvironmentVariable('GITHUB_WORKFLOW_SHA')
+              $checked=[Environment]::GetEnvironmentVariable('FLITZ_ZIP_PARSE_CHECKOUT')
+              Need-Parse ($commit -cmatch '\A[0-9a-f]{40}\z' -and
+                  (Exact-Parse $commit $workflowCommit) -and (Exact-Parse $commit $checked)) 'AUTHORITY'
+              $workspace='D:\a\FlitzZip\FlitzZip'
+              Need-Parse (Same-ParsePath ([Environment]::GetEnvironmentVariable('GITHUB_WORKSPACE')) $workspace) 'AUTHORITY'
+              $drive=[IO.DriveInfo]::new('D')
+              Need-Parse ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
+                  (Exact-Parse $drive.DriveFormat 'NTFS')) 'VOLUME'
+              $paths=@('D:\','D:\a','D:\a\FlitzZip',$workspace,($workspace+'\.github'),($workspace+'\.github\workflows'))
+              $path=$paths[-1]+'\clean-create-win32-hosted-fileid-stock-metadata.yml'
+              $phase='SOURCE'
+              $chain=Chain-Parse $paths
+              $mark=Mark-Parse $path
+              $reserved=$true
+              $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              $reserved=$false
+              $one=Read-Parse $stream 116713
+              $readCount++
+              $two=Read-Parse $stream 116713
+              $readCount++
+              Need-Parse ((Same-ParseBytes $one $two) -and (Exact-Parse (Hex-Parse $one) (Hex-Parse $two)) -and
+                  (Exact-Parse $mark (Mark-Parse $path)) -and (Exact-Parse $chain (Chain-Parse $paths))) 'REPEAT'
+              try{$stream.Dispose();$knownClose=1;$stream=$null}catch{$unknown=$true;throw [InvalidOperationException]::new('CLOSE')}
+              Need-Parse ((Exact-Parse $mark (Mark-Parse $path)) -and (Exact-Parse $chain (Chain-Parse $paths))) 'REPEAT'
+              $phase='EXTRACT'
+              $encoding=[Text.UTF8Encoding]::new($false,$true)
+              $text=$encoding.GetString($one)
+              Need-Parse ($text.Length -eq $one.Length -and $text.EndsWith("`n",[StringComparison]::Ordinal) -and
+                  $text -cnotmatch '[^\x09\x0a\x20-\x7e]') 'SOURCE_SHAPE'
+              $stockMarker="`n  stock:`n"
+              $at=$text.IndexOf($stockMarker,[StringComparison]::Ordinal)
+              Need-Parse ($at -ge 0 -and $text.IndexOf($stockMarker,$at+$stockMarker.Length,[StringComparison]::Ordinal) -eq -1) 'STOCK_SHAPE'
+              $stock=$text.Substring($at+$stockMarker.Length)
+              $runMarker="`n        run: |`n"
+              $at=$stock.IndexOf($runMarker,[StringComparison]::Ordinal)
+              Need-Parse ($at -ge 0 -and $stock.IndexOf($runMarker,$at+$runMarker.Length,[StringComparison]::Ordinal) -eq -1) 'RUN_SHAPE'
+              $tail=$stock.Substring($at+$runMarker.Length)
+              $lines=$tail.Split([char]10,[StringSplitOptions]::None)
+              Need-Parse ($lines.Count -eq 1227 -and (Exact-Parse $lines[-1] '')) 'RUN_SHAPE'
+              $builder=[Text.StringBuilder]::new(89032)
+              $indent='          '
+              for($i=0;$i -lt $lines.Count-1;$i++){
+                  $line=$lines[$i]
+                  if($line.Length -ne 0){
+                      Need-Parse ($line.StartsWith($indent,[StringComparison]::Ordinal)) 'RUN_SHAPE'
+                      [void]$builder.Append($line.Substring($indent.Length))
+                  }
+                  [void]$builder.Append([char]10)
+                  Need-Parse ($builder.Length -le 89032) 'RUN_SHAPE'
+              }
+              $actor=$builder.ToString()
+              $actorBytes=$encoding.GetBytes($actor)
+              Need-Parse ($actorBytes.Length -eq 89032 -and
+                  (Exact-Parse (Hex-Parse $actorBytes) '6e9290bec2bacc36eccf511d53423cbfc57c90f01784324e2ef6acd75c165bd5')) 'ACTOR_PIN'
+              $phase='PARSE'
+              $tokens=$null
+              $errors=$null
+              $ast=[System.Management.Automation.Language.Parser]::ParseInput($actor,[ref]$tokens,[ref]$errors)
+              Need-Parse ($ast -is [System.Management.Automation.Language.ScriptBlockAst] -and
+                  $errors -is [array] -and $errors.Count -eq 0 -and
+                  $tokens -is [array] -and $tokens.Count -gt 0 -and $tokens.Count -le 89032 -and
+                  (Exact-Parse (Hex-Parse ($encoding.GetBytes($actor))) '6e9290bec2bacc36eccf511d53423cbfc57c90f01784324e2ef6acd75c165bd5')) 'PARSER'
+              Write-Output ('ZIP_HOSTED_FILEID_SOURCE_PARSE actorBytes=89032 parserErrors=0 tokens='+$tokens.Count+
+                  ' workflowBytes='+$one.Length+' workflowStrong='+ (Hex-Parse $one)+' reads='+$readCount+
+                  ' knownClose='+$knownClose+' runtimeMajor='+$runtime.Major+' runtimeMinor='+$runtime.Minor+
+                  ' runtimeBuild='+$runtime.Build+' actor=NOT_RUN stock=NOT_READ native=NOT_RUN compile=0')
+              exit 0
+          } catch {
+              $reason=$_.Exception.Message
+              $allowed=@('HOST','AUTHORITY','VOLUME','CHAIN','LEAF','STREAM','READ','EOF','REPEAT','CLOSE',
+                  'SOURCE_SHAPE','STOCK_SHAPE','RUN_SHAPE','ACTOR_PIN','PARSER')
+              $known=$false
+              foreach($item in $allowed){if(Exact-Parse $reason $item){$known=$true;break}}
+              if(!$known){$reason='MANAGED_UNKNOWN'}
+              if($null -ne $stream -and !$unknown){
+                  try{$stream.Dispose();$knownClose=1;$stream=$null}catch{$unknown=$true}
+              }
+              if($reserved){$unknown=$true}
+              Write-Output ('ZIP_HOSTED_FILEID_SOURCE_PARSE_HOLD phase='+$phase+' reason='+$reason+' reads='+$readCount+
+                  ' knownClose='+$knownClose+' unknown='+[int]$unknown+' actor=NOT_RUN stock=NOT_READ native=NOT_RUN compile=0')
+              if($unknown){exit 79}
+              exit 78
+          }
+  stock:
+    name: Observe fixed SDK and PE source metadata without native calls
+    needs: source-contract
+    if: >-
+      false &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.run_attempt == '1' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.event.before != github.event.after &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref ==
+        'strmt7/FlitzZip/.github/workflows/clean-create-win32-hosted-fileid-stock-metadata.yml@refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - windows-2025-vs2026
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - name: Observe fixed same-image source witness and stock identity
+        if: >-
+          false &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-create-win32-hosted-fileid-stock-metadata.yml@refs/heads/main'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_ZIP_STOCK_PUBLIC: >-
+            ${{ toJSON(github.event.repository.private == false && github.event.repository.visibility == 'public') }}
+          FLITZ_ZIP_STOCK_CREATED: ${{ toJSON(github.event.created) }}
+          FLITZ_ZIP_STOCK_DELETED: ${{ toJSON(github.event.deleted) }}
+          FLITZ_ZIP_STOCK_FORCED: ${{ toJSON(github.event.forced) }}
+          FLITZ_ZIP_STOCK_AFTER: ${{ github.event.after }}
+          FLITZ_ZIP_STOCK_BEFORE: ${{ github.event.before }}
+          FLITZ_ZIP_STOCK_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+        run: |
+          # Original FlitzZip hosted StageB1 SDK and PE read-only source witness.
+          # No native FileID call, loader, compiler, writes, checkout, token or supplier acquisition.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          function Need([bool]$Ok, [string]$Reason) {
+              if (!$Ok) { throw [InvalidOperationException]::new($Reason) }
+          }
+          function Exact([string]$A, [string]$B) {
+              return [String]::Equals($A, $B, [StringComparison]::Ordinal)
+          }
+          function Same-Path([string]$A, [string]$B) {
+              return [String]::Equals($A, $B, [StringComparison]::OrdinalIgnoreCase)
+          }
+          function Member-Exact([string]$Value, [string[]]$Names) {
+              foreach ($name in $Names) { if (Exact $Value $name) { return $true } }
+              return $false
+          }
+          function Hex([byte[]]$Bytes) {
+              return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes)).ToLowerInvariant()
+          }
+          function Test-StockPath([string]$Path) {
+              if (Exact $Path 'C:\') { return $true }
+              if ($Path.Length -lt 4 -or $Path.Length -gt 240 -or
+                  $Path -cnotmatch '\AC:\\[A-Za-z0-9_.() -]+(?:\\[A-Za-z0-9_.() -]+)*\z') { return $false }
+              foreach ($part in $Path.Substring(3).Split('\')) {
+                  if ($part.Length -gt 63 -or $part.StartsWith(' ') -or $part.EndsWith(' ') -or
+                      $part.EndsWith('.') -or $part -in @('.', '..')) { return $false }
+                  $base = $part.Split('.')[0].TrimEnd(' ')
+                  if ($base -match '\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z') { return $false }
+              }
+              return $true
+          }
+          function Test-HostedAuthority([Collections.IDictionary]$E) {
+              $fixed = [ordered]@{
+                  GITHUB_REPOSITORY = 'strmt7/FlitzZip'
+                  GITHUB_REPOSITORY_OWNER = 'strmt7'
+                  GITHUB_ACTOR = 'strmt7'
+                  GITHUB_TRIGGERING_ACTOR = 'strmt7'
+                  GITHUB_EVENT_NAME = 'push'
+                  GITHUB_REF = 'refs/heads/main'
+                  GITHUB_REF_TYPE = 'branch'
+                  GITHUB_RUN_ATTEMPT = '1'
+                  GITHUB_SERVER_URL = 'https://github.com'
+                  GITHUB_API_URL = 'https://api.github.com'
+                  GITHUB_WORKFLOW_REF = ('strmt7/FlitzZip/.github/workflows/' +
+                      'clean-create-win32-hosted-fileid-stock-metadata.yml@refs/heads/main')
+                  RUNNER_ENVIRONMENT = 'github-hosted'
+                  RUNNER_OS = 'Windows'
+                  RUNNER_ARCH = 'X64'
+                  FLITZ_ZIP_STOCK_PUBLIC = 'true'
+                  FLITZ_ZIP_STOCK_CREATED = 'false'
+                  FLITZ_ZIP_STOCK_DELETED = 'false'
+                  FLITZ_ZIP_STOCK_FORCED = 'false'
+              }
+              $shaKeys = @('GITHUB_SHA', 'GITHUB_WORKFLOW_SHA', 'FLITZ_ZIP_STOCK_AFTER',
+                  'FLITZ_ZIP_STOCK_BEFORE', 'FLITZ_ZIP_STOCK_REQUIRED_PARENT')
+              if ($null -eq $E -or $E.Count -ne $fixed.Count + $shaKeys.Count) { return $false }
+              foreach ($key in $E.Keys) {
+                  if ($key -isnot [string] -or !(Member-Exact $key ([string[]](@($fixed.Keys) + $shaKeys)))) {
+                      return $false
+                  }
+              }
+              foreach ($key in $fixed.Keys) {
+                  if (!$E.Contains($key) -or $E[$key] -isnot [string] -or !(Exact $E[$key] $fixed[$key])) {
+                      return $false
+                  }
+              }
+              foreach ($key in $shaKeys) {
+                  if (!$E.Contains($key) -or $E[$key] -isnot [string] -or
+                      $E[$key] -cnotmatch '\A[0-9a-f]{40}\z' -or (Exact $E[$key] ('0' * 40))) { return $false }
+              }
+              return ((Exact $E.GITHUB_SHA $E.GITHUB_WORKFLOW_SHA) -and
+                  (Exact $E.GITHUB_SHA $E.FLITZ_ZIP_STOCK_AFTER) -and
+                  (Exact $E.FLITZ_ZIP_STOCK_BEFORE $E.FLITZ_ZIP_STOCK_REQUIRED_PARENT) -and
+                  !(Exact $E.GITHUB_SHA $E.FLITZ_ZIP_STOCK_BEFORE))
+          }
+          function Get-AuthorityNames {
+              return [string[]]@('GITHUB_REPOSITORY', 'GITHUB_REPOSITORY_OWNER', 'GITHUB_ACTOR',
+                  'GITHUB_TRIGGERING_ACTOR', 'GITHUB_EVENT_NAME', 'GITHUB_REF', 'GITHUB_REF_TYPE',
+                  'GITHUB_RUN_ATTEMPT', 'GITHUB_SERVER_URL', 'GITHUB_API_URL', 'GITHUB_WORKFLOW_REF',
+                  'RUNNER_ENVIRONMENT', 'RUNNER_OS', 'RUNNER_ARCH', 'FLITZ_ZIP_STOCK_PUBLIC',
+                  'FLITZ_ZIP_STOCK_CREATED', 'FLITZ_ZIP_STOCK_DELETED', 'FLITZ_ZIP_STOCK_FORCED',
+                  'GITHUB_SHA', 'GITHUB_WORKFLOW_SHA', 'FLITZ_ZIP_STOCK_AFTER',
+                  'FLITZ_ZIP_STOCK_BEFORE', 'FLITZ_ZIP_STOCK_REQUIRED_PARENT')
+          }
+          function Test-WriteMask([long]$Mask, [bool]$Allow, [bool]$InheritOnly, [string]$Class) {
+              return (!$Allow -or $InheritOnly -or ($Mask -band 0x500d0156L) -eq 0L -or
+                  (Member-Exact $Class @('SYSTEM', 'ADMIN', 'INSTALLER')))
+          }
+          function Test-Neutral {
+              $valid = [ordered]@{
+                  GITHUB_REPOSITORY = 'strmt7/FlitzZip'; GITHUB_REPOSITORY_OWNER = 'strmt7'
+                  GITHUB_ACTOR = 'strmt7'; GITHUB_TRIGGERING_ACTOR = 'strmt7'; GITHUB_EVENT_NAME = 'push'
+                  GITHUB_REF = 'refs/heads/main'; GITHUB_REF_TYPE = 'branch'; GITHUB_RUN_ATTEMPT = '1'
+                  GITHUB_SERVER_URL = 'https://github.com'; GITHUB_API_URL = 'https://api.github.com'
+                  GITHUB_WORKFLOW_REF = ('strmt7/FlitzZip/.github/workflows/' +
+                      'clean-create-win32-hosted-fileid-stock-metadata.yml@refs/heads/main')
+                  RUNNER_ENVIRONMENT = 'github-hosted'; RUNNER_OS = 'Windows'; RUNNER_ARCH = 'X64'
+                  FLITZ_ZIP_STOCK_PUBLIC = 'true'; FLITZ_ZIP_STOCK_CREATED = 'false'
+                  FLITZ_ZIP_STOCK_DELETED = 'false'; FLITZ_ZIP_STOCK_FORCED = 'false'
+                  GITHUB_SHA = '2' * 40; GITHUB_WORKFLOW_SHA = '2' * 40; FLITZ_ZIP_STOCK_AFTER = '2' * 40
+                  FLITZ_ZIP_STOCK_BEFORE = '1' * 40; FLITZ_ZIP_STOCK_REQUIRED_PARENT = '1' * 40
+              }
+              Need (Test-HostedAuthority $valid) 'KAT_AUTH'
+              $refused = 0
+              foreach ($key in (Get-AuthorityNames)) {
+                  $copy = [ordered]@{}
+                  foreach ($k in $valid.Keys) { if (!(Exact $k $key)) { $copy.Add($k, $valid[$k]) } }
+                  Need (!(Test-HostedAuthority $copy)) 'KAT_AUTH'; $refused++
+                  $copy.Add($key, ([string]$valid[$key] + [char]0))
+                  Need (!(Test-HostedAuthority $copy)) 'KAT_AUTH'; $refused++
+              }
+              foreach ($badKey in @('github_sha', ('GITHUB_SHA' + [char]0))) {
+                  $copy = [ordered]@{}
+                  foreach ($k in $valid.Keys) { if (!(Exact $k 'GITHUB_SHA')) { $copy.Add($k, $valid[$k]) } }
+                  $copy.Add($badKey, $valid.GITHUB_SHA)
+                  Need (!(Test-HostedAuthority $copy)) 'KAT_AUTH'; $refused++
+              }
+              foreach ($path in @('C:\', 'C:\Program Files (x86)\Windows Kits\10', 'C:\A\CONSOLE .txt')) {
+                  Need (Test-StockPath $path) 'KAT_PATH'
+              }
+              foreach ($path in @('D:\A', 'C:\A\CON .txt', 'C:\A\COM1  .txt', 'C:\A\..', 'C:\A:stream',
+                  'C:\A\B ', 'C:\A\\B', 'C:\A\B.', '\\?\C:\A', ('C:\A\' + [char]0x03b1))) {
+                  Need (!(Test-StockPath $path)) 'KAT_PATH'
+              }
+              $maskCases = 0
+              foreach ($class in @('SYSTEM', 'ADMIN', 'INSTALLER', 'OTHER', 'CURRENT', ('OTHER' + [char]0))) {
+                  foreach ($mask in @(0L, 0x00010116L, 0x500d0156L, 0x00000001L, 0x10000000L)) {
+                      foreach ($allow in @($true, $false)) {
+                          foreach ($inheritOnly in @($true, $false)) {
+                              $write = $mask -eq 0x00010116L -or $mask -eq 0x500d0156L -or $mask -eq 0x10000000L
+                              $priv = Exact $class 'SYSTEM'; $priv = $priv -or (Exact $class 'ADMIN') -or
+                                  (Exact $class 'INSTALLER')
+                              Need ((Test-WriteMask $mask $allow $inheritOnly $class) -eq
+                                  (!$write -or !$allow -or $inheritOnly -or $priv)) 'KAT_ACL'
+                              $maskCases++
+                          }
+                      }
+                  }
+              }
+              Need ($refused -eq 48 -and $maskCases -eq 120) 'KAT_COUNT'
+              Write-Output 'ZIP_HOSTED_FILEID_STOCK_NEUTRAL authority=1 refused=48 path=3/10 masks=120 actualFile=0 compiler=0'
+          }
+
+          $script:state = [ordered]@{
+              phase = 'AUTHORITY'; unknown = $false; fileReserved = $false; hashReserved = $false
+              file = $null; digest = $null; buffer = $null; fileReads = 0L; bytesRead = 0L
+              closeFiles = 0; closeHashes = 0; directories = 0; roles = 0; directoryHolds = 0
+              markCalls = 0; start = [Diagnostics.Stopwatch]::StartNew()
+              pureReserved = $false; pureSources = 0; pureContracts = 0
+              retainedBytes = 0L; framedHashes = 0; staticStrong = 0
+          }
+          function Gate-Time {
+              Need ($script:state.start.ElapsedMilliseconds -lt 240000L) 'TIME'
+          }
+          function Sid-Class([string]$Sid) {
+              if (Exact $Sid 'S-1-5-18') { return 'SYSTEM' }
+              if (Exact $Sid 'S-1-5-32-544') { return 'ADMIN' }
+              if (Exact $Sid 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') {
+                  return 'INSTALLER'
+              }
+              return 'OTHER'
+          }
+          function Get-StockMark([string]$Path, [bool]$Directory) {
+              Gate-Time
+              Need ((Test-StockPath $Path) -and $script:state.markCalls -lt 1200) 'MARK_CAP'
+              $script:state.markCalls++
+              $item = Microsoft.PowerShell.Management\Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+              Need ($null -ne $item -and (Same-Path $item.FullName $Path) -and
+                  $item.PSIsContainer -eq $Directory) 'NAMED_KIND'
+              $attributes = [long]$item.Attributes
+              Need (($attributes -band 0x455640L) -eq 0L) 'NAMED_ATTR'
+              if (!$Directory) {
+                  $link = $item.PSObject.Properties['LinkType']
+                  Need ($null -ne $link -and [string]::IsNullOrEmpty([string]$link.Value)) 'NAMED_ALIAS'
+              }
+              $acl = Microsoft.PowerShell.Security\Get-Acl -LiteralPath $Path -ErrorAction Stop
+              $raw = $acl.GetSecurityDescriptorBinaryForm()
+              Need ($raw -is [byte[]] -and $raw.Length -gt 0 -and $raw.Length -le 65536) 'ACL_EXTENT'
+              $descriptor = [Security.AccessControl.RawSecurityDescriptor]::new($raw, 0)
+              Need ($descriptor.BinaryLength -eq $raw.Length -and $null -ne $descriptor.Owner -and
+                  $null -ne $descriptor.DiscretionaryAcl -and $descriptor.DiscretionaryAcl.Count -le 128 -and
+                  ($descriptor.ControlFlags -band
+                      [Security.AccessControl.ControlFlags]::DiscretionaryAclPresent) -ne 0) 'ACL_SHAPE'
+              $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+              Need (Exact $owner $descriptor.Owner.Value) 'ACL_OWNER_VIEW'
+              $rules = $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+              Need ($null -ne $rules -and $rules.Count -le 128) 'ACL_COUNT'
+              $rawOther = 0; $projectedOther = 0; [long]$rawMask = 0; [long]$projectedMask = 0
+              foreach ($ace in $descriptor.DiscretionaryAcl) {
+                  Need ($ace -is [Security.AccessControl.CommonAce] -and !$ace.IsCallback -and
+                      $null -ne $ace.SecurityIdentifier -and ([int]$ace.AceFlags -band 0xe0) -eq 0 -and
+                      $ace.AceQualifier -in @([Security.AccessControl.AceQualifier]::AccessAllowed,
+                          [Security.AccessControl.AceQualifier]::AccessDenied)) 'ACL_ACE'
+                  $allow = $ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed
+                  $inheritOnly = ($ace.AceFlags -band [Security.AccessControl.AceFlags]::InheritOnly) -ne 0
+                  $mask = [long]$ace.AccessMask -band 0xffffffffL
+                  if (!(Test-WriteMask $mask $allow $inheritOnly (Sid-Class $ace.SecurityIdentifier.Value))) {
+                      $rawOther++; $rawMask = $rawMask -bor ($mask -band 0x500d0156L)
+                  }
+              }
+              foreach ($rule in $rules) {
+                  Need ($rule.IdentityReference -is [Security.Principal.SecurityIdentifier] -and
+                      $rule.AccessControlType -in @([Security.AccessControl.AccessControlType]::Allow,
+                          [Security.AccessControl.AccessControlType]::Deny)) 'ACL_RULE'
+                  $allow = $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow
+                  $inheritOnly = ($rule.PropagationFlags -band
+                      [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0
+                  $mask = [long]$rule.FileSystemRights -band 0xffffffffL
+                  if (!(Test-WriteMask $mask $allow $inheritOnly (Sid-Class $rule.IdentityReference.Value))) {
+                      $projectedOther++; $projectedMask = $projectedMask -bor ($mask -band 0x500d0156L)
+                  }
+              }
+              Need ($rawOther -eq $projectedOther -and $rawMask -eq $projectedMask) 'ACL_VIEW'
+              $ownerClass = Sid-Class $owner
+              $length = -1L; $modified = [long]$item.LastWriteTimeUtc.Ticks
+              if (!$Directory) { $length = [long]$item.Length }
+              return [ordered]@{
+                  path = $item.FullName; attributes = $attributes; created = [long]$item.CreationTimeUtc.Ticks
+                  modified = $modified; bytes = $length; owner = $owner; acl = (Hex $raw)
+                  ownerClass = $ownerClass; other = $rawOther; mask = $rawMask
+                  fence = (($rawOther -eq 0) -and (Member-Exact $ownerClass @('SYSTEM', 'ADMIN', 'INSTALLER')))
+              }
+          }
+          function Equal-Mark($A, $B) {
+              return ((Exact $A.path $B.path) -and $A.attributes -eq $B.attributes -and
+                  $A.created -eq $B.created -and $A.modified -eq $B.modified -and $A.bytes -eq $B.bytes -and
+                  (Exact $A.owner $B.owner) -and (Exact $A.acl $B.acl) -and
+                  (Exact $A.ownerClass $B.ownerClass) -and $A.other -eq $B.other -and
+                  $A.mask -eq $B.mask -and $A.fence -eq $B.fence)
+          }
+          function Get-StockChain([string]$Path) {
+              Need ((Test-StockPath $Path) -and !(Exact $Path 'C:\')) 'CHAIN_PATH'
+              $parts = $Path.Substring(3).Split('\')
+              Need ($parts.Count -ge 1 -and $parts.Count -le 16) 'CHAIN_CAP'
+              $result = [Collections.Generic.List[object]]::new(17)
+              $prefix = 'C:\'
+              $result.Add((Get-StockMark $prefix $true))
+              foreach ($part in $parts) {
+                  $prefix = [IO.Path]::Combine($prefix, $part)
+                  $result.Add((Get-StockMark $prefix $true))
+              }
+              return ,$result.ToArray()
+          }
+          function Repeat-StockChain($Before) {
+              Need ($Before.Count -ge 2 -and $Before.Count -le 17) 'CHAIN_CAP'
+              $after = Get-StockChain $Before[-1].path
+              Need ($after.Count -eq $Before.Count) 'CHAIN_REPEAT'
+              for ($i = 0; $i -lt $after.Count; $i++) {
+                  Need (Equal-Mark $Before[$i] $after[$i]) 'CHAIN_REPEAT'
+              }
+          }
+          function Read-StockDigest([long]$Length) {
+              Gate-Time
+              Need ($script:state.unknown -and $script:state.fileReserved -and $null -ne $script:state.file -and
+                  !$script:state.hashReserved -and $null -eq $script:state.digest -and
+                  $null -eq $script:state.buffer -and $Length -gt 0 -and
+                  $Length -le 134217728L - $script:state.bytesRead) 'HASH_CAP'
+              $script:state.hashReserved = $true
+              $script:state.digest = [Security.Cryptography.IncrementalHash]::CreateHash(
+                  [Security.Cryptography.HashAlgorithmName]::SHA256)
+              $script:state.buffer = [byte[]]::new(65536)
+              $script:state.file.Position = 0
+              [long]$left = $Length
+              while ($left -gt 0) {
+                  Gate-Time
+                  $want = [int][Math]::Min(65536L, $left)
+                  $got = $script:state.file.Read($script:state.buffer, 0, $want)
+                  Need ($got -gt 0 -and $got -le $want) 'FILE_READ'
+                  $script:state.digest.AppendData($script:state.buffer, 0, $got)
+                  $left -= $got
+              }
+              Need ($script:state.file.ReadByte() -eq -1 -and $script:state.file.Position -eq $Length -and
+                  $script:state.file.Length -eq $Length) 'FILE_EOF'
+              $hash = $script:state.digest.GetHashAndReset()
+              Need ($hash.Length -eq 32) 'HASH_SHAPE'
+              $sha = [Convert]::ToHexString($hash).ToLowerInvariant()
+              $script:state.digest.Dispose()
+              $script:state.digest = $null
+              [Array]::Clear($script:state.buffer)
+              $script:state.buffer = $null
+              $script:state.hashReserved = $false
+              $script:state.closeHashes++
+              $script:state.fileReads++
+              $script:state.bytesRead += $Length
+              return $sha
+          }
+          function Read-FixedStock($Role) {
+              Gate-Time
+              Need (!$script:state.unknown -and !$script:state.fileReserved -and
+                  $null -eq $script:state.file) 'FILE_IDLE'
+              $parent = [IO.Path]::GetDirectoryName($Role.path)
+              $chain = Get-StockChain $parent
+              Need ($chain[-1].fence) 'FILE_PARENT_ACL'
+              $before = Get-StockMark $Role.path $false
+              Need ($before.fence -and $before.bytes -gt 0 -and $before.bytes -le $Role.cap -and
+                  $before.bytes -le ((134217728L - $script:state.bytesRead) / 2L)) 'FILE_LEAF'
+              Need ($Role.bytes -gt 0L -and $before.bytes -eq $Role.bytes) 'PRIOR_PIN'
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $script:state.fileReserved = $true
+              $script:state.unknown = $true
+              $script:state.file = [IO.File]::Open($Role.path, [IO.FileMode]::Open,
+                  [IO.FileAccess]::Read, [IO.FileShare]::Read)
+              Need ($script:state.file -is [IO.FileStream] -and $script:state.file.CanRead -and
+                  !$script:state.file.CanWrite -and $script:state.file.CanSeek -and
+                  $script:state.file.Length -eq $before.bytes) 'FILE_HELD'
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $first = Read-StockDigest $before.bytes
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $second = Read-StockDigest $before.bytes
+              Need (Exact $first $second) 'FILE_HASH_REPEAT'
+              $versionMatch = $true
+              if (!(Exact $Role.version '')) {
+                  $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Role.path)
+                  $versionMatch = Exact $version.FileVersion $Role.version
+              }
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $script:state.file.Dispose()
+              $script:state.file = $null
+              $script:state.fileReserved = $false
+              $script:state.closeFiles++
+              $script:state.unknown = $false
+              $known = $Role.bytes -gt 0L
+              $pinMatch = $known -and $Role.bytes -eq $before.bytes -and (Exact $Role.sha $first)
+              $script:state.roles++
+              return [ordered]@{
+                  role = $Role.role; bytes = $before.bytes; sha256 = $first
+                  oldPin = $known; pinMatch = $pinMatch; versionMatch = $versionMatch; closeKnown = $true
+              }
+          }
+
+          function Get-ZipPureSource([string]$Encoded,[int]$ZipBytes,[string]$ZipSha,[int]$Bytes,[string]$Sha) {
+              $compressed=[Convert]::FromBase64String($Encoded)
+              if($compressed.Length -ne $ZipBytes -or
+                 ![String]::Equals([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($compressed)).ToLowerInvariant(),$ZipSha,[StringComparison]::Ordinal)) {
+                  throw [InvalidOperationException]::new('ZIP_SOURCE_PIN')
+              }
+              $memory=$null;$reader=$null
+              try {
+                  $memory=[IO.MemoryStream]::new($compressed,$false)
+                  $reader=[IO.Compression.GZipStream]::new($memory,[IO.Compression.CompressionMode]::Decompress,$true)
+                  $body=[byte[]]::new($Bytes)
+                  $reader.ReadExactly($body,0,$body.Length)
+                  if($reader.ReadByte() -ne -1){throw [InvalidOperationException]::new('ZIP_SOURCE_EOF')}
+              } finally {
+                  if($null -ne $reader){$reader.Dispose()}
+                  if($null -ne $memory){$memory.Dispose()}
+              }
+              if(![String]::Equals([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($body)).ToLowerInvariant(),$Sha,[StringComparison]::Ordinal)) {
+                  throw [InvalidOperationException]::new('ZIP_SOURCE_PIN')
+              }
+              return [Text.UTF8Encoding]::new($false,$true).GetString($body)
+          }
+          function Read-StageB1PureSource([string]$Encoded,[int]$ZipBytes,[string]$ZipSha,[int]$Bytes,[string]$Sha) {
+              Gate-Time
+              Need (!$script:state.pureReserved -and !$script:state.unknown -and
+                  !$script:state.fileReserved -and !$script:state.hashReserved -and $script:state.pureSources -lt 6) 'PURE_IDLE'
+              $script:state.pureReserved = $true
+              $source = Get-ZipPureSource $Encoded $ZipBytes $ZipSha $Bytes $Sha
+              $tokens = $null; $errors = $null
+              $ast = [Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
+              Need ($null -ne $ast -and $errors.Count -eq 0) 'PURE_PARSER'
+              Gate-Time
+              $script:state.pureSources++
+              $script:state.pureReserved = $false
+              return $source
+          }
+          function Require-StageB1PureMarker($Output,[string]$Expected,[string]$Reason) {
+              Gate-Time
+              Need ($Output -is [object[]] -and $Output.Count -eq 1 -and $Output[0] -is [string] -and
+                  (Exact $Output[0] $Expected)) $Reason
+              $script:state.pureContracts++
+          }
+          function Get-StageB1Resource {
+              Gate-Time
+              $timer = [Diagnostics.Stopwatch]::StartNew()
+              $cpu = @(CimCmdlets\Get-CimInstance -ClassName Win32_Processor -OperationTimeoutSec 5 -ErrorAction Stop)
+              $os = @(CimCmdlets\Get-CimInstance -ClassName Win32_OperatingSystem -OperationTimeoutSec 5 -ErrorAction Stop)
+              Need ($timer.ElapsedMilliseconds -lt 12000 -and $cpu.Count -eq 1 -and $os.Count -eq 1 -and
+                  $cpu[0].LoadPercentage -is [uint16] -and $os[0].FreePhysicalMemory -is [uint64] -and
+                  $os[0].TotalVisibleMemorySize -is [uint64] -and $cpu[0].LoadPercentage -le 40 -and
+                  $os[0].FreePhysicalMemory -ge 4194304UL -and
+                  $os[0].FreePhysicalMemory -le $os[0].TotalVisibleMemorySize -and
+                  (Exact ([string]$os[0].BuildNumber) '26100')) 'RESOURCE'
+              return [ordered]@{
+                  cpu = [int]$cpu[0].LoadPercentage; freeKiB = [uint64]$os[0].FreePhysicalMemory
+                  sampledMs = [long]$timer.ElapsedMilliseconds
+              }
+          }
+          function Get-StageB1FramedPins([byte[]]$Body) {
+              Gate-Time
+              Need ($script:state.fileReserved -and $script:state.unknown -and !$script:state.hashReserved -and
+                  $null -ne $script:state.file -and $null -eq $script:state.digest -and
+                  $Body.Length -gt 0 -and $Body.Length -le 16777216 -and $script:state.framedHashes -le 14) 'FRAMED_CAP'
+              $prefix = [Text.Encoding]::ASCII.GetBytes('blob ' +
+                  $Body.Length.ToString([Globalization.CultureInfo]::InvariantCulture) + [char]0)
+              $namedBytes = $script:state.retainedBytes + (2L*$Body.Length) + $prefix.Length
+              Need ($prefix.Length -le 32 -and $namedBytes -le 62914592L) 'FRAMED_CAP'
+              $framed = [byte[]]::new($prefix.Length + $Body.Length)
+              [Array]::Copy($prefix,0,$framed,0,$prefix.Length)
+              [Array]::Copy($Body,0,$framed,$prefix.Length,$Body.Length)
+              $git1 = [Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($framed)).ToLowerInvariant()
+              $git256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($framed)).ToLowerInvariant()
+              Need ($git1 -cmatch '\A[0-9a-f]{40}\z' -and $git256 -cmatch '\A[0-9a-f]{64}\z') 'HASH_SHAPE'
+              [Array]::Clear($framed)
+              [Array]::Clear($prefix)
+              $script:state.framedHashes += 2
+              return [ordered]@{git1=$git1;git256=$git256}
+          }
+          # Exact read-only file authority derivative of the held StageA reader. The first array is retained;
+          # a second independent same-held streaming SHA checks it. No path identity or effective-ACL claim.
+          function Read-StageB1StockBody($Role) {
+              Gate-Time
+              Need (!$script:state.unknown -and !$script:state.fileReserved -and
+                  $null -eq $script:state.file -and !$script:state.hashReserved -and
+                  $null -eq $script:state.digest -and $null -eq $script:state.buffer) 'FILE_IDLE'
+              Need ($Role.cap -in @(2097152L,16777216L)) 'BODY_CAP'
+              $parent = [IO.Path]::GetDirectoryName($Role.path)
+              $chain = Get-StockChain $parent
+              Need ($chain[-1].fence) 'FILE_PARENT_ACL'
+              $before = Get-StockMark $Role.path $false
+              Need ($before.fence -and $before.bytes -gt 0 -and $before.bytes -le $Role.cap -and
+                  $before.bytes -le ((134217728L - $script:state.bytesRead) / 2L) -and
+                  $before.bytes -le 46137344L - $script:state.retainedBytes) 'FILE_LEAF'
+              Need ($Role.bytes -eq 0L -or $before.bytes -eq $Role.bytes) 'PRIOR_PIN'
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $script:state.fileReserved = $true
+              $script:state.unknown = $true
+              $script:state.file = [IO.File]::Open($Role.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              Need ($script:state.file -is [IO.FileStream] -and $script:state.file.CanRead -and
+                  !$script:state.file.CanWrite -and $script:state.file.CanSeek -and
+                  $script:state.file.Length -eq $before.bytes) 'FILE_HELD'
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $script:state.hashReserved = $true
+              $script:state.digest = [Security.Cryptography.IncrementalHash]::CreateHash(
+                  [Security.Cryptography.HashAlgorithmName]::SHA256)
+              $body = [byte[]]::new([int]$before.bytes)
+              $script:state.file.Position = 0
+              [int]$offset = 0
+              while ($offset -lt $body.Length) {
+                  Gate-Time
+                  $want = [int][Math]::Min(65536,$body.Length-$offset)
+                  $got = $script:state.file.Read($body,$offset,$want)
+                  Need ($got -gt 0 -and $got -le $want) 'FILE_READ'
+                  $script:state.digest.AppendData($body,$offset,$got)
+                  $offset += $got
+              }
+              Need ($script:state.file.ReadByte() -eq -1 -and $script:state.file.Position -eq $before.bytes -and
+                  $script:state.file.Length -eq $before.bytes) 'FILE_EOF'
+              $digest = $script:state.digest.GetHashAndReset()
+              Need ($digest.Length -eq 32) 'HASH_SHAPE'
+              $first = [Convert]::ToHexString($digest).ToLowerInvariant()
+              $script:state.digest.Dispose()
+              $script:state.digest = $null
+              $script:state.hashReserved = $false
+              $script:state.closeHashes++
+              $script:state.fileReads++
+              $script:state.bytesRead += $before.bytes
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $second = Read-StockDigest $before.bytes
+              Need ((Exact $first $second) -and (Exact $first (Hex $body))) 'FILE_HASH_REPEAT'
+              $script:state.staticStrong++
+              $framed = Get-StageB1FramedPins $body
+              Repeat-StockChain $chain
+              Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+              $script:state.file.Dispose()
+              $script:state.file = $null
+              $script:state.fileReserved = $false
+              $script:state.closeFiles++
+              $script:state.unknown = $false
+              $known = $Role.bytes -gt 0L
+              $pinMatch = $known -and $Role.bytes -eq $before.bytes -and (Exact $Role.sha $first)
+              $script:state.roles++
+              $script:state.retainedBytes += $before.bytes
+              return [ordered]@{
+                  observation = [ordered]@{
+                      role=$Role.role; bytes=$before.bytes; sha256=$first; git1=$framed.git1; git256=$framed.git256
+                      oldPin=$known; pinMatch=$pinMatch; closeKnown=$true
+                  }
+                  body = $body
+              }
+          }
+
+          try {
+              Test-Neutral
+              $e = [ordered]@{}
+              foreach ($key in (Get-AuthorityNames)) { $e.Add($key,[Environment]::GetEnvironmentVariable($key)) }
+              Need (Test-HostedAuthority $e) 'EVENT_AUTHORITY'
+              $script:state.phase = 'HOST'
+              Gate-Time
+              Need ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
+                  [Runtime.InteropServices.OSPlatform]::Windows) -and
+                  [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Environment]::OSVersion.Version.Build -eq 26100 -and
+                  (Exact $PSVersionTable.PSEdition 'Core') -and
+                  (Exact ($PSVersionTable.PSVersion.ToString()) '7.6.11')) 'HOST_PROFILE'
+              $runtime = [Environment]::Version
+              Need ($runtime -is [Version] -and $runtime.Major -eq 10 -and $runtime.Minor -eq 0 -and
+                  $runtime.Build -ge 0 -and $runtime.Build -le 1024 -and
+                  $runtime.Revision -ge -1 -and $runtime.Revision -le 1024) 'HOST_RUNTIME'
+              $ps='C:\Program Files\PowerShell\7'
+              $smaPath=$ps+'\System.Management.Automation.dll'
+              $loadedSma=[System.Management.Automation.PSObject].Assembly.Location
+              Need ((Same-Path ([Environment]::ProcessPath) ($ps+'\pwsh.exe')) -and
+                  (Same-Path $loadedSma $smaPath)) 'HOST_RUNTIME'
+              $drive=[IO.DriveInfo]::new('C')
+              Need ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
+                  (Exact $drive.DriveFormat 'NTFS')) 'HOST_VOLUME'
+              $resources=Get-StageB1Resource
+              Write-Output ('ZIP_HOSTED_FILEID_RESOURCE runtimeMajor='+$runtime.Major+' runtimeMinor='+$runtime.Minor+
+                  ' runtimeBuild='+$runtime.Build+' cpu='+$resources.cpu+' freeKiB='+$resources.freeKiB+
+                  ' sampledMs='+$resources.sampledMs)
+              $script:state.phase = 'PURE'
+              # Six exact source roles. Every source is fully parsed from bounded static compressed bytes
+              # before any contract is invoked, and none of these invented controls reads actual stock.
+              $declHelperZip=@'
+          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
+          '@
+              $declHelper=Read-StageB1PureSource $declHelperZip 2563 '995a5d5e7d0ce44da7bad46fffa7960af1eca0ba8d81fb3d422f20ba0d698d78' 8534 '86a1106e92cbf8c3b02d3b20d24e4f3a7a3430b20e4b854daa1f64783321d183'
+              $declContractZip=@'
+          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
+          '@
+              $declContract=Read-StageB1PureSource $declContractZip 2342 '3cfca30a56c67ce2c88c866373474207d45462f82146681a9d19a659c2b6f728' 6846 'e930a3a4c0bdd0af168033e19173bbac0aca7cb01496631e6c3f2b980c9b66a0'
+              $peHelperZip=@'
+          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
+          J3C3QwAA
+          '@
+              $peHelper=Read-StageB1PureSource $peHelperZip 3894 'ae976493bbde6ca8fe0a7b43fcaa69756d13bf3cd0e82af4b90f23edf7b3ce94' 17335 'f6fce573e8b8a3c67ee79fb42c0a9c1239007d4547d5b189fed9534400365c7a'
+              $peContractZip=@'
+          H4sIAAAAAAACA+1de28TSbb/P5/CmxspiUgy9X6AIk0WMjPcYSEC5u7VRpFVj1PgGWPntjs8FvHd76nudvuRdkgCYdlZlwS2
+          u6tO1anz+p3jaue/es+KwavByA178N6FsjcYvYVRCbF3coxXzsdF2UuD9+VFAb0wHpUF9nnQG417I1cO3sJebzh2EYreuMBu
+          QzjY2DouinFxFMrBeHRSQIICRgEOt1+U4/Ptja2TYvyqgMlk4RYOHJXDDw+R/mB0AdsbL6Dcf1EWg1D+bRyht/8/UEyQXu+J
+          K2FSbmw1K3oJ78vDH7c3Pm56N4HJ5v2Pm39wFgcFhDJ/eA3vN+9viigd+Rc0Q76PJomQ+VUJowhb3S/l/xh28Ff1uk6j0zfX
+          pMNv2P8LVzWbhpP/wMZACyW10aLVU7pCblfKo76JKgVKKqEoUqWL+9oOF0uvnU18vsu6rdu6rdtXaWLqn3S3lzLNfde8hluG
+          J+XR2zKVvWTgnDP0l0IFFb4Vn7Tx66x55c2rmIuIVzWYhQNa06lfVfP6+YAzF4BvEXEFx91KmiuJAIaqevfkTcbj7ssqPkmh
+          lM2jpb7BeI3yE9ORwuIKFK6HqVjRtCopEEzb+dUJjK9fDb9JBRUHoeZBrUPkuq3buq3btdrm3ia8L2FUbt5nRJi9zclrt3l/
+          ExxPzGI8NpIl4NIIcAxjPEhgiTlBCXCq0JVzKaUTjAMnLKDrD8JE8Gbz016uNrwZvIe4Ljasiw3rYsO62LBu67Zu6/avKzYI
+          L6RkAoQUTbFBCBHENy821MG94putiw3rYsN/Spsv9imGe4iahDb4zaQ6b/+CCSq5yPN/oVav27qt2xcUG7wHpzxYDPMqOp2I
+          Spx7iMHJSDBCa+ESSV5rh15BR2IMWOU1izJKdMm2KjbkQw7rSsO60rCuNKwrDeu2buu2bt9HpWGWaXy7ow3rYw3rSsO6rdu6
+          rdu60tBWGlxiYIAlDM4pKvAiCeuMTF6TpK2k0tmoGTXUqCA4F0wazx21ggilDSebnz7tbRbjd5PN+6cfNwcRSc6eqdjbrGsQ
+          C5fejOPFMF/89fj50+MnnFUrO8eb+WDE5rNf8fMEhs1nJDouYn7gZPO+3tscjGKuZhCc8y0uX1DK9jb/wKs48tHj58cPX25+
+          2psbYtohtB3CzJVDbDuEtUOEuDTk7I6OiextnrsyvM6Pp5ye5YVN97Q+OTK/pdMr/+IdNZrMtqdewl+PXhz3f3r2/O9Hzx99
+          bneNVubK4Wd3VCNbsdPV/s62ufm4tMd5hX8qvf1iP9C9m5PX46Ls+3H8cCtn0Kx0tmRJ6XTFUhAExNST5ALmEpo5zjGjwPee
+          KaMSglGirEmKM2t90slSQBbBCYFdg1xc8d5mWVyMgiuhmqRlII4n/cng1cjlB8huxQNSWOF7lVfUJe8JZSkoKyVAJD4KYgVw
+          F/Atl44pGzn21C5qrQEEfrQ8ZwKLe/5x05WVgo2HsSn34v0RvMMPiJ4dSn6BqXFKEyi/MkdGxxCYlQTXmiJuNQ/AogjaWKqt
+          D1FLDTyidUqUgTBa5LvgaM4KKYgOjlTLkplFspqtaUY1z9o5fKG4zmHVAUAArpXNOu+pEk7baCl6EuasVloJ4fECen5PidaW
+          GuI51R6ollbz4FIHb5VJ18xNy9Mtc5I2F+aYe1eMR6/6b1x4PRjdjruAYl/BH7HGY7gySQqRWEhGyZC0VkFaiYaFCR6qJkgi
+          CVVU+EQCqm20IjpMjnEPuvjjbMpfLru3vIlA6Dxfo3HZj8Ph1+ZIYmouiInSoy9LkBTjwnHDjfbBo2mhw9Coe9QCqi0zjKLH
+          ABLAY6Sm2rAujmSrjvlLgpmFsS5Jjc/zY63udozNDe5iDr0zAe+Fz1AjF54V81GbILSW6DcsIxa9uTE2JJ4UukETqUIPQoni
+          QCLvZK4VV/72Y8acXxZXv37Ut1/zMi4+9CfDcXkXbDqDiT4L0mCMVzyY5GViJljvECylxKNkXgSMVJSriCE+CmMjiGACUURK
+          08Emm7kUuuxSSIdLucDVoUuB2M+PLN+KyYrAm8VQtiBMHZIPVklLgmOcKB+Bm+zoQ3LaS6A+EGmtDdYYIyzGNQ5GKAaUReO7
+          /CY1rW+ZFp/mueTLXL4dFOWFG/ZxqW5yKyYnUD3F3VLo1lpGNPpP4lxQESInNDAmabRgY8bEyhFtohIUwyICDqs9i0Fh3Eb/
+          4WnsYFRkkDNllC2Lk14SZ+He3TGTKfOhEHti3AaXpFWEU4wdnMccwGPgLCG/CXXXJYNxH30T8ik5BnUWlepics40m9LsvDTZ
+          ZZ19487PUWVrQ70l+Kps/BIGm2eVSSBSq0g5+KCIZ94HLVGBk3fIlsC8x4mInggtN6mAaNxiGDVcAbIcDe80z6vkKS7Js4aY
+          d8yn0lbTgOCFOPSgEl2u08zLqCnGxoi4WDtMYwgXOhmJqRyCBM5kQnyQEkIA0cnnvIHyRWSjL7uhAiZQvG1F2n8N+ZcUvoTj
+          lkKn40UEh3yqnKJ6Dkx5TwExifRRUYyeRjlUa4wwziOwlojfVNQRuUWERATrUmJK2Jxolz0vvcxyQkReWds/oRjfEh1cjMpV
+          doqqi4EzB0YECBwEGInJIsrTaXRS3FsWqI6YoWetDRwowiC8rRLjNslgOlmc80biGsGlZTG48/758AKB+a2h3RWsJuRRUktD
+          pIwSCAktyQgWVOAOwTmKODKupOKWMWMZpSkaieAOZYvQj92cVcousTpyb6BfvrsDQXqEpRpBqQP0u0EZCExYnXyyDgKiQJEl
+          KSChdaJQJaIGgegpCi85I9y4bu7Mau4Y6ebuboWYswpMbiOCcx4YaGfBZDCH+E87Dwj6AonGSYeOSTkWArKPeYpGV+ystP7G
+          bHYIsSk39DNr/fFbKNJw/O7rs6qo1QY1z3ArNNXIDEOMJx2PgGBAiBCIiEIjfmeQpHeRMI+74YTimKaY0M3qDLvrJVZT0+ZZ
+          BVf23wwmDfi7FY+l80O4OrIgttOEQkAwEAKmJBKEwJTfUOllLltIdK5KMqVBSIMIFwEDFxSzGk8Q43YiohygZknzUgg1HUKt
+          l3l7ULQ4vrMwgJgdk0mO2FsGYMEn5oNI1EcC6HZJEklQJ7ggCJTwjQzUKx14QGAhZGdhABOZVp7hEpfkMpdN9lyzchs269v9
+          bOkr2AymAuTRWUEtJmDKigDoRQVKDx0qOqSE3DqvKGOA+EF5QxKCYZ6/mKWKdLI5A/KrfxqgZRwzPJa/ilV6+bcDLjmr8/EA
+          DbCP/437lQRvtSkVKeR+Zd2EAAeH4uQGkYEKAZMWzNOoNJiGUw+ICTG30SxRjimLSdp6gk4ucLRXbZTsVHD0g9M9geuIPl6c
+          Dwe5uDcV3i35RO+3EjABAelJEMKiwI3GiEOIRU1GgJGIwRsRdR8TAIUakWxMMuWiNHi0R3RuxHTzOYcR63MGLZ9AVnvn8dh/
+          EZOD1Ql5ygUETD29ynU+EmlI1BBtuWcqMoFOygqHEJAwy63DDMcD8ooZESiOQFl2lsGomlVV5gOQWIL6TXm9kmLsvx5/gc62
+          wzvBb8gVLUw4GU3oqSgKIjriIg9aYAASiOodKqy0BpF7UBp3QDDtczBGPKE77ZjKlsnpGZQrkWHLLMagyWD06nYuqx3bGWWN
+          DoZ5jKDKAmpmIugrHIs0uXxSB+MQSc6wAIBbkZJAbI9IglKBdpycM90lzVkNesWRk1kdsKuDWTLditN+LhHCewgXt/dU7YaW
+          rngFK+MxDTldN0E78C54ERgaHq7a49oDz3JPXjLUTIYrzq5M6IBpICKURBx0FQ3FrMw7PS0624LmEFIHyxcjnP+PWyKPazLL
+          HcecoKr0ohHGkAAwIFmNmZ5FWMIt5nQcXVpINghijQlOgsVUkAJPhHXrOZuV1+iyb6Z0pZ7XK/2i2kxD6SokgvHRW0wREDSi
+          O+ZRW7T1/E0SARVtdtZ5RzBVUmjnKkTB0d0ZjFZOoh+L4qamTTtKUBejAobu2/GMSW1GjCJ5AYxTRAXJJIQoxCnEYIhJKAAE
+          4DQZzAQNkcIFS7QBzKQQXXe7s1mZRtyM5/kgc9ecMycQX3hMgozxQBAUUZ1cUEJqgbaoMDcyHnESJvgocKUliXkfcGtyMTJ2
+          pkyMzWpxfMmJr4xW/clFSoP3X4PfitxVTHMTgkGM4RN3iEMRdsb87RS6eh2TzvVj3AQa0V3hdniVv9RxaPXMcwvo5Tu/qaK2
+          VXF1CYnIy0gkjYt3roj9cfkaii7Qfc3DCwt0VgmZSxYtypAEEpwxET2a8ggxU8CgLQPKNQEjCtGH09bk77cgKk6cUwjXdWep
+          SnLVhbrv4hm9WSwAXFr1+O3dPAK4Wj6TD2/8eHhX8kFVTAIdC+ZDCrWOAOa5CHotKGswJSCMuxQwgEpM/yyIoIxBl6s4pvwq
+          YELz3cin+2HJpAlODdOpvuCIVpd8WjB+J6IhHH0EwbCfKyyI7BDUJWYUAj3tOQZ+ExiNGvNWTGExeUdkb4DZHBwJRdhgv2/R
+          MM71Vzo91yGai1EJxRuUThWEpl9B9GEUv0RaV6XSeW8wNgUE4x6sSEyD5iCi11FYTqPxzqEtMYpbh/KTCnGMw7wMk2yutHCf
+          wS7Th/BnVTHTXMi8V721uVTBv8MDi1ea3ddTog7ZTsriIpQXRSdC+YoSTRJi1NJajYwJBFxUSpu/tZS4foWhGYEYlxgYKCJz
+          Dlox9KTBJO2IAUxKbyrRruJIGL85d6P8HUSz4lucfrtEY6XHodxgWpEoOB2pj9FFiT4HoQhBl0802isFhf0Dco1oHCz3FFPT
+          aBC4cmvlzVPrZR2e809/Sh2eyeJy5eC68ry6boD5IOLjYFV0rDouiK8MQHKeKwWGC00k+iXFBaC0K8RNedLWiYChncO3qBu8
+          cZM/+vTujyDn8ynXPv367Y8jEx4x+zPEOogcmDcO/1nM+qn3Xmb9w33RDvLJzmgjbijmAZQJprCj8DdN8MM0N2itTWh2O2v7
+          nO2sUpK8FeduUFQ/7w/FCIZLyj/9wX9c19ThZXEsKsCnRUVi3+VZ9i88eX0TRcqHHBxwFrjjQSHUIKg5xGUZWIUuLElOjdcY
+          rKzM3z5yx7RHkVHLwAeevmu3fWdu+m6UkX/3Xu0bKibRTjkfMzD2IuRznQggkiUsWIbBieEGRYqgmLvICPfaOEOMlwBaS68s
+          /Dt6uL21AV0yIDpnQOwzBiT+LE8m3fbZGa2TTd4bBF0pAEInlEbA/ZYM/0c8oK111Rf0SvCEkC0Bz19wCWm9EknS7oJwC+D4
+          sjKKS8qoCLkjo+l+TPpuPLH8M+LL2yqV8d7mQ2TUCmeBspBsZEIal79ikJR4L0SMUaG2qXy0NxCTj/9S42IwgZN/a0/8J1H+
+          m3hR/WeHIbc1BMWcl1wqpUXGyoQy55ShwmBGpVCVqAcqoifoaImlynuOsNlZE02g1GixhiTfNyT5sxk9mTN6ftnoGzK1MtaE
+          0KgXjb6T/qR05cVkavPT2fjcbNnOwU3GI+z09NnT42q3FqeYFltvMMOSE7vVDF1F0Xa2X549edR/+OxvJ0dPHz97umIn53nr
+          Ko/eeCGzmtztFzKlsTT50tHIq/e6mnTOuX92zrljk0vztkW6G0h3CZ9dKd22dnOX9PndaWebrdzl+uUdr1/fjP6SN1qif/Zp
+          Y/vH9i96Hj4cj95CUf5UjN/s/zf26+0/Hp1flM/870irN/+HP3v7R5Nf3OR1dX6st/8IzsvXPc42pg9g9H6Gcv8fg/PH8ad6
+          0IvXbufUfyjh9Oxs66/j+GG393Gjh60AvD3qnTZzn92//3L8C7zPf4B09Grn9AWEi2JQfjh4WHw4L8evCnf++sPBi1+OmFTY
+          N6/hkSvdTk1z9+Dl+Mn4HRSPR29dMXCjcmd349NsVU8B4sKycE3j8fBsC2ePg9xl73RSzXy29bzaqukyB2nnL7Neux/L18X4
+          Xe80zzMcxGfnULh84/h9gOoRTFwbhpmdKZVP86t4CZOlzWkA3M7WUciPDe5tHTdRY276H6d3dw8e5sP+vf0R9Hhvf1z08FY7
+          YP7m7sdmd7eSG07gU0UK1WFna3BIHmwNevvDssfxzb17u/U8zVzNTKdbg7ODCsZV9E4vBqNSibN2svn746IlgG2eQIMJryDR
+          9lhNBCHkFQSqu4uD/7Iz2+bj6rvkSm/naWYs2lsklC/tdm7bp3lt3SqLC0CRblV/+vYQlXc4rB9lnBz8DCMoBuHg0aC64IoP
+          jUrtNerfqMZpreIPc0QqoMCrz+pt2N1AEYELr3e2/oAPvcEI5bvdwoPtve1pcMtv8wK2dxvpbaFOHk7N9KBa22mmcVbfzT8c
+          cThnaNnOZ6aWBx+8hve7VedLltLbqcYfPIHRK7T1ffi/XkbpvX2XN3H5VkWsRvNVj1Yy3VLZ6XAXNdHdmhSmAru7ve2T354f
+          93PWsN1wlFk8OIqx2qq9ekSWy+CNe3UHgtmq0dx16Y4rx3kduufjySD/SedslgWkiwnE+u05uDK/a0zkkMyUIzugwah1ywf5
+          d4OmijB0HoaHrS9rRs827XCr0Y68ufltrSKth65Upepz8HA4HsHO7tR31HNXGVU1eybQ5FdzPmQLofkVqlYNOMA+uw+2cGs+
+          2xP77M5o446cohc4a266sr3VpbU4y4JmIq32c6W7DlX0FfTIoqI2M6GLhCX1rgbNU13qsY/Ddns7tbI+/tvRz8f9k6OXD3/p
+          b9+r5TJjZdkXz5Fd9spXGeUpzngP3VfNINLIvuyaS2g9w5TIYd6hTKDtMu8Ac3DIIs9/LtwNRpNf4cPO9vTHXlpHVBGdDP4J
+          jaDyiGmnK4WVx6A0ykYavebC0g5fk7Wt6mHmw6lSNxE5U9x9cHpUFO4DXns4Pv9Q7+Je3X+v6dHYQHWt3gDAYDDjr7WV/Efb
+          i8qk8grnzaUV8e+H83ZSh+h9+mDr91rz8M3+/pKsa+VeGHe69fvZ9e3lwbVtcFnnV1lXp8bOzKlLY1fJudmzRcVt9O4Gilst
+          eInW4dQAFnp+2rj8rmNhN4hOzbS7q4IX+s7da7Dy6drh9m5i6uICHz9dWh6GoMnFsDxsidUzPM7xtaZWE6vT0o2bbGtD+qBO
+          XKbsTXHvwrpevDx6+duLpaWhK7oO3e1nv27PaWXXTjcDpgB9Um23+O1J44Oa2znlXnErC7u6o5s7C7q3sxLwz9Y6u5Al03xa
+          Fg+mPSfHXY5uCh/u3evyVNdmmaxmmXQxdon9lsCPO8uctYlJ7nZdvhooNGVr48utdkn/F9fx/Pjk+OjlZQvIIOzevRaENctp
+          QGYFP1uklQkPYoNEHzR4sbsLvlZYNZcDT+bwX/78fIYBO5Bf7rEA/aqK4nWwX105OGyWflpROpiWGDC4tPWxzi4zoIgzF5Py
+          sOHvMp0JBMyVO+/PEen2LSeZu2alvdmKVgn/es6lWkD9Yfc63nM6vi6YNOOLpiSwMH7as07Pak9d9Z5emDeophYz16u50mri
+          ydHj53fs727ijio5z4x4cZUr3dGcRl/bJV3XZXx+6ufX8xo3cRu1Nu62+5Fdx61jcKvSSK82lMVYXHF4pS86ZPPOCH2IOx8c
+          /rhT9fnxYw1cRxfD4YNiPITD7Wl5eftBk79uY/9++eEctj/tzQ86rTNWRLU/7tA9tnvT8U1WOVetOGtITH3DjES+ft3hFSCl
+          HbNv7F7Oh/FuWw+5CrxUqW8LYPI8X+ZiZvhlSTc+q9m12I9OHm+jLLui9TS+VwNs61IqNa8RyTRfmje96o6ZrWXeOKp7vKWU
+          taoGMLS51gS32TrFdF7c3/nL0+W/fPby6Mn2xt+LQQn7zy7K84uyt/2Pxyf9nx4/OX78qH/8vyfPnr/s5769pjwj7A/2B1x6
+          Fb4OKf3B/MB7WZVFbzK+KAI8r+sfuChXle1Ojg+fPnuJtnH0qDcc599bqj//9rQ3clX8bD5ub/w/8GqCl1yLAAA=
+          '@
+              $peContract=Read-StageB1PureSource $peContractZip 5969 '85114f8a1086f3ebf8293a2737007bf4ab0bfda69aff381e83c3e5c4e53b562a' 35676 'f44592a48c078466059f03a06c50996cd083e8f7860d126d30e9fd1f33300a5f'
+              $sdkHelperZip=@'
+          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
+          '@
+              $sdkHelper=Read-StageB1PureSource $sdkHelperZip 5612 'f4158e17feefe45aed92004e86bc614f00fb462cb1481cf881d40f84e07ce4c5' 21613 'c00200f3c338cb3ca51644a89bd7a37a522bbeee97282bb61cc1228f14ad0fd9'
+              $sdkContractZip=@'
+          H4sIAAAAAAACA+29d5ObaNY+/P98Cv1mXTX20mORw265ahFJIASIIIQ8Uy4ySCQRhfad7/6iDna33fZ4wobneSzbbelOJ13n
+          3OfcgPovM+7s+u0sqstLWMzSog+LNgxmBruaNWVX++EsC8+p72YzvyzausyaWVlk4+vv/jJTytthSegGYT2P0iy8mVV1WNWl
+          HzZNWd9MU/Jqap7eZeV10KysZ4Xbpn04m1bMXn9nhO2PRlunfrsug3D24zasm7QsZrLbhk37XdQVfnv9LEzj9mllBEfmysXE
+          sZYWzcu33tiGb3/++cWiDMZXs39+N5teLyYeovT85q0ZntvXXOGXQVrEP//tb7TBiOLraanFNKt5+YOXld7sB+B28ms5LOI2
+          eW2WV3aK+OVbYep1s/TiXhl4zXRZ29WhWETltJJY9G6dukV73/wKeOsnbv0z+OqOg6h28zB488De3/5WhMPLe77uKT0hezft
+          LV3X7jiNZspqfBh+A97cL3d992SJZ2ddV3005+mMm0+J1uEkQDH7x53urq9b7bx5PPJ916SbsojfvJ2M0Id1OxE1y2V4flCZ
+          Efpdnbbja6Yeq7aMa7dKxtfGkoYxfBq7dJuEdVv3jslXryZly+UQ1u+1+fLVe0pC2kK/nQ70hMqdCn6VzsTcH5fo12j98t0v
+          H9BMN81E61NAP8XzzQvuXIX+5I03b5tbfn5+wbtpdsXbA9TdN897xux2hdsxafTy/UKvmbIr2tmPRThDZz9OzvjCfX1r7tum
+          98Pegj9fex+U9P9empMz3lPhTt0UC6Z5d1h4NAn6+dXtms8Pvxr00WD4bvCXSdwZ59Es5OdXk+htUpfD7O1VxVkaqFVY3/oo
+          d/bD6vrmwd8elPXrutfDqqzbly9ov51If1D3BwOkRXu1y0ODWk8xxc2az1rmqvW71WY/pk1RtrO3yQSW1vWy8Oc71d91f2yS
+          L2nk/YzgkbE+r/T74VwUTQOnmEsvxNkPlkIbBjf9ZX94YoGH0cZt0LfTtphi+HvevbLMnrL90bjH8Jmg4dZtM/UlL39QV+9+
+          uHl750/MtB1MXtHcmuhehc8yoZdZ+KDi9zzcmeAJE4/H3ceqp6x81Plgnevrt6Lo3o2vP6OyfvkifQP+/UU6+zFrP0tu6geA
+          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
+          K9zrxIePP3z3/wPYX/0X17QAAA==
+          '@
+              $sdkContract=Read-StageB1PureSource $sdkContractZip 14779 '4efcaf95e0946e3210898a8dfddf27277f266a0daa8bef990217999cfa28109c' 46295 '0160be51405b2c0338e6555f89915cfff0ce4714230695f7009873b1b292dfed'
+              Need ($script:state.pureSources -eq 6 -and !$script:state.pureReserved) 'PURE_COUNT'
+              . ([ScriptBlock]::Create($declHelper))
+              . ([ScriptBlock]::Create($peHelper))
+              . ([ScriptBlock]::Create($sdkHelper))
+              try { $pure=@(& ([ScriptBlock]::Create($declContract))) }
+              catch { throw [InvalidOperationException]::new('PURE_DECL') }
+              $expected='ZIP_HOSTED_FILEID_DECLARATION_PURE metadataMethods=3 wrongType=1 id=7/3/4 attr=10/3/7 raw=4/2/1/1 bool=3/2/1 joins=5/1/4 close=2/1 sticky=1 native=NOT_RUN files=NOT_READ tool=NOT_RUN'
+              Require-StageB1PureMarker $pure $expected 'PURE_DECL'
+              Write-Output $expected
+              try { $pure=@(& ([ScriptBlock]::Create($peContract))) }
+              catch { throw [InvalidOperationException]::new('PURE_PE') }
+              $expected='ZIP_FILEID_EXPORT_PURE images=49/9/40 pairs=11/8/3 api=4 sourceRepeat=71 actualPE=NOT_READ loader=NOT_RUN native=NOT_RUN'
+              Require-StageB1PureMarker $pure $expected 'PURE_PE'
+              Write-Output $expected
+              try { $pure=@(& ([ScriptBlock]::Create($sdkContract))) }
+              catch { throw [InvalidOperationException]::new('PURE_SDK') }
+              $expected='ZIP_FILEID_SDK_LEXICAL_PURE individual=82/24/58 aggregate=20/5/15 rawRepeat=202 sourceWitness=ONLY effectiveABI=UNASSESSED actualSDK=NOT_READ compiler=NOT_RUN native=NOT_RUN'
+              Require-StageB1PureMarker $pure $expected 'PURE_SDK'
+              Write-Output $expected
+              $sourcePins=@(
+                  @{body=$declHelper;sha='86a1106e92cbf8c3b02d3b20d24e4f3a7a3430b20e4b854daa1f64783321d183';bytes=8534},
+                  @{body=$declContract;sha='e930a3a4c0bdd0af168033e19173bbac0aca7cb01496631e6c3f2b980c9b66a0';bytes=6846},
+                  @{body=$peHelper;sha='f6fce573e8b8a3c67ee79fb42c0a9c1239007d4547d5b189fed9534400365c7a';bytes=17335},
+                  @{body=$peContract;sha='f44592a48c078466059f03a06c50996cd083e8f7860d126d30e9fd1f33300a5f';bytes=35676},
+                  @{body=$sdkHelper;sha='c00200f3c338cb3ca51644a89bd7a37a522bbeee97282bb61cc1228f14ad0fd9';bytes=21613},
+                  @{body=$sdkContract;sha='0160be51405b2c0338e6555f89915cfff0ce4714230695f7009873b1b292dfed';bytes=46295}
+              )
+              foreach($row in $sourcePins) {
+                  $raw=[Text.UTF8Encoding]::new($false,$true).GetBytes($row.body)
+                  Need ($raw.Length -eq $row.bytes -and (Exact (Hex $raw) $row.sha)) 'PURE_REPEAT'
+              }
+              Need ($script:state.pureContracts -eq 3) 'PURE_COUNT'
+              $resources=Get-StageB1Resource
+              Write-Output ('ZIP_HOSTED_FILEID_RESOURCE beforeStock=YES cpu='+$resources.cpu+' freeKiB='+$resources.freeKiB+
+                  ' sampledMs='+$resources.sampledMs)
+              $sdk='C:\Program Files (x86)\Windows Kits\10'
+              $um=$sdk+'\Include\10.0.26100.0\um'
+              $notices=$sdk+'\Licenses\10.0.26100.0'
+              $system32='C:\Windows\System32'
+              $dirs=@(
+                  @{role='PWSH';path=$ps}, @{role='SDK_UM';path=$um},
+                  @{role='SDK_NOTICES';path=$notices}, @{role='SYSTEM32';path=$system32}
+              )
+              $chains=[Collections.Generic.List[object]]::new(4)
+              $script:state.phase='DIRECTORIES'
+              foreach($role in $dirs) {
+                  $chain=Get-StockChain $role.path
+                  Repeat-StockChain $chain
+                  $last=$chain[-1]
+                  $chains.Add($chain)
+                  if(!$last.fence){$script:state.directoryHolds++}
+                  $script:state.directories++
+                  $row=[ordered]@{role=$role.role; nodes=$chain.Count; ownerClass=$last.ownerClass;
+                      otherAllows=$last.other; mask=('{0:x8}' -f $last.mask); strict=$last.fence; known=$true}
+                  Write-Output ('ZIP_HOSTED_FILEID_DIRECTORY '+($row | ConvertTo-Json -Depth 3 -Compress))
+              }
+              foreach($chain in $chains){Repeat-StockChain $chain}
+              Need ($script:state.directories -eq 4 -and $script:state.directoryHolds -eq 0) 'DIRECTORY_ACL'
+              $script:state.phase='PRIOR_FILES'
+              $roles=@(
+                  @{role='PWSH';path=($ps+'\pwsh.exe');bytes=301344L;
+                      sha='d654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734';version='';cap=67108864L},
+                  @{role='SMA';path=$smaPath;bytes=19674936L;
+                      sha='f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf';version='';cap=67108864L},
+                  @{role='SDK_LICENSE';path=($notices+'\sdk_license.rtf');bytes=248573L;
+                      sha='0f4a26ac9dc50066f8a1bfeaaf3f092d1b9e4791df5487b9f3c31e7c3dc4d7f5';version='';cap=2097152L},
+                  @{role='SDK_NOTICES';path=($notices+'\sdk_third_party_notices.rtf');bytes=22279L;
+                      sha='ebb6640a8246b39b70322c5cec9aad7a71e86ea7b86c9c604d3a7f3ff1b30e89';version='';cap=2097152L}
+              )
+              Need ($roles.Count -eq 4) 'ROLE_COUNT'
+              foreach($role in $roles) {
+                  $obs=Read-FixedStock $role
+                  Write-Output ('ZIP_HOSTED_FILEID_ROLE '+($obs | ConvertTo-Json -Depth 3 -Compress))
+                  Need ($obs.oldPin -and $obs.pinMatch -and $obs.versionMatch) 'PRIOR_PIN'
+              }
+              $script:state.phase='SDK_FILES'
+              $sdkRoles=@(
+                  @{role='WINDOWS';path=($um+'\Windows.h');bytes=7511L;
+                      sha='b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa';cap=2097152L},
+                  @{role='WINBASE';path=($um+'\winbase.h');bytes=0L;sha='';cap=2097152L},
+                  @{role='MINWINBASE';path=($um+'\minwinbase.h');bytes=0L;sha='';cap=2097152L},
+                  @{role='WINNT';path=($um+'\winnt.h');bytes=0L;sha='';cap=2097152L},
+                  @{role='FILEAPI';path=($um+'\fileapi.h');bytes=40460L;
+                      sha='f8927178c75de487c0e57f044a215e455522bf6eaa0b660421be09cd06ae05a1';cap=2097152L},
+                  @{role='HANDLEAPI';path=($um+'\handleapi.h');bytes=0L;sha='';cap=2097152L}
+              )
+              $sdkBodies=[object[]]::new(6)
+              for($i=0;$i -lt $sdkRoles.Count;$i++) {
+                  $row=Read-StageB1StockBody $sdkRoles[$i]
+                  $obs=$row.observation
+                  Write-Output ('ZIP_HOSTED_FILEID_ROLE '+($obs | ConvertTo-Json -Depth 3 -Compress))
+                  Need (!$obs.oldPin -or $obs.pinMatch) 'PRIOR_PIN'
+                  $sdkBodies[$i]=$row.body
+              }
+              $script:state.phase='SDK_SOURCE'
+              Gate-Time
+              $sdkResult=Invoke-ZipSdkWitness $sdkBodies 'aggregate'
+              Gate-Time
+              $sdkReasons=@('BODY_SHAPE','LEXICAL_SHAPE','TOKEN_LIMIT','DECL_LIMIT','TARGET_MACRO_SHADOW','TARGET_CARDINALITY',
+                  'ENUM_PREFIX','ENUM_VALUE','ENUM_CONDITIONAL_PREFIX','ENUM_DUPLICATE','STRUCT_SHAPE','SIGNATURE_SHAPE',
+                  'SIGNATURE_ANNOTATION','MACRO_SHAPE','MACRO_VALUE','INTERNAL')
+              if(!(Exact $sdkResult.Code 'OK_AGGREGATE_SOURCE')) {
+                  $reason=$sdkResult.Code
+                  if(!(Member-Exact $reason $sdkReasons)){$reason='INTERNAL'}
+                  Write-Output ('ZIP_HOSTED_FILEID_SDK_HOLD reason='+$reason+' effectiveABI=UNASSESSED')
+                  Need $false 'SDK_SOURCE_WITNESS'
+              }
+              Need ($sdkResult.SourceWitness -eq $true -and (Exact $sdkResult.EffectiveABI 'UNASSESSED') -and
+                  $sdkResult.RoleOrdinals -is [int[]] -and $sdkResult.RoleOrdinals.Length -eq 16) 'SDK_SOURCE_WITNESS'
+              foreach($ordinal in $sdkResult.RoleOrdinals){Need ($ordinal -ge 0 -and $ordinal -lt 6) 'SDK_SOURCE_WITNESS'}
+              $sdkRow=[ordered]@{state='SOURCE_WITNESS_ONLY'; roleOrdinals=$sdkResult.RoleOrdinals; effectiveABI='UNASSESSED'}
+              Write-Output ('ZIP_HOSTED_FILEID_SDK '+($sdkRow | ConvertTo-Json -Depth 3 -Compress))
+              $resources=Get-StageB1Resource
+              Write-Output ('ZIP_HOSTED_FILEID_RESOURCE beforePE=YES cpu='+$resources.cpu+' freeKiB='+$resources.freeKiB+
+                  ' sampledMs='+$resources.sampledMs)
+              $script:state.phase='PE_FILES'
+              $peRoles=@(
+                  @{role='KERNEL32';path=($system32+'\kernel32.dll');bytes=0L;sha='';cap=16777216L},
+                  @{role='KERNELBASE';path=($system32+'\KernelBase.dll');bytes=0L;sha='';cap=16777216L}
+              )
+              $peBodies=[object[]]::new(2)
+              for($i=0;$i -lt $peRoles.Count;$i++) {
+                  $row=Read-StageB1StockBody $peRoles[$i]
+                  Write-Output ('ZIP_HOSTED_FILEID_ROLE '+($row.observation | ConvertTo-Json -Depth 3 -Compress))
+                  $peBodies[$i]=$row.body
+              }
+              $script:state.phase='PE_SOURCE'
+              Gate-Time
+              $peResult=Get-ZipIdExportPair $peBodies[0] $peBodies[1]
+              Gate-Time
+              if(!(Exact $peResult.status 'OK')) {
+                  $peReasons=@('api_type','role','extent','dos','pe','coff','optional','alignment','section_table',
+                      'section_raw','section_virtual','section_alias','export_extent','export_header','counts',
+                      'table_extent','table_alias','module_name','name_shape','name_order','name_ordinal',
+                      'named_hole','missing','selected_target','selected_alias','selected_name_alias','forward_other',
+                      'forward_shape','companion_forwarder','read_bounds','managed_unknown')
+                  $reason=$peResult.reason;$status=$peResult.status
+                  if(!(Member-Exact $reason $peReasons)){$reason='managed_unknown'}
+                  if(!(Member-Exact $status @('HOLD_KERNEL32','HOLD_COMPANION'))){$status='HOLD_UNKNOWN'}
+                  Write-Output ('ZIP_HOSTED_FILEID_PE_HOLD role='+$status+' reason='+$reason+' loader=NOT_RUN')
+                  Need $false 'PE_SOURCE_WITNESS'
+              }
+              Need ($peResult.direct -ge 0 -and $peResult.forward -ge 0 -and
+                  $peResult.direct+$peResult.forward -eq 3 -and $peResult.selected.Count -eq 3) 'PE_SOURCE_WITNESS'
+              $mask=0
+              for($i=0;$i -lt 3;$i++) {
+                  if(Exact $peResult.selected[$i].kind 'KERNELBASE_FORWARD'){$mask=$mask -bor (1 -shl $i)}
+                  else {Need (Exact $peResult.selected[$i].kind 'DIRECT') 'PE_SOURCE_WITNESS'}
+              }
+              Write-Output ('ZIP_HOSTED_FILEID_PE sourceWitness=ONLY direct='+$peResult.direct+
+                  ' sameSymbolForward='+$peResult.forward+' forwardMask='+$mask+' loader=NOT_RUN')
+              foreach($chain in $chains){Repeat-StockChain $chain}
+              foreach($row in $sourcePins) {
+                  $raw=[Text.UTF8Encoding]::new($false,$true).GetBytes($row.body)
+                  Need ($raw.Length -eq $row.bytes -and (Exact (Hex $raw) $row.sha)) 'PURE_REPEAT'
+              }
+              Gate-Time
+              Need (!$script:state.unknown -and !$script:state.fileReserved -and !$script:state.hashReserved -and
+                  !$script:state.pureReserved -and $null -eq $script:state.file -and $null -eq $script:state.digest -and
+                  $null -eq $script:state.buffer -and $script:state.roles -eq 12 -and $script:state.fileReads -eq 24 -and
+                  $script:state.closeFiles -eq 12 -and $script:state.closeHashes -eq 24 -and
+                  $script:state.framedHashes -eq 16 -and $script:state.staticStrong -eq 8 -and
+                  $script:state.retainedBytes -gt 0 -and $script:state.retainedBytes -le 46137344L -and
+                  $script:state.bytesRead -le 132768952L) 'TERMINAL'
+              $retained=$script:state.retainedBytes
+              foreach($body in $sdkBodies){[Array]::Clear($body)}
+              foreach($body in $peBodies){[Array]::Clear($body)}
+              $script:state.retainedBytes=0L
+              Write-Output ('ZIP_HOSTED_FILEID_STOCK_OBSERVED directories=4 roles=12 prior=6 new=6 reads=24 knownFile=12'+
+                  ' knownHash=24 framedHashes=16 bodyStrongRepeat=8 retainedBytes='+$retained+' bodyBytes='+$script:state.bytesRead+
+                  ' markCalls='+$script:state.markCalls+' sourceWitness=ONLY fileIdentity=UNASSESSED effectiveAcl=UNASSESSED'+
+                  ' effectiveABI=UNASSESSED rights=UNASSESSED loader=NOT_RUN native=NOT_RUN compile=0 writes=0')
+              exit 0
+          } catch {
+              $reason=$_.Exception.Message
+              $reasons=@('ACL_ACE','ACL_COUNT','ACL_EXTENT','ACL_OWNER_VIEW','ACL_RULE','ACL_SHAPE','ACL_VIEW',
+                  'CHAIN_CAP','CHAIN_PATH','CHAIN_REPEAT','DIRECTORY_ACL','EVENT_AUTHORITY','FILE_EOF','FILE_HASH_REPEAT',
+                  'FILE_HELD','FILE_IDLE','FILE_LEAF','FILE_PARENT_ACL','FILE_READ','FILE_REPEAT','HASH_CAP','HASH_SHAPE',
+                  'HOST_PROFILE','HOST_RUNTIME','HOST_VOLUME','KAT_ACL','KAT_AUTH','KAT_COUNT','KAT_PATH','MARK_CAP',
+                  'NAMED_ALIAS','NAMED_ATTR','NAMED_KIND','PRIOR_PIN','PRIOR_VERSION','ROLE_COUNT','TERMINAL','TIME',
+                  'BODY_CAP','FRAMED_CAP','RESOURCE','PURE_IDLE','PURE_PARSER','PURE_COUNT','PURE_DECL','PURE_PE','PURE_SDK',
+                  'PURE_REPEAT','SDK_SOURCE_WITNESS','PE_SOURCE_WITNESS','ZIP_SOURCE_PIN','ZIP_SOURCE_EOF')
+              if(!(Member-Exact $reason $reasons)){$reason='MANAGED_UNKNOWN'}
+              Write-Output ('ZIP_HOSTED_FILEID_STOCK_HOLD phase='+$script:state.phase+' reason='+$reason+
+                  ' directories='+$script:state.directories+' directoryHolds='+$script:state.directoryHolds+
+                  ' roles='+$script:state.roles+' fileReads='+$script:state.fileReads+
+                  ' knownFile='+$script:state.closeFiles+' knownHash='+$script:state.closeHashes+
+                  ' pureSources='+$script:state.pureSources+' pureContracts='+$script:state.pureContracts+
+                  ' unknown='+[int]($script:state.unknown -or $script:state.pureReserved)+
+                  ' loader=NOT_RUN native=NOT_RUN compile=0 writes=0')
+              if($script:state.unknown -or $script:state.fileReserved -or $script:state.hashReserved -or $script:state.pureReserved){exit 79}
+              exit 78
+          }

@@ -2172,3 +2172,26 @@ establish native Windows behavior, alert disposition, third-party title,
 commercial distribution, Store qualification, signing, release or fee-free
 deployment rights. No rights in the ZIP format or other implementations are
 claimed.
+
+### Original hosted clean archive creation FileID stock-metadata observation
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the separately introduced
+`.github/workflows/clean-create-win32-hosted-fileid-stock-metadata.yml`,
+including its embedded original neutral metadata witnesses, is designated
+under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the
+extent that the owner holds the applicable rights. All prior source,
+attribution, notices, independently applicable grants, historical AGPL
+terms, technical standards, Windows interfaces, Microsoft SDK, Visual
+Studio, PowerShell, tool and external service terms remain unchanged. The
+separate strict-dormant observation defines a bounded, read-only hosted stock
+source and image metadata witness. Its distinct parser-only source contract
+reads the exact first-party workflow from the fixed current checkout and
+parses the observation actor without invoking it. Neither grants native FileID invocation,
+physical identity or effective access proof, compiler, loader, supplier
+acquisition, owner data operation, package, Store, driver or security
+settings action. The prior neutral controls do not establish native or
+stock qualification. Any later one-event observation and compiler-only
+or native adapter qualification require independent current authority and
+custody. No third-party title, commercial distribution, signing, release,
+fee-free deployment or hardware qualification is granted.
