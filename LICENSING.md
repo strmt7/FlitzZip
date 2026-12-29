@@ -1842,3 +1842,28 @@ Only the newly authored copyrightable original expression owned by Efstratios Mi
 ### Original additional archive materialization alias checks
 
 Only the newly authored original copyrightable expression owned by Efstratios Mitridis in the selected-output archive path preflight and its directed regression tests in `src/ar/ar_adapter.cpp`, `src/arc/arc_adapter.cpp`, `src/arj/arj_adapter.cpp`, `src/iso/iso_adapter.cpp`, `tests/cpp/test_ar_compat.cpp`, `tests/cpp/test_arc_compat.cpp`, `tests/cpp/test_arj_compat.cpp`, and `tests/cpp/test_iso_compat.cpp`, is designated under the existing Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights. The earlier adapter and test lineage, author attribution, independently applicable grants, third-party notices and terms, and logical archive member behavior remain intact. This designation concerns only the new selected-output alias admission and related tests; it does not designate third-party works or portions, assert title or commercial redistribution rights, claim native filesystem alias or arbitrary sibling-race qualification, dismiss findings, enable Store packaging, signing, installation, submission, fee entitlement, or release authority. Remaining extraction routes are independently assessed.
+
+### Shared workflow YAML security audit
+
+The original Flitz workflow `.github/workflows/flitz-workflow-security.yml` and its
+original admission and synthetic-test sources `tools/ci/flitz_zizmor_scope.py`
+and `tools/ci/test_flitz_zizmor_scope.py` are covered by the same conditional
+first-party Flitz terms as the other original project files, to the extent
+that the contributors own the necessary rights. This statement does not
+replace or expand any third-party grant or claim ownership of supplier code.
+
+The unchanged `.github/requirements/requirements-zizmor-linux.txt` is the
+shared pinned supplier requirement used by original Flitz CI. zizmor 1.33.1
+is developed independently and licensed under its upstream MIT license:
+<https://github.com/zizmorcore/zizmor/blob/v1.33.1/LICENSE>. The workflow
+admits only the pinned public Linux x86-64 wheel and retains its exact MIT
+notice in the wheel; the installed executable must match the admitted wheel
+member before the isolated hosted workflow audit. No zizmor source, executable,
+wheel, dependencies, or notices are incorporated into a Flitz product or
+redistributed by this enrollment. The exact upstream grants remain intact.
+
+The workflow uses the public-repository GitHub code-scanning upload action
+only to publish the scanner's unchanged, admitted workflow-YAML SARIF.
+It does not run CodeQL, suppress or dismiss findings, or assert whole-product
+coverage. Hosted tool execution, publisher acceptance and actual scan coverage
+are independently evidenced; source enrollment alone is not that evidence.

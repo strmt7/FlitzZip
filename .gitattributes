@@ -158,3 +158,9 @@ tools/ci/flitz_store_wack_preflight.py text eol=lf
 tools/ci/test_flitz_store_wack_preflight.py text eol=lf
 tools/ci/flitz_store_wack_metadata.ps1 text eol=lf
 docs/STORE_WACK_READINESS.md text eol=lf
+
+# Original Flitz shared workflow-YAML audit and pinned supplier requirement
+/.github/workflows/flitz-workflow-security.yml text eol=lf
+/.github/requirements/requirements-zizmor-linux.txt text eol=lf
+/tools/ci/flitz_zizmor_scope.py text eol=lf
+/tools/ci/test_flitz_zizmor_scope.py text eol=lf

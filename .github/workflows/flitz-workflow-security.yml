@@ -1,0 +1,353 @@
+name: Flitz workflow security
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/**"
+      - ".github/requirements/requirements-zizmor-linux.txt"
+      - ".github/zizmor.yml"
+      - ".github/zizmor.yaml"
+      - "zizmor.yml"
+      - "zizmor.yaml"
+      - "tools/ci/flitz_zizmor_scope.py"
+      - "tools/ci/test_flitz_zizmor_scope.py"
+      - ".gitattributes"
+      - "LICENSING.md"
+  schedule:
+    - cron: "31 4 * * 2"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: flitz-workflow-security-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  workflow-security:
+    name: Audit the exact tracked workflow YAML
+    if: >-
+      (github.repository == 'strmt7/FlitzZip' ||
+       github.repository == 'strmt7/FlitzFS' ||
+       github.repository == 'strmt7/FlitzRAM') &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_sha == github.sha &&
+      github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    env:
+      FLITZ_PUBLIC: ${{ toJSON(github.event.repository.private) }}
+    steps:
+      - name: Checkout the exact source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.8"
+      - name: Admit source scope and run the synthetic contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,31}$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ ]]
+          scratch="$RUNNER_TEMP/flitz-zizmor-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          gate() {
+            python -I -S -B - "$1" <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import stat
+          import sys
+          
+          def load_source(name, size, sha):
+              path = Path(os.environ["GITHUB_WORKSPACE"]) / name
+              if path.resolve(strict=True) != path:
+                  raise SystemExit(78)
+              def mark(info):
+                  return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                          info.st_uid, info.st_gid, info.st_size,
+                          info.st_mtime_ns, info.st_ctime_ns)
+              first = path.lstat()
+              if not stat.S_ISREG(first.st_mode) or first.st_nlink != 1 or first.st_size != size:
+                  raise SystemExit(78)
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+              try:
+                  def read():
+                      os.lseek(fd, 0, os.SEEK_SET)
+                      data = bytearray()
+                      while len(data) < size:
+                          part = os.read(fd, size - len(data))
+                          if not part:
+                              raise SystemExit(78)
+                          data.extend(part)
+                      if os.read(fd, 1):
+                          raise SystemExit(78)
+                      return bytes(data)
+                  if mark(os.fstat(fd)) != mark(first):
+                      raise SystemExit(78)
+                  body = read()
+                  if (body != read() or hashlib.sha256(body).hexdigest() != sha
+                          or mark(os.fstat(fd)) != mark(first)):
+                      raise SystemExit(78)
+                  if mark(path.lstat()) != mark(first):
+                      raise SystemExit(78)
+              finally:
+                  os.close(fd)
+              if mark(path.lstat()) != mark(first):
+                  raise SystemExit(78)
+              return path, body
+          
+          actor_path, actor_body = load_source(
+              "tools/ci/flitz_zizmor_scope.py", 21392,
+              "38d72e5ab7a77312e77b0a9311e11528682274452900e4f509364d3e11c348b0")
+          phase = sys.argv[1]
+          if phase == "test":
+              test_path, test_body = load_source(
+                  "tools/ci/test_flitz_zizmor_scope.py", 7096,
+                  "0e7216a4d4cce7d699dfa6366c53b70501d04e3e180b90d5fc978d7e8d6e3a6c")
+              G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
+              exec(compile(actor_body, str(actor_path), "exec"), G)
+              sys.argv = [str(test_path)]
+              __file__ = str(test_path)
+              exec(compile(test_body, str(test_path), "exec"), globals())
+          else:
+              if phase not in ("prepare", "wheel", "installed", "verify"):
+                  raise SystemExit(78)
+              sys.argv = [str(actor_path), phase]
+              exec(compile(actor_body, str(actor_path), "exec"),
+                   {"__name__": "__main__", "__file__": str(actor_path)})
+          PY
+          }
+          mkdir -m 700 -- "$scratch"
+          gate test
+          gate prepare
+      - name: Admit the pinned MIT wheel and its installed executable
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,31}$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ ]]
+          scratch="$RUNNER_TEMP/flitz-zizmor-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          gate() {
+            python -I -S -B - "$1" <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import stat
+          import sys
+          
+          def load_source(name, size, sha):
+              path = Path(os.environ["GITHUB_WORKSPACE"]) / name
+              if path.resolve(strict=True) != path:
+                  raise SystemExit(78)
+              def mark(info):
+                  return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                          info.st_uid, info.st_gid, info.st_size,
+                          info.st_mtime_ns, info.st_ctime_ns)
+              first = path.lstat()
+              if not stat.S_ISREG(first.st_mode) or first.st_nlink != 1 or first.st_size != size:
+                  raise SystemExit(78)
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+              try:
+                  def read():
+                      os.lseek(fd, 0, os.SEEK_SET)
+                      data = bytearray()
+                      while len(data) < size:
+                          part = os.read(fd, size - len(data))
+                          if not part:
+                              raise SystemExit(78)
+                          data.extend(part)
+                      if os.read(fd, 1):
+                          raise SystemExit(78)
+                      return bytes(data)
+                  if mark(os.fstat(fd)) != mark(first):
+                      raise SystemExit(78)
+                  body = read()
+                  if (body != read() or hashlib.sha256(body).hexdigest() != sha
+                          or mark(os.fstat(fd)) != mark(first)):
+                      raise SystemExit(78)
+                  if mark(path.lstat()) != mark(first):
+                      raise SystemExit(78)
+              finally:
+                  os.close(fd)
+              if mark(path.lstat()) != mark(first):
+                  raise SystemExit(78)
+              return path, body
+          
+          actor_path, actor_body = load_source(
+              "tools/ci/flitz_zizmor_scope.py", 21392,
+              "38d72e5ab7a77312e77b0a9311e11528682274452900e4f509364d3e11c348b0")
+          phase = sys.argv[1]
+          if phase == "test":
+              test_path, test_body = load_source(
+                  "tools/ci/test_flitz_zizmor_scope.py", 7096,
+                  "0e7216a4d4cce7d699dfa6366c53b70501d04e3e180b90d5fc978d7e8d6e3a6c")
+              G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
+              exec(compile(actor_body, str(actor_path), "exec"), G)
+              sys.argv = [str(test_path)]
+              __file__ = str(test_path)
+              exec(compile(test_body, str(test_path), "exec"), globals())
+          else:
+              if phase not in ("prepare", "wheel", "installed", "verify"):
+                  raise SystemExit(78)
+              sys.argv = [str(actor_path), phase]
+              exec(compile(actor_body, str(actor_path), "exec"),
+                   {"__name__": "__main__", "__file__": str(actor_path)})
+          PY
+          }
+          mkdir -m 700 -- "$scratch/wheels" "$scratch/home"
+          lock="$GITHUB_WORKSPACE/.github/requirements/requirements-zizmor-linux.txt"
+          set -o noclobber
+          (
+            ulimit -f 32768
+            python -I -m pip --isolated --disable-pip-version-check --no-cache-dir \
+              download --require-hashes --no-deps --only-binary=:all: \
+              --dest "$scratch/wheels" -r "$lock"
+          ) > "$scratch/pip-download.log" 2>&1
+          gate wheel
+          python -I -m venv --without-pip "$scratch/venv"
+          (
+            ulimit -f 65536
+            python -I -m pip --isolated --disable-pip-version-check --no-cache-dir \
+              --python "$scratch/venv" install --no-index --no-deps --require-hashes \
+              --only-binary=:all: --find-links "$scratch/wheels" -r "$lock"
+          ) > "$scratch/pip-install.log" 2>&1
+          gate installed
+      - name: Audit the admitted complete YAML roster
+        id: scan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,31}$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ ]]
+          scratch="$RUNNER_TEMP/flitz-zizmor-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          test -d "$scratch/home"
+          test ! -L "$scratch/home"
+          mapfile -t files < "$scratch/roster.txt"
+          (( ${#files[@]} >= 1 && ${#files[@]} <= 256 ))
+          for name in "${files[@]}"; do
+            [[ "$name" =~ ^\.github/workflows/[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.ya?ml$ ]]
+            test -f "$name"
+            test ! -L "$name"
+          done
+          test -x "$scratch/venv/bin/zizmor"
+          test ! -L "$scratch/venv/bin/zizmor"
+          export HOME="$scratch/home" XDG_CACHE_HOME="$scratch/home/cache"
+          unset ZIZMOR_CONFIG ZIZMOR_OFFLINE ZIZMOR_NO_ONLINE_AUDITS ZIZMOR_GITHUB_TOKEN GITHUB_TOKEN
+          set -o noclobber
+          (
+            ulimit -f 8192
+            exec "$scratch/venv/bin/zizmor" --strict-collection --persona auditor \
+              --no-config --no-ignores --format sarif -- "${files[@]}"
+          ) > "$scratch/results.sarif" 2> "$scratch/scanner.stderr"
+      - name: Validate unchanged scoped SARIF
+        id: admit
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,31}$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" =~ ^[1-9][0-9]{0,3}$ ]]
+          scratch="$RUNNER_TEMP/flitz-zizmor-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          test -d "$RUNNER_TEMP"
+          test ! -L "$RUNNER_TEMP"
+          gate() {
+            python -I -S -B - "$1" <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import stat
+          import sys
+          
+          def load_source(name, size, sha):
+              path = Path(os.environ["GITHUB_WORKSPACE"]) / name
+              if path.resolve(strict=True) != path:
+                  raise SystemExit(78)
+              def mark(info):
+                  return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink,
+                          info.st_uid, info.st_gid, info.st_size,
+                          info.st_mtime_ns, info.st_ctime_ns)
+              first = path.lstat()
+              if not stat.S_ISREG(first.st_mode) or first.st_nlink != 1 or first.st_size != size:
+                  raise SystemExit(78)
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+              try:
+                  def read():
+                      os.lseek(fd, 0, os.SEEK_SET)
+                      data = bytearray()
+                      while len(data) < size:
+                          part = os.read(fd, size - len(data))
+                          if not part:
+                              raise SystemExit(78)
+                          data.extend(part)
+                      if os.read(fd, 1):
+                          raise SystemExit(78)
+                      return bytes(data)
+                  if mark(os.fstat(fd)) != mark(first):
+                      raise SystemExit(78)
+                  body = read()
+                  if (body != read() or hashlib.sha256(body).hexdigest() != sha
+                          or mark(os.fstat(fd)) != mark(first)):
+                      raise SystemExit(78)
+                  if mark(path.lstat()) != mark(first):
+                      raise SystemExit(78)
+              finally:
+                  os.close(fd)
+              if mark(path.lstat()) != mark(first):
+                  raise SystemExit(78)
+              return path, body
+          
+          actor_path, actor_body = load_source(
+              "tools/ci/flitz_zizmor_scope.py", 21392,
+              "38d72e5ab7a77312e77b0a9311e11528682274452900e4f509364d3e11c348b0")
+          phase = sys.argv[1]
+          if phase == "test":
+              test_path, test_body = load_source(
+                  "tools/ci/test_flitz_zizmor_scope.py", 7096,
+                  "0e7216a4d4cce7d699dfa6366c53b70501d04e3e180b90d5fc978d7e8d6e3a6c")
+              G = {"__name__": "__held_gate__", "__file__": str(actor_path)}
+              exec(compile(actor_body, str(actor_path), "exec"), G)
+              sys.argv = [str(test_path)]
+              __file__ = str(test_path)
+              exec(compile(test_body, str(test_path), "exec"), globals())
+          else:
+              if phase not in ("prepare", "wheel", "installed", "verify"):
+                  raise SystemExit(78)
+              sys.argv = [str(actor_path), phase]
+              exec(compile(actor_body, str(actor_path), "exec"),
+                   {"__name__": "__main__", "__file__": str(actor_path)})
+          PY
+          }
+          gate verify
+      - name: Upload admitted workflow SARIF
+        if: steps.scan.outcome == 'success' && steps.admit.outcome == 'success'
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: ${{ runner.temp }}/flitz-zizmor-${{ github.run_id }}-${{ github.run_attempt }}/results.sarif
+          checkout_path: ${{ github.workspace }}
+          ref: ${{ github.ref }}
+          sha: ${{ github.sha }}
+          category: zizmor
+          wait-for-processing: true

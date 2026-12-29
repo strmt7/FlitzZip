@@ -190,11 +190,10 @@ jobs:
     name: Workflow lint and injection scan
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # zizmor uses action metadata and uploads workflow-audit SARIF.
+    # Preserve the existing check name; the exact shared workflow now runs zizmor separately.
     permissions:
-      actions: read # allow actionlint/zizmor to inspect action metadata
+      actions: read # allow actionlint to inspect action metadata
       contents: read # allow checkout and workflow file analysis
-      security-events: write # allow zizmor SARIF upload to code scanning
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,7 +212,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "::group::Workflow security scan scope"
+          printf '%s\n' 'WORKFLOW_SECURITY_SCOPE actionlint=THIS_JOB zizmor=SEPARATE_WORKFLOW'
+          echo "::group::Actionlint workflow-YAML scope (zizmor separate)"
           find .github/workflows -type f \( -name '*.yml' -o -name '*.yaml' \) | sort
           echo "::endgroup::"
       - name: Run actionlint
@@ -332,20 +332,6 @@ jobs:
           printf 'actionlint_official_label_extension=ubuntu-26.04 ordinary=%s label=2 ordinary_exit=%s label_exit=%s\n' \
             "${#ordinary_files[@]}" "$ordinary_rc" "$label_rc"
           fold_lint_status "$ordinary_rc" "$label_rc"
-      - name: Run zizmor
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          python -m pip install --disable-pip-version-check --require-hashes -r .github/requirements/requirements-zizmor-linux.txt
-          zizmor --format sarif --persona auditor .github/workflows > zizmor-results.sarif
-      - name: Upload zizmor SARIF
-        if: always() && hashFiles('zizmor-results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          sarif_file: zizmor-results.sarif
-          category: zizmor
 
   trivy-filesystem:
     name: Trivy filesystem security scan
