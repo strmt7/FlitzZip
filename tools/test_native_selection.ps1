@@ -238,14 +238,15 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/wim
         'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared WIM multi-image fixture cannot disappear in a mapped component batch'
 Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/wim_streamed_ordinary_attributes_fixture.hpp',
         'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared WIM ordinary-attribute fixture cannot disappear in a mapped component batch'
-# Both common commerce controls are separate correctness CTests.
+# All three common commerce controls are separate correctness CTests.
 foreach ($source in @('include/flitz/commerce/store_entitlement_gate.hpp',
-        'include/flitz/commerce/store_feature_policy.hpp', 'tests/store_entitlement_gate_tests.cpp',
-        'tests/store_feature_policy_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
+        'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
+        'tests/store_entitlement_gate_tests.cpp', 'tests/store_feature_policy_tests.cpp',
+        'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Shared commerce CTest retains full native coverage: $source"
 }
 foreach ($header in @('include/flitz/commerce/store_entitlement_gate.hpp',
-        'include/flitz/commerce/store_feature_policy.hpp')) {
+        'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($header,
             'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared commerce header cannot disappear in a mapped component batch'
 }
@@ -478,16 +479,71 @@ foreach ($invalid in @(
         Assert-FlitzZipStoreFeaturePolicyReceipt -Admission $invalid -Root $root -Command ([IO.Path]::GetFullPath($featurePath))
     } 'Store feature policy CTest'
 }
-# Both joint refusals occur before the receipt-admission backend can be called.
+# Exact third fixed role: no missing/duplicate/aliased CTest or receipt target.
+$providerPath = Join-Path $root 'build/Release/flitz_store_provider_owner_model_tests.exe'
+$providerFixture = [pscustomobject]@{ tests = @(
+    [pscustomobject]@{ name = 'flitz_store_provider_owner_model'; command = @($providerPath)
+        properties = @([pscustomobject]@{ name = 'LABELS'; value = @('correctness') }) }) }
+Assert-NativeSelection ((Get-FlitzZipStoreProviderOwnerCTestCommand -Inventory $providerFixture) -ceq
+    [IO.Path]::GetFullPath($providerPath)) 'Store provider owner exact standalone CTest command'
+foreach ($invalid in @(
+        [pscustomobject]@{ tests = @() },
+        [pscustomobject]@{ tests = @($storeFixture.tests[0]) },
+        [pscustomobject]@{ tests = @($providerFixture.tests[0], $providerFixture.tests[0]) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_provider_owner_model'
+                command = @($providerPath, '--skip'); properties = $providerFixture.tests[0].properties }) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_provider_owner_model'
+                command = @('relative.exe'); properties = $providerFixture.tests[0].properties }) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_provider_owner_model'
+                command = @($providerPath); properties = @([pscustomobject]@{ name = 'LABELS'; value = @('measurement') }) }) })) {
+    Assert-NativeSelectionRejected { Get-FlitzZipStoreProviderOwnerCTestCommand -Inventory $invalid } 'Store provider owner CTest'
+}
+$providerRelative = 'build/Release/flitz_store_provider_owner_model_tests.exe'
+$providerTarget = [pscustomobject]@{ target = 'flitz_store_provider_owner_model_tests'; path = $providerRelative }
+Assert-FlitzZipStoreProviderOwnerReceipt -Admission ([pscustomobject]@{ executables = @($storeTarget, $providerTarget) }) `
+    -Root $root -Command ([IO.Path]::GetFullPath($providerPath))
+foreach ($invalid in @(
+        [pscustomobject]@{ executables = @() },
+        [pscustomobject]@{ executables = @($storeTarget) },
+        [pscustomobject]@{ executables = @($providerTarget, $providerTarget) },
+        [pscustomobject]@{ executables = @([pscustomobject]@{ target = 'flitz_store_provider_owner_model_tests'
+                path = $storeRelative }) })) {
+    Assert-NativeSelectionRejected {
+        Assert-FlitzZipStoreProviderOwnerReceipt -Admission $invalid -Root $root -Command ([IO.Path]::GetFullPath($providerPath))
+    } 'Store provider owner CTest'
+}
+Assert-NativeSelectionRejected {
+    Get-FlitzZipStoreControlCTestCommand -Inventory $providerFixture -FeaturePolicy -ProviderOwner
+} 'one exact role'
+Assert-NativeSelectionRejected {
+    Assert-FlitzZipStoreControlReceipt -Admission ([pscustomobject]@{ executables = @($providerTarget) }) `
+        -Root $root -Command ([IO.Path]::GetFullPath($providerPath)) -FeaturePolicy -ProviderOwner
+} 'one exact role'
+# Missing or aliased commerce commands refuse before the receipt-admission backend.
 Assert-NativeSelectionRejected {
     Assert-FlitzZipCTestExecutableAdmission -Inventory $storeFixture -Root $root -RequireStoreEntitlement
 } 'Store feature policy CTest'
+$missingProvider = [pscustomobject]@{ tests = @($storeFixture.tests[0], $featureFixture.tests[0]) }
+Assert-NativeSelectionRejected {
+    Assert-FlitzZipCTestExecutableAdmission -Inventory $missingProvider -Root $root -RequireStoreEntitlement
+} 'Store provider owner CTest'
 $aliasedFeature = [pscustomobject]@{ name = 'flitz_store_feature_policy'; command = @($storePath)
     properties = $featureFixture.tests[0].properties }
-$aliasedCommerce = [pscustomobject]@{ tests = @($storeFixture.tests[0], $aliasedFeature) }
-Assert-NativeSelectionRejected {
-    Assert-FlitzZipCTestExecutableAdmission -Inventory $aliasedCommerce -Root $root -RequireStoreEntitlement
-} 'Store commerce CTests require distinct'
+$aliasedProviderStore = [pscustomobject]@{ name = 'flitz_store_provider_owner_model'; command = @($storePath)
+    properties = $providerFixture.tests[0].properties }
+$aliasedProviderFeature = [pscustomobject]@{ name = 'flitz_store_provider_owner_model'; command = @($featurePath)
+    properties = $providerFixture.tests[0].properties }
+$caseAliasedProviderFeature = [pscustomobject]@{ name = 'flitz_store_provider_owner_model'; command = @($featurePath.ToUpperInvariant())
+    properties = $providerFixture.tests[0].properties }
+foreach ($aliasedCommerce in @(
+        [pscustomobject]@{ tests = @($storeFixture.tests[0], $aliasedFeature, $providerFixture.tests[0]) },
+        [pscustomobject]@{ tests = @($storeFixture.tests[0], $featureFixture.tests[0], $aliasedProviderStore) },
+        [pscustomobject]@{ tests = @($storeFixture.tests[0], $featureFixture.tests[0], $aliasedProviderFeature) },
+        [pscustomobject]@{ tests = @($storeFixture.tests[0], $featureFixture.tests[0], $caseAliasedProviderFeature) })) {
+    Assert-NativeSelectionRejected {
+        Assert-FlitzZipCTestExecutableAdmission -Inventory $aliasedCommerce -Root $root -RequireStoreEntitlement
+    } 'Store commerce CTests require distinct'
+}
 
 foreach ($invalid in @(
         $ctestFixture.Replace('"major":1', '"major":2'),

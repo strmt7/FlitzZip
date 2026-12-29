@@ -69,3 +69,70 @@ The owner separately decides listing, product/price, release version, customer t
 - [Published product promotional codes and redemption](https://learn.microsoft.com/en-us/windows/apps/publish/generate-promotional-codes)
 - [App Developer Agreement](https://learn.microsoft.com/en-us/legal/windows/agreements/app-developer-agreement)
 - [Durable add-on options](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/add-on/what-are-add-ons)
+
+## Typed observation provenance and local certification evidence (engineering only)
+
+A newly completed provider query is not itself proof of independently verified freshness. Microsoft documents that `GetAppLicenseAsync` can return the Windows-managed licence cache offline; the supported observation does not supply an independently verified freshness timestamp by itself. Keep callback identity, observation origin and freshness distinct. A current, exact applicable add-on SKU observation from an admitted Store query differs from an unknown origin, stale or foreign callback, and purchase completion. Never promote a purchase callback to an entitlement. The engineering gate uses a separately selected platform-cache policy; its unresolved setting does not decide the eventual retail offline policy. The explicit cache-policy branches and independently verified freshness label are synthetic fixture controls, not evidence that the actual provider supports independently verified freshness. Ordinary work, existing-data access and safe retirement remain available under unknown premium authority.
+
+The shared source policy has isolated strict-warning and address/undefined-behavior sanitizer evidence for the two typed commerce controls, including the previous 14 policy states and eight additional typed authority states (1,441,792 enum pairs in total). These fixtures do not establish an actual Store licence, account, purchase, package identity, customer grant, external dependency rights, leak qualification, or commercial-release authority.
+
+A historical read-only ZIP workflow observation on the hosted Windows 11 ARM64 image `20261213.244.1` (run 52058827465, job 160966847628, 27 December 2026) found a nonzero process session, an interactive-user flag and administrator-role membership. At the exact ordinary kit path the three selected WACK executable roles were absent. Two exact ARM64 SDK MakeAppx roles were present (SDK 22621 and 26100), with inert body/PE metadata only. This was an observation of stock availability, not installation, invocation, signing, a package build or certification. WACK eligibility was not established; active-session identity, effective access, executable signature/trust and runtime closure still need separate proof. No ARM64 or x64 certification is inferred.
+
+For actual Windows App Certification Kit (WACK) testing, qualify the exact current kit and its runtime, the supported Windows client and active user session, the exact app package/identity and clean-machine prerequisites. Microsoft's command-line guidance requires an active user session and administrator context, including for a service-launched kit (not Session 0). The Windows SDK includes WACK, but an absent kit is not a reason to install it automatically or bypass the gate. Use the version-specific publisher release and trustworthy acquisition proof if later authorized; no download, installation, security-setting change, paid tool or submission is authorized by this source plan. When the owner resumes desktop use, a separate read-only x64 stock/session observation may qualify a later route. Full local WACK, Store certification and actual submission remain separate and unperformed.
+
+- [Windows App Certification Kit prerequisites and active-session execution](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-app-certification-kit)
+- [Official version-specific Windows SDK downloads and verification](https://learn.microsoft.com/en-us/windows/apps/windows-sdk/downloads)
+- [Clean-device, accessibility and WACK pre-release testing](https://learn.microsoft.com/en-us/windows/apps/develop/test-before-you-ship)
+
+## Store licence provider ownership and existing-data protection
+
+Microsoft describes `StoreAppLicense.AddOnLicenses` as the map of currently
+valid durable add-ons. The keys are add-on SKU Store IDs; compare the exact
+applicable SKU and the value's `SkuStoreId`. A Partner Center
+`InAppOfferToken`, product Store ID and add-on SKU Store ID are distinct
+identifiers. The reserved `StoreLicense.IsActive` property is not an
+independent validity or freshness test.
+
+A future admitted provider binds the official app/user context, subscribes
+to the licence-change event before its initial query, and serializes
+invalidation with the owner's premium admission decision. An admitted,
+completed current-app query may be an OS-authoritative snapshot supplied
+from the Windows-managed offline cache. Do not equate connectivity,
+completion or an application clock with verified server freshness. Use
+the separately chosen platform-cache policy, not an app-created unlock file
+or paid entitlement server. Requery cadence is not licence expiry.
+The retail offline policy, IDs, price, packaging, capabilities and actual
+provider remain undecided or unqualified.
+
+Reserve callback ownership before requesting an asynchronous operation;
+retain the exact operation, event token and context until their respective
+retirement and callback-drain evidence is complete. A revocation request,
+cancellation, timeout or return from a UI purchase operation does not prove
+that already dispatched callbacks are retired. Unknown ownership blocks
+another premium query; a stale, duplicate or wrong-context callback does
+not authorize premium work. Purchase outcome and entitlement observation
+are separate, even when a purchase reports success or already purchased.
+A future desktop Store purchase UI must bind the actual product Store ID
+and authoritative owner window on the appropriate UI thread, not infer
+entitlement from that UI.
+
+When the application is running, its own feature gate must keep ordinary
+operations, recovery, restore, unmount and export of existing user data,
+cancellation, and safe transaction completion available without premium
+authority. Do not create a premium dependency for the user's existing
+data. This is not a promise that Windows always allows application launch;
+the product needs an independently usable recovery route. No restricted
+licensing capability, customer account or purchase is requested by this
+engineering control.
+
+The private portable provider-owner fixture has separate strict-warning
+and address/undefined-behavior sanitizer evidence with thread support:
+10 suites, five controlled sequential synthetic worker deliveries, and
+576 checks. It is not a native Store provider, production thread-race or
+leak qualification, device exercise, package or release evidence.
+
+- [StoreContext and its asynchronous purchase and licence APIs](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storecontext)
+- [Durable add-on licence map](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storeapplicense.addonlicenses?view=winrt-28000)
+- [Reserved StoreLicense.IsActive property](https://learn.microsoft.com/en-us/uwp/api/windows.services.store.storelicense.isactive?view=winrt-26100)
+- [C++/WinRT event registration, revocation and callback lifetime](https://learn.microsoft.com/en-us/windows/apps/develop/cpp-winrt/handle-events)
+- [Microsoft Store policies, including customer content and privacy](https://learn.microsoft.com/en-us/windows/apps/publish/store-policies)

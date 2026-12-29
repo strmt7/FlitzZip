@@ -9,6 +9,10 @@
 
 using flitz::commerce::AccessClass;
 using flitz::commerce::EntitlementState;
+using flitz::commerce::LicenseObservationFreshness;
+using flitz::commerce::LicenseObservationOrigin;
+using flitz::commerce::LicenseQueryDisposition;
+using flitz::commerce::PlatformCachePolicy;
 using flitz::commerce::StoreEntitlementGate;
 using flitz::commerce::StoreLicenseObservation;
 
@@ -22,8 +26,22 @@ void require(bool condition) {
 constexpr std::u16string_view app = u"fixture-app-sku";
 constexpr std::u16string_view add_on = u"fixture-durable-sku";
 
+constexpr StoreLicenseObservation make_fixture_observation(bool succeeded, bool active, bool trial,
+                                                           std::u16string_view app_id, std::u16string_view map_key,
+                                                           std::u16string_view sku_id) noexcept {
+    return {succeeded,
+            active,
+            trial,
+            app_id,
+            map_key,
+            sku_id,
+            LicenseObservationOrigin::store_license_query,
+            LicenseObservationFreshness::independently_verified_fresh};
+}
+
+// Independently verified freshness is a synthetic fixture tag only.
 constexpr StoreLicenseObservation admitted() noexcept {
-    return {true, true, false, app, add_on, add_on};
+    return make_fixture_observation(true, true, false, app, add_on, add_on);
 }
 
 void check_locked(const StoreEntitlementGate& gate) {
@@ -64,20 +82,21 @@ void exact_license() {
     StoreEntitlementGate gate;
     require(gate.configure(app, add_on));
     auto valid = admitted();
-    const std::array rejected{StoreLicenseObservation{false, true, false, app, add_on, add_on},
-                              StoreLicenseObservation{true, false, false, app, add_on, add_on},
-                              StoreLicenseObservation{true, true, true, app, add_on, add_on},
-                              StoreLicenseObservation{true, true, false, u"other-app", add_on, add_on},
-                              StoreLicenseObservation{true, true, false, app, u"other-add-on", add_on},
-                              StoreLicenseObservation{true, true, false, app, add_on, u"other-add-on"},
-                              StoreLicenseObservation{true, true, false, app, {}, {}},
-                              StoreLicenseObservation{true, true, false, app, u"Fixture-durable-sku", add_on}};
+    const std::array rejected{make_fixture_observation(false, true, false, app, add_on, add_on),
+                              make_fixture_observation(true, false, false, app, add_on, add_on),
+                              make_fixture_observation(true, true, true, app, add_on, add_on),
+                              make_fixture_observation(true, true, false, u"other-app", add_on, add_on),
+                              make_fixture_observation(true, true, false, app, u"other-add-on", add_on),
+                              make_fixture_observation(true, true, false, app, add_on, u"other-add-on"),
+                              make_fixture_observation(true, true, false, app, {}, {}),
+                              make_fixture_observation(true, true, false, app, u"Fixture-durable-sku", add_on)};
     for (const auto observation : rejected) {
         const auto ticket = gate.begin_query();
         require(ticket.has_value());
         require(gate.state() == EntitlementState::querying);
         check_locked(gate);
-        require(gate.complete_query(*ticket, observation));
+        const auto result = gate.complete_query_evidence(*ticket, observation);
+        require(result.consumed && result.disposition == LicenseQueryDisposition::invalid_license);
         check_locked(gate);
         require(gate.state() == EntitlementState::locked);
         require(!gate.complete_query(*ticket, valid));
@@ -126,6 +145,105 @@ void retirement_and_requery() {
     check_locked(gate);
 }
 
+void typed_authority() {
+    StoreEntitlementGate gate;
+    StoreEntitlementGate foreign;
+    require(!gate.configure(app, add_on, static_cast<PlatformCachePolicy>(255)));
+    require(!gate.begin_query());
+    check_locked(gate);
+
+    require(gate.configure(app, add_on));
+    require(foreign.configure(app, add_on));
+    auto previous = gate.begin_query();
+    auto current = gate.begin_query();
+    const auto outsider = foreign.begin_query();
+    require(previous && current && outsider);
+    for (const auto& stale : std::array{*previous, *outsider}) {
+        const auto result = gate.complete_query_evidence(stale, admitted());
+        require(!result.consumed && result.disposition == LicenseQueryDisposition::stale_foreign_or_duplicate);
+        require(gate.state() == EntitlementState::querying);
+    }
+    const auto valid_result = gate.complete_query_evidence(*current, admitted());
+    require(valid_result.consumed && valid_result.disposition == LicenseQueryDisposition::verified_fresh_entitled);
+    check_admitted(gate);
+    auto purchase = admitted();
+    purchase.origin = LicenseObservationOrigin::purchase_completion;
+    const auto duplicate = gate.complete_query_evidence(*current, purchase);
+    require(!duplicate.consumed && duplicate.disposition == LicenseQueryDisposition::stale_foreign_or_duplicate);
+    check_admitted(gate);
+
+    // Explicit owner invalidation before considering a purchase completion.
+    gate.invalidate();
+    current = gate.begin_query();
+    require(current.has_value());
+    const auto purchase_result = gate.complete_query_evidence(*current, purchase);
+    require(purchase_result.consumed && purchase_result.disposition == LicenseQueryDisposition::purchase_not_license);
+    check_locked(gate);
+    require(!gate.complete_query(*current, admitted()));
+    check_locked(gate);
+
+    auto cached = admitted();
+    cached.freshness = LicenseObservationFreshness::platform_cache_possible;
+    for (const auto policy :
+         std::array{PlatformCachePolicy::unresolved, PlatformCachePolicy::require_independently_verified,
+                    PlatformCachePolicy::permit_platform_managed}) {
+        require(gate.configure(app, add_on, policy));
+        current = gate.begin_query();
+        require(current.has_value());
+        const auto cache_result = gate.complete_query_evidence(*current, cached);
+        require(cache_result.consumed);
+        switch (policy) {
+        case PlatformCachePolicy::unresolved:
+            require(cache_result.disposition == LicenseQueryDisposition::cache_policy_unresolved);
+            check_locked(gate);
+            break;
+        case PlatformCachePolicy::require_independently_verified:
+            require(cache_result.disposition == LicenseQueryDisposition::cache_policy_refused);
+            check_locked(gate);
+            break;
+        case PlatformCachePolicy::permit_platform_managed:
+            require(cache_result.disposition == LicenseQueryDisposition::platform_cache_entitled);
+            check_admitted(gate);
+            break;
+        }
+        gate.invalidate();
+        require(!gate.complete_query(*current, cached));
+        check_locked(gate);
+        auto invalid = cached;
+        invalid.add_on_map_key = u"other-sku";
+        current = gate.begin_query();
+        require(current.has_value());
+        const auto mismatch = gate.complete_query_evidence(*current, invalid);
+        require(mismatch.consumed && mismatch.disposition == LicenseQueryDisposition::invalid_license);
+        check_locked(gate);
+        for (const auto source :
+             std::array{LicenseObservationOrigin::unknown, static_cast<LicenseObservationOrigin>(255)}) {
+            invalid = admitted();
+            invalid.origin = source;
+            current = gate.begin_query();
+            require(current.has_value());
+            const auto unknown = gate.complete_query_evidence(*current, invalid);
+            require(unknown.consumed && unknown.disposition == LicenseQueryDisposition::unknown_origin);
+            check_locked(gate);
+        }
+        for (const auto freshness :
+             std::array{LicenseObservationFreshness::unknown, static_cast<LicenseObservationFreshness>(255)}) {
+            invalid = admitted();
+            invalid.freshness = freshness;
+            current = gate.begin_query();
+            require(current.has_value());
+            const auto unknown = gate.complete_query_evidence(*current, invalid);
+            require(unknown.consumed && unknown.disposition == LicenseQueryDisposition::unknown_freshness);
+            check_locked(gate);
+        }
+        current = gate.begin_query();
+        require(current.has_value());
+        const auto verified = gate.complete_query_evidence(*current, admitted());
+        require(verified.consumed && verified.disposition == LicenseQueryDisposition::verified_fresh_entitled);
+        check_admitted(gate);
+    }
+}
+
 static_assert(!std::is_copy_constructible_v<StoreEntitlementGate>);
 static_assert(!std::is_move_constructible_v<StoreEntitlementGate>);
 }  // namespace
@@ -135,8 +253,10 @@ int main() {
         configuration();
         exact_license();
         retirement_and_requery();
-        std::cout << "FLITZ_STORE_ENTITLEMENT_PURE_R1 configuration=1 exact_license=1 "
-                     "stale_foreign_retirement=1 supplier_api=NO purchase=NO\n";
+        typed_authority();
+        std::cout << "FLITZ_STORE_ENTITLEMENT_PURE_R2 configuration=1 exact_license=1 "
+                     "stale_foreign_retirement=1 typed_origin=1 freshness=1 cache_policy_controls=3 "
+                     "retail_policy=UNASSESSED supplier_api=NO purchase=NO\n";
         return EXIT_SUCCESS;
     } catch (const std::exception&) {
         return EXIT_FAILURE;

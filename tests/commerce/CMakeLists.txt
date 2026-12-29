@@ -61,3 +61,33 @@ add_test(NAME flitz_store_feature_policy
          COMMAND flitz_store_feature_policy_tests)
 set_tests_properties(flitz_store_feature_policy
                      PROPERTIES TIMEOUT 20 LABELS correctness)
+
+# Separate original provider-owner lifecycle controls with synthetic workers.
+# Threads is a test-only build dependency, not a Store or product dependency.
+find_package(Threads REQUIRED)
+add_executable(
+  flitz_store_provider_owner_model_tests
+  "${FLITZ_ENTITLEMENT_ROOT}/tests/store_provider_owner_model_tests.cpp")
+target_include_directories(
+  flitz_store_provider_owner_model_tests
+  PRIVATE "${FLITZ_ENTITLEMENT_ROOT}/include/flitz/commerce")
+target_link_libraries(flitz_store_provider_owner_model_tests
+                      PRIVATE Threads::Threads)
+set_target_properties(
+  flitz_store_provider_owner_model_tests
+  PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+
+if(MSVC)
+  target_compile_options(flitz_store_provider_owner_model_tests
+                         PRIVATE /W4 /WX /permissive- /EHsc)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+  target_compile_options(flitz_store_provider_owner_model_tests
+                         PRIVATE -Wall -Wextra -Wpedantic -Werror)
+else()
+  message(FATAL_ERROR "Provider owner control compiler is not qualified")
+endif()
+
+add_test(NAME flitz_store_provider_owner_model
+         COMMAND flitz_store_provider_owner_model_tests)
+set_tests_properties(flitz_store_provider_owner_model
+                     PROPERTIES TIMEOUT 20 LABELS correctness)

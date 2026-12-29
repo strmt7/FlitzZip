@@ -1377,10 +1377,10 @@
     "rightsBoundary": "The project patch controls, inserted fragments, three C++ translation units and two headers are distinct source roles. Existing historical and derived expression grants remain unchanged; no exclusive owner title or new proprietary entitlement is implied.",
     "currentHistoricalBoundary": {
       "path": "LICENSING.md",
-      "bytes": 206380,
-      "sha256": "9f680dd2d95fd593073cf757d79ed37c84c59b21b77d9f4233309217c8920d27",
-      "git1": "e0dcd55097a590ef8e9257aa82e6d6828b2abfec",
-      "git256": "432bcfd78bee5677eda218a1cab6dc5809d27aa53a4e9c0a0a0bf089a6097397",
+      "bytes": 209647,
+      "sha256": "7020020c1cacdf32f498e69e0ae79e005d853f9ea065acd09941f816e86653c8",
+      "git1": "625043f4f6d8d51143292b5c0675fd1e77fbec9e",
+      "git256": "6f77dd8d7354fccec21d619c0339404dcbc05151cfa681208d45f1be31581327",
       "scope": "Current exact index has no explicit cmake/Zstd* or PatchZstdLegacy path names. Do not treat unlisted project patch roles as owner-exclusive/new NC title; preserve prior AGPL/upstream/derived grants. Current notice verification clause excludes upstream facts and verbatim notices."
     }
   },

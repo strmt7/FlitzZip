@@ -164,3 +164,7 @@ docs/STORE_WACK_READINESS.md text eol=lf
 /.github/requirements/requirements-zizmor-linux.txt text eol=lf
 /tools/ci/flitz_zizmor_scope.py text eol=lf
 /tools/ci/test_flitz_zizmor_scope.py text eol=lf
+
+# Shared original portable Store provider-owner control
+/include/flitz/commerce/store_provider_owner_model.hpp text eol=lf
+/tests/store_provider_owner_model_tests.cpp text eol=lf

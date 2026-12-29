@@ -104,10 +104,11 @@ function Test-Workflow {
     return @($Plan.postPushWorkflows | Where-Object { $_ -eq $Name }).Count -gt 0
 }
 
-# Both isolated commerce CTests are exact native/security/contract inputs.
+# All three isolated commerce CTests are exact native/security/contract inputs.
 foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
-        'include/flitz/commerce/store_feature_policy.hpp', 'tests/store_entitlement_gate_tests.cpp',
-        'tests/store_feature_policy_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
+        'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
+        'tests/store_entitlement_gate_tests.cpp', 'tests/store_feature_policy_tests.cpp',
+        'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
     $commercePlan = Get-FlitzZipVerificationPlan -ChangedPath @($commercePath)
     Assert-Selector (-not $commercePlan.scope.requiresClassificationReview -and
         $commercePlan.scope.touchesCpp -and $commercePlan.scope.touchesNativeBuildInputs -and
