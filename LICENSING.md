@@ -2318,3 +2318,23 @@ final no-overwrite and cleanup policy. It does not alter prior direct or
 in-context restore behavior or constitute native, vulnerability, scanner,
 third-party title, commercial distribution, Store, signing, release or
 fee-free deployment qualification.
+
+### Original private Semgrep registry metadata qualification
+
+Only the newly authored copyrightable original expression owned by
+Efstratios Mitridis in the separately introduced
+`.github/workflows/flitz-semgrep-private-registry-freeze-metadata.yml`
+is designated under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`,
+solely to the extent that the project owner holds the applicable rights.
+The earlier original source, legacy source, notices and independent grants
+remain unaffected. This separate designation covers the strictly dormant
+first-party, private development metadata observation source only. It does
+not grant rights in Semgrep, scanner rules, dependencies, supplier services,
+provider responses or any third-party source or binaries. No raw rule body
+persistence, redistribution, scanner activation, supplier execution, paid
+dependency, package, signing, Store submission or commercial release
+entitlement is established. Where AGPL applies to a covered modified or
+combined work, the work as a whole, including these changes, remains
+available under those terms. This designation does not limit or condition
+exercise of any rights under the AGPL, add any fee or other restriction to
+those rights, or establish a separate proprietary shipping entitlement.
