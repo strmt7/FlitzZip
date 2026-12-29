@@ -17,8 +17,20 @@ concurrency:
 jobs:
   identity:
     if: >-
-      ${{ false && github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
-      github.ref == 'refs/heads/main' && github.event.before == '0000000000000000000000000000000000000000' }}
+      ${{ github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' && github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' && github.run_attempt == '1' &&
+      github.ref == 'refs/heads/main' && github.event.ref == 'refs/heads/main' &&
+      github.ref_name == 'main' && github.ref_type == 'branch' &&
+      github.event.repository.full_name == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '86e9539b6ee05907636ad218060068071f352230' &&
+      github.event.after == github.sha && github.event.head_commit.id == github.sha &&
+      github.workflow_sha == github.sha && github.event.before != github.sha &&
+      github.sha != '0000000000000000000000000000000000000000' && github.workflow_ref ==
+      'strmt7/FlitzZip/.github/workflows/clean-clang-format-wheel-identity.yml@refs/heads/main' }}
     runs-on: windows-2022
     timeout-minutes: 8
     steps:
@@ -33,12 +45,44 @@ jobs:
           python-version: "3.14.8"
       - name: Retain and identify one exact wheel
         if: >-
-          ${{ false && github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
-          github.ref == 'refs/heads/main' && github.event.before == '0000000000000000000000000000000000000000' }}
+          ${{ github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' && github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' && github.run_attempt == '1' &&
+          github.ref == 'refs/heads/main' && github.event.ref == 'refs/heads/main' &&
+          github.ref_name == 'main' && github.ref_type == 'branch' &&
+          github.event.repository.full_name == 'strmt7/FlitzZip' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          toJSON(github.event.created) == 'false' && toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '86e9539b6ee05907636ad218060068071f352230' &&
+          github.event.after == github.sha && github.event.head_commit.id == github.sha &&
+          github.workflow_sha == github.sha && github.event.before != github.sha &&
+          github.sha != '0000000000000000000000000000000000000000' && github.workflow_ref ==
+          'strmt7/FlitzZip/.github/workflows/clean-clang-format-wheel-identity.yml@refs/heads/main' }}
         shell: pwsh
         env:
-          FLITZ_FORMAT_EXPECTED_BEFORE: "0000000000000000000000000000000000000000"
+          FLITZ_FORMAT_EXPECTED_BEFORE: "86e9539b6ee05907636ad218060068071f352230"
           FLITZ_FORMAT_ACTUAL_BEFORE: ${{ github.event.before }}
+          FLITZ_FORMAT_EVENT_NAME: ${{ github.event_name }}
+          FLITZ_FORMAT_REPOSITORY: ${{ github.repository }}
+          FLITZ_FORMAT_REPOSITORY_OWNER: ${{ github.repository_owner }}
+          FLITZ_FORMAT_ACTOR: ${{ github.actor }}
+          FLITZ_FORMAT_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          FLITZ_FORMAT_RUN_ATTEMPT: ${{ github.run_attempt }}
+          FLITZ_FORMAT_REF: ${{ github.ref }}
+          FLITZ_FORMAT_EVENT_REF: ${{ github.event.ref }}
+          FLITZ_FORMAT_REF_NAME: ${{ github.ref_name }}
+          FLITZ_FORMAT_REF_TYPE: ${{ github.ref_type }}
+          FLITZ_FORMAT_EVENT_REPOSITORY: ${{ github.event.repository.full_name }}
+          FLITZ_FORMAT_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+          FLITZ_FORMAT_CREATED: ${{ toJSON(github.event.created) }}
+          FLITZ_FORMAT_DELETED: ${{ toJSON(github.event.deleted) }}
+          FLITZ_FORMAT_FORCED: ${{ toJSON(github.event.forced) }}
+          FLITZ_FORMAT_WORKFLOW_REF: ${{ github.workflow_ref }}
+          FLITZ_FORMAT_HEAD: ${{ github.sha }}
+          FLITZ_FORMAT_AFTER: ${{ github.event.after }}
+          FLITZ_FORMAT_HEAD_COMMIT: ${{ github.event.head_commit.id }}
+          FLITZ_FORMAT_WORKFLOW_SHA: ${{ github.workflow_sha }}
         run: |
           $ErrorActionPreference = 'Stop'
           $env:FLITZ_FORMAT_POLICY_B64 = @(
@@ -508,6 +552,49 @@ jobs:
           $launcher = @'
           import base64, hashlib, os, sys, types
 
+          EVENT_PARENT = "86e9539b6ee05907636ad218060068071f352230"
+          EVENT_ZERO = "0000000000000000000000000000000000000000"
+          EVENT_MATCH = (
+              ("FLITZ_FORMAT_EVENT_NAME", "push"),
+              ("FLITZ_FORMAT_REPOSITORY", "strmt7/FlitzZip"),
+              ("FLITZ_FORMAT_REPOSITORY_OWNER", "strmt7"),
+              ("FLITZ_FORMAT_ACTOR", "strmt7"),
+              ("FLITZ_FORMAT_TRIGGERING_ACTOR", "strmt7"),
+              ("FLITZ_FORMAT_RUN_ATTEMPT", "1"),
+              ("FLITZ_FORMAT_REF", "refs/heads/main"),
+              ("FLITZ_FORMAT_EVENT_REF", "refs/heads/main"),
+              ("FLITZ_FORMAT_REF_NAME", "main"),
+              ("FLITZ_FORMAT_REF_TYPE", "branch"),
+              ("FLITZ_FORMAT_EVENT_REPOSITORY", "strmt7/FlitzZip"),
+              ("FLITZ_FORMAT_PRIVATE", "false"),
+              ("FLITZ_FORMAT_CREATED", "false"),
+              ("FLITZ_FORMAT_DELETED", "false"),
+              ("FLITZ_FORMAT_FORCED", "false"),
+              (
+                  "FLITZ_FORMAT_WORKFLOW_REF",
+                  "strmt7/FlitzZip/.github/workflows/clean-clang-format-wheel-identity.yml@refs/heads/main",
+              ),
+              ("FLITZ_FORMAT_EXPECTED_BEFORE", EVENT_PARENT),
+              ("FLITZ_FORMAT_ACTUAL_BEFORE", EVENT_PARENT),
+          )
+          EVENT_HEAD_KEYS = (
+              "FLITZ_FORMAT_HEAD",
+              "FLITZ_FORMAT_AFTER",
+              "FLITZ_FORMAT_HEAD_COMMIT",
+              "FLITZ_FORMAT_WORKFLOW_SHA",
+          )
+
+
+          def event_scope(values):
+              if any(values.get(name) != expected for name, expected in EVENT_MATCH):
+                  return False
+              head = values.get(EVENT_HEAD_KEYS[0])
+              if not isinstance(head, str) or len(head) != 40 or head in (EVENT_PARENT, EVENT_ZERO):
+                  return False
+              if any(ch not in "0123456789abcdef" for ch in head):
+                  return False
+              return all(values.get(name) == head for name in EVENT_HEAD_KEYS[1:])
+
           def source(name, encoded_size, size, strong):
               encoded = os.environ.pop(name, "")
               if len(encoded) != encoded_size:
@@ -516,6 +603,15 @@ jobs:
               if len(body) != size or hashlib.sha256(body).hexdigest() != strong:
                   raise SystemExit(78)
               return body
+
+          if not event_scope(os.environ):
+              print("FORMAT_WHEEL_HOLD phase=authority reason=EVENT_SCOPE", flush=True)
+              raise SystemExit(78)
+          for name, _ in EVENT_MATCH:
+              if name not in ("FLITZ_FORMAT_EXPECTED_BEFORE", "FLITZ_FORMAT_ACTUAL_BEFORE"):
+                  os.environ.pop(name, None)
+          for name in EVENT_HEAD_KEYS:
+              os.environ.pop(name, None)
 
           try:
               policy_body = source("FLITZ_FORMAT_POLICY_B64", 19032, 14274, "b1aee48523192fa6d4de7441ef08ea0393bd8d4faae7e786efd87cb536a0c81c")
