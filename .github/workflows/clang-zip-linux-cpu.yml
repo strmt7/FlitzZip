@@ -119,9 +119,9 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 81249 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 81261 ]] || return 78
               printf '%s  %s\n' \
-                '379e15b526802758cd35f6365b485a4ad85623e9e9d0aa70bbe7e09f2fff2b76' \
+                '6256e9bead4f725d44c400e0c1776ae2bf84d3810ed983a0974e75efd41d2c26' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 74052 ]] || return 78
               printf '%s  %s\n' \
@@ -273,9 +273,9 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 81249 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 81261 ]] || return 78
               printf '%s  %s\n' \
-                '379e15b526802758cd35f6365b485a4ad85623e9e9d0aa70bbe7e09f2fff2b76' \
+                '6256e9bead4f725d44c400e0c1776ae2bf84d3810ed983a0974e75efd41d2c26' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 74052 ]] || return 78
               printf '%s  %s\n' \
@@ -377,9 +377,9 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 81249 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 81261 ]] || return 78
               printf '%s  %s\n' \
-                '379e15b526802758cd35f6365b485a4ad85623e9e9d0aa70bbe7e09f2fff2b76' \
+                '6256e9bead4f725d44c400e0c1776ae2bf84d3810ed983a0974e75efd41d2c26' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 74052 ]] || return 78
               printf '%s  %s\n' \

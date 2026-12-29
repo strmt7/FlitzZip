@@ -1190,7 +1190,8 @@ def run_main():
         if stock_only:
             print(
                 "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=image-local-inspect "
-                "image_pull=NO acquisition=NO no_successor=YES source_execution=NO", flush=True
+                "image_pull=NO acquisition=NO no_successor=YES source_execution=NO",
+                flush=True,
             )
         else:
             print(

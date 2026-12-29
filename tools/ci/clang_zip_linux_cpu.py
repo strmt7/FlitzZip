@@ -1825,7 +1825,8 @@ def main():
             == profile_manifest
             and read_role(work / "private-profile-plan.json", MAX_STREAM)[0] == json_record(profile_manifest)
             and profile_receipt == identity(json_record(profile_manifest))
-            and not complete and findings == held == 0
+            and not complete
+            and findings == held == 0
         )
     save(
         work / "private-summary.json",
