@@ -95,7 +95,7 @@ jobs:
           github.repository == 'strmt7/FlitzZip' &&
           github.event_name == 'push' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '4935a29b7c732ac9d5f0e1ae17390d09afd092cf' &&
+          github.event.before == 'b3df4de13397973a4e341cd81e1d70764f0a7ec1' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -110,7 +110,7 @@ jobs:
           github.event.created == false
         shell: pwsh
         env:
-          FLITZ_FORMAT_DIAG_PARENT: '4935a29b7c732ac9d5f0e1ae17390d09afd092cf'
+          FLITZ_FORMAT_DIAG_PARENT: 'b3df4de13397973a4e341cd81e1d70764f0a7ec1'
           FLITZ_FORMAT_DIAG_BEFORE: ${{ github.event.before }}
           FLITZ_FORMAT_DIAG_AFTER: ${{ github.event.after }}
         run: |
@@ -179,7 +179,7 @@ jobs:
               }
           }
           function Invoke-Direct([string]$tool,[string[]]$argv,[int]$maxOut,[int]$maxErr,[string]$root,[string]$python){
-              Need ($null-eq$script:proc -and $argv.Count-ge1 -and $argv.Count-le2 -and $maxOut-le16384 -and $maxErr-le4096) 'PROCESS_STATE'
+              Need ($null-eq$script:proc -and $argv.Count-ge1 -and $argv.Count-le2 -and $maxOut-le32768 -and $maxErr-le4096) 'PROCESS_STATE'
               $info=[Diagnostics.ProcessStartInfo]::new()
               $info.FileName=$tool;$info.WorkingDirectory=$root;$info.UseShellExecute=$false
               $info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true;$info.CreateNoWindow=$true
@@ -355,16 +355,17 @@ jobs:
               Need ([regex]::IsMatch($v,"\Aclang-format version 23\.1\.5(?: [\x20-\x7e]{1,180})?\r?\n\z",
                   [Text.RegularExpressions.RegexOptions]::CultureInvariant)) 'TOOL_VERSION'
               Repeat-Source
+              Need ($script:held -is [Collections.Generic.List[object]] -and $script:held.Count-eq7) 'SOURCE_STATE'
               $script:phase='XML'
               $measured=[Collections.Generic.List[object]]::new()
               foreach($source in $sources){
-                  $held=$source.Body
-                  $lf=Eq $held.Sha $source.Lf
-                  Need (($lf -and $held.Body.Length-eq$source.LfBytes) -or (!$lf -and $held.Body.Length-eq$source.CrBytes)) 'SOURCE_PIN'
+                  $roleBody=$source.Body
+                  $lf=Eq $roleBody.Sha $source.Lf
+                  Need (($lf -and $roleBody.Body.Length-eq$source.LfBytes) -or (!$lf -and $roleBody.Body.Length-eq$source.CrBytes)) 'SOURCE_PIN'
                   $lower=if($lf){$source.LfStart}else{$source.CrStart}
                   $upper=if($lf){$source.LfEnd}else{$source.CrEnd}
                   $xml=(Invoke-Direct $tool @('--output-replacements-xml',$source.Path) 32768 4096 $root $python).Body
-                  $result=Decode-Replacements $xml $lower $upper $held.Body
+                  $result=Decode-Replacements $xml $lower $upper $roleBody.Body
                   $out=$result.Body
                   $word=if($lf){'LF'}else{'CRLF'}
                   $text=[Text.UTF8Encoding]::new($false,$true).GetString($out)
