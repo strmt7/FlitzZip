@@ -53,3 +53,16 @@ requirement. Store commerce and signing are separate from exact product
 authoring, dependency custody, rights, supported API, clean-device and WACK
 evidence. The owner's separate approval remains mandatory for any eventual
 test deployment, account action, submission or release.
+
+## Current certification distinction (2026-12-29 UTC)
+
+Microsoft's [current MSIX packaging guidance](https://learn.microsoft.com/en-us/windows/msix/package/packaging-uwp-apps#validate-your-app-package-locally)
+identifies WACK as deprecated, still usable for optional local preliminary
+checks. Official app certification is performed through Partner Center after
+submission. The [local WACK instructions](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-app-certification-kit)
+remain useful for controlled engineering validation; retain the kit and the
+separate clean-device checks, without calling a local pass Store approval.
+The packaging guidance also records that Visual Studio 2026 no longer offers
+the earlier automatic Store submission feature. No local or remote package
+test, submission, account action, driver installation or security change is
+authorized by this update.
