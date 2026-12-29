@@ -97,6 +97,9 @@ $sharedCpp = @(
     'research/common_cpu_block/block_codec_v1_test_fixtures.hpp',
     'research/common_cpu_block/block_codec_v1_tests.cpp',
     'research/common_cpu_block/block_codec_v1_wire.hpp',
+    'research/common_cpu_block/owned_paid_record_lane_v1.cpp',
+    'research/common_cpu_block/owned_paid_record_lane_v1.hpp',
+    'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp',
     'research/decimal_lane/adaptive_context/adaptive_context_frame.hpp',
     'research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp',
     'research/decimal_lane/adaptive_context/adaptive_context_reference.hpp',
@@ -195,7 +198,13 @@ $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party
     'research/clean_archive_transactions/foreign.hpp', 'Research/clean_archive_transactions/flzip_fill_transactions.cpp',
     'research/clean_archive_transactions/Flzip_decoded_roster.hpp', 'research/clean_archive_transactions/README.md',
     'research/common_cpu_block/foreign.hpp', 'Research/common_cpu_block/block_codec_v1.hpp',
-    'research/common_cpu_block/Block_codec_v1.cpp', 'research/common_cpu_block/README.md')))
+    'research/common_cpu_block/Block_codec_v1.cpp', 'research/common_cpu_block/README.md',
+    'research/common_cpu_block/Owned_paid_record_lane_v1.cpp',
+    'research/common_cpu_block/owned_paid_record_lane_v1.HPP',
+    'research/common_cpu_block/owned_paid_record_lane_v1.cpp.bak',
+    'research/common_cpu_block/owned_paid_record_lane_v1_backup.cpp',
+    'research/common_cpu_block/Test_owned_paid_record_lane_v1.cpp',
+    'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp.bak')))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
 }

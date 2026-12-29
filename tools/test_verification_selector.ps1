@@ -255,6 +255,9 @@ $sharedResearch = @(
     'research/common_cpu_block/block_codec_v1_test_fixtures.hpp',
     'research/common_cpu_block/block_codec_v1_tests.cpp',
     'research/common_cpu_block/block_codec_v1_wire.hpp',
+    'research/common_cpu_block/owned_paid_record_lane_v1.cpp',
+    'research/common_cpu_block/owned_paid_record_lane_v1.hpp',
+    'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp',
     'research/decimal_lane/adaptive_context/adaptive_context_frame.hpp',
     'research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp',
     'research/decimal_lane/adaptive_context/adaptive_context_reference.hpp',
@@ -306,6 +309,12 @@ foreach ($foreignShared in @('research/common_cpu_block/foreign.hpp',
         'Research/common_cpu_block/block_codec_v1.hpp',
         'research/common_cpu_block/Block_codec_v1.hpp',
         'research/common_cpu_block/block_codec_v1.hpp.bak',
+        'research/common_cpu_block/Owned_paid_record_lane_v1.cpp',
+        'research/common_cpu_block/owned_paid_record_lane_v1.HPP',
+        'research/common_cpu_block/owned_paid_record_lane_v1.cpp.bak',
+        'research/common_cpu_block/owned_paid_record_lane_v1_backup.cpp',
+        'research/common_cpu_block/Test_owned_paid_record_lane_v1.cpp',
+        'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp.bak',
         'research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.Hpp')) {
     $unknownShared = Get-FlitzZipVerificationScope -ChangedPath @($foreignShared)
     Assert-Selector ($unknownShared.requiresClassificationReview -and
@@ -317,21 +326,25 @@ foreach ($outsideShared in @('researcher/foreign.hpp', 'Research_Other/foreign.h
     Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $outsideShared)) `
         "Shared research trigger cannot admit a sibling or bare directory: $outsideShared"
 }
-$sharedExact = 'research/common_cpu_block/block_codec_v1.hpp'
-$sharedAlias = 'Research/common_cpu_block/block_codec_v1.hpp'
-foreach ($firstShared in @($sharedExact, $sharedAlias)) {
-    $secondShared = if ($firstShared -ceq $sharedExact) { $sharedAlias } else { $sharedExact }
-    $mixedShared = Get-FlitzZipVerificationScope -ChangedPath @($firstShared, $secondShared)
-    Assert-Selector ($mixedShared.pathCount -eq 2 -and $mixedShared.requiresClassificationReview -and
-        $sharedAlias -cin $mixedShared.unknownPaths) "Mixed exact and case alias stays HOLD: $firstShared"
-    $rejectedShared = $false
-    try { Get-FlitzZipVerificationPlan -ChangedPath @($firstShared, $secondShared) | Out-Null }
-    catch {
-        if ($_.Exception.Message -like '*Classify these changed paths*' -and
-            $_.Exception.Message.Contains($sharedAlias)) { $rejectedShared = $true }
-        else { throw }
+foreach ($sharedPair in @(
+        @('research/common_cpu_block/block_codec_v1.hpp', 'Research/common_cpu_block/block_codec_v1.hpp'),
+        @('research/common_cpu_block/owned_paid_record_lane_v1.hpp', 'research/common_cpu_block/owned_paid_record_lane_v1.HPP'))) {
+    $sharedExact = $sharedPair[0]
+    $sharedAlias = $sharedPair[1]
+    foreach ($firstShared in @($sharedExact, $sharedAlias)) {
+        $secondShared = if ($firstShared -ceq $sharedExact) { $sharedAlias } else { $sharedExact }
+        $mixedShared = Get-FlitzZipVerificationScope -ChangedPath @($firstShared, $secondShared)
+        Assert-Selector ($mixedShared.pathCount -eq 2 -and $mixedShared.requiresClassificationReview -and
+            $sharedAlias -cin $mixedShared.unknownPaths) "Mixed exact and case alias stays HOLD: $firstShared"
+        $rejectedShared = $false
+        try { Get-FlitzZipVerificationPlan -ChangedPath @($firstShared, $secondShared) | Out-Null }
+        catch {
+            if ($_.Exception.Message -like '*Classify these changed paths*' -and
+                $_.Exception.Message.Contains($sharedAlias)) { $rejectedShared = $true }
+            else { throw }
+        }
+        Assert-Selector $rejectedShared "Mixed research case alias may not select a plan: $firstShared"
     }
-    Assert-Selector $rejectedShared "Mixed research case alias may not select a plan: $firstShared"
 }
 $sharedControlPlan = Get-FlitzZipVerificationPlan -ChangedPath @('tools/test_shared_common_cpu_block_contract.py')
 Assert-Selector (Test-RequiredCommand -Plan $sharedControlPlan -Id 'shared-common-cpu-block-source-contracts') `

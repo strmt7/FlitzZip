@@ -2098,7 +2098,6 @@ hosted observation and later compiler-only qualification require separate
 explicit source, custody and current authority. No commercial redistribution,
 release, signing, fee-free deployment or hardware qualification is granted.
 
-
 ### Original bounded high-impact read-only locator and Git command diagnostics
 
 Only the newly authored copyrightable original expression owned by

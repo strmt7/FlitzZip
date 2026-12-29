@@ -77,6 +77,9 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
 }
 foreach ($sharedPath in @('research/common_cpu_block/block_codec_v1.cpp',
         'research/common_cpu_block/CMakeLists.txt', 'research/common_cpu_block/README.md',
+        'research/common_cpu_block/owned_paid_record_lane_v1.cpp',
+        'research/common_cpu_block/owned_paid_record_lane_v1.hpp',
+        'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp',
         'research/decimal_lane/context_rank/cr_jl_types.hpp',
         'research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp',
         'tools/test_shared_common_cpu_block_contract.py')) {
