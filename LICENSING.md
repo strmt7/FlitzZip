@@ -1871,3 +1871,30 @@ are independently evidenced; source enrollment alone is not that evidence.
 ### Original LHA, 7z, CPIO and stored RPM materialization preflight
 
 Only the newly authored original copyrightable expression owned by Efstratios Mitridis in the selected-output archive path preflight and its directed regression tests in `src/lha/lha_adapter.cpp`, `src/sevenzip/sevenzip_adapter.cpp`, `src/cpio/cpio_adapter.cpp`, `tests/cpp/test_lha_compat.cpp`, `tests/cpp/test_sevenzip_compat.cpp`, `tests/cpp/test_cpio_compat.cpp`, and `tests/cpp/test_rpm_compat.cpp`, is designated under the existing Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights. The earlier adapter and test lineage, author attribution, independently applicable grants, third-party notices and terms, and logical archive member behavior remain intact. This designation concerns only the new selected-output alias admission and related tests; it does not designate third-party works or portions, assert title or commercial redistribution rights, claim native Windows qualification, arbitrary existing-destination alias or sibling-race safety, compressed RPM temporary-output custody, dismiss findings, enable Store packaging, signing, installation, submission, fee entitlement, or release authority. Remaining extraction routes are independently assessed.
+
+### Original clean archive compression and Raw/Fill development controls
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the two fixed standalone
+research source rosters below and the corresponding newly authored narrow source-contract and routing changes is
+designated under the existing Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights.
+
+- `research/clean_archive_compression/CMakeLists.txt`
+- `research/clean_archive_compression/README.md`
+- `research/clean_archive_compression/flzip_compression_plan.hpp`
+- `research/clean_archive_compression/flzip_compression_plan.cpp`
+- `research/clean_archive_compression/flzip_compression_plan_contract.cpp`
+- `research/clean_raw_fill/CMakeLists.txt`
+- `research/clean_raw_fill/README.md`
+- `research/clean_raw_fill/flzip_raw_fill.hpp`
+- `research/clean_raw_fill/flzip_raw_fill.cpp`
+- `research/clean_raw_fill/flzip_raw_fill_contract.cpp`
+
+The corresponding new expression in `tools/flitzzip_verification.psm1`, `tools/test_verification_selector.ps1`,
+`tools/lint.ps1`, `tools/test_lint_routing.ps1`, `tools/test_ci_tool_contracts.ps1` and
+`tools/test_clean_raw_create_contract.py` is subject to the same conditional designation. This preserves all earlier
+source, historical grants, independently applicable terms, author attribution, provenance, existing common V1 and Raw
+source lineage and third-party notices. The separate default-off compression planner produces an internal typed
+comparison only; the Raw/Fill facade uses existing documented ordinary wire identifiers and admits its bounded subset
+only. Neither incorporates or re-designates supplier components, confers commercial distribution rights, changes the
+default archive format or codec, establishes native filesystem or tool qualification, enables Store packaging, signing,
+installation, submission or release, or asserts new wire-method authority.

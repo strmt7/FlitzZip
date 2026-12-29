@@ -44,7 +44,17 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product_create/flzip_raw_create_win32_owner_policy.hpp',
         'clean_product_create/flzip_raw_create_win32_owner_policy_contract.cpp',
         'clean_product_create/flzip_raw_create_win32_transport.hpp',
-        'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp', 'tools/test_clean_raw_seed_contract.py',
+        'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp',
+        'research/clean_archive_compression/CMakeLists.txt',
+        'research/clean_archive_compression/README.md',
+        'research/clean_archive_compression/flzip_compression_plan.hpp',
+        'research/clean_archive_compression/flzip_compression_plan.cpp',
+        'research/clean_archive_compression/flzip_compression_plan_contract.cpp',
+        'research/clean_raw_fill/CMakeLists.txt',
+        'research/clean_raw_fill/README.md',
+        'research/clean_raw_fill/flzip_raw_fill.hpp',
+        'research/clean_raw_fill/flzip_raw_fill.cpp',
+        'research/clean_raw_fill/flzip_raw_fill_contract.cpp', 'tools/test_clean_raw_seed_contract.py',
         'tools/test_clean_raw_create_contract.py')) {
     Assert-CiContractPlan -Path $cleanPath -Required @('clean-raw-seed-contracts')
     $cleanJson = @(& $runner -ChangedPath $cleanPath -PlanOnly) -join [Environment]::NewLine
@@ -334,6 +344,16 @@ try {
             @{ Path = 'clean_product_create/flzip_raw_create_win32_owner_policy_contract.cpp'; Selected = 'false' },
             @{ Path = 'clean_product_create/flzip_raw_create_win32_transport.hpp'; Selected = 'false' },
             @{ Path = 'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp'; Selected = 'false' },
+            @{ Path = 'research/clean_archive_compression/CMakeLists.txt'; Selected = 'false' },
+            @{ Path = 'research/clean_archive_compression/README.md'; Selected = 'false' },
+            @{ Path = 'research/clean_archive_compression/flzip_compression_plan.hpp'; Selected = 'false' },
+            @{ Path = 'research/clean_archive_compression/flzip_compression_plan.cpp'; Selected = 'false' },
+            @{ Path = 'research/clean_archive_compression/flzip_compression_plan_contract.cpp'; Selected = 'false' },
+            @{ Path = 'research/clean_raw_fill/CMakeLists.txt'; Selected = 'false' },
+            @{ Path = 'research/clean_raw_fill/README.md'; Selected = 'false' },
+            @{ Path = 'research/clean_raw_fill/flzip_raw_fill.hpp'; Selected = 'false' },
+            @{ Path = 'research/clean_raw_fill/flzip_raw_fill.cpp'; Selected = 'false' },
+            @{ Path = 'research/clean_raw_fill/flzip_raw_fill_contract.cpp'; Selected = 'false' },
             @{ Path = 'tools/test_clean_raw_seed_contract.py'; Selected = 'false' },
             @{ Path = 'tools/test_clean_raw_create_contract.py'; Selected = 'false' })) {
         [IO.File]::WriteAllText($output, '')

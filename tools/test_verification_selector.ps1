@@ -146,7 +146,17 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         'clean_product_create/flzip_raw_create_win32_owner_policy.hpp',
         'clean_product_create/flzip_raw_create_win32_owner_policy_contract.cpp',
         'clean_product_create/flzip_raw_create_win32_transport.hpp',
-        'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp')) {
+        'clean_product_create/flzip_raw_create_win32_transport_compile_contract.cpp',
+        'research/clean_archive_compression/CMakeLists.txt',
+        'research/clean_archive_compression/README.md',
+        'research/clean_archive_compression/flzip_compression_plan.hpp',
+        'research/clean_archive_compression/flzip_compression_plan.cpp',
+        'research/clean_archive_compression/flzip_compression_plan_contract.cpp',
+        'research/clean_raw_fill/CMakeLists.txt',
+        'research/clean_raw_fill/README.md',
+        'research/clean_raw_fill/flzip_raw_fill.hpp',
+        'research/clean_raw_fill/flzip_raw_fill.cpp',
+        'research/clean_raw_fill/flzip_raw_fill_contract.cpp')) {
     $cleanPlan = Get-FlitzZipVerificationPlan -ChangedPath @($cleanPath)
     Assert-Selector (-not $cleanPlan.scope.requiresClassificationReview -and
         $cleanPlan.scope.touchesCleanRawSeed -and $cleanPlan.scope.touchesLintSurface -and
@@ -204,7 +214,11 @@ foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_ra
         'Clean_Product_Create/flzip_raw_create_win32_transport.hpp',
         'clean_product_create/Flzip_raw_create_win32_transport_compile_contract.cpp',
         'clean_product_create/flzip_raw_create_win32_transport_contract.cpp',
-        'clean_product_create/flzip_raw_create_win32_records.cpp')) {
+        'clean_product_create/flzip_raw_create_win32_records.cpp',
+        'research/clean_archive_compression/foreign.hpp', 'Research/clean_archive_compression/flzip_compression_plan.cpp',
+        'research/clean_archive_compression/Flzip_compression_plan.cpp', 'research/clean_archive_compression',
+        'research/clean_raw_fill/foreign.hpp', 'Research/clean_raw_fill/flzip_raw_fill.cpp',
+        'research/clean_raw_fill/Flzip_raw_fill.cpp', 'research/clean_raw_fill')) {
     $unknownClean = Get-FlitzZipVerificationScope -ChangedPath @($foreignClean)
     Assert-Selector ($unknownClean.requiresClassificationReview -and
         $foreignClean -cin $unknownClean.unknownPaths -and -not $unknownClean.touchesCleanRawSeed) "Unreviewed clean source stays HOLD: $foreignClean"
@@ -261,7 +275,7 @@ foreach ($sharedPath in $sharedResearch) {
     Assert-Selector (-not $sharedPlan.scope.requiresClassificationReview -and
         $sharedPlan.scope.touchesLintSurface -and $sharedPlan.scope.touchesSecurityBoundary) `
         "Shared research source requires exact lint and security review: $sharedPath"
-    foreach ($id in @('shared-common-cpu-block-source-contracts', 'lint-routing-tests',
+    foreach ($id in @('shared-common-cpu-block-source-contracts', 'clean-raw-seed-contracts', 'lint-routing-tests',
             'verification-selector-self-test', 'ci-tool-contracts-tests')) {
         Assert-Selector (Test-RequiredCommand -Plan $sharedPlan -Id $id) "Shared source contract missing: $sharedPath/$id"
     }
@@ -337,6 +351,38 @@ foreach ($first in @($createExact, $createAlias)) {
     catch {
         if ($_.Exception.Message -like '*Classify these changed paths*' -and
             $_.Exception.Message.Contains($createAlias)) { $rejectedClean = $true }
+        else { throw }
+    }
+    Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"
+}
+$compressionExact = 'research/clean_archive_compression/flzip_compression_plan.cpp'
+$compressionAlias = 'Research/clean_archive_compression/flzip_compression_plan.cpp'
+foreach ($first in @($compressionExact, $compressionAlias)) {
+    $second = if ($first -ceq $compressionExact) { $compressionAlias } else { $compressionExact }
+    $mixedClean = Get-FlitzZipVerificationScope -ChangedPath @($first, $second)
+    Assert-Selector ($mixedClean.pathCount -eq 2 -and $mixedClean.touchesCleanRawSeed -and
+        $mixedClean.requiresClassificationReview -and $compressionAlias -cin $mixedClean.unknownPaths) "Mixed exact and case alias stays HOLD in either order: $first"
+    $rejectedClean = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath @($first, $second) | Out-Null }
+    catch {
+        if ($_.Exception.Message -like '*Classify these changed paths*' -and
+            $_.Exception.Message.Contains($compressionAlias)) { $rejectedClean = $true }
+        else { throw }
+    }
+    Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"
+}
+$rawFillExact = 'research/clean_raw_fill/flzip_raw_fill.cpp'
+$rawFillAlias = 'Research/clean_raw_fill/flzip_raw_fill.cpp'
+foreach ($first in @($rawFillExact, $rawFillAlias)) {
+    $second = if ($first -ceq $rawFillExact) { $rawFillAlias } else { $rawFillExact }
+    $mixedClean = Get-FlitzZipVerificationScope -ChangedPath @($first, $second)
+    Assert-Selector ($mixedClean.pathCount -eq 2 -and $mixedClean.touchesCleanRawSeed -and
+        $mixedClean.requiresClassificationReview -and $rawFillAlias -cin $mixedClean.unknownPaths) "Mixed exact and case alias stays HOLD in either order: $first"
+    $rejectedClean = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath @($first, $second) | Out-Null }
+    catch {
+        if ($_.Exception.Message -like '*Classify these changed paths*' -and
+            $_.Exception.Message.Contains($rawFillAlias)) { $rejectedClean = $true }
         else { throw }
     }
     Assert-Selector $rejectedClean "Mixed clean route must refuse before command selection: $first"
