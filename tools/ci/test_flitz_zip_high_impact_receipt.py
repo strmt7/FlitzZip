@@ -1,4 +1,5 @@
 """Invented authority and closed receipt controls; no real token, network or filesystem."""
+
 import copy
 
 
@@ -45,8 +46,7 @@ def verify(base, locator, carrier, manifest_sha):
     same = dict(env)
     for key in ("FLITZ_HIGH_IMPACT_AFTER", "GITHUB_SHA", "GITHUB_WORKFLOW_SHA"):
         same[key] = before
-    for changed in (same, dict(env, FLITZ_HIGH_IMPACT_BEFORE="0" * 40,
-                               FLITZ_HIGH_IMPACT_REQUIRED_PARENT="0" * 40)):
+    for changed in (same, dict(env, FLITZ_HIGH_IMPACT_BEFORE="0" * 40, FLITZ_HIGH_IMPACT_REQUIRED_PARENT="0" * 40)):
         try:
             carrier["job_authority"](base, changed)
         except base["Hold"] as error:
@@ -56,13 +56,27 @@ def verify(base, locator, carrier, manifest_sha):
         authorities += 1
 
     def records(count=1):
-        return {
-            1: ("CODEQL", "STACK_ADDRESS_ESCAPE", "HIGH", "ERROR",
-                ("CURRENT_SCAN", 0, 1, 2, 1, 2, b"private", after)),
-            2: ("CODEQL", "SUSPICIOUS_ADD_SIZEOF", "MEDIUM", "WARNING",
-                ("PRIOR_SCAN", None, 2, 3, None, None, b"private", before)),
-            3: ("CODEQL", None, "NONE", "NOTE", None),
-        } if count else {}
+        return (
+            {
+                1: (
+                    "CODEQL",
+                    "STACK_ADDRESS_ESCAPE",
+                    "HIGH",
+                    "ERROR",
+                    ("CURRENT_SCAN", 0, 1, 2, 1, 2, b"private", after),
+                ),
+                2: (
+                    "CODEQL",
+                    "SUSPICIOUS_ADD_SIZEOF",
+                    "MEDIUM",
+                    "WARNING",
+                    ("PRIOR_SCAN", None, 2, 3, None, None, b"private", before),
+                ),
+                3: ("CODEQL", None, "NONE", "NOTE", None),
+            }
+            if count
+            else {}
+        )
 
     good = locator["code_projection"](base, records(), 1, 1, 100, 100, manifest_sha)
     empty = locator["code_projection"](base, records(0), 1, 1, 2, 2, manifest_sha)
@@ -112,19 +126,39 @@ def verify(base, locator, carrier, manifest_sha):
             raise AssertionError("invalid closed receipt admitted")
 
     for key, value in (
-        ("count", True), ("count", 8001), ("count", 4), ("passes", True), ("http", 201),
-        ("pages", [81, 1]), ("pages", [True, 1]), ("responseBytes", [1, 1]),
-        ("manifestSha256", "0" * 64), ("locatorRosterScope", "ALL_TRACKED"),
-        ("coverage", "COMPLETE"), ("dependabot", "ZERO"), ("scope", "ALL_BRANCHES"),
-        ("alertWrites", True), ("credentialOutput", True), ("rawPathOutput", True),
-        ("snapshot", "ATOMIC"), ("unknownField", "private"),
+        ("count", True),
+        ("count", 8001),
+        ("count", 4),
+        ("passes", True),
+        ("http", 201),
+        ("pages", [81, 1]),
+        ("pages", [True, 1]),
+        ("responseBytes", [1, 1]),
+        ("manifestSha256", "0" * 64),
+        ("locatorRosterScope", "ALL_TRACKED"),
+        ("coverage", "COMPLETE"),
+        ("dependabot", "ZERO"),
+        ("scope", "ALL_BRANCHES"),
+        ("alertWrites", True),
+        ("credentialOutput", True),
+        ("rawPathOutput", True),
+        ("snapshot", "ATOMIC"),
+        ("unknownField", "private"),
     ):
         changed = dict(good)
         changed[key] = value
         reject(changed)
     for key in good:
-        if key in ("state", "trackedLocators", "outsideEligibleCounts", "targeted", "securitySeverity",
-                   "diagnosticSeverity", "rawAlertIDsOutput", "manifestSha256"):
+        if key in (
+            "state",
+            "trackedLocators",
+            "outsideEligibleCounts",
+            "targeted",
+            "securitySeverity",
+            "diagnosticSeverity",
+            "rawAlertIDsOutput",
+            "manifestSha256",
+        ):
             changed = dict(good)
             del changed[key]
             reject(changed)
@@ -135,21 +169,31 @@ def verify(base, locator, carrier, manifest_sha):
     invalid_hold = carrier["hold"]("AUTHORITY")
     invalid_hold["reason"] = "PRIVATE_RAW_FAILURE"
     reject(invalid_hold, 78)
-    duplicate = dict(
-        carrier["hold"]("AUTHORITY"), reason="ALERT_DUPLICATE_BETWEEN_PAGES", passOrdinal=2, pageOrdinal=2
-    )
+    duplicate = dict(carrier["hold"]("AUTHORITY"), reason="ALERT_DUPLICATE_BETWEEN_PAGES", passOrdinal=2, pageOrdinal=2)
     for field, invalid in (
-        ("passOrdinal", 0), ("passOrdinal", True), ("pageOrdinal", 1),
-        ("pageOrdinal", 81), ("scope", "OPEN_MAIN"), ("partialCount", 100),
+        ("passOrdinal", 0),
+        ("passOrdinal", True),
+        ("pageOrdinal", 1),
+        ("pageOrdinal", 81),
+        ("scope", "OPEN_MAIN"),
+        ("partialCount", 100),
     ):
         reject(dict(duplicate, **{field: invalid}), 78)
     reject(dict(carrier["hold"]("AUTHORITY"), reason="ALERT_DUPLICATE_IN_PAGE"), 78)
     reject(dict(carrier["hold"]("AUTHORITY"), passOrdinal=1, pageOrdinal=1), 78)
     reject(dict(carrier["hold"]("AUTHORITY"), reason="ALERT_DUPLICATE"), 78)
 
-    for key, value in (("pathOrdinal", 3), ("pathOrdinal", True), ("startLine", 0),
-                       ("endLine", 10000001), ("startColumn", None), ("count", 2),
-                       ("scanRelation", "UNKNOWN"), ("rule", "PRIVATE_RULE"), ("path", "private")):
+    for key, value in (
+        ("pathOrdinal", 3),
+        ("pathOrdinal", True),
+        ("startLine", 0),
+        ("endLine", 10000001),
+        ("startColumn", None),
+        ("count", 2),
+        ("scanRelation", "UNKNOWN"),
+        ("rule", "PRIVATE_RULE"),
+        ("path", "private"),
+    ):
         changed = copy.deepcopy(good)
         changed["trackedLocators"][0][key] = value
         reject(changed)
@@ -179,6 +223,15 @@ def verify(base, locator, carrier, manifest_sha):
     reject(changed)
 
     assert authorities == 25 and failures == 57 and route_refusals == 5, (authorities, failures, route_refusals)
-    return {"authorityPositive": 1, "authorityRefusals": authorities, "receiptPositive": 2,
-            "holdReasons": len(carrier["REASONS"]), "receiptRefusals": failures, "routeRefusals": route_refusals,
-            "actualHTTP": False, "actualToken": False, "actualManifest": False, "alertWrites": False}
+    return {
+        "authorityPositive": 1,
+        "authorityRefusals": authorities,
+        "receiptPositive": 2,
+        "holdReasons": len(carrier["REASONS"]),
+        "receiptRefusals": failures,
+        "routeRefusals": route_refusals,
+        "actualHTTP": False,
+        "actualToken": False,
+        "actualManifest": False,
+        "alertWrites": False,
+    }

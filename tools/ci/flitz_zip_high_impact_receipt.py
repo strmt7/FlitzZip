@@ -1,4 +1,5 @@
 """Closed authority and privacy-only receipt for bounded FlitzZip locator observations."""
+
 import http.client
 import json
 import os
@@ -202,11 +203,30 @@ def receipt(result, rc, manifest_sha, roster_size):
             need(result["reason"] != "ALERT_DUPLICATE_BETWEEN_PAGES" or result["pageOrdinal"] >= 2)
         return
     need(result.get("state") == "OBSERVED" and rc == 0)
-    need(set(result) == {
-        "state", "repo", "scope", "snapshot", "count", "pages", "responseBytes", "passes", "http",
-        "manifestSha256", "locatorRosterScope", "securitySeverity", "diagnosticSeverity", "targeted",
-        "trackedLocators", "outsideEligibleCounts", "coverage", "dependabot", *PRIVATE_FLAGS,
-    })
+    need(
+        set(result)
+        == {
+            "state",
+            "repo",
+            "scope",
+            "snapshot",
+            "count",
+            "pages",
+            "responseBytes",
+            "passes",
+            "http",
+            "manifestSha256",
+            "locatorRosterScope",
+            "securitySeverity",
+            "diagnosticSeverity",
+            "targeted",
+            "trackedLocators",
+            "outsideEligibleCounts",
+            "coverage",
+            "dependabot",
+            *PRIVATE_FLAGS,
+        }
+    )
     need(
         result["repo"] == "ZIP"
         and result["scope"] == "OPEN_MAIN_CODEQL_ONLY"
@@ -253,14 +273,20 @@ def receipt(result, rc, manifest_sha, roster_size):
             rule, sec, diag, _relation = key
             if is_tracked:
                 ordinal, l1, l2, c1, c2 = (
-                    row["pathOrdinal"], row["startLine"], row["endLine"], row["startColumn"], row["endColumn"]
+                    row["pathOrdinal"],
+                    row["startLine"],
+                    row["endLine"],
+                    row["startColumn"],
+                    row["endColumn"],
                 )
-                need(bounded_int(ordinal, 0, roster_size - 1) and bounded_int(l1, 1, 10000000)
-                     and bounded_int(l2, l1, 10000000))
+                need(
+                    bounded_int(ordinal, 0, roster_size - 1)
+                    and bounded_int(l1, 1, 10000000)
+                    and bounded_int(l2, l1, 10000000)
+                )
                 need(
                     (c1 is None and c2 is None)
-                    or (bounded_int(c1, 1, 1000000) and bounded_int(c2, 1, 1000000)
-                        and (l1 < l2 or c1 <= c2))
+                    or (bounded_int(c1, 1, 1000000) and bounded_int(c2, 1, 1000000) and (l1 < l2 or c1 <= c2))
                 )
                 key += (ordinal, l1, l2, c1 or 0, c2 or 0)
             need(previous is None or previous < key)
@@ -272,8 +298,14 @@ def receipt(result, rc, manifest_sha, roster_size):
     need(counts == target_counts)
     need(all(sec_counts[sev] <= security[("CODEQL", sev)] for sev in SECURITY))
     need(all(diag_counts[sev] <= diagnostic[("CODEQL", sev)] for sev in DIAGNOSTIC))
-    need(len(json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
-                        allow_nan=False).encode("ascii")) <= MAX_LOCATOR_BODY)
+    need(
+        len(
+            json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode(
+                "ascii"
+            )
+        )
+        <= MAX_LOCATOR_BODY
+    )
 
 
 def run(base, locator, rows, manifest_sha):
@@ -309,6 +341,9 @@ def run(base, locator, rows, manifest_sha):
     except BaseException:
         result = hold("UNEXPECTED")
         rc = 78
-    print("FLITZ_ZIP_HIGH_IMPACT_LOCATORS " + json.dumps(
-        result, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False), flush=True)
+    print(
+        "FLITZ_ZIP_HIGH_IMPACT_LOCATORS "
+        + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False),
+        flush=True,
+    )
     return rc

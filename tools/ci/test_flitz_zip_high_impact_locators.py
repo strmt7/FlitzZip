@@ -1,4 +1,5 @@
 """Invented observations for high-impact locator projection. No API or files."""
+
 import copy
 import hashlib
 import json
@@ -15,15 +16,21 @@ def verify(base, observe, canonical):
     ]
     manifest_sha = hashlib.sha256(canonical(rows)).hexdigest()
 
-    def alert(number, rule, security, diag, path, commit=prior, tool="CodeQL",
-              start=1, end=2, c1=3, c2=4):
-        return {"number": number, "state": "open", "tool": {"name": tool},
-                "rule": {"id": rule, "severity": diag, "security_severity_level": security},
-                "most_recent_instance": {"ref": "refs/heads/main", "state": "open", "commit_sha": commit,
-                    "location": {"path": path, "start_line": start, "end_line": end,
-                                 "start_column": c1, "end_column": c2},
-                    "message": {"text": "PRIVATE_DO_NOT_EMIT_SNIPPET"}},
-                "html_url": "https://private-do-not-output.invalid/"}
+    def alert(number, rule, security, diag, path, commit=prior, tool="CodeQL", start=1, end=2, c1=3, c2=4):
+        return {
+            "number": number,
+            "state": "open",
+            "tool": {"name": tool},
+            "rule": {"id": rule, "severity": diag, "security_severity_level": security},
+            "most_recent_instance": {
+                "ref": "refs/heads/main",
+                "state": "open",
+                "commit_sha": commit,
+                "location": {"path": path, "start_line": start, "end_line": end, "start_column": c1, "end_column": c2},
+                "message": {"text": "PRIVATE_DO_NOT_EMIT_SNIPPET"},
+            },
+            "html_url": "https://private-do-not-output.invalid/",
+        }
 
     def raw(values):
         return json.dumps(values, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
@@ -31,16 +38,29 @@ def verify(base, observe, canonical):
     def link(page):
         query = base["base_query"]("code")
         query["page"] = str(page)
-        return ("<https://api.github.com/repos/strmt7/FlitzZip/code-scanning/alerts?"
-                + urllib.parse.urlencode(query) + '>; rel="next"')
+        return (
+            "<https://api.github.com/repos/strmt7/FlitzZip/code-scanning/alerts?"
+            + urllib.parse.urlencode(query)
+            + '>; rel="next"'
+        )
 
     positives = 0
     refused = 0
     base_id = 900000001
     one = alert(base_id, "cpp/stack-address-escape", "high", "error", "src/a.cpp", current)
     two = alert(base_id + 1, "cpp/stack-address-escape", "high", "error", "src/a.cpp", current)
-    three = alert(base_id + 2, "cpp/suspicious-add-sizeof", "medium", "warning", "src/b.hpp",
-                  prior, start=3, end=5, c1=None, c2=None)
+    three = alert(
+        base_id + 2,
+        "cpp/suspicious-add-sizeof",
+        "medium",
+        "warning",
+        "src/b.hpp",
+        prior,
+        start=3,
+        end=5,
+        c1=None,
+        c2=None,
+    )
     four = alert(base_id + 3, "cpp/suspicious-add-sizeof", "critical", "error", "build/generated.cpp", prior)
     five = alert(base_id + 4, "private-other-rule-two", "high", "warning", "private-relative-path")
     six = alert(base_id + 5, "private-other-rule", None, "note", "unknown-other-path")
@@ -56,8 +76,8 @@ def verify(base, observe, canonical):
             assert pagination == expected_pagination
             calls.append(pagination)
             return data, next_header
-        result = observe(base, manifest, sha, commit, fetch,
-                         (lambda: 0.0) if clock is None else clock)
+
+        result = observe(base, manifest, sha, commit, fetch, (lambda: 0.0) if clock is None else clock)
         return result, calls
 
     def two_pass(first, second=None):
@@ -69,17 +89,23 @@ def verify(base, observe, canonical):
         assert outcome["state"] == "HOLD" and outcome["reason"] == reason, (reason, outcome)
         assert outcome["scope"] == "OPEN_MAIN_CODEQL_ONLY"
         expected = {
-            "state", "scope", "reason", "alertWrites", "rawAlertIDsOutput",
-            "rawPathOutput", "rawCommitOutput", "snippetsOutput", "messagesOutput", "credentialOutput",
+            "state",
+            "scope",
+            "reason",
+            "alertWrites",
+            "rawAlertIDsOutput",
+            "rawPathOutput",
+            "rawCommitOutput",
+            "snippetsOutput",
+            "messagesOutput",
+            "credentialOutput",
         }
         if duplicate is not None:
             expected |= {"passOrdinal", "pageOrdinal"}
             assert (outcome["passOrdinal"], outcome["pageOrdinal"]) == duplicate
         assert set(outcome) == expected
         assert all(
-            outcome[k] is False
-            for k in expected
-            if k not in ("state", "scope", "reason", "passOrdinal", "pageOrdinal")
+            outcome[k] is False for k in expected if k not in ("state", "scope", "reason", "passOrdinal", "pageOrdinal")
         )
         if calls_expected is not None:
             assert len(calls) == calls_expected
@@ -87,15 +113,23 @@ def verify(base, observe, canonical):
 
     order1 = [one, two, three]
     order2 = [four, five, six]
-    result, calls = perform([(None, raw(order1), link(2)), (("page", "2"), raw(order2), None),
-                             (None, raw(order1[::-1]), link(2)), (("page", "2"), raw(order2[::-1]), None)])
+    result, calls = perform(
+        [
+            (None, raw(order1), link(2)),
+            (("page", "2"), raw(order2), None),
+            (None, raw(order1[::-1]), link(2)),
+            (("page", "2"), raw(order2[::-1]), None),
+        ]
+    )
     assert calls == [None, ("page", "2"), None, ("page", "2")]
     assert result["state"] == "OBSERVED" and result["count"] == 6 and result["pages"] == [2, 2]
     assert result["scope"] == "OPEN_MAIN_CODEQL_ONLY"
     assert result["locatorRosterScope"] == "TRACKED_CONVENTIONAL_CPP_SOURCE"
     assert result["responseBytes"] == [len(raw(order1)) + len(raw(order2))] * 2
-    assert result["targeted"] == [{"rule": "STACK_ADDRESS_ESCAPE", "count": 2},
-                                  {"rule": "SUSPICIOUS_ADD_SIZEOF", "count": 2}]
+    assert result["targeted"] == [
+        {"rule": "STACK_ADDRESS_ESCAPE", "count": 2},
+        {"rule": "SUSPICIOUS_ADD_SIZEOF", "count": 2},
+    ]
     assert len(result["trackedLocators"]) == 2 and len(result["outsideEligibleCounts"]) == 1
     assert result["trackedLocators"][0]["pathOrdinal"] == 0
     assert result["trackedLocators"][0]["scanRelation"] == "CURRENT_SCAN"
@@ -106,12 +140,31 @@ def verify(base, observe, canonical):
     assert result["outsideEligibleCounts"][0]["count"] == 1
     assert sum(x["count"] for x in result["securitySeverity"]) == 6
     assert sum(x["count"] for x in result["diagnosticSeverity"]) == 6
-    assert all(result[k] is False for k in ("alertWrites", "rawAlertIDsOutput", "rawPathOutput",
-               "rawCommitOutput", "snippetsOutput", "messagesOutput", "credentialOutput"))
+    assert all(
+        result[k] is False
+        for k in (
+            "alertWrites",
+            "rawAlertIDsOutput",
+            "rawPathOutput",
+            "rawCommitOutput",
+            "snippetsOutput",
+            "messagesOutput",
+            "credentialOutput",
+        )
+    )
     encoded = canonical(result)
-    for prohibited in (str(base_id).encode(), b"src/a.cpp", b"src/b.hpp", b"build/generated.cpp",
-                       b"PRIVATE_DO_NOT_EMIT", b"OTHER_PRIVATE_TOOL", b"private-other-rule",
-                       b"private-do-not-output", current.encode(), prior.encode()):
+    for prohibited in (
+        str(base_id).encode(),
+        b"src/a.cpp",
+        b"src/b.hpp",
+        b"build/generated.cpp",
+        b"PRIVATE_DO_NOT_EMIT",
+        b"OTHER_PRIVATE_TOOL",
+        b"private-other-rule",
+        b"private-do-not-output",
+        current.encode(),
+        prior.encode(),
+    ):
         assert prohibited not in encoded
     positives += 1
 
@@ -139,8 +192,7 @@ def verify(base, observe, canonical):
     positives += 1
 
     checked([], "MANIFEST", sha="0" * 64)
-    checked([], "MANIFEST", manifest=rows[::-1],
-            sha=hashlib.sha256(canonical(rows[::-1])).hexdigest())
+    checked([], "MANIFEST", manifest=rows[::-1], sha=hashlib.sha256(canonical(rows[::-1])).hexdigest())
     duplicated = [rows[0], rows[0]]
     checked([], "MANIFEST", manifest=duplicated, sha=hashlib.sha256(canonical(duplicated)).hexdigest())
     wrong_mode = [["src/a.cpp", "120000", "1" * 40, 100]]
@@ -149,11 +201,11 @@ def verify(base, observe, canonical):
     checked([], "MANIFEST", manifest=wrong_path, sha=hashlib.sha256(canonical(wrong_path)).hexdigest())
     wrong_size = [["src/a.cpp", "100644", "1" * 40, -1]]
     checked([], "MANIFEST", manifest=wrong_size, sha=hashlib.sha256(canonical(wrong_size)).hexdigest())
-    for wrong in (["src/a.txt", "100644", "1" * 40, 100],
-                  ["src/a.cpp", "100755", "1" * 40, 100]):
+    for wrong in (["src/a.txt", "100644", "1" * 40, 100], ["src/a.cpp", "100755", "1" * 40, 100]):
         rejected_manifest = [wrong]
-        checked([], "MANIFEST", manifest=rejected_manifest,
-                sha=hashlib.sha256(canonical(rejected_manifest)).hexdigest())
+        checked(
+            [], "MANIFEST", manifest=rejected_manifest, sha=hashlib.sha256(canonical(rejected_manifest)).hexdigest()
+        )
     checked([], "AUTHORITY", commit="0" * 40)
     checked(two_pass([one, one]), "ALERT_DUPLICATE_IN_PAGE", duplicate=(1, 1), calls_expected=1)
     checked(
@@ -187,14 +239,22 @@ def verify(base, observe, canonical):
         changed = copy.deepcopy(one)
         changed["most_recent_instance"][field] = value
         checked(two_pass([changed]), "LOCATOR_SHAPE")
-    for field, value in (("path", "../bad"), ("path", "a\\\\b"), ("start_line", 0), ("end_line", 0),
-                         ("start_column", None), ("start_line", 10000001), ("end_column", 1000001)):
+    for field, value in (
+        ("path", "../bad"),
+        ("path", "a\\\\b"),
+        ("start_line", 0),
+        ("end_line", 0),
+        ("start_column", None),
+        ("start_line", 10000001),
+        ("end_column", 1000001),
+    ):
         changed = copy.deepcopy(one)
         changed["most_recent_instance"]["location"][field] = value
         checked(two_pass([changed]), "LOCATOR_SHAPE")
     wrong_columns = copy.deepcopy(one)
-    wrong_columns["most_recent_instance"]["location"].update({"start_line": 1, "end_line": 1,
-                                                               "start_column": 7, "end_column": 6})
+    wrong_columns["most_recent_instance"]["location"].update(
+        {"start_line": 1, "end_line": 1, "start_column": 7, "end_column": 6}
+    )
     checked(two_pass([wrong_columns]), "LOCATOR_SHAPE")
     checked(two_pass(same + [dict(one, number=base_id + 64)]), "SELECTED_LIMIT")
     changed = copy.deepcopy(three)
@@ -217,6 +277,14 @@ def verify(base, observe, canonical):
     ticks = iter([0.0, 0.0, 241.0])
     checked([(None, raw([one]), None)], "DEADLINE", clock=lambda: next(ticks))
     assert positives == 5 and refused == 41, (positives, refused)
-    return {"positive": positives, "refused": refused, "actualHTTP": False,
-            "actualToken": False, "actualManifest": False, "alertWrites": False,
-            "rawIDsOutput": False, "rawPathsOutput": False, "rawSnippetsOutput": False}
+    return {
+        "positive": positives,
+        "refused": refused,
+        "actualHTTP": False,
+        "actualToken": False,
+        "actualManifest": False,
+        "alertWrites": False,
+        "rawIDsOutput": False,
+        "rawPathsOutput": False,
+        "rawSnippetsOutput": False,
+    }
