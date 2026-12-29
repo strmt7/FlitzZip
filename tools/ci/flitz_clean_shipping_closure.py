@@ -4,13 +4,14 @@ No I/O, build, packaging, scanner, entitlement, supplier or legal approval.
 Exact product-specific development graphs only; each successful relation
 remains HOLD for commercial distribution and Store release.
 """
+
 from __future__ import annotations
 
 import hashlib
 import json
 import re
 
-SKELETON = json.loads(r'''{
+SKELETON = json.loads(r"""{
   "strmt7/FlitzZip": {
     "roles": {
       ".gitattributes": "governance",
@@ -1244,7 +1245,7 @@ SKELETON = json.loads(r'''{
       }
     }
   }
-}''')
+}""")
 
 MAX_DOCUMENT = 256 * 1024
 MAX_ROLE_BYTES = 2 * 1024 * 1024
@@ -1274,8 +1275,9 @@ def need(ok, code):
 
 
 def canonical(value):
-    return (json.dumps(value, ensure_ascii=True, sort_keys=True,
-                       separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
+    return (json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode(
+        "ascii"
+    )
 
 
 def sha(raw):
@@ -1283,8 +1285,12 @@ def sha(raw):
 
 
 def hexid(value, width):
-    return (type(value) is str and len(value) == width
-            and all(c in "0123456789abcdef" for c in value) and value != "0" * width)
+    return (
+        type(value) is str
+        and len(value) == width
+        and all(c in "0123456789abcdef" for c in value)
+        and value != "0" * width
+    )
 
 
 def number(value, cap):
@@ -1315,8 +1321,10 @@ def path_ok(value):
     if type(value) is not str or not (1 <= len(value) <= 512) or "\\" in value:
         return False
     parts = value.split("/")
-    return all(PART.fullmatch(p) and p not in (".", "..") and not p.endswith(".")
-               and not DEVICE.fullmatch(p.split(".")[0]) for p in parts)
+    return all(
+        PART.fullmatch(p) and p not in (".", "..") and not p.endswith(".") and not DEVICE.fullmatch(p.split(".")[0])
+        for p in parts
+    )
 
 
 def _depth(raw):
@@ -1364,8 +1372,13 @@ def doc(raw, approved):
     need(hexid(approved, 64) and sha(raw) == approved, "DOCUMENT_PIN")
     _depth(raw)
     try:
-        value = json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=_pairs,
-                           parse_int=_integer, parse_float=_reject, parse_constant=_reject)
+        value = json.loads(
+            raw.decode("utf-8", "strict"),
+            object_pairs_hook=_pairs,
+            parse_int=_integer,
+            parse_float=_reject,
+            parse_constant=_reject,
+        )
     except Hold:
         raise
     except (ValueError, UnicodeError, RecursionError):
@@ -1376,8 +1389,12 @@ def doc(raw, approved):
 
 def _source_pin(raw):
     prefix = b"blob " + str(len(raw)).encode("ascii") + b"\0"
-    return (len(raw), sha(raw), hashlib.sha1(prefix + raw, usedforsecurity=False).hexdigest(),
-            hashlib.sha256(prefix + raw).hexdigest())
+    return (
+        len(raw),
+        sha(raw),
+        hashlib.sha1(prefix + raw, usedforsecurity=False).hexdigest(),
+        hashlib.sha256(prefix + raw).hexdigest(),
+    )
 
 
 def body_pin(raw):
@@ -1386,13 +1403,14 @@ def body_pin(raw):
 
 
 def _pin_shape(pin):
-    need(type(pin) is list and len(pin) == 2 and number(pin[0], MAX_EVIDENCE_BODY)
-         and hexid(pin[1], 64), "BODY_PIN_SHAPE")
+    need(
+        type(pin) is list and len(pin) == 2 and number(pin[0], MAX_EVIDENCE_BODY) and hexid(pin[1], 64),
+        "BODY_PIN_SHAPE",
+    )
 
 
 def _held(held, pins, total_cap):
-    need(type(held) is dict and len(held) == len(pins)
-         and len(held) <= MAX_ROWS, "HELD_ROSTER")
+    need(type(held) is dict and len(held) == len(pins) and len(held) <= MAX_ROWS, "HELD_ROSTER")
     need(all(type(k) is str for k in held) and set(held) == set(pins), "HELD_ROSTER")
     total = 0
     for key, pin in pins.items():
@@ -1454,24 +1472,26 @@ def _includes(repo, profile, held):
                 quotes.append(item[1:-1])
             else:
                 angles.append(item[1:-1])
-        need(angles == want["angles"] and quotes == [x["spelling"] for x in want["quotes"]],
-             "INCLUDE_LITERAL")
+        need(angles == want["angles"] and quotes == [x["spelling"] for x in want["quotes"]], "INCLUDE_LITERAL")
         peers = []
         for item in want["quotes"]:
             keys(item, ("spelling", "resolved", "inactive"), "INCLUDE_SHAPE")
             spelling = item["spelling"]
             if item["inactive"] is not None:
-                need(repo.endswith("/FlitzRAM") and path == RAM_BRANCH and spelling == RAM_OLD
-                     and item["inactive"] == RAM_MACRO and item["resolved"] is None
-                     and "#if defined(FLITZ_RAM_CLEAN_PHRASE_PROFILE)\n"
-                     "#if FLITZ_RAM_CLEAN_PHRASE_PROFILE != 1" in src
-                     and '#else\n#include "self_phrase_lanes_reference.hpp"' in src,
-                     "INACTIVE_LEGACY")
+                need(
+                    repo.endswith("/FlitzRAM")
+                    and path == RAM_BRANCH
+                    and spelling == RAM_OLD
+                    and item["inactive"] == RAM_MACRO
+                    and item["resolved"] is None
+                    and "#if defined(FLITZ_RAM_CLEAN_PHRASE_PROFILE)\n#if FLITZ_RAM_CLEAN_PHRASE_PROFILE != 1" in src
+                    and '#else\n#include "self_phrase_lanes_reference.hpp"' in src,
+                    "INACTIVE_LEGACY",
+                )
                 continue
             parent = path.rsplit("/", 1)[0]
             options = {_norm(parent + "/" + spelling)}
-            options.update(_norm((root + "/" if root else "") + spelling)
-                           for root in _include_roots(repo))
+            options.update(_norm((root + "/" if root else "") + spelling) for root in _include_roots(repo))
             hits = options & sources
             need(len(hits) == 1 and item["resolved"] in hits, "INCLUDE_CLOSURE")
             peers.append(item["resolved"])
@@ -1495,46 +1515,77 @@ def _includes(repo, profile, held):
 
 def _profile(raw, approved, held):
     p = doc(raw, approved)
-    keys(p, ("schema", "repo", "head", "tree", "format", "stage", "owner_grant",
-             "release", "roles", "targets", "includes", "shipping_payload",
-             "external_rights"), "PROFILE_SCHEMA")
+    keys(
+        p,
+        (
+            "schema",
+            "repo",
+            "head",
+            "tree",
+            "format",
+            "stage",
+            "owner_grant",
+            "release",
+            "roles",
+            "targets",
+            "includes",
+            "shipping_payload",
+            "external_rights",
+        ),
+        "PROFILE_SCHEMA",
+    )
     repo = p["repo"]
     need(type(repo) is str and repo in SKELETON, "PRODUCT")
     shape = SKELETON[repo]
     width = 64 if repo.endswith("/FlitzRAM") else 40
-    need(p["schema"] == "flitz-clean-shipping-source-profile/1"
-         and p["format"] == ("sha256" if width == 64 else "sha1")
-         and hexid(p["head"], width) and hexid(p["tree"], width), "PROFILE_CONTEXT")
-    need(p["stage"] == "SOURCE_DEVELOPMENT_ONLY" and p["release"] == "HOLD"
-         and p["owner_grant"] == "CONDITIONAL_ORIGINAL_ONLY_TITLE_UNASSESSED"
-         and p["external_rights"] == "UNASSESSED"
-         and p["shipping_payload"] == [], "NO_SHIPPING_TARGET")
+    need(
+        p["schema"] == "flitz-clean-shipping-source-profile/1"
+        and p["format"] == ("sha256" if width == 64 else "sha1")
+        and hexid(p["head"], width)
+        and hexid(p["tree"], width),
+        "PROFILE_CONTEXT",
+    )
+    need(
+        p["stage"] == "SOURCE_DEVELOPMENT_ONLY"
+        and p["release"] == "HOLD"
+        and p["owner_grant"] == "CONDITIONAL_ORIGINAL_ONLY_TITLE_UNASSESSED"
+        and p["external_rights"] == "UNASSESSED"
+        and p["shipping_payload"] == [],
+        "NO_SHIPPING_TARGET",
+    )
     roles = arr(p["roles"], MAX_ROWS, "SOURCE_ROSTER")
     expected = shape["roles"]
     need(len(roles) == len(expected), "SOURCE_ROSTER")
     seen = {}
     for row in roles:
-        keys(row, ("path", "kind", "mode", "bytes", "sha256", "git1", "git256"),
-             "SOURCE_ROW")
+        keys(row, ("path", "kind", "mode", "bytes", "sha256", "git1", "git256"), "SOURCE_ROW")
         path = row["path"]
         need(path_ok(path) and path not in seen and path in expected, "SOURCE_ROSTER")
         need(row["kind"] == expected[path] and row["mode"] == "100644", "ROLE_CLASS")
-        need(number(row["bytes"], MAX_ROLE_BYTES) and hexid(row["sha256"], 64)
-             and hexid(row["git1"], 40) and hexid(row["git256"], 64), "SOURCE_PIN_SHAPE")
+        need(
+            number(row["bytes"], MAX_ROLE_BYTES)
+            and hexid(row["sha256"], 64)
+            and hexid(row["git1"], 40)
+            and hexid(row["git256"], 64),
+            "SOURCE_PIN_SHAPE",
+        )
         seen[path] = row
-    need(list(seen) == sorted(expected) and len({k.casefold() for k in seen}) == len(seen),
-         "SOURCE_ROSTER")
-    need(type(held) is dict and len(held) == len(seen) and all(type(k) is str for k in held)
-         and set(held) == set(seen), "HELD_ROSTER")
+    need(list(seen) == sorted(expected) and len({k.casefold() for k in seen}) == len(seen), "SOURCE_ROSTER")
+    need(
+        type(held) is dict and len(held) == len(seen) and all(type(k) is str for k in held) and set(held) == set(seen),
+        "HELD_ROSTER",
+    )
     total = 0
     for path, row in seen.items():
         raw_body = held[path]
         need(type(raw_body) is bytes, "BODY_BYTES")
-        need(row["bytes"] == len(raw_body) and total <= MAX_HELD_SOURCE - len(raw_body),
-             "BODY_EXTENT")
+        need(row["bytes"] == len(raw_body) and total <= MAX_HELD_SOURCE - len(raw_body), "BODY_EXTENT")
         total += len(raw_body)
-        need(b"\r" not in raw_body and _source_pin(raw_body) ==
-             (row["bytes"], row["sha256"], row["git1"], row["git256"]), "BODY_PIN")
+        need(
+            b"\r" not in raw_body
+            and _source_pin(raw_body) == (row["bytes"], row["sha256"], row["git1"], row["git256"]),
+            "BODY_PIN",
+        )
     need(p["targets"] == shape["targets"], "TARGET_GRAPH")
     need(p["includes"] == shape["includes"], "INCLUDE_GRAPH")
     _includes(repo, p, held)
@@ -1542,10 +1593,19 @@ def _profile(raw, approved, held):
 
 
 def result(stage):
-    return {"state": stage, "release": "HOLD", "title": "UNASSESSED",
-            "runtime_rights": "UNASSESSED", "fees": "UNASSESSED",
-            "retail_terms": "UNASSESSED", "native_custody": "UNASSESSED",
-            "store": "UNASSESSED", "package": False, "sign": False, "submit": False}
+    return {
+        "state": stage,
+        "release": "HOLD",
+        "title": "UNASSESSED",
+        "runtime_rights": "UNASSESSED",
+        "fees": "UNASSESSED",
+        "retail_terms": "UNASSESSED",
+        "native_custody": "UNASSESSED",
+        "store": "UNASSESSED",
+        "package": False,
+        "sign": False,
+        "submit": False,
+    }
 
 
 def observe_source(profile, approved, held):
@@ -1556,8 +1616,7 @@ def observe_source(profile, approved, held):
 def _compile(p, profile_pin, raw, approved, held):
     c = doc(raw, approved)
     keys(c, ("schema", "profile", "tools", "rows"), "COMPILE_SCHEMA")
-    need(c["schema"] == "flitz-clean-compile-relation/1" and c["profile"] == profile_pin,
-         "COMPILE_CONTEXT")
+    need(c["schema"] == "flitz-clean-compile-relation/1" and c["profile"] == profile_pin, "COMPILE_CONTEXT")
     tools = arr(c["tools"], 16, "TOOL_ROSTER")
     ids = []
     pins = {}
@@ -1571,13 +1630,11 @@ def _compile(p, profile_pin, raw, approved, held):
     rows = arr(c["rows"], MAX_ROWS, "COMPILE_ROSTER")
     need(len(rows) == len(p["targets"]), "COMPILE_ROSTER")
     for row, target in zip(rows, p["targets"], strict=True):
-        keys(row, ("target", "tu", "dependencies", "defines", "options", "tool",
-                   "object", "dep_report"), "COMPILE_ROW")
+        keys(row, ("target", "tu", "dependencies", "defines", "options", "tool", "object", "dep_report"), "COMPILE_ROW")
         tid = target["id"]
         need(row["target"] == tid and row["tu"] == target["tu"], "COMPILE_ROSTER")
         need(row["dependencies"] == target["source_deps"], "COMPILE_DEPENDENCIES")
-        need(row["defines"] == target["defines"] and row["options"] == target["options"],
-             "COMPILE_PROFILE")
+        need(row["defines"] == target["defines"] and row["options"] == target["options"], "COMPILE_PROFILE")
         need(type(row["tool"]) is str and row["tool"] in ids, "COMPILE_TOOL")
         pins["object:" + tid] = row["object"]
         pins["dep:" + tid] = row["dep_report"]
@@ -1594,10 +1651,15 @@ def observe_compile(profile, approved, source_held, receipt, receipt_pin, held):
 
 def _link(p, profile_pin, c, compile_pin, raw, approved, held):
     link = doc(raw, approved)
-    keys(link, ("schema", "profile", "compile", "rows", "runtime_members",
-                "tool_shipped", "sdk_bindings"), "LINK_SCHEMA")
-    need(link["schema"] == "flitz-clean-link-relation/1" and link["profile"] == profile_pin
-         and link["compile"] == compile_pin, "LINK_CONTEXT")
+    keys(
+        link, ("schema", "profile", "compile", "rows", "runtime_members", "tool_shipped", "sdk_bindings"), "LINK_SCHEMA"
+    )
+    need(
+        link["schema"] == "flitz-clean-link-relation/1"
+        and link["profile"] == profile_pin
+        and link["compile"] == compile_pin,
+        "LINK_CONTEXT",
+    )
     need(link["runtime_members"] == [], "RUNTIME_UNREVIEWED")
     need(link["tool_shipped"] == [], "TOOL_SHIPPED")
     rows = arr(link["rows"], MAX_ROWS, "LINK_ROSTER")
@@ -1611,16 +1673,17 @@ def _link(p, profile_pin, c, compile_pin, raw, approved, held):
     for binding in sdk:
         keys(binding, ("id", "class", "evidence"), "SDK_ROW")
         sid = binding["id"]
-        need(type(sid) is str and sid in wanted_sdk and sid not in sdk_pins
-             and binding["class"] == "SDK_IMPORT_BINDING", "SDK_ROSTER")
+        need(
+            type(sid) is str and sid in wanted_sdk and sid not in sdk_pins and binding["class"] == "SDK_IMPORT_BINDING",
+            "SDK_ROSTER",
+        )
         _pin_shape(binding["evidence"])
         sdk_pins[sid] = binding["evidence"]
         pins["sdk:" + sid] = binding["evidence"]
     need(list(sdk_pins) == wanted_sdk, "SDK_ROSTER")
     artifacts = {}
     for row, target in zip(rows, p["targets"], strict=True):
-        keys(row, ("target", "inputs", "normal_imports", "delay_imports",
-                   "artifact", "native_report"), "LINK_ROW")
+        keys(row, ("target", "inputs", "normal_imports", "delay_imports", "artifact", "native_report"), "LINK_ROW")
         need(row["target"] == target["id"], "LINK_ROSTER")
         _pin_shape(row["artifact"])
         artifacts[target["id"]] = row["artifact"]
@@ -1629,22 +1692,21 @@ def _link(p, profile_pin, c, compile_pin, raw, approved, held):
         need(row["target"] == tid and all(t in ids for t in target["links"]), "LINK_ROSTER")
         expected = ["OBJECT:" + tid + ":" + cp[tid]["object"][1]]
         expected += ["TARGET:" + t + ":" + artifacts[t][1] for t in target["links"]]
-        expected += ["SDK_IMPORT:" + x + ":" + sdk_pins[x][1]
-                     for x in target["system_links"]]
+        expected += ["SDK_IMPORT:" + x + ":" + sdk_pins[x][1] for x in target["system_links"]]
         values = unique_strings(row["inputs"], "LINK_INPUTS")
         need(not any(x.startswith("TOOL:") for x in values), "TOOL_SHIPPED")
         need(values == expected, "LINK_INPUTS")
         imports = [x.lower() + ".dll" for x in target["system_links"]]
-        need(row["normal_imports"] == imports and row["delay_imports"] == [],
-             "LINK_IMPORT_SCOPE")
+        need(row["normal_imports"] == imports and row["delay_imports"] == [], "LINK_IMPORT_SCOPE")
         pins["artifact:" + tid] = row["artifact"]
         pins["native:" + tid] = row["native_report"]
     _held(held, pins, MAX_HELD_EVIDENCE)
     return link
 
 
-def observe_link(profile, approved, source_held, compile_receipt, compile_pin,
-                 compile_held, link_receipt, link_pin, link_held):
+def observe_link(
+    profile, approved, source_held, compile_receipt, compile_pin, compile_held, link_receipt, link_pin, link_held
+):
     p = _profile(profile, approved, source_held)
     c = _compile(p, approved, compile_receipt, compile_pin, compile_held)
     _link(p, approved, c, compile_pin, link_receipt, link_pin, link_held)
@@ -1655,28 +1717,45 @@ def _payload_path(path):
     if not path_ok(path):
         return False
     parts = [t.casefold() for t in path.split("/")]
-    return not any(x in (".github", "tools", "third_party", "tests", "research")
-                   or "agpl" in x or "fixture" in x or "contract" in x
-                   or x.endswith((".pdb", ".obj", ".lib", ".a")) for x in parts)
+    return not any(
+        x in (".github", "tools", "third_party", "tests", "research")
+        or "agpl" in x
+        or "fixture" in x
+        or "contract" in x
+        or x.endswith((".pdb", ".obj", ".lib", ".a"))
+        for x in parts
+    )
 
 
-def observe_artifact(profile, approved, source_held, compile_receipt, compile_pin,
-                     compile_held, link_receipt, link_pin, link_held,
-                     artifact_receipt, artifact_pin, artifact_held):
+def observe_artifact(
+    profile,
+    approved,
+    source_held,
+    compile_receipt,
+    compile_pin,
+    compile_held,
+    link_receipt,
+    link_pin,
+    link_held,
+    artifact_receipt,
+    artifact_pin,
+    artifact_held,
+):
     p = _profile(profile, approved, source_held)
     c = _compile(p, approved, compile_receipt, compile_pin, compile_held)
     _link(p, approved, c, compile_pin, link_receipt, link_pin, link_held)
     a = doc(artifact_receipt, artifact_pin)
     keys(a, ("schema", "profile", "link", "payload"), "ARTIFACT_SCHEMA")
-    need(a["schema"] == "flitz-clean-artifact-relation/1" and a["profile"] == approved
-         and a["link"] == link_pin, "ARTIFACT_CONTEXT")
+    need(
+        a["schema"] == "flitz-clean-artifact-relation/1" and a["profile"] == approved and a["link"] == link_pin,
+        "ARTIFACT_CONTEXT",
+    )
     rows = arr(a["payload"], MAX_ROWS, "PAYLOAD_ROSTER")
     seen = set()
     for row in rows:
         keys(row, ("path", "kind", "pin"), "PAYLOAD_ROW")
         path = row["path"]
-        need(_payload_path(path) and row["kind"] in ("PRODUCT", "NOTICE", "MANIFEST"),
-             "PAYLOAD_FORBIDDEN")
+        need(_payload_path(path) and row["kind"] in ("PRODUCT", "NOTICE", "MANIFEST"), "PAYLOAD_FORBIDDEN")
         need(path.casefold() not in seen, "PAYLOAD_ROSTER")
         seen.add(path.casefold())
         _pin_shape(row["pin"])
@@ -1685,50 +1764,75 @@ def observe_artifact(profile, approved, source_held, compile_receipt, compile_pi
     return result("EMPTY_PAYLOAD_RELATION_ONLY")
 
 
-def observe_notice(profile, approved, source_held, compile_receipt, compile_pin,
-                   compile_held, link_receipt, link_pin, link_held,
-                   notice_plan, notice_plan_pin, observation, observation_pin, held):
+def observe_notice(
+    profile,
+    approved,
+    source_held,
+    compile_receipt,
+    compile_pin,
+    compile_held,
+    link_receipt,
+    link_pin,
+    link_held,
+    notice_plan,
+    notice_plan_pin,
+    observation,
+    observation_pin,
+    held,
+):
     p = _profile(profile, approved, source_held)
     c = _compile(p, approved, compile_receipt, compile_pin, compile_held)
     _link(p, approved, c, compile_pin, link_receipt, link_pin, link_held)
     plan = doc(notice_plan, notice_plan_pin)
-    keys(plan, ("schema", "profile", "link", "components", "required", "rights",
-                "sdk_notice_status"), "NOTICE_PLAN")
-    need(plan["schema"] == "flitz-clean-notice-plan/2" and plan["profile"] == approved
-         and plan["link"] == link_pin, "NOTICE_CONTEXT")
+    keys(plan, ("schema", "profile", "link", "components", "required", "rights", "sdk_notice_status"), "NOTICE_PLAN")
+    need(
+        plan["schema"] == "flitz-clean-notice-plan/2" and plan["profile"] == approved and plan["link"] == link_pin,
+        "NOTICE_CONTEXT",
+    )
     target_ids = {"TARGET:" + t["id"] for t in p["targets"]}
     sdk_ids = {"SDK_IMPORT:" + x for t in p["targets"] for x in t["system_links"]}
     components = sorted(target_ids | sdk_ids)
     need(plan["components"] == components, "NOTICE_COMPONENTS")
-    sdk_status = [{"component": key, "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"}
-                  for key in sorted(sdk_ids)]
+    sdk_status = [{"component": key, "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"} for key in sorted(sdk_ids)]
     need(plan["sdk_notice_status"] == sdk_status, "SDK_NOTICE_STATUS")
-    need(plan["rights"] == {"title": "UNASSESSED", "retail_terms": "UNASSESSED",
-                            "runtime": "UNASSESSED", "fees": "UNASSESSED",
-                            "signing": "UNASSESSED", "store": "UNASSESSED"}, "RIGHTS_UNASSESSED")
+    need(
+        plan["rights"]
+        == {
+            "title": "UNASSESSED",
+            "retail_terms": "UNASSESSED",
+            "runtime": "UNASSESSED",
+            "fees": "UNASSESSED",
+            "signing": "UNASSESSED",
+            "store": "UNASSESSED",
+        },
+        "RIGHTS_UNASSESSED",
+    )
     required = arr(plan["required"], MAX_ROWS, "NOTICE_ROSTER")
     seen = {}
     covered = set()
     for row in required:
         keys(row, ("path", "components", "pin"), "NOTICE_ROW")
         path = row["path"]
-        need(_payload_path(path) and (path.startswith("notices/") or path == "LICENSE")
-             and path not in seen and not any(k.casefold() == path.casefold()
-                                             for k in seen), "NOTICE_PATH")
+        need(
+            _payload_path(path)
+            and (path.startswith("notices/") or path == "LICENSE")
+            and path not in seen
+            and not any(k.casefold() == path.casefold() for k in seen),
+            "NOTICE_PATH",
+        )
         comp = unique_strings(row["components"], "NOTICE_COMPONENTS")
-        need(comp == sorted(comp) and len(comp) > 0 and set(comp) <= set(components),
-             "NOTICE_COMPONENTS")
+        need(comp == sorted(comp) and len(comp) > 0 and set(comp) <= set(components), "NOTICE_COMPONENTS")
         covered.update(comp)
         _pin_shape(row["pin"])
         seen[path] = row["pin"]
     need(list(seen) == sorted(seen) and target_ids <= covered, "NOTICE_OMISSION")
     observed = doc(observation, observation_pin)
     keys(observed, ("schema", "plan", "rows"), "NOTICE_OBSERVATION")
-    need(observed["schema"] == "flitz-clean-notice-relation/1"
-         and observed["plan"] == notice_plan_pin, "NOTICE_CONTEXT")
+    need(
+        observed["schema"] == "flitz-clean-notice-relation/1" and observed["plan"] == notice_plan_pin, "NOTICE_CONTEXT"
+    )
     rows = arr(observed["rows"], MAX_ROWS, "NOTICE_ROSTER")
-    need(rows == [{"path": path, "pin": pin} for path, pin in seen.items()],
-         "NOTICE_ROSTER")
+    need(rows == [{"path": path, "pin": pin} for path, pin in seen.items()], "NOTICE_ROSTER")
     _held(held, seen, MAX_HELD_EVIDENCE)
     out = result("NOTICE_RELATION_ONLY")
     out["sdk_notice_status"] = sdk_status

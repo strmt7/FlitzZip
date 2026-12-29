@@ -136,9 +136,9 @@ jobs:
           "tools/ci/flitz_store_audit_security.py":[26043,
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
-          "tools/ci/flitz_store_preflight_hosted.py":[88969,
-          "56160c5aeacb2b88bb4d9ec470f63fa92acbeee6ed714d8c36a5c2366770ec32","9d2889452b20b9efa2c28fc836150a1891b40dc4",
-          "f9a5bb9b0a01a4a70a2ed48043ee95099ea00933b82f5f9f295717f7e48f78e8"],
+          "tools/ci/flitz_store_preflight_hosted.py":[89750,
+          "72c0c515a31998b6e02371e56507679880cd2f19476781ea64a5ad01d3495d12","1eabe1fc76d3f4d8c6207100f31fa7f00d0e427b",
+          "61b5a7b8e1cc05c7e37e9c0d4efaa2c14b0c817e93222368a81abf81ad738281"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -196,9 +196,9 @@ jobs:
           "tests/store_entitlement_adapter_r0_tests.cpp":[24792,
           "b73f6ad0ad0165f209e9f2efddb6b1fb5ccd626a822a90442e43018d80951e24","c4eb59ebd91f7c7204f3a23cd8d97d11cff44b4c",
           "457920810e56d11f00ff0d8b00977957bf371d07e35f53492e9cb97fd8474028"],
-          "tools/ci/flitz_clean_shipping_closure.py":[59451,
-          "789898871f743f8688850d1afe79dc6a4b135a8aaafeed8685579b6c2a32c7b7","6be8d0f9639a188c738c3b1b721c4b393070519f",
-          "8cb3253b3265c7d2ecbec967903721d36296d4c9c28a75764dc132664706add6"],
+          "tools/ci/flitz_clean_shipping_closure.py":[59968,
+          "43e3be509377ae6d4eae8771a81733b1a5bd17cb47238ad01eb39a02b843cb57","6dadc080ce771d9ac8bf2a1a04ac02836e94fee8",
+          "b86e6bda921a0b337ae671ca1b6c6a0ca7e4ab2c8a65ad504cf394e070d91731"],
           "tools/ci/test_flitz_clean_shipping_closure.py":[108201,
           "fbf1fc74d3da1d227b2c7d3c57a8f6b4fd0ed0df1b55b6ab7ad11305bf352ecd","1a4cda5fe566aed46407849162f5a1e9c397975b",
           "9be184a9a6a8e80cd5c1423ef9ae31dd09cb0fc905ccbc5e973f80dd240469ff"],
@@ -503,7 +503,7 @@ jobs:
             RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" \
             ImageVersion="$ImageVersion" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" \
             GITHUB_WORKSPACE="$GITHUB_WORKSPACE" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
-            RUNNER_TRACKING_ID="$RUNNER_TRACKING_ID" /usr/bin/python3.12 -I -S -B -u - <<'PY'
+            RUNNER_TRACKING_ID="$RUNNER_TRACKING_ID" /usr/bin/python3.12 -I -S -B -u - <<'FLITZ_STORE_CHECKOUT_DIAGNOSTIC_PY_R0'
           # Original refusal-only read-only checkout diagnostic; never shipping authority.
           import errno
           import fcntl
@@ -793,4 +793,4 @@ jobs:
                     " shipping=HOLD title=UNASSESSED package=NO scanner=NO upload=NO sourceWrite=NO raw=NO")
               result = 78
           raise SystemExit(result)
-          PY
+          FLITZ_STORE_CHECKOUT_DIAGNOSTIC_PY_R0

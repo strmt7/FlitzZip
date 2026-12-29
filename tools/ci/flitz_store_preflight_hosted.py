@@ -113,7 +113,7 @@ COMMERCE_SOURCE_ROLES = (
     "tests/commerce/README.md",
     "tests/store_entitlement_adapter_r0_tests.cpp",
 )
-SHIPPING_REVIEWED = json.loads(r'''{
+SHIPPING_REVIEWED = json.loads(r"""{
   "strmt7/FlitzFS": {
     ".gitattributes": [
       15791,
@@ -594,7 +594,7 @@ SHIPPING_REVIEWED = json.loads(r'''{
       "e7e32ed1be21159e0854fa18739209c0ce74d1164342206ab7402159ad71d4bc"
     ]
   }
-}''')
+}""")
 SHIPPING_MAX_ROLE = 2 * MIB
 SHIPPING_MAX_HELD = 8 * MIB
 ROLES = tuple(sorted({*("tools/ci/" + n for n in SHARED + SUPPORT), ACTOR, HOST_TEST, *COMMERCE_SOURCE_ROLES}))
@@ -1527,7 +1527,6 @@ def safe_test_suite(modules, guard):
     return 126
 
 
-
 def shipping_role_pin(body):
     need(type(body) is bytes and 0 < len(body) <= SHIPPING_MAX_ROLE, "SHIPPING_BODY_EXTENT")
     return [len(body), digest(body), native_blob("sha1", body), native_blob("sha256", body)]
@@ -1550,9 +1549,13 @@ def shipping_profile(gate, repository, fmt, head, tree, native_rows, reviewed, h
         body = held_roles[path]
         approved = reviewed[path]
         need(
-            type(approved) is list and len(approved) == 4 and type(approved[0]) is int
-            and 0 < approved[0] <= SHIPPING_MAX_ROLE and strong(approved[1])
-            and oid(approved[2], 40) and oid(approved[3], 64),
+            type(approved) is list
+            and len(approved) == 4
+            and type(approved[0]) is int
+            and 0 < approved[0] <= SHIPPING_MAX_ROLE
+            and strong(approved[1])
+            and oid(approved[2], 40)
+            and oid(approved[3], 64),
             "SHIPPING_REVIEW_SHAPE",
         )
         need(type(body) is bytes and b"\r" not in body, "SHIPPING_BODY_LF")
@@ -1566,35 +1569,63 @@ def shipping_profile(gate, repository, fmt, head, tree, native_rows, reviewed, h
         need(total <= SHIPPING_MAX_HELD, "SHIPPING_BODY_CAP")
         native = native_rows.get(path)
         need(
-            type(native) is tuple and len(native) == 3 and type(native[2]) is int
+            type(native) is tuple
+            and len(native) == 3
+            and type(native[2]) is int
             and native == ("100644", actual[2 if fmt == "sha1" else 3], actual[0]),
             "SHIPPING_NATIVE_PIN",
         )
-        roles.append({
-            "path": path, "kind": shape["roles"][path], "mode": "100644",
-            "bytes": actual[0], "sha256": actual[1], "git1": actual[2], "git256": actual[3],
-        })
+        roles.append(
+            {
+                "path": path,
+                "kind": shape["roles"][path],
+                "mode": "100644",
+                "bytes": actual[0],
+                "sha256": actual[1],
+                "git1": actual[2],
+                "git256": actual[3],
+            }
+        )
     profile = {
-        "schema": "flitz-clean-shipping-source-profile/1", "repo": repository,
-        "head": head, "tree": tree, "format": fmt, "stage": "SOURCE_DEVELOPMENT_ONLY",
-        "owner_grant": "CONDITIONAL_ORIGINAL_ONLY_TITLE_UNASSESSED", "release": "HOLD",
-        "roles": roles, "targets": shape["targets"], "includes": shape["includes"],
-        "shipping_payload": [], "external_rights": "UNASSESSED",
+        "schema": "flitz-clean-shipping-source-profile/1",
+        "repo": repository,
+        "head": head,
+        "tree": tree,
+        "format": fmt,
+        "stage": "SOURCE_DEVELOPMENT_ONLY",
+        "owner_grant": "CONDITIONAL_ORIGINAL_ONLY_TITLE_UNASSESSED",
+        "release": "HOLD",
+        "roles": roles,
+        "targets": shape["targets"],
+        "includes": shape["includes"],
+        "shipping_payload": [],
+        "external_rights": "UNASSESSED",
     }
     raw = gate.canonical(profile)
     result = gate.observe_source(raw, digest(raw), held_roles)
     need(
-        result == {
-            "state": "SOURCE_RELATION_ONLY", "release": "HOLD", "title": "UNASSESSED",
-            "runtime_rights": "UNASSESSED", "fees": "UNASSESSED", "retail_terms": "UNASSESSED",
-            "native_custody": "UNASSESSED", "store": "UNASSESSED",
-            "package": False, "sign": False, "submit": False,
+        result
+        == {
+            "state": "SOURCE_RELATION_ONLY",
+            "release": "HOLD",
+            "title": "UNASSESSED",
+            "runtime_rights": "UNASSESSED",
+            "fees": "UNASSESSED",
+            "retail_terms": "UNASSESSED",
+            "native_custody": "UNASSESSED",
+            "store": "UNASSESSED",
+            "package": False,
+            "sign": False,
+            "submit": False,
         },
         "SHIPPING_RESULT",
     )
     return raw, {
-        "shippingState": "SOURCE_RELATION_ONLY", "shippingProfileSHA256": digest(raw),
-        "shippingRoles": len(paths), "shippingBytes": total, "shippingRelease": "HOLD",
+        "shippingState": "SOURCE_RELATION_ONLY",
+        "shippingProfileSHA256": digest(raw),
+        "shippingRoles": len(paths),
+        "shippingBytes": total,
+        "shippingRelease": "HOLD",
         "shippingTitle": "UNASSESSED",
     }
 
@@ -1603,9 +1634,12 @@ def shipping_custody_receipt(paths, rows):
     # Pure relation only; actual flags originate in the retained descriptor
     # owner below. This predicate does not authenticate caller-supplied flags.
     need(
-        type(paths) is tuple and all(type(p) is str for p in paths)
-        and paths == tuple(sorted(set(paths))) and len(paths) in (24, 14, 41)
-        and type(rows) is tuple and len(rows) == len(paths),
+        type(paths) is tuple
+        and all(type(p) is str for p in paths)
+        and paths == tuple(sorted(set(paths)))
+        and len(paths) in (24, 14, 41)
+        and type(rows) is tuple
+        and len(rows) == len(paths),
         "SHIPPING_CUSTODY_ROSTER",
     )
     identities = set()
@@ -1613,9 +1647,14 @@ def shipping_custody_receipt(paths, rows):
         need(type(row) is tuple and len(row) == 4 and row[0] == wanted, "SHIPPING_CUSTODY_PATH")
         mark, repeated, retired = row[1:]
         need(
-            type(mark) is tuple and len(mark) == 9 and all(type(v) is int and v >= 0 for v in mark)
-            and stat.S_ISREG(mark[2]) and mark[5] == 1 and mark[6] > 0
-            and repeated is True and retired is True,
+            type(mark) is tuple
+            and len(mark) == 9
+            and all(type(v) is int and v >= 0 for v in mark)
+            and stat.S_ISREG(mark[2])
+            and mark[5] == 1
+            and mark[6] > 0
+            and repeated is True
+            and retired is True,
             "SHIPPING_CUSTODY_TERMINAL",
         )
         need(mark[:2] not in identities, "SHIPPING_CUSTODY_ALIAS")
@@ -1638,7 +1677,8 @@ class ShippingOwnerFence:
 
     def reserve_open(self, path, p):
         need(
-            self.phase == "acquire_pending" and len(self.slots) < len(self.paths)
+            self.phase == "acquire_pending"
+            and len(self.slots) < len(self.paths)
             and path == self.paths[len(self.slots)],
             "SHIPPING_FENCE_RESERVE",
         )
@@ -1648,15 +1688,20 @@ class ShippingOwnerFence:
 
     def known_held(self, slot):
         need(
-            self.phase == "acquire_pending" and self.slots and self.slots[-1] is slot
-            and slot[3] == "open_pending" and type(slot[2]) is int and slot[2] >= 3,
+            self.phase == "acquire_pending"
+            and self.slots
+            and self.slots[-1] is slot
+            and slot[3] == "open_pending"
+            and type(slot[2]) is int
+            and slot[2] >= 3,
             "SHIPPING_FENCE_HELD",
         )
         slot[3] = "held"
 
     def known_acquired(self):
         need(
-            self.phase == "acquire_pending" and tuple(slot[0] for slot in self.slots) == self.paths
+            self.phase == "acquire_pending"
+            and tuple(slot[0] for slot in self.slots) == self.paths
             and all(slot[3] == "held" for slot in self.slots),
             "SHIPPING_FENCE_ACQUIRED",
         )
@@ -1684,16 +1729,20 @@ class ShippingOwnerFence:
 
     def reserve_close(self, slot):
         need(
-            self.phase == "close_pending" and 0 <= self.next_close < len(self.slots)
-            and self.slots[self.next_close] is slot and slot[3] == "held",
+            self.phase == "close_pending"
+            and 0 <= self.next_close < len(self.slots)
+            and self.slots[self.next_close] is slot
+            and slot[3] == "held",
             "SHIPPING_FENCE_CLOSE_RESERVE",
         )
         slot[3] = "close_pending"
 
     def known_closed_slot(self, slot):
         need(
-            self.phase == "close_pending" and 0 <= self.next_close < len(self.slots)
-            and self.slots[self.next_close] is slot and slot[3] == "close_pending",
+            self.phase == "close_pending"
+            and 0 <= self.next_close < len(self.slots)
+            and self.slots[self.next_close] is slot
+            and slot[3] == "close_pending",
             "SHIPPING_FENCE_CLOSED_SLOT",
         )
         slot[3] = "closed"
@@ -1701,8 +1750,7 @@ class ShippingOwnerFence:
 
     def known_closed(self):
         need(
-            self.phase == "close_pending" and self.next_close == -1
-            and all(slot[3] == "closed" for slot in self.slots),
+            self.phase == "close_pending" and self.next_close == -1 and all(slot[3] == "closed" for slot in self.slots),
             "SHIPPING_FENCE_CLOSED",
         )
         self.phase = "closed"
@@ -1738,16 +1786,22 @@ class ShippingBodyOwner:
     def _acquire(self, fmt):
         need(self.fence.phase == "acquire_pending", "SHIPPING_OWNER_INTERNAL_PHASE")
         need(
-            type(self.paths) is tuple and len(self.paths) in (24, 14, 41)
-            and self.paths == tuple(sorted(set(self.paths))) and set(self.reviewed) == set(self.paths)
-            and not self.owners and not self.rows and not self.closed,
+            type(self.paths) is tuple
+            and len(self.paths) in (24, 14, 41)
+            and self.paths == tuple(sorted(set(self.paths)))
+            and set(self.reviewed) == set(self.paths)
+            and not self.owners
+            and not self.rows
+            and not self.closed,
             "SHIPPING_OWNER_ROSTER",
         )
         total = 0
         for path in self.paths:
             expected = self.reviewed[path]
             need(
-                type(expected) is list and len(expected) == 4 and type(expected[0]) is int
+                type(expected) is list
+                and len(expected) == 4
+                and type(expected[0]) is int
                 and 0 < expected[0] <= SHIPPING_MAX_ROLE
                 and total <= SHIPPING_MAX_HELD - expected[0],
                 "SHIPPING_OWNER_CAP",
@@ -1757,8 +1811,11 @@ class ShippingBodyOwner:
             canonical_path(p)
             a = p.lstat()
             need(
-                stat.S_ISREG(a.st_mode) and a.st_nlink == 1 and a.st_uid == os.geteuid()
-                and not a.st_mode & 0o133 and a.st_size == expected[0],
+                stat.S_ISREG(a.st_mode)
+                and a.st_nlink == 1
+                and a.st_uid == os.geteuid()
+                and not a.st_mode & 0o133
+                and a.st_size == expected[0],
                 "SHIPPING_OWNER_REGULAR",
             )
             slot = self.fence.reserve_open(path, p)
@@ -1770,7 +1827,8 @@ class ShippingBodyOwner:
             self.identities.add(mark[:2])
             raw = exact_read(fd, a.st_size)
             need(
-                stamp(os.fstat(fd)) == mark == stamp(p.lstat()) and shipping_role_pin(raw) == expected
+                stamp(os.fstat(fd)) == mark == stamp(p.lstat())
+                and shipping_role_pin(raw) == expected
                 and self.native_rows.get(path) == ("100644", expected[2 if fmt == "sha1" else 3], expected[0]),
                 "SHIPPING_OWNER_PIN",
             )
@@ -1797,7 +1855,8 @@ class ShippingBodyOwner:
             raw, mark = self.rows[path]
             canonical_path(p)
             need(
-                stamp(os.fstat(fd)) == mark == stamp(p.lstat()) and exact_read(fd, len(raw)) == raw
+                stamp(os.fstat(fd)) == mark == stamp(p.lstat())
+                and exact_read(fd, len(raw)) == raw
                 and stamp(os.fstat(fd)) == mark == stamp(p.lstat()),
                 "SHIPPING_OWNER_REPEAT",
             )
@@ -2130,8 +2189,16 @@ def observe_and_test(
     )
     PHASE = "shipping-source"
     shipping = observe_shipping(
-        modules["flitz_clean_shipping_closure"], workspace, repo, fmt, width,
-        head, doc["current"]["tree"], source, doc, route,
+        modules["flitz_clean_shipping_closure"],
+        workspace,
+        repo,
+        fmt,
+        width,
+        head,
+        doc["current"]["tree"],
+        source,
+        doc,
+        route,
     )
     PHASE = "repeat"
     need(all(held(workspace / p, len(v[0]), v[2], source=True) == v for p, v in source.items()), "SOURCE_REPEAT")
