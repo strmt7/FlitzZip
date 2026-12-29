@@ -1444,8 +1444,15 @@ TEST_CASE(single_stream_names_preserve_suffix_and_path_safety_rules) {
 // Outputs: Rejects reserved shadows and preserves ordinary significant leading ASCII spaces.
 TEST_CASE(single_stream_materialization_names_reject_only_unsafe_shadows) {
     const std::array<flitzzip::StreamArchiveSuffix, 9> rules{{
-        {".bz2", ""}, {".gz", ""}, {".lz", ""}, {".tlz", ".tar"}, {".lzma", ""},
-        {".z", ""}, {".xz", ""}, {".zst", ""}, {".zstd", ""},
+        {".bz2", ""},
+        {".gz", ""},
+        {".lz", ""},
+        {".tlz", ".tar"},
+        {".lzma", ""},
+        {".z", ""},
+        {".xz", ""},
+        {".zst", ""},
+        {".zstd", ""},
     }};
     for (const auto& rule : rules) {
         const auto suffix = rule.suffix == ".z" ? std::string(".Z") : std::string(rule.suffix);

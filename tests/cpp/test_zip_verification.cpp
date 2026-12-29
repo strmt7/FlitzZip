@@ -339,9 +339,8 @@ TEST_CASE(zip_restore_rejects_nonzero_empty_member_crc_before_output) {
     const bool good_absent = !std::filesystem::exists(existing / good_name);
 
     const auto single_bad = cleanup.path / "single-bad";
-    const bool member_refused = rejects_empty_crc([&] {
-        (void)flitzzip::extract_zip_member_in_context(archive, {.directory = single_bad}, bad_name);
-    });
+    const bool member_refused = rejects_empty_crc(
+        [&] { (void)flitzzip::extract_zip_member_in_context(archive, {.directory = single_bad}, bad_name); });
     const bool single_bad_unchanged = !std::filesystem::exists(single_bad);
     const auto single_good = cleanup.path / "single-good";
     const auto selected = flitzzip::extract_zip_member_in_context(archive, {.directory = single_good}, good_name);
