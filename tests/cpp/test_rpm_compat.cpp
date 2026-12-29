@@ -6,6 +6,7 @@
 
 #include "core/archive_format.hpp"
 #include "core/archive_operations.hpp"
+#include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "core/windows_handle.hpp"
@@ -587,11 +588,11 @@ TEST_CASE(rpm_stored_cpio_materialization_aliases_preserve_inventory_and_prevent
     const auto require_refusal = [&](const std::filesystem::path& output, bool staged) {
         bool alias = false;
         try {
-            flitzzip::extract_with_publication_context(
-                {.destination = output, .validate_before_publish = staged},
-                [&](const flitzzip::ExtractionDestination& target) {
-                    (void)flitzzip::extract_rpm_in_context(archive, target, {}, encoding);
-                });
+            flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                       [&](const flitzzip::ExtractionDestination& target) {
+                                                           (void)flitzzip::extract_rpm_in_context(archive, target, {},
+                                                                                                  encoding);
+                                                       });
         } catch (const flitzzip::SecurityError& error) {
             alias = std::string_view(error.what()).find("ambiguous Windows leading-space aliases") !=
                     std::string_view::npos;
@@ -619,8 +620,7 @@ TEST_CASE(rpm_stored_cpio_materialization_aliases_preserve_inventory_and_prevent
     const auto entry = std::filesystem::directory_iterator(positive)->path();
     REQUIRE_EQ(entry.filename().string(), " payload.txt");
     REQUIRE_EQ(read_text_file(entry), "second");
-    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(positive), std::filesystem::directory_iterator{}),
-               1);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(positive), std::filesystem::directory_iterator{}), 1);
     std::filesystem::remove_all(root);
 }
 

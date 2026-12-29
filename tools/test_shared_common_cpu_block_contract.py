@@ -215,6 +215,9 @@ ROLES = {
 MAX_ROLE = 65536
 MAX_TOTAL = 512 * 1024
 MAX_DIRS = 7
+# These two separately qualified ZIP source roots are not shared codec roles.
+# Only their exact ordinary directory names are admitted at the research root.
+ZIP_OWNED_RESEARCH_SIBLINGS = frozenset(("clean_archive_compression", "clean_raw_fill"))
 
 
 def pin(body):
@@ -239,6 +242,9 @@ def roster():
             result.setdefault(parent, set()).add(parts[index])
     if len(result) != MAX_DIRS or len(ROLES) != 39:
         raise ValueError("shared source shape changed")
+    if result["research"] & ZIP_OWNED_RESEARCH_SIBLINGS:
+        raise ValueError("shared source sibling role collision")
+    result["research"].update(ZIP_OWNED_RESEARCH_SIBLINGS)
     if any(not 0 < extent <= MAX_ROLE for extent, *_ in ROLES.values()):
         raise ValueError("shared source role cap")
     if sum(value[0] for value in ROLES.values()) > MAX_TOTAL:
@@ -262,6 +268,10 @@ def ordinary(info, *, directory):
     kind = stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode)
     reparse = getattr(info, "st_file_attributes", 0) & 0x400
     return kind and not reparse and (directory or info.st_nlink == 1)
+
+
+def ordinary_clean_sibling(name, info):
+    return name in ZIP_OWNED_RESEARCH_SIBLINGS and ordinary(info, directory=True)
 
 
 MARK_FIELDS = (
@@ -363,6 +373,9 @@ class SourceReader:
             for entry in self.slots[role]:
                 if entry.name not in expected or entry.name in seen:
                     raise ValueError("shared source directory roster")
+                if role == "research" and entry.name in ZIP_OWNED_RESEARCH_SIBLINGS:
+                    if not ordinary_clean_sibling(entry.name, entry.stat(follow_symlinks=False)):
+                        raise ValueError("separate clean source directory role")
                 seen.add(entry.name)
             if seen != expected:
                 raise ValueError("shared source directory missing role")
@@ -475,6 +488,19 @@ class SharedCommonCpuBlockContracts(unittest.TestCase):
         )
         self.assertEqual(len(self.bodies), 39)
         self.assertEqual(len(roster()), 7)
+        self.assertEqual(
+            roster()["research"],
+            {"common_cpu_block", "decimal_lane", "private_app_cpu", "clean_archive_compression", "clean_raw_fill"},
+        )
+        directory = SimpleNamespace(st_mode=stat.S_IFDIR | 0o500, st_file_attributes=0)
+        for sibling in ZIP_OWNED_RESEARCH_SIBLINGS:
+            self.assertTrue(ordinary_clean_sibling(sibling, directory))
+            self.assertFalse(ordinary_clean_sibling(sibling.upper(), directory))
+            for mode, attributes in ((stat.S_IFREG, 0), (stat.S_IFLNK, 0), (stat.S_IFDIR, 0x400)):
+                self.assertFalse(
+                    ordinary_clean_sibling(sibling, SimpleNamespace(st_mode=mode, st_file_attributes=attributes))
+                )
+        self.assertFalse(ordinary_clean_sibling("foreign", directory))
         cpp = [role for role in self.bodies if role.endswith(".cpp")]
         headers = [role for role in self.bodies if role.endswith(".hpp")]
         self.assertEqual((len(cpp), len(headers)), (4, 33))
