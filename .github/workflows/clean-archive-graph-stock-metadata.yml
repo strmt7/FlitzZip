@@ -30,7 +30,7 @@ jobs:
       toJSON(github.event.forced) == 'false' &&
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000'
+      github.event.before == 'c3f763610bedd5192d81083f0879f4c7f7405c9e'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -49,10 +49,10 @@ jobs:
           toJSON(github.event.forced) == 'false' &&
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000'
+          github.event.before == 'c3f763610bedd5192d81083f0879f4c7f7405c9e'
         shell: bash --noprofile --norc -e {0}
         env:
-          FLITZ_GRAPH_EXPECTED_BEFORE: "0000000000000000000000000000000000000000"
+          FLITZ_GRAPH_EXPECTED_BEFORE: "c3f763610bedd5192d81083f0879f4c7f7405c9e"
           FLITZ_GRAPH_ACTUAL_BEFORE: ${{ github.event.before }}
           FLITZ_GRAPH_BODY: |-
             IiIiT3JpZ2luYWwgZml4ZWQgVWJ1bnR1MjQgc3RvY2sgbWV0YWRhdGEgYWRhcHRlciBmb3IgY2xlYW4gYXJjaGl2ZSBncmFw
