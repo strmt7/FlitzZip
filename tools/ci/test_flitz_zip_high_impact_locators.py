@@ -456,10 +456,7 @@ def verify_high(base, observe, canonical):
     rejects(two_pass([two], [changed]), "UNSTABLE", 2)
     rejects(two_pass([one], []), "UNSTABLE", 2)
     rejects(two_pass([alert(900100001 + n) for n in range(65)]), "SELECTED_LIMIT", 1)
-    pages = [
-        (None if i == 1 else ("page", str(i)), raw([alert(900100001 + i)]), link(i + 1))
-        for i in range(1, 9)
-    ]
+    pages = [(None if i == 1 else ("page", str(i)), raw([alert(900100001 + i)]), link(i + 1)) for i in range(1, 9)]
     rejects(pages, "PAGE_LIMIT", 8)
     rejects([(None, b"x" * (8 * 1024 * 1024 + 1), None)], "BYTE_LIMIT", 1)
     invalid, calls = perform([], high_only=1)
