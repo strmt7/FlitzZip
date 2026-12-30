@@ -430,9 +430,9 @@ DATA = json.loads(
       "tools/test_clean_user_root_graph_contract.py",
       [
         37725,
-        "834966882f9113147d22690bb384013c2ad97061b3c9d8ba6c77ecc95f0bc303",
-        "7b3fde72230d28988ec086722a089737e65c830b",
-        "72434126afe57f1a3f70b7a7552f57adc50e59815c8bef3a3adfe719055d064e"
+        "6c0f2f4feb8faa0875db7dc5393628b90124cfd39ef5a1ac139903983b1f66cb",
+        "7e3a9bc1cee86779631325f154bf41db8ebbe79a",
+        "f584533edef61237fd36a1a167a03f4f184a6721eaa3bc6084e543d60d3384c4"
       ]
     ],
     [

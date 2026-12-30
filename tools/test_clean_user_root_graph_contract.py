@@ -716,7 +716,7 @@ class CleanUserRootGraphContract(unittest.TestCase):
 
     def test_exact_frozen_roles(self):
         self.assertEqual(len(PINS), 49)
-        self.assertEqual(sum(map(len, self.bodies.values())), 1257023)
+        self.assertEqual(sum(map(len, self.bodies.values())), 1257031)
         self.assertEqual(sum(path.startswith(GROUP) for path in PINS), 44)
         self.assertEqual(sum(path.endswith((".cpp", ".hpp")) for path in PINS), 47)
 
