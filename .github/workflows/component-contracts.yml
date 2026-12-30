@@ -159,6 +159,201 @@ jobs:
           tools/ci_tool_contracts.ps1 -HostedEvent -EventName $env:EVENT_NAME -PushBase $env:PUSH_BASE `
               -PushForced $env:PUSH_FORCED -PrBase $env:PR_BASE -PushRef $env:PUSH_REF `
               -DefaultBranch $env:DEFAULT_BRANCH -HostedInstallerAuthoringSplit -GitHubOutput $env:GITHUB_OUTPUT
+      - name: Observe fixed source mark mismatch without admission
+        if: >-
+          always() && !cancelled() && steps.contracts.conclusion == 'failure' &&
+          github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
+          github.ref == 'refs/heads/main' && !github.event.forced &&
+          github.event.before == '3b277434bf2c73f50dafa5cb2bebe56111d78d8d'
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          $python = Get-Command python -CommandType Application -ErrorAction Stop
+          if ($python.Source -cne 'C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe') {
+              throw 'Fixed graph diagnostic Python role not admitted.'
+          }
+          $diagnostic = @'
+          import os
+          import stat
+          import sys
+          from pathlib import Path
+
+          ROLES = (
+              ('clean_product/flzip_raw_multi.cpp', 15362),
+              ('clean_product/flzip_raw_multi.hpp', 2451),
+              ('clean_product_create/flzip_raw_create.cpp', 2195),
+              ('clean_product_create/flzip_raw_create.hpp', 8078),
+              ('clean_product_create/flzip_raw_create_controller.hpp', 20703),
+              ('clean_product_user_root/CMakeLists.txt', 21946),
+              ('clean_product_user_root/README.md', 6686),
+              ('clean_product_user_root/flzip_clean_cli.cpp', 25152),
+              ('clean_product_user_root/flzip_clean_cli.hpp', 9336),
+              ('clean_product_user_root/flzip_clean_cli_contract.cpp', 114901),
+              ('clean_product_user_root/flzip_complete_archive_hash_contract.cpp', 7096),
+              ('clean_product_user_root/flzip_user_root_create_handoff.cpp', 23916),
+              ('clean_product_user_root/flzip_user_root_create_handoff.hpp', 8899),
+              ('clean_product_user_root/flzip_user_root_create_handoff_contract.cpp', 61554),
+              ('clean_product_user_root/flzip_user_root_join_fixture.hpp', 38972),
+              ('clean_product_user_root/flzip_user_root_join_records.cpp', 6539),
+              ('clean_product_user_root/flzip_user_root_join_records.hpp', 3213),
+              ('clean_product_user_root/flzip_user_root_join_records_contract.cpp', 13636),
+              ('clean_product_user_root/flzip_user_root_native_adapter_backend.cpp', 43833),
+              ('clean_product_user_root/flzip_user_root_native_adapter_backend.hpp', 12929),
+              ('clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp', 43845),
+              ('clean_product_user_root/flzip_user_root_native_adapter_records.cpp', 25599),
+              ('clean_product_user_root/flzip_user_root_native_adapter_records.hpp', 9420),
+              ('clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp', 49106),
+              ('clean_product_user_root/flzip_user_root_output_stage.cpp', 27304),
+              ('clean_product_user_root/flzip_user_root_output_stage.hpp', 10758),
+              ('clean_product_user_root/flzip_user_root_output_stage_contract.cpp', 45577),
+              ('clean_product_user_root/flzip_user_root_snapshot.cpp', 28728),
+              ('clean_product_user_root/flzip_user_root_snapshot.hpp', 13828),
+              ('clean_product_user_root/flzip_user_root_snapshot_contract.cpp', 26208),
+              ('clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp', 31855),
+              ('clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp', 569),
+              ('clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp', 123531),
+              ('clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp', 647),
+              ('clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp', 49568),
+              ('clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp', 618),
+              ('clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp', 25065),
+              ('clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp', 654),
+              ('clean_product_user_root/flzip_user_root_source_borrow.cpp', 18032),
+              ('clean_product_user_root/flzip_user_root_source_borrow.hpp', 4822),
+              ('clean_product_user_root/flzip_user_root_source_borrow_contract.cpp', 30675),
+              ('clean_product_user_root/flzip_user_root_source_roster_contract.cpp', 94510),
+              ('clean_product_user_root/flzip_user_root_win32_records.cpp', 10183),
+              ('clean_product_user_root/flzip_user_root_win32_records.hpp', 2301),
+              ('clean_product_user_root/flzip_user_root_win32_records_contract.cpp', 27641),
+          )
+
+          # Stable mark bits: dev=1, ino=2, mode=4, links=8, size=16, mtime=32,
+          # ctime=64, attributes=128, birthtime=256, reparse tag=512.
+          FIELDS = (
+              'st_dev', 'st_ino', 'st_mode', 'st_nlink', 'st_size', 'st_mtime_ns',
+              'st_ctime_ns', 'st_file_attributes', 'st_birthtime_ns', 'st_reparse_tag',
+          )
+          REPARSE = 0x400
+
+
+          def need(ok):
+              if not ok:
+                  raise ValueError('REFUSE')
+
+
+          def plain(value, directory):
+              need(type(value.st_file_attributes) is int)
+              kind = stat.S_ISDIR(value.st_mode) if directory else stat.S_ISREG(value.st_mode)
+              return kind and not value.st_file_attributes & REPARSE
+
+
+          def mark(value):
+              result = tuple(getattr(value, key) for key in FIELDS)
+              need(len(result) == 10 and all(type(item) is int for item in result))
+              # Do not impose new identity/range constraints in the diagnostic.
+              # The original preflight separately checks named kind, nlink and extent.
+              return result
+
+
+          def difference(a, b):
+              need(len(a) == len(b) == 10)
+              return sum(1 << i for i in range(10) if a[i] != b[i])
+
+
+          def receipt(state, phase, ordinal, named_delta, held_delta, cross, plain_mask, named_birth, held_birth,
+                      extra_count, extra_first, extra_mask, opened, closed):
+              print(
+                  'ZIP_GRAPH_WINDOWS_MARK_DIAGNOSTIC_R0a state=' + state + ' phase=' + phase
+                  + f' ordinal={ordinal} namedDelta={named_delta} heldDelta={held_delta} cross={cross}'
+                  + f' plainMask={plain_mask} namedCtimeBirth={named_birth} heldCtimeBirth={held_birth}'
+                  + f' extraOnlyCount={extra_count} extraFirst={extra_first} extraMask={extra_mask}'
+                  + f' open={opened} close={closed} bodyRead=0 sourceWrite=0 native=NO admission=NO'
+              )
+
+
+          def main():
+              ordinal = opened = closed = 0
+              extra_count = extra_first = extra_mask = 0
+              owner = 'NONE'
+              try:
+                  neutral = (1, 2, 3, 1, 4, 5, 6, 0, 7, 0)
+                  changed = neutral[:6] + (7,) + neutral[7:]
+                  need(difference(neutral, neutral) == 0 and difference(neutral, changed) == 64)
+                  need(difference(neutral, tuple(item + 1 for item in neutral)) == 1023)
+                  birth_only = neutral[:8] + (8, neutral[9])
+                  tag_only = neutral[:9] + (1,)
+                  need(difference(neutral, birth_only) == 256 and difference(neutral, tag_only) == 512)
+                  need(difference(neutral, birth_only) & 255 == 0 and difference(neutral, tag_only) & 255 == 0)
+                  need(sys.platform == 'win32' and os.name == 'nt' and sys.version_info[:3] == (3, 13, 17))
+                  need(Path(sys.executable) == Path(r'C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe'))
+                  need(os.environ.get('GITHUB_WORKSPACE') == r'D:\a\FlitzZip\FlitzZip')
+                  root = Path(os.environ['GITHUB_WORKSPACE'])
+                  need(root.is_absolute() and root.resolve(strict=True) == root and plain(root.lstat(), True))
+                  need(len(ROLES) == 45 and len({role for role, _ in ROLES}) == 45)
+                  for ordinal, (role, extent) in enumerate(ROLES, 1):
+                      parts = role.split('/')
+                      need(all(part not in ('', '.', '..') for part in parts))
+                      parent = root
+                      for part in parts[:-1]:
+                          parent = parent / part
+                          need(plain(parent.lstat(), True))
+                      leaf = parent / parts[-1]
+                      need(leaf.resolve(strict=True) == leaf)
+                      before = leaf.lstat()
+                      need(plain(before, False) and before.st_nlink == 1 and before.st_size == extent)
+                      named1 = mark(before)
+                      owner = 'RESERVED'
+                      fd = os.open(leaf, os.O_RDONLY | os.O_BINARY)
+                      need(type(fd) is int and fd >= 0)
+                      owner = 'HELD'
+                      opened += 1
+                      first = os.fstat(fd)
+                      second = os.fstat(fd)
+                      after = leaf.lstat()
+                      plain_mask = (int(not plain(first, False)) | (int(not plain(second, False)) << 1)
+                                    | (int(not plain(after, False)) << 2))
+                      held1, held2, named2 = mark(first), mark(second), mark(after)
+                      named_delta = difference(named1, named2)
+                      held_delta = difference(held1, held2)
+                      cross = difference(named1, held1)
+                      named_birth = int(named1[6] == named1[8])
+                      held_birth = int(held1[6] == held1[8])
+                      owner = 'CLOSING'
+                      need(os.close(fd) is None)
+                      owner = 'NONE'
+                      closed += 1
+                      # Match the existing first strict acquisition predicate: plain held
+                      # and the original eight mark fields. The two diagnostic-only
+                      # fields never independently stop or admit an observation.
+                      if plain_mask & 1 or cross & 255:
+                          receipt('OBSERVED_ONLY', 'SOURCE_MARK', ordinal, named_delta, held_delta, cross, plain_mask,
+                                  named_birth, held_birth, extra_count, extra_first, extra_mask, opened, closed)
+                          return 0
+                      # No bodies are read here; this is a distinct passive repeat-drift
+                      # observation, not the existing reader's completed body repeat.
+                      if (named_delta | held_delta) & 255 or plain_mask & 6:
+                          receipt('OBSERVED_ONLY', 'PASSIVE_REPEAT_DRIFT', ordinal, named_delta, held_delta, cross, plain_mask,
+                                  named_birth, held_birth, extra_count, extra_first, extra_mask, opened, closed)
+                          return 0
+                      extra = (named_delta | held_delta | cross) & 768
+                      if extra:
+                          extra_count += 1
+                          if extra_first == 0:
+                              extra_first, extra_mask = ordinal, extra
+                  receipt('NO_MISMATCH_OBSERVED', 'END', ordinal, 0, 0, 0, 0, 0, 0,
+                          extra_count, extra_first, extra_mask, opened, closed)
+                  return 0
+              except (OSError, ValueError, AttributeError, KeyError, TypeError):
+                  # No retry or successor. An unretired descriptor is not claimed closed.
+                  state = 'HOLD_UNKNOWN_OWNER' if owner != 'NONE' else 'HOLD_PRECONDITION'
+                  receipt(state, 'PRECONDITION', ordinal, 0, 0, 0, 0, 0, 0,
+                          extra_count, extra_first, extra_mask, opened, closed)
+                  return 78
+
+
+          raise SystemExit(main())
+          '@
+          & $python.Source -I -B -c $diagnostic
+          if ($LASTEXITCODE -ne 0) { throw 'Fixed source-mark diagnostic did not complete.' }
       - name: Resolve changed research dependency lock
         if: steps.contracts.outputs.research_lock_changed == 'true'
         shell: pwsh
