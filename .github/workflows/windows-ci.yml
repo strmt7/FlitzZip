@@ -92,7 +92,7 @@ jobs:
     timeout-minutes: >-
       ${{ !matrix.coverage && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       ((false && github.event.before == '0000000000000000000000000000000000000000') ||
-      (true && github.event.before == 'c59f3bf59214e2f086efd46d2eaf024a87270f25')) &&
+      (false && github.event.before == '0000000000000000000000000000000000000000')) &&
       145 || matrix.coverage && 65 || 30 }}
     permissions:
       contents: read
@@ -208,7 +208,7 @@ jobs:
           github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           !matrix.coverage && steps.native_plan.outputs.native_build == 'true' &&
           steps.native_plan.outputs.lean_workload == 'true' && steps.lean_authority.outcome == 'success' &&
-          !(true && github.event.before == 'c59f3bf59214e2f086efd46d2eaf024a87270f25')
+          !(false && github.event.before == '0000000000000000000000000000000000000000')
         shell: pwsh
         env:
           FLITZZIP_LEAN_AUTHORITY: ${{ steps.lean_authority.outcome }}
@@ -231,7 +231,7 @@ jobs:
         run: tools/ci/flitzzip_lean_real_workload_hosted.ps1 -Mode T2
       - name: Observe six matched private CPU archive price treatments
         if: >-
-          true && github.event.before == 'c59f3bf59214e2f086efd46d2eaf024a87270f25' &&
+          false && github.event.before == '0000000000000000000000000000000000000000' &&
           github.event_name == 'push' && github.ref == 'refs/heads/main' && !matrix.coverage &&
           steps.native_plan.outputs.native_build == 'true' && steps.native_plan.outputs.lean_workload == 'true' &&
           steps.checkout_native.outcome == 'success' && steps.native_build_receipt.outcome == 'success' &&
