@@ -131,6 +131,15 @@ jobs:
           tools/ci_native_plan.ps1 -EventName $env:EVENT_NAME -PushBase $env:PUSH_BASE `
             -PullRequestBase $env:PR_BASE -DispatchBase $env:DISPATCH_BASE `
             -Configuration $env:FLITZZIP_CONFIGURATION -GitHubOutput $env:GITHUB_OUTPUT
+      - name: Qualify fixed cached Python for private real-file workload
+        id: lean_authority
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          !matrix.coverage && steps.native_plan.outputs.native_build == 'true' &&
+          steps.native_plan.outputs.lean_workload == 'true'
+        shell: pwsh
+        timeout-minutes: 2
+        run: tools/ci/flitzzip_lean_real_workload_hosted.ps1 -Mode PreBuild
       - name: Toolchain diagnostics
         if: steps.native_plan.outputs.native_build == 'true'
         shell: pwsh
@@ -191,8 +200,10 @@ jobs:
         if: >-
           github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           !matrix.coverage && steps.native_plan.outputs.native_build == 'true' &&
-          steps.native_plan.outputs.lean_workload == 'true'
+          steps.native_plan.outputs.lean_workload == 'true' && steps.lean_authority.outcome == 'success'
         shell: pwsh
+        env:
+          FLITZZIP_LEAN_AUTHORITY: ${{ steps.lean_authority.outcome }}
         run: tools/ci/flitzzip_lean_real_workload_hosted.ps1
       - name: Measure native CPU coverage
         id: native_coverage

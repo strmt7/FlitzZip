@@ -1,5 +1,6 @@
 # Original private Release CPU workload consumer. Fresh R1 source continuity.
 # Existing hosted build receipt and original fixtures only; no package or timing.
+param([ValidateSet('Run', 'PreBuild', 'ProfileTest')][string]$Mode = 'Run')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $script:state = [ordered]@{
@@ -8,8 +9,9 @@ $script:state = [ordered]@{
     lastExit = -1; lastOut = 0; lastError = 0
     elapsed = [Diagnostics.Stopwatch]::StartNew()
     children = [Collections.Generic.List[object]]::new(45)
+    childLimit = 120000L; pathRole = 'NONE'; pathOrdinal = 0; leafClass = 'NOT_OBSERVED'
 }
-$script:fixtureStrong = 'd8b7e7fc639befb63d6cfb190312401e47e8138fe508dc3e17dd206787af98f6'
+$script:fixtureStrong = '83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055'
 
 function Test-LeanExact($Left, $Right) {
     return ($Left -is [string] -and $Right -is [string] -and [StringComparer]::Ordinal.Equals($Left, $Right))
@@ -24,28 +26,180 @@ function Assert-LeanCondition([bool]$Condition, [string]$Reason) {
 
 function Assert-LeanDeadline($Watch) {
     Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt 600000L -and
-        $Watch.ElapsedMilliseconds -lt 120000L) 'DEADLINE'
+        $Watch.ElapsedMilliseconds -lt $script:state.childLimit) 'DEADLINE'
 }
 
-function Get-LeanApplication([string]$Name) {
-    # Ordinary maintained hosted engineering tool selection, not loaded DLL/FileID proof.
-    $script:state.reason = if (Test-LeanExact $Name 'python') { 'PYTHON_PATH' } else { 'GIT_PATH' }
+function Get-LeanLeafClass($Leaf, $Name) {
+    if (Test-LeanExact $Leaf ($Name + '.exe')) { return 'ORDINAL_EXACT' }
+    if (Test-LeanExact $Leaf ($Name + '.EXE')) { return 'EXTENSION_UPPERCASE_EXACT' }
+    return 'OTHER'
+}
+
+function Test-LeanCacheProfile($Image, $Version, $Cache) {
+    return ((Test-LeanExact $Image 'win25-vs2026') -and (Test-LeanExact $Version '20261213.340.1') -and
+        (Test-LeanExact $Cache 'C:\hostedtoolcache\windows'))
+}
+
+function Get-LeanStockOwner($Sid) {
+    if (Test-LeanExact $Sid 'S-1-5-18') { return 'SYSTEM' }
+    if (Test-LeanExact $Sid 'S-1-5-32-544') { return 'ADMIN' }
+    if (Test-LeanExact $Sid 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') {
+        return 'INSTALLER'
+    }
+    return 'OTHER'
+}
+
+function Get-LeanApplication([string]$Name, [string]$Role) {
+    # Previous ambient discovery retained only as a diagnostic for Python; Git admission remains strict.
+    $script:state.pathRole = $Role
+    $script:state.pathOrdinal = 0
+    $script:state.leafClass = 'NOT_OBSERVED'
+    $script:state.reason = 'PATH_COMMAND'
     $app = Get-Command $Name -CommandType Application -ErrorAction Stop
     $path = $app.Source
-    Assert-LeanCondition ($path -is [string] -and [IO.Path]::IsPathFullyQualified($path) -and
-        $path.StartsWith('C:\', [StringComparison]::Ordinal) -and
-        (Test-LeanExact ([IO.Path]::GetFileName($path)) ($Name + '.exe')) -and
-        (Test-LeanExact ([IO.Path]::GetFullPath($path)) $path)) $script:state.reason
+    Assert-LeanCondition ($path -is [string]) 'PATH_SOURCE_TYPE'
+    $script:state.reason = 'PATH_QUALIFIED'
+    Assert-LeanCondition ([IO.Path]::IsPathFullyQualified($path)) 'PATH_QUALIFIED'
+    Assert-LeanCondition ($path.StartsWith('C:\', [StringComparison]::Ordinal)) 'PATH_ROOT'
+    $script:state.reason = 'PATH_LEAF'
+    $script:state.leafClass = Get-LeanLeafClass ([IO.Path]::GetFileName($path)) $Name
+    Assert-LeanCondition (Test-LeanExact $script:state.leafClass 'ORDINAL_EXACT') 'PATH_LEAF'
+    $script:state.reason = 'PATH_FULL'
+    Assert-LeanCondition (Test-LeanExact ([IO.Path]::GetFullPath($path)) $path) 'PATH_FULL'
     $cursor = $path
     while ($null -ne $cursor) {
+        Assert-LeanCondition ($script:state.pathOrdinal -lt 32) 'PATH_CHAIN_CAP'
+        $script:state.pathOrdinal++
+        $script:state.reason = 'PATH_CHAIN_ITEM'
         $item = Get-Item -LiteralPath $cursor -Force -ErrorAction Stop
-        Assert-LeanCondition ((Test-LeanExact $item.FullName $cursor) -and
-            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and
-            (((Test-LeanExact $cursor $path) -and $item -is [IO.FileInfo]) -or
-             (!(Test-LeanExact $cursor $path) -and $item -is [IO.DirectoryInfo]))) $script:state.reason
+        Assert-LeanCondition (Test-LeanExact $item.FullName $cursor) 'PATH_CHAIN_NAME'
+        Assert-LeanCondition (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) 'PATH_CHAIN_REPARSE'
+        Assert-LeanCondition (((Test-LeanExact $cursor $path) -and $item -is [IO.FileInfo]) -or
+            (!(Test-LeanExact $cursor $path) -and $item -is [IO.DirectoryInfo])) 'PATH_CHAIN_KIND'
+        $script:state.reason = 'PATH_CHAIN_PARENT'
         $cursor = [IO.Path]::GetDirectoryName($cursor)
     }
+    $script:state.reason = 'PATH_ADMITTED'
     return $path
+}
+
+function Write-LeanDefaultPythonObservation {
+    # Refusal here is the old policy's observation, never admission of this executable.
+    try {
+        $null = Get-LeanApplication 'python' 'DEFAULT_PYTHON'
+        $status = 'ADMITTED_NAME_ONLY'
+    } catch { $status = 'REFUSED' }
+    Write-Output (('ZIP_LEAN_DEFAULT_PYTHON_R1A status={0} reason={1} pathOrdinal={2} leaf={3} ' +
+            'execution=NO raw=NO') -f $status, $script:state.reason, $script:state.pathOrdinal, $script:state.leafClass)
+}
+
+function Get-LeanStockMark([string]$Path, [string]$Kind) {
+    $script:state.reason = 'STOCK_ITEM'
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    Assert-LeanCondition (Test-LeanExact $item.FullName $Path) 'STOCK_NAME'
+    Assert-LeanCondition (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) 'STOCK_REPARSE'
+    Assert-LeanCondition (((Test-LeanExact $Kind 'DIRECTORY') -and $item -is [IO.DirectoryInfo]) -or
+        (!(Test-LeanExact $Kind 'DIRECTORY') -and $item -is [IO.FileInfo])) 'STOCK_KIND'
+    $extent = -1L
+    if (!(Test-LeanExact $Kind 'DIRECTORY')) {
+        $link = $item.PSObject.Properties['LinkType']
+        Assert-LeanCondition ($null -ne $link -and [string]::IsNullOrEmpty([string]$link.Value)) 'STOCK_ALIAS'
+        $extent = [long]$item.Length
+        Assert-LeanCondition (((Test-LeanExact $Kind 'COMPLETE') -and $extent -eq 0L) -or
+            ((Test-LeanExact $Kind 'EXECUTABLE') -and $extent -gt 0L -and $extent -le 1048576L)) 'STOCK_EXTENT'
+    }
+    $script:state.reason = 'STOCK_ACL'
+    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    $sid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    $owner = Get-LeanStockOwner $sid
+    Assert-LeanCondition (!(Test-LeanExact $owner 'OTHER')) 'STOCK_OWNER'
+    $raw = $acl.GetSecurityDescriptorBinaryForm()
+    Assert-LeanCondition ($raw -is [byte[]] -and $raw.Length -ge 20 -and $raw.Length -le 65536) 'STOCK_ACL_SHAPE'
+    return [ordered]@{
+        created = [long]$item.CreationTimeUtc.Ticks; modified = [long]$item.LastWriteTimeUtc.Ticks
+        attributes = [int]$item.Attributes; bytes = $extent; owner = $owner
+        acl = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+    }
+}
+
+function Get-LeanPythonStock {
+    $script:state.pathRole = 'FIXED_PYTHON'
+    $script:state.pathOrdinal = 0
+    $script:state.leafClass = 'NOT_OBSERVED'
+    Assert-LeanCondition (Test-LeanCacheProfile $env:ImageOS $env:ImageVersion $env:RUNNER_TOOL_CACHE) 'STOCK_PROFILE'
+    # Exact published image cache; no setup action or download branch, and no ambient fallback.
+    $rows = @(
+        @('C:\', 'DIRECTORY'),
+        @('C:\hostedtoolcache', 'DIRECTORY'),
+        @('C:\hostedtoolcache\windows', 'DIRECTORY'),
+        @('C:\hostedtoolcache\windows\Python', 'DIRECTORY'),
+        @('C:\hostedtoolcache\windows\Python\3.13.17', 'DIRECTORY'),
+        @('C:\hostedtoolcache\windows\Python\3.13.17\x64', 'DIRECTORY'),
+        @('C:\hostedtoolcache\windows\Python\3.13.17\x64.complete', 'COMPLETE'),
+        @('C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe', 'EXECUTABLE')
+    )
+    $marks = [Collections.Generic.List[object]]::new(8)
+    foreach ($row in $rows) {
+        $script:state.pathOrdinal++
+        $marks.Add((Get-LeanStockMark $row[0] $row[1]))
+    }
+    return ,$marks.ToArray()
+}
+
+function Test-LeanStockRepeat($Before, $After) {
+    if ($Before.Count -ne 8 -or $After.Count -ne 8) { return $false }
+    for ($i = 0; $i -lt 8; $i++) {
+        foreach ($key in @('created', 'modified', 'attributes', 'bytes')) {
+            if ($Before[$i][$key] -ne $After[$i][$key]) { return $false }
+        }
+        foreach ($key in @('owner', 'acl')) {
+            if (!(Test-LeanExact $Before[$i][$key] $After[$i][$key])) { return $false }
+        }
+    }
+    return $true
+}
+
+function Test-LeanAuthorityControl {
+    $script:state.reason = 'PROFILE_CONTROL'
+    $good = @('win25-vs2026', '20261213.340.1', 'C:\hostedtoolcache\windows')
+    Assert-LeanCondition (Test-LeanCacheProfile @good) 'PROFILE_CONTROL'
+    foreach ($changed in @(
+        @(0, 'win25'), @(0, 'WIN25-VS2026'), @(1, '20261213.340.2'), @(1, 20261213),
+        @(2, 'D:\hostedtoolcache\windows'), @(2, 'C:\hostedtoolcache\Windows'), @(2, $null)
+    )) {
+        $v = @($good[0], $good[1], $good[2]); $v[$changed[0]] = $changed[1]
+        Assert-LeanCondition (!(Test-LeanCacheProfile @v)) 'PROFILE_CONTROL'
+    }
+    foreach ($row in @(
+        @('python.exe', 'python', 'ORDINAL_EXACT'), @('python.EXE', 'python', 'EXTENSION_UPPERCASE_EXACT'),
+        @('PYTHON.EXE', 'python', 'OTHER'), @('python.Exe', 'python', 'OTHER'),
+        @('python', 'python', 'OTHER'), @($null, 'python', 'OTHER'),
+        @('git.exe', 'git', 'ORDINAL_EXACT'), @('git.EXE', 'git', 'EXTENSION_UPPERCASE_EXACT'),
+        @('Git.exe', 'git', 'OTHER'), @('git.exe', 'python', 'OTHER')
+    )) {
+        Assert-LeanCondition (Test-LeanExact (Get-LeanLeafClass $row[0] $row[1]) $row[2]) 'LEAF_CONTROL'
+    }
+    foreach ($row in @(
+        @('S-1-5-18', 'SYSTEM'), @('S-1-5-32-544', 'ADMIN'),
+        @('S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464', 'INSTALLER'),
+        @('s-1-5-18', 'OTHER'), @('S-1-5-32-545', 'OTHER'), @('S-1-5-18 ', 'OTHER'), @($null, 'OTHER')
+    )) {
+        Assert-LeanCondition (Test-LeanExact (Get-LeanStockOwner $row[0]) $row[1]) 'OWNER_CONTROL'
+    }
+    $before = @(); $after = @()
+    for ($i = 0; $i -lt 8; $i++) {
+        $before += [ordered]@{created = 1L; modified = 2L; attributes = 0; bytes = -1L; owner = 'SYSTEM'; acl = 'x'}
+        $after += [ordered]@{created = 1L; modified = 2L; attributes = 0; bytes = -1L; owner = 'SYSTEM'; acl = 'x'}
+    }
+    Assert-LeanCondition (Test-LeanStockRepeat $before $after) 'REPEAT_CONTROL'
+    foreach ($key in @('created', 'modified', 'attributes', 'bytes', 'owner', 'acl')) {
+        $old = $after[7][$key]
+        $after[7][$key] = if ($old -is [string]) { 'changed' } else { $old + 1 }
+        Assert-LeanCondition (!(Test-LeanStockRepeat $before $after)) 'REPEAT_CONTROL'
+        $after[7][$key] = $old
+    }
+    Assert-LeanCondition (!(Test-LeanStockRepeat $before $after[0..6])) 'REPEAT_CONTROL'
+    Write-Output 'ZIP_LEAN_AUTHORITY_PURE_R1A PASS profile=8 leaf=10 owner=7 repeat=8 stock=NO native=NO raw=NO'
 }
 
 function Invoke-LeanChild([string]$Program, [string[]]$Argument, [int]$OutputCap) {
@@ -226,6 +380,21 @@ function Invoke-LeanReceipt([string[]]$Argument, [int]$OutputCap = 131072) {
     return $value
 }
 
+function Invoke-LeanVersionCheck {
+    $versionProgram = 'import sys,struct; ' +
+        'ok=(sys.implementation.name=="cpython" and tuple(sys.version_info[:3])==(3,13,17) ' +
+        'and sys.version_info.releaselevel=="final" and sys.version_info.serial==0 and struct.calcsize("P")==8 ' +
+        'and sys.flags.isolated==1 and sys.dont_write_bytecode ' +
+        'and sys.executable==r"C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe"); ' +
+        'sys.exit(78) if not ok else sys.stdout.buffer.write(b"ZIP_LEAN_FIXED_PYTHON_R1A PASS\n")'
+    $slot = Invoke-LeanChild -Program $script:python -Argument @('-I', '-B', '-c', $versionProgram) -OutputCap 131072
+    $script:state.reason = 'STOCK_VERSION_RECEIPT'
+    $value = [Text.UTF8Encoding]::new($false, $true).GetString($slot.capture[0].buffer, 0, $slot.capture[0].used)
+    Assert-LeanCondition ($slot.capture[1].used -eq 0 -and
+        (Test-LeanExact $value ('ZIP_LEAN_FIXED_PYTHON_R1A PASS' + [char]10))) 'STOCK_VERSION_RECEIPT'
+    Complete-LeanChild $slot
+}
+
 function Get-LeanBuildReceipt {
     $value = Invoke-LeanReceipt -OutputCap 6291456 -Argument @(
         '-E', '-s', '-B', '-m', 'tools.native_build_receipt', 'validate-execution',
@@ -267,6 +436,7 @@ function Invoke-LeanProduct([string[]]$Argument) {
 }
 
 try {
+    if (Test-LeanExact $Mode 'ProfileTest') { Test-LeanAuthorityControl; exit 0 }
     Assert-LeanCondition ((Test-LeanExact $env:GITHUB_ACTIONS 'true') -and
         (Test-LeanExact $env:GITHUB_REPOSITORY 'strmt7/FlitzZip') -and
         (Test-LeanExact $env:GITHUB_REPOSITORY_OWNER 'strmt7') -and (Test-LeanExact $env:GITHUB_ACTOR 'strmt7') -and
@@ -285,8 +455,29 @@ try {
     Assert-LeanCondition ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
         (Test-LeanExact $drive.DriveFormat 'NTFS') -and $drive.AvailableFreeSpace -ge 3221225472L) 'CAPACITY'
     $script:arena = $env:RUNNER_TEMP + '\flitzzip-lean-' + $env:GITHUB_RUN_ID + '-1'
-    $script:python = Get-LeanApplication 'python'
-    $git = Get-LeanApplication 'git'
+    if (Test-LeanExact $Mode 'PreBuild') { Write-LeanDefaultPythonObservation }
+    else { Assert-LeanCondition (Test-LeanExact $env:FLITZZIP_LEAN_AUTHORITY 'success') 'AUTHORITY_RECEIPT' }
+    $script:python = 'C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe'
+    $stockBefore = Get-LeanPythonStock
+    $git = Get-LeanApplication 'git' 'GIT'
+    if (Test-LeanExact $Mode 'PreBuild') {
+        $script:state.pathRole = 'FIXED_PYTHON'
+        $script:state.pathOrdinal = 8
+        $script:state.leafClass = 'ORDINAL_EXACT'
+        $script:state.childLimit = 30000L
+        $script:childEnvironment = [ordered]@{
+            SystemRoot = 'C:\Windows'; WINDIR = 'C:\Windows'; SystemDrive = 'C:'
+            PATH = ([IO.Path]::GetDirectoryName($script:python) + ';C:\Windows\System32;C:\Windows')
+        }
+        Invoke-LeanVersionCheck
+        $stockAfter = Get-LeanPythonStock
+        Assert-LeanCondition ((Test-LeanStockRepeat $stockBefore $stockAfter) -and $script:state.attempts -eq 1 -and
+            $script:state.knownClose -eq 1 -and !$script:state.unknown) 'STOCK_REPEAT'
+        Write-Output ('ZIP_LEAN_AUTHORITY_R1A PASS stockRoles=8 python=3.13.17 arch=X64 children=1 knownClose=1 ' +
+            'defaultExecution=NO networkSetup=NO physicalIdentity=UNASSESSED effectiveACL=UNASSESSED raw=NO')
+        exit 0
+    }
+    $script:state.pathRole = 'NONE'
     $script:childEnvironment = [ordered]@{
         SystemRoot = 'C:\Windows'; WINDIR = 'C:\Windows'; SystemDrive = 'C:'
         PATH = ([IO.Path]::GetDirectoryName($script:python) + ';' + [IO.Path]::GetDirectoryName($git) +
@@ -379,6 +570,9 @@ try {
     }
     $script:state.phase = 'BUILD_RECEIPT_POST'
     $finalBuild = Get-LeanBuildReceipt
+    $stockAfter = Get-LeanPythonStock
+    Assert-LeanCondition (Test-LeanStockRepeat $stockBefore $stockAfter) 'STOCK_REPEAT'
+    $script:state.pathRole = 'NONE'
     Assert-LeanCondition ((Test-LeanExact $finalBuild.receipt $build.receipt) -and
         (Test-LeanExact $finalBuild.inputs $build.inputs) -and
         (Test-LeanExact $finalBuild.executable $build.executable) -and
@@ -391,6 +585,11 @@ try {
     exit 0
 } catch {
     $status = if ($script:state.unknown) { 'UNKNOWN' } else { 'HOLD' }
+    if (Test-LeanExact $script:state.phase 'AUTHORITY') {
+        Write-Output (('ZIP_LEAN_AUTHORITY_R1A status={0} mode={1} reason={2} pathRole={3} pathOrdinal={4} ' +
+                'leaf={5} raw=NO') -f $status, $Mode, $script:state.reason, $script:state.pathRole,
+            $script:state.pathOrdinal, $script:state.leafClass)
+    }
     $code = if ($script:state.unknown) { 79 } else { 78 }
     Write-Output (("{0} phase={1} reason={2} ordinal={3} attempts={4} knownClose={5} completed={6} " +
         'lastKnownExit={7} lastOutBytes={8} lastErrBytes={9} retain=YES gpu=NO package=NO raw=NO') -f

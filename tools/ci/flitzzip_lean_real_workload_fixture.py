@@ -77,7 +77,7 @@ def sha(body):
 
 def fourpins(body):
     header = f"blob {len(body)}\0".encode("ascii")
-    return [len(body), sha(body), hashlib.sha1(header + body).hexdigest(), sha(header + body)]
+    return [len(body), sha(body), hashlib.sha1(header + body, usedforsecurity=False).hexdigest(), sha(header + body)]
 
 
 def fields(info):
@@ -142,7 +142,7 @@ def read_pin(path, cap, retain=False):
     certain(plain(first, False) and cross_mark(named, held) and fields(path.lstat()) == named, "FILE_MARK")
     n = initial.st_size
     digest = hashlib.sha256()
-    g1 = hashlib.sha1(f"blob {n}\0".encode("ascii"))
+    g1 = hashlib.sha1(f"blob {n}\0".encode("ascii"), usedforsecurity=False)
     g2 = hashlib.sha256(f"blob {n}\0".encode("ascii"))
     remaining = n
     while remaining:
