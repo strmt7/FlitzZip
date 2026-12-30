@@ -111,19 +111,25 @@ on:
         description: Run only installer transactions on a disposable Windows VM
         type: boolean
         default: false
+      installer_authoring_only:
+        description: Review only legacy MSI authoring on a disposable Windows VM
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
   # Keep development checks running during installer-only replays.
-  group: component-contracts${{ inputs.installer_lifecycle_only && '-installer' || '' }}-${{ github.ref }}
+  group: component-contracts${{ (inputs.installer_lifecycle_only || inputs.installer_authoring_only) && '-installer' || '' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   tool-contracts:
     name: Test changed development mechanisms
-    if: github.event_name != 'workflow_dispatch' || !inputs.installer_lifecycle_only
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      (!inputs.installer_lifecycle_only && !inputs.installer_authoring_only)
     runs-on: windows-2022
     outputs:
       installer_lifecycle: ${{ steps.contracts.outputs.installer_lifecycle }}
@@ -361,10 +367,40 @@ jobs:
           python -B tools/crawl4ai_tool.py check-lock
           if ($LASTEXITCODE -ne 0) { throw 'The research dependency lock cannot be resolved.' }
 
+  legacy-msi-disposition:
+    name: Report excluded legacy MSI profile (no validation)
+    needs: tool-contracts
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name != 'workflow_dispatch' || (!inputs.installer_lifecycle_only && !inputs.installer_authoring_only)) &&
+      (needs.tool-contracts.outputs.installer_lifecycle == 'true' || needs.tool-contracts.outputs.installer_authoring == 'true')
+    runs-on: windows-2022
+    timeout-minutes: 2
+    steps:
+      - name: Record ineligible legacy MSI scope without running it
+        shell: pwsh
+        run: |
+          Write-Output 'MSI_PROFILE_INELIGIBLE status=HOLD scope=NOT_REQUIRED_FOR_STORE execution=NO'
+          Write-Output 'MSI authoring=UNASSESSED transactions=UNASSESSED package=NO release=NO'
+
+  legacy-msi-intent-conflict:
+    name: Refuse ambiguous explicit legacy MSI intent
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.installer_lifecycle_only && inputs.installer_authoring_only
+    runs-on: windows-2022
+    timeout-minutes: 2
+    steps:
+      - name: Refuse overlapping exclusive requests
+        shell: pwsh
+        run: throw 'Select exactly one explicit legacy MSI review.'
+
   installer-authoring:
     name: Verify Windows Installer authored database contracts
     needs: tool-contracts
-    if: always() && !cancelled() && needs.tool-contracts.outputs.installer_authoring == 'true'
+    if: >-
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      inputs.installer_authoring_only && !inputs.installer_lifecycle_only
     runs-on: windows-2022
     timeout-minutes: 15
     steps:
@@ -395,8 +431,8 @@ jobs:
     name: Exercise Windows Installer transactions
     needs: tool-contracts
     if: >-
-      always() && !cancelled() && (inputs.installer_lifecycle_only ||
-      needs.tool-contracts.outputs.installer_lifecycle == 'true')
+      always() && !cancelled() && github.event_name == 'workflow_dispatch' &&
+      inputs.installer_lifecycle_only && !inputs.installer_authoring_only
     runs-on: windows-2022
     timeout-minutes: 30
     steps:
