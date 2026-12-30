@@ -552,3 +552,223 @@ jobs:
               if($unretired){exit 79}
               exit 78
           }
+
+  runtime_predicate_diagnostic:
+    name: Observe fixed StageA managed runtime path predicate only
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.run_attempt == '1' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '3717213cfdfe0d92aaaa40e2423ed408c979f601' &&
+      github.event.after == github.sha &&
+      github.event.before != github.event.after &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref ==
+        'strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe two fixed managed scalar relations without stock access
+        id: runtime_predicate
+        if: >-
+          success() &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '3717213cfdfe0d92aaaa40e2423ed408c979f601' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_ABI_HOST_PUBLIC: >-
+            ${{ toJSON(github.event.repository.private == false && github.event.repository.visibility == 'public') }}
+          FLITZ_ABI_HOST_CREATED: ${{ toJSON(github.event.created) }}
+          FLITZ_ABI_HOST_DELETED: ${{ toJSON(github.event.deleted) }}
+          FLITZ_ABI_HOST_FORCED: ${{ toJSON(github.event.forced) }}
+          FLITZ_ABI_HOST_AFTER: ${{ github.event.after }}
+          FLITZ_ABI_HOST_BEFORE: ${{ github.event.before }}
+          FLITZ_ABI_HOST_REQUIRED_PARENT: '3717213cfdfe0d92aaaa40e2423ed408c979f601'
+        run: |
+          # Fixed managed scalar observation only. The original StageA job remains dormant.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          function Test-RuntimeExact([string]$a,[string]$b){
+              return [string]::Equals($a,$b,[StringComparison]::Ordinal)
+          }
+          function Get-RuntimeShape([object]$value,[string]$expected,[string]$alternate){
+              if($null-eq$value){return 'NULL'}
+              if($value-isnot[string]){return 'TYPE_UNKNOWN'}
+              if($value.Length-eq0){return 'EMPTY'}
+              if($value.Length-gt240){return 'OVER_CAP'}
+              if(Test-RuntimeExact $value $expected){return 'ORDINAL_EXACT'}
+              if(Test-RuntimeExact $value $alternate){return 'EXTENSION_UPPERCASE_EXACT'}
+              if($value-cnotmatch'\A[\x20-\x7e]+\z'){return 'OTHER_NONASCII_OR_CONTROL'}
+              if($value.Length-eq$expected.Length -and
+                  [string]::Equals($value,$expected,[StringComparison]::OrdinalIgnoreCase)){
+                  return 'ASCII_CASE_ONLY_OTHER'
+              }
+              return 'OTHER_ASCII'
+          }
+          function Assert-RuntimeDiagnostic([bool]$condition){if(!$condition){throw 'REFUSED'}}
+          function Assert-RuntimeDiagnosticTime($watch){Assert-RuntimeDiagnostic ($watch.ElapsedMilliseconds-lt15000L)}
+          $watch=[Diagnostics.Stopwatch]::StartNew()
+          $stage='AUTHORITY';$smaShape='NOT_QUERIED';$processShape='NOT_QUERIED';$queries=0
+          try{
+              $required=[ordered]@{
+                  GITHUB_ACTIONS='true';GITHUB_REPOSITORY='strmt7/FlitzZip';GITHUB_REPOSITORY_OWNER='strmt7'
+                  GITHUB_ACTOR='strmt7';GITHUB_TRIGGERING_ACTOR='strmt7';GITHUB_EVENT_NAME='push'
+                  GITHUB_REF='refs/heads/main';GITHUB_REF_TYPE='branch';GITHUB_RUN_ATTEMPT='1'
+                  GITHUB_SERVER_URL='https://github.com';GITHUB_API_URL='https://api.github.com'
+                  GITHUB_WORKFLOW_REF='strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+                  GITHUB_WORKSPACE='D:\a\FlitzZip\FlitzZip'
+                  RUNNER_ENVIRONMENT='github-hosted';RUNNER_OS='Windows';RUNNER_ARCH='X64'
+                  ImageOS='win25-vs2026';ImageVersion='20261213.340.1'
+                  FLITZ_ABI_HOST_PUBLIC='true';FLITZ_ABI_HOST_CREATED='false'
+                  FLITZ_ABI_HOST_DELETED='false';FLITZ_ABI_HOST_FORCED='false'
+              }
+              foreach($key in $required.Keys){
+                  Assert-RuntimeDiagnostic (Test-RuntimeExact ([Environment]::GetEnvironmentVariable($key)) $required[$key])
+              }
+              $ids=[ordered]@{}
+              foreach($key in @('GITHUB_SHA','GITHUB_WORKFLOW_SHA','FLITZ_ABI_HOST_AFTER',
+                  'FLITZ_ABI_HOST_BEFORE','FLITZ_ABI_HOST_REQUIRED_PARENT')){
+                  $value=[Environment]::GetEnvironmentVariable($key)
+                  Assert-RuntimeDiagnostic ($value-cmatch'\A[0-9a-f]{40}\z' -and $value-cne('0'*40))
+                  $ids.Add($key,$value)
+              }
+              Assert-RuntimeDiagnostic ((Test-RuntimeExact $ids.GITHUB_SHA $ids.GITHUB_WORKFLOW_SHA)-and
+                  (Test-RuntimeExact $ids.GITHUB_SHA $ids.FLITZ_ABI_HOST_AFTER)-and
+                  (Test-RuntimeExact $ids.FLITZ_ABI_HOST_BEFORE $ids.FLITZ_ABI_HOST_REQUIRED_PARENT)-and
+                  !(Test-RuntimeExact $ids.GITHUB_SHA $ids.FLITZ_ABI_HOST_BEFORE) -and
+                  [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('GH_TOKEN')) -and
+                  [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('GITHUB_TOKEN')))
+              Assert-RuntimeDiagnosticTime $watch
+              $stage='HOST'
+              Assert-RuntimeDiagnostic ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
+                  [Runtime.InteropServices.OSPlatform]::Windows) -and
+                  [Runtime.InteropServices.RuntimeInformation]::OSArchitecture-eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture-eq
+                      [Runtime.InteropServices.Architecture]::X64 -and
+                  [Environment]::OSVersion.Version.Build-eq26100 -and
+                  (Test-RuntimeExact $PSVersionTable.PSEdition 'Core')-and
+                  (Test-RuntimeExact ($PSVersionTable.PSVersion.ToString()) '7.6.11')-and
+                  $ExecutionContext.SessionState.LanguageMode-eq'FullLanguage' -and
+                  (Test-RuntimeExact $PSHOME 'C:\Program Files\PowerShell\7'))
+              Assert-RuntimeDiagnosticTime $watch
+              $stage='KAT'
+              $expectedProcess='C:\Program Files\PowerShell\7\pwsh.exe'
+              $alternateProcess='C:\Program Files\PowerShell\7\pwsh.EXE'
+              $expectedSma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'
+              $alternateSma='C:\Program Files\PowerShell\7\System.Management.Automation.DLL'
+              $fixture=@(
+                  [ordered]@{role='process';value='C:\Program Files\PowerShell\7\pwsh.exe';shape='ORDINAL_EXACT';exact=$true},
+                  [ordered]@{role='process';value='C:\Program Files\PowerShell\7\pwsh.EXE';shape='EXTENSION_UPPERCASE_EXACT';exact=$false},
+                  [ordered]@{role='process';value='C:\PROGRAM FILES\POWERSHELL\7\PWSH.EXE';shape='ASCII_CASE_ONLY_OTHER';exact=$false},
+                  [ordered]@{role='process';value='C:/Program Files/PowerShell/7/pwsh.exe';shape='OTHER_ASCII';exact=$false},
+                  [ordered]@{role='process';value='\\?\C:\Program Files\PowerShell\7\pwsh.exe';shape='OTHER_ASCII';exact=$false},
+                  [ordered]@{role='process';value='C:\Program Files\PowerShell\7\pwsh.exe ';shape='OTHER_ASCII';exact=$false},
+                  [ordered]@{role='process';value=('C:\Program Files\PowerShell\7\pwsh.exe'+[char]0);
+                      shape='OTHER_NONASCII_OR_CONTROL';exact=$false},
+                  [ordered]@{role='process';value=('C:\Pr'+[char]0x00f8+'gram Files\PowerShell\7\pwsh.exe');
+                      shape='OTHER_NONASCII_OR_CONTROL';exact=$false},
+                  [ordered]@{role='process';value='';shape='EMPTY';exact=$false},
+                  [ordered]@{role='process';value=$null;shape='NULL';exact=$false},
+                  [ordered]@{role='process';value=123;shape='TYPE_UNKNOWN';exact=$false},
+                  [ordered]@{role='process';value=('A'*241);shape='OVER_CAP';exact=$false},
+                  [ordered]@{role='sma';value='C:\Program Files\PowerShell\7\System.Management.Automation.dll';
+                      shape='ORDINAL_EXACT';exact=$true},
+                  [ordered]@{role='sma';value='C:\Program Files\PowerShell\7\System.Management.Automation.DLL';
+                      shape='EXTENSION_UPPERCASE_EXACT';exact=$false},
+                  [ordered]@{role='sma';value='C:\PROGRAM FILES\POWERSHELL\7\SYSTEM.MANAGEMENT.AUTOMATION.DLL';
+                      shape='ASCII_CASE_ONLY_OTHER';exact=$false},
+                  [ordered]@{role='sma';value='C:/Program Files/PowerShell/7/System.Management.Automation.dll';
+                      shape='OTHER_ASCII';exact=$false},
+                  [ordered]@{role='sma';value='\\?\C:\Program Files\PowerShell\7\System.Management.Automation.dll';
+                      shape='OTHER_ASCII';exact=$false},
+                  [ordered]@{role='sma';value='C:\Program Files\PowerShell\7\System.Management.Automation.dll ';
+                      shape='OTHER_ASCII';exact=$false},
+                  [ordered]@{role='sma';value=('C:\Program Files\PowerShell\7\System.Management.Automation.dll'+[char]0);
+                      shape='OTHER_NONASCII_OR_CONTROL';exact=$false},
+                  [ordered]@{role='sma';value=('C:\Pr'+[char]0x00f8+'gram Files\PowerShell\7\System.Management.Automation.dll');
+                      shape='OTHER_NONASCII_OR_CONTROL';exact=$false},
+                  [ordered]@{role='sma';value='';shape='EMPTY';exact=$false},
+                  [ordered]@{role='sma';value=$null;shape='NULL';exact=$false},
+                  [ordered]@{role='sma';value=123;shape='TYPE_UNKNOWN';exact=$false},
+                  [ordered]@{role='sma';value=('A'*241);shape='OVER_CAP';exact=$false}
+              )
+              Assert-RuntimeDiagnostic ($fixture.Count-eq24)
+              $checks=0
+              foreach($row in $fixture){
+                  Assert-RuntimeDiagnosticTime $watch
+                  $expected=$expectedSma;$alternate=$alternateSma
+                  if(Test-RuntimeExact $row.role 'process'){
+                      $expected=$expectedProcess;$alternate=$alternateProcess
+                  }else{
+                      Assert-RuntimeDiagnostic (Test-RuntimeExact $row.role 'sma')
+                  }
+                  $shape=Get-RuntimeShape $row.value $expected $alternate
+                  Assert-RuntimeDiagnostic ((Test-RuntimeExact $shape $row.shape)-and
+                      ((Test-RuntimeExact $shape 'ORDINAL_EXACT')-eq$row.exact))
+                  # Independently reproduce old exact typed comparison for every invented string.
+                  if($null-ne$row.value -and $row.value-is[string]){
+                      Assert-RuntimeDiagnostic ((Test-RuntimeExact $row.value $expected)-eq$row.exact)
+                  }
+                  $checks++
+              }
+              Assert-RuntimeDiagnostic ($checks-eq24)
+              $stage='QUERY'
+              # Preserve the old getter order. Count attempted calls, even if a getter throws.
+              Assert-RuntimeDiagnosticTime $watch
+              $smaShape='QUERY_UNKNOWN'
+              $queries++
+              $observed=[System.Management.Automation.PSObject].Assembly.Location
+              Assert-RuntimeDiagnosticTime $watch
+              $smaShape=Get-RuntimeShape $observed $expectedSma $alternateSma
+              $observed=$null
+              Assert-RuntimeDiagnosticTime $watch
+              $processShape='QUERY_UNKNOWN'
+              $queries++
+              $observed=[Environment]::ProcessPath
+              Assert-RuntimeDiagnosticTime $watch
+              $processShape=Get-RuntimeShape $observed $expectedProcess $alternateProcess
+              $observed=$null
+              Assert-RuntimeDiagnosticTime $watch
+              $smaExact=Test-RuntimeExact $smaShape 'ORDINAL_EXACT'
+              $processExact=Test-RuntimeExact $processShape 'ORDINAL_EXACT'
+              $admission=$smaExact -and $processExact
+              Assert-RuntimeDiagnostic ($queries-eq2)
+              Write-Output ('ZIP_NATIVE_ABI_HOST_RUNTIME OBSERVED_ONLY sma='+$smaShape+' process='+$processShape+
+                  ' smaExact='+[int]$smaExact+' processExact='+[int]$processExact+
+                  ' originalAdmission='+[int]$admission+' queries=2 stock=NO compile=0 loader=NO raw=NO')
+              exit 0
+          }catch{
+              Write-Output ('ZIP_NATIVE_ABI_HOST_RUNTIME HOLD stage='+$stage+' sma='+$smaShape+' process='+$processShape+
+                  ' queries='+$queries+' stock=NO compile=0 loader=NO raw=NO')
+              exit 78
+          }
