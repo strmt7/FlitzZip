@@ -2814,3 +2814,67 @@ concern only this source admission and compatible stored-payload behavior.
 They do not establish native Windows or Store qualification, broad security
 coverage, exclusive legal title, separate proprietary shipping entitlement,
 third-party commercial redistribution rights or fee-free deployment.
+
+### Original clean Win32 read-only direct compile carrier
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in these separately introduced first-party source roles is designated
+under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights:
+
+- `tools/ci/flitz_clean_win32_compile8_live_r0.ps1`
+- `tools/ci/flitz_clean_win32_compile8_live_manifest_r0.json`
+- `tools/ci/flitz_clean_win32_compile8_live_source_gate_r0.ps1`
+- `.github/workflows/clean-readonly-win32-compile8-actual.yml`
+
+This designation concerns the original bounded direct compiler-only source
+carrier, typed dependency and COFF receipt admission, private owner lifecycle,
+fixed manifest and exact same-event source-inspection guards. Earlier Flitz
+source-owner and stock-observation expressions, attribution, independently
+applicable grants, historic licences and third-party notices and terms remain
+unchanged. It does not designate factual compiler, SDK, ABI or format
+information, Microsoft Windows APIs/SDK/MSVC, PowerShell/.NET, Git, GitHub
+Actions, runner or checkout implementation, supplier software or associated
+terms. Where AGPL applies to a covered modified or combined work, that work as
+a whole, including these changes, remains governed by applicable AGPL terms
+without a fee, separate agreement or restriction on exercise of those rights.
+
+The retained earlier R0a design deliberately lacked seven qualified stock role
+observations. The current dormant carrier binds pinned source, synthetic
+controls and the genuine prior named stock metadata26 receipt. Its live
+compile-only route requires separately reviewed current one-event authority,
+same-event neutral/source success and fresh exact host, product source and
+named stock qualification. The named receipt does not establish physical
+FileID, effective ACL, actual-open identity, loaded dependency/loader or
+commercial title. No compile, link, native runtime, user file, output archive,
+driver, signing, packaging, Store submission or retail release is authorized
+by this dormant source. This designation and development evidence do not establish
+exclusive legal title, separate proprietary shipping entitlement, third-party
+commercial redistribution rights or fee-free deployment.
+
+### Original narrow StageA managed runtime predicate diagnostic and controls
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the separate closed managed runtime predicate diagnostic and the
+measured exact-spelling profile control additions in
+`.github/workflows/clean-create-win32-native-abi-stagea.yml`,
+`tools/ci/flitz_clean_win32_native_abi_stagea_common_r0.ps1`,
+`tools/ci/flitz_clean_win32_native_abi_stagea_live_r0.ps1`,
+`tools/ci/flitz_clean_win32_native_abi_stagea_neutral_r0.ps1` and
+`tools/ci/flitz_clean_win32_native_abi_stagea_source_gate_r0.ps1` is designated
+under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights. Earlier first-party source, attribution, independently
+applicable grants, historic licences and third-party terms remain unchanged.
+Where AGPL applies to a covered modified or combined work, that work as a
+whole, including these changes, remains governed by applicable AGPL terms
+without a fee, separate agreement or restriction on exercise of those rights.
+This scope does not designate factual Windows or runtime behavior, supplier
+implementation, SDK, compiler or tool binaries or associated terms.
+
+These controls concern only the exact managed string profile, not physical
+loaded-file identity or interchangeable file objects. The diagnostic remains
+dormant; it does not authorize stock observation, a loader, compiler, link,
+user file, output, signing, packaging, Store submission, release or retail
+entitlement. Later actual stock observation requires distinct reviewed current
+authority. No commercial title, supplier redistribution rights or fee-free
+deployment follows from this designation.

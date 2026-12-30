@@ -1,0 +1,1374 @@
+{
+  "commands": [
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-01.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-01.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-01.json",
+      "directSystemUnion": [
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "functional",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\functional",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "new",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\new",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "stdexcept",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\stdexcept",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "utility",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\utility",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        }
+      ],
+      "objectLeaf": "zip-clean-01.obj",
+      "ordinal": 1,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp"
+      ],
+      "role": "clean_product/flzip_raw_multi.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.cpp"
+    },
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-02.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-02.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-02.json",
+      "directSystemUnion": [
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "atomic",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\atomic",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "initializer_list",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\initializer_list",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        }
+      ],
+      "objectLeaf": "zip-clean-02.obj",
+      "ordinal": 2,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp",
+        "clean_product_user_root/flzip_user_root_snapshot.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.hpp"
+      ],
+      "role": "clean_product_user_root/flzip_user_root_snapshot.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.cpp"
+    },
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-03.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-03.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_win32_records.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-03.json",
+      "directSystemUnion": [
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "atomic",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\atomic",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "limits",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\limits",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        }
+      ],
+      "objectLeaf": "zip-clean-03.obj",
+      "ordinal": 3,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp",
+        "clean_product_user_root/flzip_user_root_snapshot.hpp",
+        "clean_product_user_root/flzip_user_root_win32_records.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_win32_records.hpp"
+      ],
+      "role": "clean_product_user_root/flzip_user_root_win32_records.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_win32_records.cpp"
+    },
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-04.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-04.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_records.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-04.json",
+      "directSystemUnion": [
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "atomic",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\atomic",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "bit",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\bit",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "limits",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\limits",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        }
+      ],
+      "objectLeaf": "zip-clean-04.obj",
+      "ordinal": 4,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp",
+        "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        "clean_product_user_root/flzip_user_root_snapshot.hpp",
+        "clean_product_user_root/flzip_user_root_win32_records.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_records.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_win32_records.hpp"
+      ],
+      "role": "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_records.cpp"
+    },
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-05.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-05.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_clean_cli.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-05.json",
+      "directSystemUnion": [
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "atomic",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\atomic",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "limits",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\limits",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "new",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\new",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "stdexcept",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\stdexcept",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        }
+      ],
+      "objectLeaf": "zip-clean-05.obj",
+      "ordinal": 5,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp",
+        "clean_product_user_root/flzip_clean_cli.hpp",
+        "clean_product_user_root/flzip_user_root_snapshot.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_clean_cli.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.hpp"
+      ],
+      "role": "clean_product_user_root/flzip_clean_cli.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_clean_cli.cpp"
+    },
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-06.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-06.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_archive_reader.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-06.json",
+      "directSystemUnion": [
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "atomic",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\atomic",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "limits",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\limits",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "utility",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\utility",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        }
+      ],
+      "objectLeaf": "zip-clean-06.obj",
+      "ordinal": 6,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp",
+        "clean_product_user_root/flzip_clean_cli.hpp",
+        "clean_product_user_root/flzip_user_root_archive_reader.hpp",
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        "clean_product_user_root/flzip_user_root_snapshot.hpp",
+        "clean_product_user_root/flzip_user_root_win32_records.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_clean_cli.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_archive_reader.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_backend.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_records.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_win32_records.hpp"
+      ],
+      "role": "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_archive_reader.cpp"
+    },
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-07.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-07.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32\\flzip_user_root_win32_archive_calls.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-07.json",
+      "directSystemUnion": [
+        {
+          "include": "Windows.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\Windows.h",
+          "rootOrdinal": 3
+        },
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "atomic",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\atomic",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstring",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstring",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "fileapi.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\fileapi.h",
+          "rootOrdinal": 3
+        },
+        {
+          "include": "handleapi.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\handleapi.h",
+          "rootOrdinal": 3
+        },
+        {
+          "include": "limits",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\limits",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "new",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\new",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "ntstatus.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared\\ntstatus.h",
+          "rootOrdinal": 2
+        },
+        {
+          "include": "processthreadsapi.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\processthreadsapi.h",
+          "rootOrdinal": 3
+        },
+        {
+          "include": "sdkddkver.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared\\sdkddkver.h",
+          "rootOrdinal": 2
+        },
+        {
+          "include": "securitybaseapi.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\securitybaseapi.h",
+          "rootOrdinal": 3
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "type_traits",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\type_traits",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "winternl.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\winternl.h",
+          "rootOrdinal": 3
+        }
+      ],
+      "objectLeaf": "zip-clean-07.obj",
+      "ordinal": 7,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp",
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        "clean_product_user_root/flzip_user_root_snapshot.hpp",
+        "clean_product_user_root/flzip_user_root_win32_records.hpp",
+        "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_backend.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_records.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_win32_records.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32\\flzip_user_root_win32_archive_calls.hpp"
+      ],
+      "role": "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32\\flzip_user_root_win32_archive_calls.cpp"
+    },
+    {
+      "argvTemplate": [
+        "/nologo",
+        "/c",
+        "/TP",
+        "/std:c++20",
+        "/EHsc",
+        "/permissive-",
+        "/W4",
+        "/WX",
+        "/utf-8",
+        "/MD",
+        "/X",
+        "/DUNICODE",
+        "/D_UNICODE",
+        "/D_WIN32_WINNT=0x0A00",
+        "/DWINVER=0x0A00",
+        "/DNTDDI_VERSION=NTDDI_WIN11_GE",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+        "/ID:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32",
+        "/IC:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+        "/IC:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um",
+        "/Fo{ownedOut}\\zip-clean-08.obj",
+        "/sourceDependencies",
+        "{ownedOut}\\zip-clean-08.json",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32\\flzip_clean_windows_readonly_main.cpp"
+      ],
+      "dependencyLeaf": "zip-clean-08.json",
+      "directSystemUnion": [
+        {
+          "include": "algorithm",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\algorithm",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "array",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\array",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "atomic",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\atomic",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstddef",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdint",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "cstdio",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdio",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "fcntl.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt\\fcntl.h",
+          "rootOrdinal": 1
+        },
+        {
+          "include": "io.h",
+          "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt\\io.h",
+          "rootOrdinal": 1
+        },
+        {
+          "include": "new",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\new",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "span",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\span",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "string_view",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\string_view",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "type_traits",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\type_traits",
+          "rootOrdinal": 0
+        },
+        {
+          "include": "vector",
+          "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\vector",
+          "rootOrdinal": 0
+        }
+      ],
+      "objectLeaf": "zip-clean-08.obj",
+      "ordinal": 8,
+      "projectHeaders": [
+        "clean_product/flzip_raw_multi.hpp",
+        "clean_product_user_root/flzip_clean_cli.hpp",
+        "clean_product_user_root/flzip_user_root_archive_reader.hpp",
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        "clean_product_user_root/flzip_user_root_snapshot.hpp",
+        "clean_product_user_root/flzip_user_root_win32_records.hpp",
+        "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp"
+      ],
+      "projectPaths": [
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product\\flzip_raw_multi.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_clean_cli.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_archive_reader.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_backend.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_native_adapter_records.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_snapshot.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root\\flzip_user_root_win32_records.hpp",
+        "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32\\flzip_user_root_win32_archive_calls.hpp"
+      ],
+      "role": "clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp",
+      "source": "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32\\flzip_clean_windows_readonly_main.cpp"
+    }
+  ],
+  "currentSourceHead": "69ef48e21b85d44c7f0a84dad3176f1f39f7f0c5",
+  "currentSourceTree": "6b00b05a09329926dd02783ce7767fcff6584bc4",
+  "limits": {
+    "actorWallMs": 1500000,
+    "bodyReadChunkMax": 65536,
+    "directStockHeaderOccurrences": 93,
+    "directorySegmentsMax": 32,
+    "durationPerChildMs": 120000,
+    "fixedPlusDependencyWorst": 134006733,
+    "generatedLogicalTotalMax": 150994944,
+    "jsonDepthMax": 32,
+    "jsonFileBytesMax": 2097152,
+    "jsonLogicalSumMax": 16777216,
+    "namedStockCombinedCeiling": 134217728,
+    "namedStockMargin": 210995,
+    "objectFileBytesMax": 16777216,
+    "objectLogicalSumMax": 134217728,
+    "outerJobMin": 30,
+    "priorFixedMetadataBytesWorst": 66897869,
+    "projectHeaderOccurrences": 34,
+    "rawIncludesAllTU": 16384,
+    "rawIncludesPerTU": 2048,
+    "stderrBytesEach": 262144,
+    "stdoutBytesEach": 262144,
+    "stockDependencyLogicalBytesMax": 67108864,
+    "stockDistinctAllTU": 2048,
+    "stockPathCharsMax": 240,
+    "stockSingleHeaderBytesMax": 2097152
+  },
+  "profile": {
+    "ImageOS": "win25-vs2026",
+    "ImageVersion": "20261213.340.1",
+    "PowerShell": "7.6.11",
+    "clPath": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\cl.exe",
+    "clVersion": "19.52.37032.0",
+    "runnerLabel": "windows-2025",
+    "sdkDirectory": "C:\\Program Files (x86)\\Windows Kits\\10",
+    "sdkVersion": "10.0.26100.0",
+    "vcDirectory": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025",
+    "windowsBuild": 26100,
+    "workspace": "D:\\a\\FlitzZip\\FlitzZip"
+  },
+  "projectRoots": [
+    "D:\\a\\FlitzZip\\FlitzZip\\clean_product",
+    "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root",
+    "D:\\a\\FlitzZip\\FlitzZip\\clean_product_user_root_win32"
+  ],
+  "qualifiedStageAReceipt": true,
+  "schema": 1,
+  "scope": "Fixed original clean Windows compile-only engineering manifest. Genuine StageA named metadata26 exact receipt and fresh same-image named holds required; no physical FileID, effective ACL, actual-open identity, loader, rights or release qualification. No Link/runtime/CMake/user data/packaging/signing/Store; root separately admits exact hosted compile-only event.",
+  "sourceRoles": [
+    {
+      "path": "clean_product\\flzip_raw_multi.cpp",
+      "pins": [
+        15362,
+        "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1",
+        "246d2652aab1e5f1a209ce678f647595d4a6f3e8",
+        "9d557de3b6bf542e33844526a5610e513a2976e7a23a1875ff621774e0d7633c"
+      ]
+    },
+    {
+      "path": "clean_product\\flzip_raw_multi.hpp",
+      "pins": [
+        2451,
+        "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847",
+        "a084e48f5dace8510504e98f32ebc8ebde205bac",
+        "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_clean_cli.cpp",
+      "pins": [
+        25431,
+        "0c668e7b614c1ff6954c7c3d85bc9100fbb01950513aa46be97ee2e64d82e220",
+        "5524f83a38a66fc3e053fbcb695f64dd70337406",
+        "bc70f86873fbc5a6b0353906025791b592ba6b8b67607fb0103c7c86948569f6"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_clean_cli.hpp",
+      "pins": [
+        9659,
+        "edb5d5fb68091f94f7d6ae178a7b989c67bfa85de7cbefe42b2e37e3d3df4d78",
+        "051969d1cfecfd04a5a14fd2ed4551718b2be511",
+        "63295841b24210ca7cf5d375183b7aac65e2789f396789304375ba5b7167f79f"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_archive_reader.cpp",
+      "pins": [
+        30340,
+        "d6acd7b31c0acf7b417276ed6f2dc264fead0086475f8b9daceb805881bc2de1",
+        "5f54dd7a9a1b4d6eda8978ece12851c71a74525c",
+        "ac5190677d4ea3347fb679194f98b10084ad4ebbda9af14aefad68e3611f8f68"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_archive_reader.hpp",
+      "pins": [
+        6279,
+        "f9b9dae0cbfc765c3ed0a658ee31f3246ce3fde123a58217600115936fed32d8",
+        "bf38a40d95d92a2cdb52c110b0095b0e8b763ed7",
+        "58af9b949d6dba3d7bd5a60ec05d0c1c8b3c1547a9abbf3ac3f43888f7b962c1"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_native_adapter_backend.hpp",
+      "pins": [
+        12929,
+        "cf0f060cb3fb89b6a3aa975fc5b2bc18061efc19870f5fddff443c27dd7b07e4",
+        "fb6ba543cf461a6c000dd13698c57d93bb66cd0c",
+        "97cc52b021e330c752c7ee57f847b34278b6c87c18045bffd6d71ffa8c0a74cb"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_native_adapter_records.cpp",
+      "pins": [
+        30088,
+        "91598c7cc44877643e1b31d22d90a17a11a79de6f1a8ac1745c7f56dd6a92570",
+        "319aecd4fc8bb6481329665949c6a6568589b788",
+        "f74adb3fc810130b77062196cd9e85d86440b6d2ecde7a7b6f35730efe98fa5c"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_native_adapter_records.hpp",
+      "pins": [
+        10633,
+        "5116ac22663b4fe6fc6e180b46d8c45066c3b46e77e7495f9253fd0b7d00133b",
+        "489e153207dd8790ef905b05bd39a0c5681c5e43",
+        "4c171454ff9fe6a6a4a170ae5f8986ec7ac47fef9752bb9bb23f779302590925"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_snapshot.cpp",
+      "pins": [
+        29915,
+        "054d8e92c730fdee7a6c445066166f6dafc5bb0f1b826078dcf8e8da84abebaf",
+        "3d519e2e773ba592c3f1bb6738603011e8a01463",
+        "4df19b3753b129a03286ba08542b347932a4d77b729034ca8c293dc813f5f66c"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_snapshot.hpp",
+      "pins": [
+        16277,
+        "3f071a72e8c9c1d503b04a259d01a3445e767bd7c568dcd04f47a5478c8d104d",
+        "7209b50fe5414400e01f33bb54480012c8951b04",
+        "225dc14576ab6772d3d5b1b737485d9e464f5bf97164548e510ae250abc24742"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_win32_records.cpp",
+      "pins": [
+        11019,
+        "d0796165a6359e3cfeec7b9099fc27d23f35c30c483af65cefdfa5831052ae8a",
+        "a90e6e8c967dc258fcf4a3615192912fd3b3ccec",
+        "363eeb4562419b5499d30d246afe26d9784eb16890462aad3d8dbfafb96f0600"
+      ]
+    },
+    {
+      "path": "clean_product_user_root\\flzip_user_root_win32_records.hpp",
+      "pins": [
+        2729,
+        "835b58dc4266151ce3806c55b6e5d9ad67772733211bbfbc2d1b275644b2f256",
+        "02d862b00ef4fa44d31076b0f7b63c674f04b239",
+        "7537f9a36e2caca86264b046bdf5fc01fd5ef857f47253ca4aa9c7cb5477b2f2"
+      ]
+    },
+    {
+      "path": "clean_product_user_root_win32\\CMakeLists.txt",
+      "pins": [
+        14252,
+        "618c55ee92f0182ce670631639bb07e4cc45b1cd0541efc48bcf292c554f300a",
+        "5c3ab443aafbc4502603a61f570e6cc8c2d7868f",
+        "5b61d09d488884251a9dfc2b5f4924dc968c0a346a09cc284960ff2d634331af"
+      ]
+    },
+    {
+      "path": "clean_product_user_root_win32\\flzip_clean_windows_readonly_main.cpp",
+      "pins": [
+        12686,
+        "a0bed49e2138b48390fcb499261fdfa9bd84be7aa50846f509c9c0e4a4cb3b28",
+        "56b531e409fb36bbead2ae42f4d9c6299e37eca2",
+        "40a75c0fbd807d4cc713d902d7f63cb6060afd54df67bfadfc2ca6f8ca8c028a"
+      ]
+    },
+    {
+      "path": "clean_product_user_root_win32\\flzip_user_root_win32_archive_calls.cpp",
+      "pins": [
+        14635,
+        "ffc930d164ddb8953a4d0b6d03f751fd0b2aca8d6c3c56c848d458a834b7854c",
+        "caaecf5ae2194737b360fcec763cdbd5f4e9bc7d",
+        "f71bc33e0f52ab2c5034593f3ac8e582415268f4cb4c7708a89859ae5395be7d"
+      ]
+    },
+    {
+      "path": "clean_product_user_root_win32\\flzip_user_root_win32_archive_calls.hpp",
+      "pins": [
+        4167,
+        "81d713d5f0094e4f42a261c8184cb008405f8d71ef453d135ff9f7dd6242204b",
+        "15b73de36df8a398d80386ac3a41088088269f09",
+        "f1c52754bb601ad3a806639925e9a304efd835766333380f173a6bc68be17adb"
+      ]
+    }
+  ],
+  "stageAObservedMissing": 0,
+  "stageAReceiptSHA256": "2bc91c49f2a502e736a5e635ed55bace693205e118bc2862fba8abc263c52c82",
+  "stageAStockRows": [
+    {
+      "bytes": 301344,
+      "cap": 67108864,
+      "git1": "9c669e6cd9b51eb7164c3b36115b9f4862b25a0f",
+      "git256": "8e6942da5f21020a9e3545333111f089bc50930e517d44650e91f24c0248deee",
+      "path": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+      "peKind": "NONE",
+      "role": "PWSH",
+      "sha": "d654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734",
+      "version": ""
+    },
+    {
+      "bytes": 19674936,
+      "cap": 67108864,
+      "git1": "3970f64ca1f25b960aaea51d3d4eacb62b5778eb",
+      "git256": "7b7220353b8c14ac367c901b5349c048d524f4071f442dba05a34571591fddb6",
+      "path": "C:\\Program Files\\PowerShell\\7\\System.Management.Automation.dll",
+      "peKind": "NONE",
+      "role": "SMA",
+      "sha": "f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf",
+      "version": ""
+    },
+    {
+      "bytes": 784232,
+      "cap": 67108864,
+      "git1": "e53ad3349cda0eb3885a4bcd26fda77697b50cc1",
+      "git256": "9543e5153333a84b01f8957db9d43d522304c2e90e9f6fea27dba8471cb60d8a",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\cl.exe",
+      "peKind": "EXE",
+      "role": "CL",
+      "sha": "d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee",
+      "version": "19.52.37032.0"
+    },
+    {
+      "bytes": 12583264,
+      "cap": 67108864,
+      "git1": "e9ce72808365dc9d17466f80796070fef4e8004c",
+      "git256": "7cbe2d160ec914d4f97910c97133a5609c72f9a63f5b677788e9571de8b77665",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\c1xx.dll",
+      "peKind": "DLL",
+      "role": "C1XX",
+      "sha": "b81dee743af12f5447d091b132a15613e3ab28aeae69b3c16c708101a7926691",
+      "version": "19.52.37032.0"
+    },
+    {
+      "bytes": 12683576,
+      "cap": 67108864,
+      "git1": "24b8d0d70741cde6e603e5a0cd984b90f1d2d762",
+      "git256": "376ee35826accf968b92e6fc8f86298891d435926d4946bdee97538b1a72504e",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\c2.dll",
+      "peKind": "DLL",
+      "role": "C2",
+      "sha": "edec5bd39cd78cf31137e7a387f94753dc69b5a1ed5a16725a61aa1bfbe67580",
+      "version": "19.52.37032.0"
+    },
+    {
+      "bytes": 3511608,
+      "cap": 67108864,
+      "git1": "f5ed8d16fe858c6403af47e4be7cd8d892e08145",
+      "git256": "218156483dcf4ad1bf8c0a4f8703ecd4ff483c095630421f3348b72a1f50cfc9",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\c1.dll",
+      "peKind": "DLL",
+      "role": "C1_DLL",
+      "sha": "afc642f7f1f8aa0b872ce021ad5539689425f2b6a8338bdf017063d069ea1f14",
+      "version": ""
+    },
+    {
+      "bytes": 394552,
+      "cap": 67108864,
+      "git1": "e870be9aac2638fdb106ff434d3d4e04f753aa06",
+      "git256": "70a6be010f51e18c7400a29ed77ea0c4eabc24b8fc3fcb3d45e2fc85cdd8d582",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\bin\\Hostx64\\x64\\mspdb140.dll",
+      "peKind": "DLL",
+      "role": "MSPDB",
+      "sha": "5c9ff582676e863ce621c03c38fe7da512de6e57d4e2a5662c96bfa5dc30af65",
+      "version": "14.52.37032.0"
+    },
+    {
+      "bytes": 7511,
+      "cap": 2097152,
+      "git1": "1c3b55ad5fc4d69d39bdc5b53fa47d48722bcf23",
+      "git256": "16ea3ad7f8717476bbef09f8726af8b7a241711440693e2dccf3c968f07d4f44",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\Windows.h",
+      "peKind": "NONE",
+      "role": "WINDOWS",
+      "sha": "b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa",
+      "version": ""
+    },
+    {
+      "bytes": 30360,
+      "cap": 2097152,
+      "git1": "5734a93b98ad22033b28fb4dcddef218db6a2c10",
+      "git256": "be73f69675ac4ded731624cf0acff376ff4d5afd1c253461aa33b0a495c1065e",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\winternl.h",
+      "peKind": "NONE",
+      "role": "WINTERNL",
+      "sha": "a43424486349c38f697c009512dfe4eb8fca733d7665afab42f50752170b9785",
+      "version": ""
+    },
+    {
+      "bytes": 21344,
+      "cap": 2097152,
+      "git1": "3eaee6611807a260ed874eb63047fa8a1f99c690",
+      "git256": "c53c071928bb7cb3572f61642f5ea4f883e370eb2aaa6792adad72878e333c95",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\aclapi.h",
+      "peKind": "NONE",
+      "role": "ACLAPI",
+      "sha": "963251e7ffd638a9e93e60e22b0ee95abf858e846dcc49d6b1df61ae0c59270b",
+      "version": ""
+    },
+    {
+      "bytes": 40460,
+      "cap": 2097152,
+      "git1": "8b41fa60ce5b6bc114acbdab9299947d7c71031b",
+      "git256": "42e308c4e0f060a89fce713af6db6fa833ac1d3863fe28e57fe66852b8c907ae",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\fileapi.h",
+      "peKind": "NONE",
+      "role": "FILEAPI",
+      "sha": "f8927178c75de487c0e57f044a215e455522bf6eaa0b660421be09cd06ae05a1",
+      "version": ""
+    },
+    {
+      "bytes": 11565,
+      "cap": 2097152,
+      "git1": "20a29c3e51a9bac4ca19e505b15a3e2c7fd781b5",
+      "git256": "b05b894ef47c3bad2f092e22f0594b095bc4e19ef6e211e251e730e3de3d4aaf",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared\\sdkddkver.h",
+      "peKind": "NONE",
+      "role": "SDKDDKVER",
+      "sha": "2472140e0a4d56595743bb74002a51aee9b58667bd178fc43742e19debfeb774",
+      "version": ""
+    },
+    {
+      "bytes": 248573,
+      "cap": 2097152,
+      "git1": "352f0943f5abee199952d1aac2b168b5af4cf9e2",
+      "git256": "4b638cbe7ec44f3f8855081e8932d633e61d384bd69716c7276f475caa6e3264",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Licenses\\10.0.26100.0\\sdk_license.rtf",
+      "peKind": "NONE",
+      "role": "SDK_LICENSE",
+      "sha": "0f4a26ac9dc50066f8a1bfeaaf3f092d1b9e4791df5487b9f3c31e7c3dc4d7f5",
+      "version": ""
+    },
+    {
+      "bytes": 22279,
+      "cap": 2097152,
+      "git1": "4a3509f47aecdd15696e67108fd08e8b67039023",
+      "git256": "fa0ff7c40cf4dac63789f33989b235c499f88178b642fe0e819eeb5eba0683cd",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Licenses\\10.0.26100.0\\sdk_third_party_notices.rtf",
+      "peKind": "NONE",
+      "role": "SDK_NOTICES",
+      "sha": "ebb6640a8246b39b70322c5cec9aad7a71e86ea7b86c9c604d3a7f3ff1b30e89",
+      "version": ""
+    },
+    {
+      "bytes": 272738,
+      "cap": 2097152,
+      "git1": "5c732f8f2691a0425c458a238fdb86e9fb6a8fc9",
+      "git256": "64a280a3f22b9664872a17e4c5e6b90726c816a2d1ae0b85f3490e64a781d33c",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\winbase.h",
+      "peKind": "NONE",
+      "role": "WINBASE",
+      "sha": "1e27239cda673a4b6c8f4295a3a0a8c3b87892eb7a593922eb11e0f22e602318",
+      "version": ""
+    },
+    {
+      "bytes": 13973,
+      "cap": 2097152,
+      "git1": "f45ca72379477d76da22039031ddc485daebad73",
+      "git256": "95f5a4b038e7356a135edf01ff16b8940c4b713cb278f8c9a9372add5a05c807",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\minwinbase.h",
+      "peKind": "NONE",
+      "role": "MINWINBASE",
+      "sha": "7d1408f4b8eeba96ae45892209132258cde80cab6dab192b4cceea591972c78b",
+      "version": ""
+    },
+    {
+      "bytes": 904340,
+      "cap": 2097152,
+      "git1": "a781eac08a6e16642328de94dbed961d321b5070",
+      "git256": "814f62989f48d4c9289ec295bbb52f0a1909f95168a9b866178966d0ecb77576",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\winnt.h",
+      "peKind": "NONE",
+      "role": "WINNT",
+      "sha": "797b974b2c95697bcb28a4c1d7ca33d9b0be602b4e0b28118fb1edf770d82d21",
+      "version": ""
+    },
+    {
+      "bytes": 2578,
+      "cap": 2097152,
+      "git1": "0036bec591ae8ebeb7ca23046a41561faa6b74da",
+      "git256": "a156e05d2b8a09078284e60fcf0d619f3a3491d283e7c579eb3118525365df25",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\handleapi.h",
+      "peKind": "NONE",
+      "role": "HANDLEAPI",
+      "sha": "c967fdf1a98e4ce8d501dae26b905f6452173b2be1c25e6aa2e5eeae415369cc",
+      "version": ""
+    },
+    {
+      "bytes": 708572,
+      "cap": 2097152,
+      "git1": "02267f7206ab7efe3998db8b8c93e4097c92f2c2",
+      "git256": "6d996db65165b5554e578e61ddf69e34d7577b435a12a926b7cfbc78b9bc18a0",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared\\ntstatus.h",
+      "peKind": "NONE",
+      "role": "NTSTATUS",
+      "sha": "966271a59c8af0ebf21c53c9dbd4588de16565bb4cf92799a7f7c9272e43d1b2",
+      "version": ""
+    },
+    {
+      "bytes": 36514,
+      "cap": 2097152,
+      "git1": "d9c3d103302622787a6d29bb91adf0c96be69ee6",
+      "git256": "c4e4dd53df99308af6da513c023a758da7f3e645910c2c0f71824f4ea09210d5",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\securitybaseapi.h",
+      "peKind": "NONE",
+      "role": "SECURITYBASEAPI",
+      "sha": "a443b4183d3ec5b8e1ae40db5824f002a34eb0415f38227fa1dddbbf02a448d4",
+      "version": ""
+    },
+    {
+      "bytes": 37180,
+      "cap": 2097152,
+      "git1": "0d0863017f8b792cc05b71ee9c679fa3773e49cd",
+      "git256": "90cd8ae26ec76c518b95e7a2a12c67ae87bc6d1cff263bca8be8d269d2bcc24e",
+      "path": "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um\\processthreadsapi.h",
+      "peKind": "NONE",
+      "role": "PROCESSTHREADSAPI",
+      "sha": "436ae4cbb017d1cdb381aaf2119a3f89b04bae257fd4c881ef251daa02533540",
+      "version": ""
+    },
+    {
+      "bytes": 4015,
+      "cap": 2097152,
+      "git1": "fb5fc321a1477fadaaf872c858434ffd440be2d1",
+      "git256": "3aa99a21402e50508877424d1e8b8d1dd59c75ae0e7101528c3e7f8af8ca55f8",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstddef",
+      "peKind": "NONE",
+      "role": "CSTDDEF",
+      "sha": "8388948efa6dc3b3b20866fa1c3057ea53b8dfd028f22abe1d7dce23ef1d9ecc",
+      "version": ""
+    },
+    {
+      "bytes": 1697,
+      "cap": 2097152,
+      "git1": "0ec169a4526890b802dd6f336a320b99a4f1d1a4",
+      "git256": "246825335daaa2c08443c9efc03e00659c434ccc4eba86f501dec9a069f9d459",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\cstdint",
+      "peKind": "NONE",
+      "role": "CSTDINT",
+      "sha": "ce03526f2948c653a2ca8f68b9a8a8f0e13648243ab24068cdd473a52d4774c5",
+      "version": ""
+    },
+    {
+      "bytes": 115501,
+      "cap": 2097152,
+      "git1": "7c4fe3ccde7703896f138609587b156c4834470a",
+      "git256": "99750a832e10674bb3723f2018e86f6202e3eac70406b6e7ef51103846ddabb1",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\type_traits",
+      "peKind": "NONE",
+      "role": "TYPE_TRAITS",
+      "sha": "231347611693200d917c2b6ca6df57c896cd1b5dddec932f3a905d8862779685",
+      "version": ""
+    },
+    {
+      "bytes": 8417,
+      "cap": 2097152,
+      "git1": "4f7e6bdda87dc7357de6fb05321a1c5aedb17e66",
+      "git256": "6832b6c054c098c36060445da411171ab2569c97d81423fbd50ae1ef3cf68034",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\bit",
+      "peKind": "NONE",
+      "role": "BIT",
+      "sha": "7d64ec79e84239ce3e7d009c4a994eabcdb8d5eff0488c7cde5ba8c62ad6e3e4",
+      "version": ""
+    },
+    {
+      "bytes": 319,
+      "cap": 2097152,
+      "git1": "20b85bdf25aa1330a45e522922f5299bd435d255",
+      "git256": "2e847e0bdeb2e73215c38a7096250f3ddc205b270387ca0e6dad9e8c9d27d242",
+      "path": "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include\\climits",
+      "peKind": "NONE",
+      "role": "CLIMITS",
+      "sha": "dd0a6215a16748afdb3c6ad3f877e32ffab31326645b14dda13fdc76c2683da4",
+      "version": ""
+    }
+  ],
+  "stockRoots": [
+    "C:\\Program Files\\Microsoft Visual Studio\\18\\Enterprise\\VC\\Tools\\MSVC\\14.52.37025\\include",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\ucrt",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\shared",
+    "C:\\Program Files (x86)\\Windows Kits\\10\\Include\\10.0.26100.0\\um"
+  ]
+}
