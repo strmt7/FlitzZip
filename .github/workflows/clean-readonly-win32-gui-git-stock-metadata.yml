@@ -1,0 +1,721 @@
+name: Flitz GUI G0 Git stock metadata (dormant)
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/clean-readonly-win32-gui-git-stock-metadata.yml
+permissions: {}
+jobs:
+  metadata:
+    if: >-
+      false &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.run_attempt == 1 &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - name: Fixed G0 read-only metadata (disabled)
+        shell: pwsh
+        env:
+          G0_REPOSITORY: ${{ github.repository }}
+          G0_OWNER: ${{ github.repository_owner }}
+          G0_EVENT_NAME: ${{ github.event_name }}
+          G0_REF: ${{ github.ref }}
+          G0_REF_TYPE: ${{ github.ref_type }}
+          G0_ACTOR: ${{ github.actor }}
+          G0_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          G0_ATTEMPT: ${{ github.run_attempt }}
+          G0_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+          G0_VISIBILITY: ${{ github.event.repository.visibility }}
+          G0_CREATED: ${{ toJSON(github.event.created) }}
+          G0_DELETED: ${{ toJSON(github.event.deleted) }}
+          G0_FORCED: ${{ toJSON(github.event.forced) }}
+          G0_BEFORE: ${{ github.event.before }}
+          G0_AFTER: ${{ github.event.after }}
+          G0_SHA: ${{ github.sha }}
+          G0_WORKFLOW_SHA: ${{ github.workflow_sha }}
+          G0_WORKFLOW_REF: ${{ github.workflow_ref }}
+          G0_WORKSPACE: ${{ github.workspace }}
+        run: |
+          # Source-only dormant G0; fixed hosted scalar event, no checkout or Git execution.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $script:GuiG0Enabled = $false
+          $script:GuiG0FixedParent = '0000000000000000000000000000000000000000'
+          $script:GuiG0BootstrapQualified = $false
+          
+          function Get-GuiGitG0Guard([object]$Enabled, [object]$Parent, [object]$Bootstrap, [Collections.IDictionary]$Record) {
+              $zero = '0000000000000000000000000000000000000000'
+              if ($Enabled -isnot [bool] -or $Parent -isnot [string] -or $Bootstrap -isnot [bool]) {
+                  return 'GUARD_TYPES'
+              }
+              if (-not $Enabled -and $Parent -ceq $zero -and -not $Bootstrap) { return 'DORMANT' }
+              if (-not $Enabled -or $Parent -ceq $zero -or $Parent -cnotmatch '\A[0-9a-f]{40}\z') {
+                  return 'GUARD_PARENT'
+              }
+              $names = [string[]]@('repository','owner','event','ref','refType','actor','triggeringActor','attempt',
+                  'private','visibility','created','deleted','forced','before','after','sha','workflowSha','workflowRef','workspace')
+              if ($null -eq $Record -or $Record.Count -ne $names.Count) { return 'EVENT_KEYS' }
+              $wanted = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($name in $names) { if (-not $wanted.Add($name)) { return 'EVENT_KEYS' } }
+              foreach ($key in $Record.Keys) {
+                  if ($key -isnot [string] -or -not $wanted.Contains($key) -or $Record[$key] -isnot [string]) {
+                      return 'EVENT_KEYS'
+                  }
+              }
+              if ($Record.repository -cne 'strmt7/FlitzZip' -or $Record.owner -cne 'strmt7' -or
+                  $Record.event -cne 'push' -or $Record.ref -cne 'refs/heads/main' -or $Record.refType -cne 'branch' -or
+                  $Record.actor -cne 'strmt7' -or $Record.triggeringActor -cne 'strmt7' -or $Record.attempt -cne '1' -or
+                  $Record.private -cne 'false' -or $Record.visibility -cne 'public' -or $Record.created -cne 'false' -or
+                  $Record.deleted -cne 'false' -or $Record.forced -cne 'false' -or $Record.before -cne $Parent -or
+                  $Record.after -cnotmatch '\A[0-9a-f]{40}\z' -or $Record.after -ceq $zero -or
+                  $Record.after -ceq $Parent -or $Record.sha -cne $Record.after -or $Record.workflowSha -cne $Record.sha -or
+                  $Record.workflowRef -cne 'strmt7/FlitzZip/.github/workflows/clean-readonly-win32-gui-git-stock-metadata.yml@refs/heads/main' -or
+                  $Record.workspace -cne 'D:\a\FlitzZip\FlitzZip') { return 'EVENT_SCOPE' }
+              if (-not $Bootstrap) { return 'BOOTSTRAP_NOT_QUALIFIED' }
+              return 'PREENTRY'
+          }
+          
+          if (-not $script:GuiG0Enabled -and $script:GuiG0FixedParent -ceq '0000000000000000000000000000000000000000' -and
+              -not $script:GuiG0BootstrapQualified) {
+              Write-Output 'FLITZ_GUI_G0_DORMANT noNative=YES noCheckout=YES noManagedCompile=YES'
+              exit 0
+          }
+          
+          $eventFields = [ordered]@{
+              repository = $env:G0_REPOSITORY; owner = $env:G0_OWNER; event = $env:G0_EVENT_NAME; ref = $env:G0_REF
+              refType = $env:G0_REF_TYPE; actor = $env:G0_ACTOR; triggeringActor = $env:G0_TRIGGERING_ACTOR
+              attempt = $env:G0_ATTEMPT; private = $env:G0_PRIVATE; visibility = $env:G0_VISIBILITY
+              created = $env:G0_CREATED; deleted = $env:G0_DELETED; forced = $env:G0_FORCED
+              before = $env:G0_BEFORE; after = $env:G0_AFTER; sha = $env:G0_SHA; workflowSha = $env:G0_WORKFLOW_SHA
+              workflowRef = $env:G0_WORKFLOW_REF; workspace = $env:G0_WORKSPACE
+          }
+          $decision = Get-GuiGitG0Guard $script:GuiG0Enabled $script:GuiG0FixedParent $script:GuiG0BootstrapQualified $eventFields
+          if ($decision -cne 'PREENTRY') {
+              Write-Output "FLITZ_GUI_G0_HOLD $decision noNative=YES noCheckout=YES noManagedCompile=YES"
+              exit 78
+          }
+          if ($env:GITHUB_ACTIONS -cne 'true' -or $PSVersionTable.PSEdition -cne 'Core' -or
+              -not [Environment]::Is64BitProcess -or
+              -not [Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([Runtime.InteropServices.OSPlatform]::Windows) -or
+              [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [Runtime.InteropServices.Architecture]::X64) {
+              Write-Output 'FLITZ_GUI_G0_HOLD MANAGED_HOST noNative=YES noCheckout=YES noManagedCompile=YES'
+              exit 78
+          }
+          
+          # The literal bootstrap gate above is independent of the literal event guard.
+          # No Add-Type, dynamic managed assembly or native owner may enter on dormant source.
+          $nativeSource = @'
+          // First-party private metadata-only prototype. No file body, process, checkout, or user data.
+          using System;
+          using System.Collections.Generic;
+          using System.Diagnostics;
+          using System.Globalization;
+          using System.Runtime.InteropServices;
+          using System.Text;
+          
+          public static class FlitzGuiGitG0
+          {
+              private const int MaxCalls = 142, MaxOpen = 10, MaxMark = 120, MaxClose = 10, MaxDrive = 2;
+              private const int MaxPath = 260, MaxLeafExtent = 67108864, MaxReceipt = 8192;
+              private const uint ReadAttributes = 0x80, ShareRead = 1, OpenExisting = 3;
+              private const uint OpenReparsePoint = 0x00200000, BackupSemantics = 0x02000000;
+              private const uint DirectoryAttribute = 0x10, ReparseAttribute = 0x400;
+              private static readonly IntPtr InvalidHandle = new IntPtr(-1);
+              private static readonly CultureInfo Culture = CultureInfo.InvariantCulture;
+              private static readonly object Gate = new object();
+              private static Campaign Active;
+              private static bool Attempted, AttemptUnknown;
+          
+              private static void LatchUnknown()
+              {
+                  AttemptUnknown = true;
+                  if (Active != null) Active.Sticky = true;
+              }
+          
+              public sealed class Result
+              {
+                  public readonly int Code;
+                  public readonly string Line;
+                  internal Result(int code, string line) { Code = code; Line = line; }
+              }
+          
+              private sealed class Role
+              {
+                  internal readonly string Path;
+                  internal readonly int Parent;
+                  internal readonly bool Directory, Optional;
+                  internal Role(string path, int parent, bool directory, bool optional)
+                  { Path = path; Parent = parent; Directory = directory; Optional = optional; }
+              }
+          
+              private static readonly Role[] Roles = {
+                  new Role(@"C:\", -1, true, false),
+                  new Role(@"C:\Program Files", 0, true, false),
+                  new Role(@"C:\Program Files\Git", 1, true, false),
+                  new Role(@"C:\Program Files\Git\bin", 2, true, false),
+                  new Role(@"C:\Program Files\Git\cmd", 2, true, false),
+                  new Role(@"C:\Program Files\Git\ucrt64", 2, true, false),
+                  new Role(@"C:\Program Files\Git\ucrt64\bin", 5, true, false),
+                  new Role(@"C:\Program Files\Git\bin\git.exe", 3, false, true),
+                  new Role(@"C:\Program Files\Git\cmd\git.exe", 4, false, true),
+                  new Role(@"C:\Program Files\Git\ucrt64\bin\git.exe", 6, false, false)
+              };
+          
+              [StructLayout(LayoutKind.Sequential)]
+              private struct IdInfo { internal ulong Volume, Low, High; }
+          
+              [StructLayout(LayoutKind.Sequential)]
+              private struct BasicInfo
+              {
+                  internal long Creation, Access, Write, Change;
+                  internal uint Attributes;
+              }
+          
+              [StructLayout(LayoutKind.Sequential)]
+              private struct StandardInfo
+              {
+                  internal long Allocation, Eof;
+                  internal uint Links;
+                  internal byte DeletePending, Directory;
+              }
+          
+              [StructLayout(LayoutKind.Sequential)]
+              private struct TagInfo { internal uint Attributes, ReparseTag; }
+          
+              private static class Native
+              {
+                  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+                  internal static extern IntPtr CreateFileW(string path, uint access, uint share, IntPtr security,
+                      uint creation, uint flags, IntPtr template);
+                  [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", ExactSpelling = true, SetLastError = true)]
+                  internal static extern int Id(IntPtr file, int kind, out IdInfo info, uint size);
+                  [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", ExactSpelling = true, SetLastError = true)]
+                  internal static extern int Basic(IntPtr file, int kind, out BasicInfo info, uint size);
+                  [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", ExactSpelling = true, SetLastError = true)]
+                  internal static extern int Standard(IntPtr file, int kind, out StandardInfo info, uint size);
+                  [DllImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", ExactSpelling = true, SetLastError = true)]
+                  internal static extern int Tag(IntPtr file, int kind, out TagInfo info, uint size);
+                  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+                  internal static extern uint GetFinalPathNameByHandleW(IntPtr file, StringBuilder name, uint capacity, uint flags);
+                  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+                  internal static extern int GetVolumeInformationByHandleW(IntPtr file, StringBuilder volumeName,
+                      uint volumeNameCapacity, out uint serial, out uint maxComponent, out uint flags,
+                      StringBuilder fileSystem, uint fileSystemCapacity);
+                  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+                  internal static extern uint GetDriveTypeW(string path);
+                  [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+                  internal static extern int CloseHandle(IntPtr handle);
+              }
+          
+              private sealed class Unknown : Exception
+              {
+                  internal readonly string Label;
+                  internal Unknown(string label) { Label = label; }
+              }
+          
+              private sealed class Call
+              {
+                  internal readonly int Ordinal, RoleIndex;
+                  internal readonly string Kind;
+                  internal long Status;
+                  internal IntPtr ReturnedHandle;
+                  internal int Error;
+                  internal bool Returned, ErrorRead;
+                  internal IdInfo Id;
+                  internal BasicInfo Basic;
+                  internal StandardInfo Standard;
+                  internal TagInfo Tag;
+                  internal uint Serial, MaxComponent, FsFlags;
+                  internal StringBuilder Text;
+                  internal Call(int ordinal, int roleIndex, string kind)
+                  { Ordinal = ordinal; RoleIndex = roleIndex; Kind = kind; }
+              }
+          
+              private sealed class Mark
+              {
+                  internal IdInfo Id;
+                  internal BasicInfo Basic;
+                  internal StandardInfo Standard;
+                  internal TagInfo Tag;
+                  internal uint Serial, MaxComponent, FsFlags;
+                  internal string Fs, Name;
+          
+                  internal bool SamePhysical(Mark other)
+                  {
+                      return other != null && Id.Volume == other.Id.Volume && Id.Low == other.Id.Low &&
+                          Id.High == other.Id.High && Basic.Creation == other.Basic.Creation &&
+                          Basic.Write == other.Basic.Write && Basic.Change == other.Basic.Change &&
+                          Basic.Attributes == other.Basic.Attributes &&
+                          Standard.Allocation == other.Standard.Allocation && Standard.Eof == other.Standard.Eof &&
+                          Standard.Links == other.Standard.Links && Standard.DeletePending == other.Standard.DeletePending &&
+                          Standard.Directory == other.Standard.Directory && Tag.Attributes == other.Tag.Attributes &&
+                          Tag.ReparseTag == other.Tag.ReparseTag && Serial == other.Serial &&
+                          MaxComponent == other.MaxComponent && FsFlags == other.FsFlags &&
+                          String.Equals(Fs, other.Fs, StringComparison.Ordinal);
+                  }
+                  internal bool SameNamed(Mark other)
+                  { return SamePhysical(other) && String.Equals(Name, other.Name, StringComparison.Ordinal); }
+                  internal bool SameId(Mark other)
+                  { return other != null && Id.Volume == other.Id.Volume && Id.Low == other.Id.Low && Id.High == other.Id.High; }
+                  internal bool SameVolume(Mark other)
+                  {
+                      // The documented 64-bit FileIdInfo volume and separate 32-bit FS serial
+                      // are compared in their own domains, not cast or equated to one another.
+                      return other != null && Id.Volume == other.Id.Volume && Serial == other.Serial &&
+                          MaxComponent == other.MaxComponent && FsFlags == other.FsFlags &&
+                          String.Equals(Fs, other.Fs, StringComparison.Ordinal);
+                  }
+              }
+          
+              private sealed class Slot
+              {
+                  internal readonly int RoleIndex;
+                  internal IntPtr Handle;
+                  internal bool Returned, Present, Absent, Closed, AbsentParentKnown;
+                  internal int AliasGroup;
+                  internal Mark Before, After;
+                  internal Slot(int roleIndex) { RoleIndex = roleIndex; AliasGroup = roleIndex; }
+              }
+          
+              private sealed class Campaign
+              {
+                  internal bool Sticky, Terminal;
+                  internal int TerminalCode = 79;
+                  private string Reason = "NONE";
+                  private readonly Slot[] Slots = new Slot[MaxOpen];
+                  private readonly List<Call> Calls = new List<Call>(MaxCalls);
+                  private readonly Stopwatch Clock;
+                  private readonly long LimitTicks;
+                  private long LastTick;
+                  private int OpenCalls, MarkCalls, CloseCalls, DriveCalls, ErrorReads, KnownClosures;
+                  private bool DriveBeforeKnown, DriveAfterKnown;
+                  private uint DriveBefore;
+          
+                  internal Campaign()
+                  {
+                      if (Stopwatch.Frequency <= 0 || Stopwatch.Frequency > long.MaxValue / 20 ||
+                          IntPtr.Size != 8 || !BitConverter.IsLittleEndian ||
+                          Marshal.SizeOf(typeof(IdInfo)) != 24 || Marshal.SizeOf(typeof(BasicInfo)) != 40 ||
+                          Marshal.SizeOf(typeof(StandardInfo)) != 24 || Marshal.SizeOf(typeof(TagInfo)) != 8)
+                          throw new Unknown("MANAGED_GEOMETRY");
+                      LimitTicks = Stopwatch.Frequency * 20;
+                      Clock = Stopwatch.StartNew();
+                  }
+          
+                  private bool Late()
+                  {
+                      long now = Clock.ElapsedTicks;
+                      if (now < 0 || now < LastTick) Fail("CLOCK");
+                      LastTick = now;
+                      return now >= LimitTicks;
+                  }
+                  private void Fail(string label) { Sticky = true; LatchUnknown(); throw new Unknown(label); }
+                  private void StickyFence()
+                  {
+                      if (Sticky || AttemptUnknown) Fail("STICKY");
+                  }
+                  private void Continue()
+                  {
+                      StickyFence();
+                      if (Late()) Fail("DEADLINE");
+                      StickyFence();
+                  }
+                  private void Hold(string label) { if (Reason == "NONE") Reason = label; }
+          
+                  private Call Enter(int role, string kind)
+                  {
+                      Continue();
+                      if (Calls.Count >= MaxCalls) Fail("CALL_CAP");
+                      if (kind == "OPEN") { if (OpenCalls >= MaxOpen) Fail("OPEN_CAP"); ++OpenCalls; }
+                      else if (kind == "CLOSE") { if (CloseCalls >= MaxClose) Fail("CLOSE_CAP"); ++CloseCalls; }
+                      else if (kind == "DRIVE") { if (DriveCalls >= MaxDrive) Fail("DRIVE_CAP"); ++DriveCalls; }
+                      else { if (MarkCalls >= MaxMark) Fail("MARK_CAP"); ++MarkCalls; }
+                      var call = new Call(Calls.Count, role, kind);
+                      Calls.Add(call); // Reserve before crossing the named API boundary.
+                      StickyFence();
+                      return call;
+                  }
+          
+                  private void Returned(Call c, long status)
+                  {
+                      c.Status = status;
+                      c.Returned = true;
+                      if (ErrorReads >= MaxCalls) Fail("ERROR_CAP");
+                      c.Error = Marshal.GetLastWin32Error(); // cached SetLastError value, not another native probe
+                      c.ErrorRead = true;
+                      ++ErrorReads;
+                  }
+          
+                  private void One(Call c, int status)
+                  {
+                      Returned(c, status);
+                      if (status != 1) Fail("MARK_RETURN");
+                      Continue();
+                  }
+          
+                  private uint Drive()
+                  {
+                      var c = Enter(-1, "DRIVE");
+                      uint raw = Native.GetDriveTypeW(@"C:\");
+                      Returned(c, raw);
+                      if (raw > 6) Fail("DRIVE_RETURN");
+                      Continue();
+                      return raw;
+                  }
+          
+                  private Mark ReadMark(Slot s)
+                  {
+                      if (!s.Present || s.Closed) Fail("MARK_OWNER");
+                      int role = s.RoleIndex;
+                      var ci = Enter(role, "ID");
+                      One(ci, Native.Id(s.Handle, 18, out ci.Id, 24));
+                      if ((ci.Id.Low == 0 && ci.Id.High == 0) || ci.Id.Volume == 0) Fail("FILE_ID");
+                      var cb = Enter(role, "BASIC");
+                      One(cb, Native.Basic(s.Handle, 0, out cb.Basic, 40));
+                      // Access is retained and validated, but excluded from physical and named identity.
+                      if (cb.Basic.Creation < 0 || cb.Basic.Access < 0 || cb.Basic.Write < 0 || cb.Basic.Change < 0)
+                          Fail("BASIC_TIME");
+                      var ct = Enter(role, "STANDARD");
+                      One(ct, Native.Standard(s.Handle, 1, out ct.Standard, 24));
+                      if (ct.Standard.Allocation < 0 || ct.Standard.Eof < 0 || ct.Standard.Links == 0 ||
+                          ct.Standard.DeletePending > 1 || ct.Standard.Directory > 1) Fail("STANDARD");
+                      var cg = Enter(role, "TAG");
+                      One(cg, Native.Tag(s.Handle, 9, out cg.Tag, 8));
+                      if (cb.Basic.Attributes != cg.Tag.Attributes ||
+                          (((cb.Basic.Attributes & DirectoryAttribute) != 0) != (ct.Standard.Directory == 1)) ||
+                          ((cg.Tag.Attributes & ReparseAttribute) == 0 && cg.Tag.ReparseTag != 0))
+                          Fail("ATTRIBUTE_JOIN");
+                      var cn = Enter(role, "NAME");
+                      cn.Text = new StringBuilder(MaxPath);
+                      uint n = Native.GetFinalPathNameByHandleW(s.Handle, cn.Text, MaxPath, 0);
+                      Returned(cn, n);
+                      if (n == 0 || n >= MaxPath || cn.Text.Length != n || cn.Text.ToString().IndexOf('\0') >= 0)
+                          Fail("FINAL_NAME");
+                      Continue();
+                      var cv = Enter(role, "VOLUME");
+                      cv.Text = new StringBuilder(32);
+                      One(cv, Native.GetVolumeInformationByHandleW(s.Handle, null, 0, out cv.Serial,
+                          out cv.MaxComponent, out cv.FsFlags, cv.Text, 32));
+                      if (cv.Text.Length < 1 || cv.Text.Length >= 32 || cv.Text.ToString().IndexOf('\0') >= 0 ||
+                          cv.MaxComponent == 0) Fail("VOLUME_RESULT");
+                      return new Mark { Id = ci.Id, Basic = cb.Basic, Standard = ct.Standard, Tag = cg.Tag,
+                          Name = cn.Text.ToString(), Fs = cv.Text.ToString(), Serial = cv.Serial,
+                          MaxComponent = cv.MaxComponent, FsFlags = cv.FsFlags };
+                  }
+          
+                  private void Open(int i)
+                  {
+                      Role role = Roles[i];
+                      if (Slots[i] != null) Fail("REENTRY");
+                      if (role.Parent >= 0)
+                      {
+                          Slot parent = Slots[role.Parent];
+                          if (parent == null || !parent.Present || parent.Closed || parent.Before == null)
+                              Fail("PARENT_OWNER");
+                      }
+                      var s = new Slot(i);
+                      Slots[i] = s; // Retain every attempted role, including an exact missing result.
+                      var c = Enter(i, "OPEN");
+                      uint flags = OpenReparsePoint | (role.Directory ? BackupSemantics : 0u);
+                      IntPtr handle = Native.CreateFileW(role.Path, ReadAttributes, ShareRead, IntPtr.Zero,
+                          OpenExisting, flags, IntPtr.Zero);
+                      s.Handle = handle; c.ReturnedHandle = handle; s.Returned = true;
+                      Returned(c, handle.ToInt64());
+                      if (handle == InvalidHandle)
+                      {
+                          if (c.Error != 2) Fail("OPEN_REFUSAL_UNKNOWN");
+                          s.Absent = true;
+                          if (!role.Optional) Hold("REQUIRED_ABSENT");
+                          Continue();
+                          return;
+                      }
+                      if (handle == IntPtr.Zero) Fail("HANDLE_RETURN");
+                      foreach (Slot other in Slots)
+                          if (other != null && other != s && other.Present && !other.Closed && other.Handle == handle)
+                              Fail("HANDLE_DUPLICATE");
+                      s.Present = true;
+                      Continue();
+                      s.Before = ReadMark(s);
+                      var mark = s.Before;
+                      if ((mark.Tag.Attributes & ReparseAttribute) != 0 || mark.Tag.ReparseTag != 0)
+                          Hold("REPARSE");
+                      else if ((mark.Standard.Directory == 1) != role.Directory || mark.Standard.DeletePending != 0 ||
+                          !String.Equals(mark.Name, @"\\?\" + role.Path, StringComparison.Ordinal))
+                          Hold("ORDINARY_NAME");
+                      else if (!String.Equals(mark.Fs, "NTFS", StringComparison.Ordinal) &&
+                          !String.Equals(mark.Fs, "ReFS", StringComparison.Ordinal))
+                          Hold("FS_CLASS");
+                      else if (!role.Directory && (mark.Standard.Eof <= 0 || mark.Standard.Eof > MaxLeafExtent))
+                          Hold("LEAF_EXTENT");
+                      else if (i != 0 && !mark.SameVolume(Slots[0].Before))
+                          Hold("C_VOLUME");
+                  }
+          
+                  private void RepeatAll()
+                  {
+                      foreach (Slot s in Slots)
+                      {
+                          if (s == null || !s.Present) continue;
+                          s.After = ReadMark(s);
+                          if (!s.Before.SameNamed(s.After)) Fail("MARK_DRIFT");
+                      }
+                      foreach (Slot s in Slots)
+                      {
+                          if (s == null || !s.Absent) continue;
+                          int parentIndex = Roles[s.RoleIndex].Parent;
+                          if (parentIndex >= 0)
+                          {
+                              Slot parent = Slots[parentIndex];
+                              if (parent == null || !parent.Present || parent.After == null ||
+                                  !parent.Before.SameNamed(parent.After)) Fail("ABSENT_PARENT");
+                          }
+                          s.AbsentParentKnown = true;
+                      }
+                      for (int i = 0; i < MaxOpen; ++i)
+                      {
+                          Slot a = Slots[i];
+                          if (a == null || !a.Present) continue;
+                          for (int j = 0; j < i; ++j)
+                          {
+                              Slot b = Slots[j];
+                              if (b == null || !b.Present || !a.Before.SameId(b.Before)) continue;
+                              // Expected lexical name was checked per role. No alias execution admission.
+                              if (Roles[i].Directory || Roles[j].Directory || !a.Before.SamePhysical(b.Before) ||
+                                  !a.After.SamePhysical(b.After)) Fail("ALIAS_MARK");
+                              a.AliasGroup = b.AliasGroup;
+                          }
+                      }
+                  }
+          
+                  private void CloseAll()
+                  {
+                      for (int i = MaxOpen - 1; i >= 0; --i)
+                      {
+                          Slot s = Slots[i];
+                          if (s == null || !s.Present || s.Closed) continue;
+                          var c = Enter(i, "CLOSE");
+                          int raw = Native.CloseHandle(s.Handle);
+                          Returned(c, raw);
+                          if (raw != 1) Fail("CLOSE_RETURN");
+                          s.Closed = true; ++KnownClosures;
+                          // Check the deadline before the next named operation, not before retaining natural close.
+                      }
+                      foreach (Slot s in Slots)
+                          if (s != null && (!s.Returned || (s.Present && !s.Closed) || (s.Absent && !s.AbsentParentKnown)))
+                              Fail("FINAL_OWNER");
+                      if (OpenCalls + MarkCalls + CloseCalls + DriveCalls != Calls.Count ||
+                          ErrorReads != Calls.Count || Calls.Count > MaxCalls ||
+                          !DriveBeforeKnown || !DriveAfterKnown) Fail("FINAL_COUNT");
+                      for (int i = 0; i < Calls.Count; ++i)
+                      {
+                          Call c = Calls[i];
+                          if (c.Ordinal != i || !c.Returned || !c.ErrorRead) Fail("FINAL_RETURN");
+                          if (c.Kind == "DRIVE")
+                          {
+                              if (c.RoleIndex != -1 || c.Status < 0 || c.Status > 6) Fail("FINAL_DRIVE");
+                              continue;
+                          }
+                          if (c.RoleIndex < 0 || c.RoleIndex >= MaxOpen || Slots[c.RoleIndex] == null) Fail("FINAL_ROLE");
+                          Slot s = Slots[c.RoleIndex];
+                          if (c.Kind == "OPEN")
+                          {
+                              if (c.ReturnedHandle != s.Handle || c.Status != s.Handle.ToInt64() ||
+                                  (s.Absent && (c.ReturnedHandle != InvalidHandle || c.Error != 2))) Fail("FINAL_OPEN");
+                          }
+                          else if (c.Kind == "NAME")
+                          { if (c.Status <= 0 || c.Status >= MaxPath) Fail("FINAL_NAME"); }
+                          else if (c.Kind == "CLOSE")
+                          { if (c.Status != 1 || !s.Closed) Fail("FINAL_CLOSE"); }
+                          else if (c.Kind != "ID" && c.Kind != "BASIC" && c.Kind != "STANDARD" &&
+                              c.Kind != "TAG" && c.Kind != "VOLUME") Fail("FINAL_KIND");
+                          else if (c.Status != 1) Fail("FINAL_MARK");
+                      }
+                  }
+          
+                  private static string IdHex(IdInfo id)
+                  {
+                      byte[] lo = BitConverter.GetBytes(id.Low), hi = BitConverter.GetBytes(id.High);
+                      var s = new StringBuilder(32);
+                      foreach (byte value in lo) s.Append(value.ToString("x2", Culture));
+                      foreach (byte value in hi) s.Append(value.ToString("x2", Culture));
+                      return s.ToString();
+                  }
+          
+                  private Result Receipt(int code, string label, bool includeRoles)
+                  {
+                      string state = code == 0 ? "PRELIMINARY" : (code == 78 ? "HOLD78" : "UNKNOWN79");
+                      var b = new StringBuilder(4096);
+                      b.Append("{\"state\":\"").Append(state).Append("\",\"reason\":\"").Append(label)
+                          .Append("\",\"calls\":").Append(Calls.Count.ToString(Culture))
+                          .Append(",\"openAttempts\":").Append(OpenCalls.ToString(Culture))
+                          .Append(",\"markCalls\":").Append(MarkCalls.ToString(Culture))
+                          .Append(",\"driveCalls\":").Append(DriveCalls.ToString(Culture))
+                          .Append(",\"closeAttempts\":").Append(CloseCalls.ToString(Culture))
+                          .Append(",\"knownClosures\":").Append(KnownClosures.ToString(Culture))
+                          .Append(",\"errorReads\":").Append(ErrorReads.ToString(Culture))
+                          .Append(",\"stockBodyRead\":false,\"stockBodyHash\":false,\"gitExecution\":false")
+                          .Append(",\"loader\":false,\"aliasExecution\":false,\"DWorkspace\":false,\"nativeProduct\":false")
+                          .Append(",\"trust\":false,\"successor\":false,\"roles\":[");
+                      bool first = true;
+                      if (includeRoles)
+                      {
+                          foreach (Slot s in Slots)
+                          {
+                              if (s == null) continue;
+                              if (!first) b.Append(','); first = false;
+                              b.Append("{\"ordinal\":").Append(s.RoleIndex.ToString(Culture));
+                              if (s.Absent)
+                              { b.Append(",\"present\":false,\"initialAbsenceObserved\":true,\"stableParent\":true}"); continue; }
+                              Mark m = s.After;
+                              b.Append(",\"present\":true,\"directory\":").Append(m.Standard.Directory == 1 ? "true" : "false")
+                                  .Append(",\"extent\":").Append(m.Standard.Eof.ToString(Culture))
+                                  .Append(",\"allocation\":").Append(m.Standard.Allocation.ToString(Culture))
+                                  .Append(",\"links\":").Append(m.Standard.Links.ToString(Culture))
+                                  .Append(",\"deletePending\":").Append(m.Standard.DeletePending == 1 ? "true" : "false")
+                                  .Append(",\"attributes\":").Append(m.Basic.Attributes.ToString(Culture))
+                                  .Append(",\"tag\":").Append(m.Tag.ReparseTag.ToString(Culture))
+                                  .Append(",\"creation\":").Append(m.Basic.Creation.ToString(Culture))
+                                  .Append(",\"write\":").Append(m.Basic.Write.ToString(Culture))
+                                  .Append(",\"change\":").Append(m.Basic.Change.ToString(Culture))
+                                  .Append(",\"volume64\":\"").Append(m.Id.Volume.ToString("x16", Culture))
+                                  .Append("\",\"volume32\":\"").Append(m.Serial.ToString("x8", Culture))
+                                  .Append("\",\"fileId128\":\"").Append(IdHex(m.Id))
+                                  .Append("\",\"fs\":\"").Append(m.Fs)
+                                  .Append("\",\"fsFlags\":").Append(m.FsFlags.ToString(Culture))
+                                  .Append(",\"maxComponent\":").Append(m.MaxComponent.ToString(Culture))
+                                  .Append(",\"aliasGroup\":").Append(s.AliasGroup.ToString(Culture)).Append('}');
+                          }
+                      }
+                      b.Append("]}");
+                      string wire = b.ToString();
+                      if (wire.Length > MaxReceipt) Fail("RECEIPT_CAP");
+                      foreach (char ch in wire) if (ch > 127) Fail("RECEIPT_ASCII");
+                      return new Result(code, wire);
+                  }
+          
+                  internal Result Run()
+                  {
+                      try
+                      {
+                          DriveBefore = Drive(); DriveBeforeKnown = true;
+                          if (DriveBefore != 3) Hold("DRIVE_TYPE");
+                          else for (int i = 0; i < MaxOpen && Reason == "NONE"; ++i) Open(i);
+                          RepeatAll();
+                          uint after = Drive(); DriveAfterKnown = true;
+                          if (after != DriveBefore) Fail("DRIVE_DRIFT");
+                          CloseAll();
+                          StickyFence(); // Known closes stay known; incomplete reentry still forbids publication.
+                          if (Late()) Hold("LATE_KNOWN");
+                          StickyFence();
+                          if (Reason == "NONE")
+                          {
+                              for (int i = 0; i < MaxOpen; ++i)
+                                  if (Slots[i] == null || (!Slots[i].Present && !Slots[i].Absent) ||
+                                      (Slots[i].Absent && !Roles[i].Optional)) Fail("COMPLETE_ROLE");
+                              if (MarkCalls != 12 * KnownClosures || OpenCalls != MaxOpen || CloseCalls != KnownClosures)
+                                  Fail("COMPLETE_COUNT");
+                          }
+                          int rc = Reason == "NONE" ? 0 : 78;
+                          StickyFence();
+                          Result result = Receipt(rc, rc == 0 ? "METADATA_ONLY" : Reason, rc == 0);
+                          StickyFence();
+                          // The enclosing one-shot attempt seals the known terminal only after this returns.
+                          return result;
+                      }
+                      catch (Unknown ex)
+                      {
+                          Sticky = true; LatchUnknown(); TerminalCode = 79; Terminal = true;
+                          // Retain all attempted slots and raw call records; no close, retry, or successor.
+                          return Receipt(79, ex.Label, false);
+                      }
+                      catch (Exception)
+                      {
+                          Sticky = true; LatchUnknown(); TerminalCode = 79; Terminal = true;
+                          return new Result(79, "{\"state\":\"UNKNOWN79\",\"reason\":\"MANAGED_RETURN\",\"successor\":false}");
+                      }
+                  }
+              }
+          
+              public static Result Observe()
+              {
+                  lock (Gate)
+                  {
+                      if (Attempted)
+                      {
+                          if (AttemptUnknown || Active == null || !Active.Terminal || Active.Sticky || Active.TerminalCode == 79)
+                          {
+                              LatchUnknown();
+                              return new Result(79, "{\"state\":\"UNKNOWN79\",\"reason\":\"CONSUMED_UNKNOWN\",\"successor\":false}");
+                          }
+                          return new Result(78, "{\"state\":\"HOLD78\",\"reason\":\"CONSUMED_KNOWN\",\"successor\":false}");
+                      }
+                      Attempted = true;
+                      try
+                      {
+                          Active = new Campaign();
+                          if (AttemptUnknown)
+                          {
+                              LatchUnknown(); Active.TerminalCode = 79; Active.Terminal = true;
+                              return new Result(79, "{\"state\":\"UNKNOWN79\",\"reason\":\"CONSUMED_UNKNOWN\",\"successor\":false}");
+                          }
+                          Result result = Active.Run();
+                          if (AttemptUnknown || Active.Sticky || result == null || result.Code == 79)
+                          {
+                              LatchUnknown(); Active.TerminalCode = 79; Active.Terminal = true;
+                              if (result != null && result.Code == 79) return result;
+                              return new Result(79, "{\"state\":\"UNKNOWN79\",\"reason\":\"STICKY\",\"successor\":false}");
+                          }
+                          if (Active.Terminal || (result.Code != 0 && result.Code != 78))
+                          {
+                              LatchUnknown(); Active.TerminalCode = 79; Active.Terminal = true;
+                              return new Result(79, "{\"state\":\"UNKNOWN79\",\"reason\":\"MANAGED_RETURN\",\"successor\":false}");
+                          }
+                          Active.TerminalCode = result.Code; Active.Terminal = true;
+                          return result;
+                      }
+                      catch (Exception)
+                      {
+                          LatchUnknown();
+                          if (Active != null) { Active.TerminalCode = 79; Active.Terminal = true; }
+                          return new Result(79, "{\"state\":\"UNKNOWN79\",\"reason\":\"MANAGED_ENTRY\",\"successor\":false}");
+                      }
+                  }
+              }
+          }
+          '@
+          
+          try {
+              Add-Type -TypeDefinition $nativeSource -Language CSharp -ErrorAction Stop
+          } catch {
+              Write-Output 'FLITZ_GUI_G0_UNKNOWN MANAGED_BOOTSTRAP noNativeEntered=YES successor=NO'
+              exit 79
+          }
+          try {
+              $observation = [FlitzGuiGitG0]::Observe()
+              if ($observation.Code -isnot [int] -or $observation.Code -notin @(0,78,79) -or
+                  $observation.Line -isnot [string] -or $observation.Line.Length -gt 8192 -or
+                  $observation.Line.Length -lt 1 -or $observation.Line -cnotmatch '\A[\u0020-\u007e]+\z') {
+                  Write-Output 'FLITZ_GUI_G0_UNKNOWN RECEIPT_SHAPE successor=NO'
+                  exit 79
+              }
+              Write-Output $observation.Line
+              exit $observation.Code
+          } catch {
+              Write-Output 'FLITZ_GUI_G0_UNKNOWN MANAGED_PUBLICATION successor=NO'
+              exit 79
+          }
