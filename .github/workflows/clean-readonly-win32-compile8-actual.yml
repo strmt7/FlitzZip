@@ -25,7 +25,6 @@ jobs:
   direct_compile8:
     name: Verify fixed original source, then separately admitted direct compile only
     if: >-
-      false &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
       github.event_name == 'push' &&
@@ -39,7 +38,7 @@ jobs:
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '917271e4644b1f4b0429a702fa15b9c000e296b8' &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
       github.workflow_sha == github.sha &&
@@ -51,7 +50,6 @@ jobs:
       - name: Check out exact current event source
         id: checkout_compile8_live
         if: >-
-          false &&
           success() &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
@@ -66,7 +64,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == '917271e4644b1f4b0429a702fa15b9c000e296b8' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -85,7 +83,6 @@ jobs:
       - name: Verify exact pure source and invented compile8 controls only
         id: neutral_compile8_live
         if: >-
-          false &&
           success() &&
           steps.checkout_compile8_live.outcome == 'success' &&
           github.repository == 'strmt7/FlitzZip' &&
@@ -101,7 +98,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == '917271e4644b1f4b0429a702fa15b9c000e296b8' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -116,7 +113,7 @@ jobs:
           FLITZ_ZIP_COMPILE8_LIVE_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_COMPILE8_LIVE_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_COMPILE8_LIVE_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '917271e4644b1f4b0429a702fa15b9c000e296b8'
           FLITZ_ZIP_COMPILE8_LIVE_NEUTRAL_SUCCESS: 'not-applicable'
           FLITZ_ZIP_COMPILE8_LIVE_SOURCE_SUCCESS: 'not-applicable'
         run: |
@@ -390,7 +387,6 @@ jobs:
       - name: Inspect exact direct compile8 source and genuine named metadata receipt only
         id: inspect_compile8_live_source
         if: >-
-          false &&
           success() &&
           steps.checkout_compile8_live.outcome == 'success' &&
           steps.neutral_compile8_live.outcome == 'success' &&
@@ -407,7 +403,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == '917271e4644b1f4b0429a702fa15b9c000e296b8' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -422,7 +418,7 @@ jobs:
           FLITZ_ZIP_COMPILE8_LIVE_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_COMPILE8_LIVE_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_COMPILE8_LIVE_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '917271e4644b1f4b0429a702fa15b9c000e296b8'
           FLITZ_ZIP_COMPILE8_LIVE_NEUTRAL_SUCCESS: ${{ steps.neutral_compile8_live.outcome }}
           FLITZ_ZIP_COMPILE8_LIVE_SOURCE_SUCCESS: 'not-applicable'
         run: |
