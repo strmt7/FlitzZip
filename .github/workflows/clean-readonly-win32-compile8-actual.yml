@@ -246,16 +246,16 @@ jobs:
           $mode='neutral'
 
           $rawPin=@(
-              33188,
-              '8873b32656c4bd25db4ed46512c312a3ee1a04c31098bac82b18b91ba16c5ebc',
-              '32fa343199efe87231be12bfc51cc9b57f1bbfb5',
-              '7307b97d9232149b1c270721ace8a4b7f3a3530fa2ddefa1f563c89e301208aa'
+              58372,
+              '3652255b262bd4b581256a62576f4cf3839ce28c34164988eda530b718b86b88',
+              '26720b1e97087fb1686dfc32334a378e7226ef15',
+              '3f13be35fcee3427e7776abb259196531b2f9e6c30527b467d8bbadea637ef91'
           )
           $lfPin=@(
-              32660,
-              '6c5dab4661c65312b84f43c60d150507dbc9a7a3eb6cd19abbdad3669020b27d',
-              '52cec3186412540f8836e0a616e5188a2e38487e',
-              'e05938ec44a8827f2c399c33bf521f11f0388efdc4fc35af9fd114e0299ea0cf'
+              57449,
+              '87202553d669b134af8159521c8061fb6d80f9b1196e638c0728d98b075cf64c',
+              '8991231f09e2a40b7e2a4812affcc354850c1494',
+              'dd57094adbd0f5596efc57f9bbcab6f2d2fe8d0b5a62016a23f84cb0b5ff1a24'
           )
           $names=@(
               'Assert-Compile8GateCondition',
@@ -268,7 +268,11 @@ jobs:
               'Confirm-Compile8GateMark',
               'Read-Compile8GateBody',
               'Assert-Compile8GatePin',
-              'Assert-Compile8GateEntry'
+              'Assert-Compile8GateEntry',
+              'Get-Compile8TypedReturn',
+              'Invoke-Compile8ReturnTransportTest',
+              'Get-TypedGateReturn',
+              'Invoke-OuterReturnTransportTest'
           )
           $slot=$null;$unknown=$false;$childAttempt=$false;$childReturnInvalid=$false;$closed=$false;$passes=0;$phase='AUTHORITY'
           try{
@@ -283,7 +287,7 @@ jobs:
               Require ($path.StartsWith(($workspace+'\'),[StringComparison]::Ordinal)) 'PATH'
               $parents=Chain $path
               $mark=Mark $path $false
-              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536 -and $lfPin[0]-le32768) 'EXTENT'
+              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536 -and $lfPin[0]-le61440) 'EXTENT'
               $slot=[ordered]@{path=$path;parents=$parents;mark=$mark;stream=$null}
               Repeat $slot
               $unknown=$true
@@ -319,17 +323,55 @@ jobs:
               $found=@($tree.EndBlock.Statements|Where-Object{$_-is[Management.Automation.Language.FunctionDefinitionAst]})
               Require ($found.Count-eq$names.Count) 'AST'
               for($i=0;$i-lt$names.Count;$i++){Require (Same $found[$i].Name $names[$i]) 'AST'}
+              # Project only the exact two reviewed function bodies; no whole-gate execution here.
+              $validatorAst=$found[13].Body
+              $outerTestAst=$found[14].Body
+              Require ($validatorAst.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $outerTestAst.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $null-eq$found[13].Parameters -and $null-eq$found[14].Parameters) 'AST'
+              foreach($bodyAst in @($validatorAst,$outerTestAst)){
+                  Require ($null-ne$bodyAst.ParamBlock -and $null-ne$bodyAst.EndBlock -and
+                      $null-eq$bodyAst.BeginBlock -and $null-eq$bodyAst.ProcessBlock -and
+                      $null-eq$bodyAst.DynamicParamBlock -and $null-eq$bodyAst.CleanBlock -and
+                      $bodyAst.UsingStatements.Count-eq0 -and $bodyAst.Attributes.Count-eq0) 'AST'
+              }
+              $vp=$validatorAst.ParamBlock.Parameters
+              $tp=$outerTestAst.ParamBlock.Parameters
+              Require ($vp.Count-eq2 -and $tp.Count-eq1 -and (Same $vp[0].Name.VariablePath.UserPath 'mode') -and
+                  (Same $vp[1].Name.VariablePath.UserPath 'capture') -and
+                  (Same $tp[0].Name.VariablePath.UserPath 'Validator') -and
+                  $tp[0].StaticType-eq[ScriptBlock] -and $vp[0].StaticType-eq[object] -and
+                  $vp[1].StaticType-eq[object]) 'AST'
+              $outerValidator=$validatorAst.GetScriptBlock()
+              $outerTest=$outerTestAst.GetScriptBlock()
+              Require ($outerValidator.GetType()-eq[ScriptBlock] -and $outerTest.GetType()-eq[ScriptBlock] -and
+                  (Same $outerValidator.Ast.Extent.Text $validatorAst.Extent.Text) -and
+                  (Same $outerTest.Ast.Extent.Text $outerTestAst.Extent.Text)) 'AST'
               Write-Output ('ZIP_CLEAN_WIN32_COMPILE8_LIVE_GATE_READY mode='+$mode+' passes=3 knownClose=1 rawCRLF='+$rawPin[0]+
                   ' canonicalLF='+$lfPin[0]+' tokens='+$tokens.Count+' fileIdentity=UNASSESSED')
+              if(Same $mode 'neutral'){
+                  $phase='OUTER_PURE'
+                  $fakeRows=@(& $outerTest -Validator $outerValidator)
+                  $expectedOuter=('ZIP_CLEAN_WIN32_COMPILE8_OUTER_RETURN R0 PASS cases=36 accepted=12 refused=24 '+
+                      'stock=NO compile=NO native=NO raw=NO')
+                  Require ($fakeRows.Count-eq1 -and $fakeRows[0]-is[string] -and
+                      (Same $fakeRows[0] $expectedOuter)) 'RETURN'
+                  Write-Output $fakeRows[0]
+              }
               $phase='ENTRY_GATE'
               $block=[ScriptBlock]::Create($text)
-              $global:LASTEXITCODE=$null
               $childAttempt=$true
-              & $block -Mode $mode
+              $capture=@(& $block -Mode $mode)
               $childReturnInvalid=$true
-              Require ($global:LASTEXITCODE-is[int] -and $global:LASTEXITCODE-in@(0,78,79)) 'RETURN'
+              $packets=@(& $outerValidator -mode $mode -capture $capture)
+              Require ($packets.Count-eq1 -and $packets[0]-is[Collections.Specialized.OrderedDictionary] -and
+                  $packets[0].Count-eq2 -and $packets[0].Contains('code') -and $packets[0].Contains('rows')) 'RETURN'
+              $packet=$packets[0]
+              Require ($packet.code-is[int] -and $packet.code-in@(0,78,79) -and $packet.rows-is[object[]] -and
+                  $packet.rows.Count-ge1 -and $packet.rows.Count-le9) 'RETURN'
               $childReturnInvalid=$false
-              exit $global:LASTEXITCODE
+              foreach($line in $packet.rows){Write-Output $line}
+              exit $packet.code
           }catch{
               $why=$_.Exception.Message
               if($childAttempt){
@@ -510,16 +552,16 @@ jobs:
           $mode='source'
 
           $rawPin=@(
-              33188,
-              '8873b32656c4bd25db4ed46512c312a3ee1a04c31098bac82b18b91ba16c5ebc',
-              '32fa343199efe87231be12bfc51cc9b57f1bbfb5',
-              '7307b97d9232149b1c270721ace8a4b7f3a3530fa2ddefa1f563c89e301208aa'
+              58372,
+              '3652255b262bd4b581256a62576f4cf3839ce28c34164988eda530b718b86b88',
+              '26720b1e97087fb1686dfc32334a378e7226ef15',
+              '3f13be35fcee3427e7776abb259196531b2f9e6c30527b467d8bbadea637ef91'
           )
           $lfPin=@(
-              32660,
-              '6c5dab4661c65312b84f43c60d150507dbc9a7a3eb6cd19abbdad3669020b27d',
-              '52cec3186412540f8836e0a616e5188a2e38487e',
-              'e05938ec44a8827f2c399c33bf521f11f0388efdc4fc35af9fd114e0299ea0cf'
+              57449,
+              '87202553d669b134af8159521c8061fb6d80f9b1196e638c0728d98b075cf64c',
+              '8991231f09e2a40b7e2a4812affcc354850c1494',
+              'dd57094adbd0f5596efc57f9bbcab6f2d2fe8d0b5a62016a23f84cb0b5ff1a24'
           )
           $names=@(
               'Assert-Compile8GateCondition',
@@ -532,7 +574,11 @@ jobs:
               'Confirm-Compile8GateMark',
               'Read-Compile8GateBody',
               'Assert-Compile8GatePin',
-              'Assert-Compile8GateEntry'
+              'Assert-Compile8GateEntry',
+              'Get-Compile8TypedReturn',
+              'Invoke-Compile8ReturnTransportTest',
+              'Get-TypedGateReturn',
+              'Invoke-OuterReturnTransportTest'
           )
           $slot=$null;$unknown=$false;$childAttempt=$false;$childReturnInvalid=$false;$closed=$false;$passes=0;$phase='AUTHORITY'
           try{
@@ -547,7 +593,7 @@ jobs:
               Require ($path.StartsWith(($workspace+'\'),[StringComparison]::Ordinal)) 'PATH'
               $parents=Chain $path
               $mark=Mark $path $false
-              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536 -and $lfPin[0]-le32768) 'EXTENT'
+              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536 -and $lfPin[0]-le61440) 'EXTENT'
               $slot=[ordered]@{path=$path;parents=$parents;mark=$mark;stream=$null}
               Repeat $slot
               $unknown=$true
@@ -583,17 +629,55 @@ jobs:
               $found=@($tree.EndBlock.Statements|Where-Object{$_-is[Management.Automation.Language.FunctionDefinitionAst]})
               Require ($found.Count-eq$names.Count) 'AST'
               for($i=0;$i-lt$names.Count;$i++){Require (Same $found[$i].Name $names[$i]) 'AST'}
+              # Project only the exact two reviewed function bodies; no whole-gate execution here.
+              $validatorAst=$found[13].Body
+              $outerTestAst=$found[14].Body
+              Require ($validatorAst.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $outerTestAst.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $null-eq$found[13].Parameters -and $null-eq$found[14].Parameters) 'AST'
+              foreach($bodyAst in @($validatorAst,$outerTestAst)){
+                  Require ($null-ne$bodyAst.ParamBlock -and $null-ne$bodyAst.EndBlock -and
+                      $null-eq$bodyAst.BeginBlock -and $null-eq$bodyAst.ProcessBlock -and
+                      $null-eq$bodyAst.DynamicParamBlock -and $null-eq$bodyAst.CleanBlock -and
+                      $bodyAst.UsingStatements.Count-eq0 -and $bodyAst.Attributes.Count-eq0) 'AST'
+              }
+              $vp=$validatorAst.ParamBlock.Parameters
+              $tp=$outerTestAst.ParamBlock.Parameters
+              Require ($vp.Count-eq2 -and $tp.Count-eq1 -and (Same $vp[0].Name.VariablePath.UserPath 'mode') -and
+                  (Same $vp[1].Name.VariablePath.UserPath 'capture') -and
+                  (Same $tp[0].Name.VariablePath.UserPath 'Validator') -and
+                  $tp[0].StaticType-eq[ScriptBlock] -and $vp[0].StaticType-eq[object] -and
+                  $vp[1].StaticType-eq[object]) 'AST'
+              $outerValidator=$validatorAst.GetScriptBlock()
+              $outerTest=$outerTestAst.GetScriptBlock()
+              Require ($outerValidator.GetType()-eq[ScriptBlock] -and $outerTest.GetType()-eq[ScriptBlock] -and
+                  (Same $outerValidator.Ast.Extent.Text $validatorAst.Extent.Text) -and
+                  (Same $outerTest.Ast.Extent.Text $outerTestAst.Extent.Text)) 'AST'
               Write-Output ('ZIP_CLEAN_WIN32_COMPILE8_LIVE_GATE_READY mode='+$mode+' passes=3 knownClose=1 rawCRLF='+$rawPin[0]+
                   ' canonicalLF='+$lfPin[0]+' tokens='+$tokens.Count+' fileIdentity=UNASSESSED')
+              if(Same $mode 'neutral'){
+                  $phase='OUTER_PURE'
+                  $fakeRows=@(& $outerTest -Validator $outerValidator)
+                  $expectedOuter=('ZIP_CLEAN_WIN32_COMPILE8_OUTER_RETURN R0 PASS cases=36 accepted=12 refused=24 '+
+                      'stock=NO compile=NO native=NO raw=NO')
+                  Require ($fakeRows.Count-eq1 -and $fakeRows[0]-is[string] -and
+                      (Same $fakeRows[0] $expectedOuter)) 'RETURN'
+                  Write-Output $fakeRows[0]
+              }
               $phase='ENTRY_GATE'
               $block=[ScriptBlock]::Create($text)
-              $global:LASTEXITCODE=$null
               $childAttempt=$true
-              & $block -Mode $mode
+              $capture=@(& $block -Mode $mode)
               $childReturnInvalid=$true
-              Require ($global:LASTEXITCODE-is[int] -and $global:LASTEXITCODE-in@(0,78,79)) 'RETURN'
+              $packets=@(& $outerValidator -mode $mode -capture $capture)
+              Require ($packets.Count-eq1 -and $packets[0]-is[Collections.Specialized.OrderedDictionary] -and
+                  $packets[0].Count-eq2 -and $packets[0].Contains('code') -and $packets[0].Contains('rows')) 'RETURN'
+              $packet=$packets[0]
+              Require ($packet.code-is[int] -and $packet.code-in@(0,78,79) -and $packet.rows-is[object[]] -and
+                  $packet.rows.Count-ge1 -and $packet.rows.Count-le9) 'RETURN'
               $childReturnInvalid=$false
-              exit $global:LASTEXITCODE
+              foreach($line in $packet.rows){Write-Output $line}
+              exit $packet.code
           }catch{
               $why=$_.Exception.Message
               if($childAttempt){
@@ -775,16 +859,16 @@ jobs:
           $mode='live'
 
           $rawPin=@(
-              33188,
-              '8873b32656c4bd25db4ed46512c312a3ee1a04c31098bac82b18b91ba16c5ebc',
-              '32fa343199efe87231be12bfc51cc9b57f1bbfb5',
-              '7307b97d9232149b1c270721ace8a4b7f3a3530fa2ddefa1f563c89e301208aa'
+              58372,
+              '3652255b262bd4b581256a62576f4cf3839ce28c34164988eda530b718b86b88',
+              '26720b1e97087fb1686dfc32334a378e7226ef15',
+              '3f13be35fcee3427e7776abb259196531b2f9e6c30527b467d8bbadea637ef91'
           )
           $lfPin=@(
-              32660,
-              '6c5dab4661c65312b84f43c60d150507dbc9a7a3eb6cd19abbdad3669020b27d',
-              '52cec3186412540f8836e0a616e5188a2e38487e',
-              'e05938ec44a8827f2c399c33bf521f11f0388efdc4fc35af9fd114e0299ea0cf'
+              57449,
+              '87202553d669b134af8159521c8061fb6d80f9b1196e638c0728d98b075cf64c',
+              '8991231f09e2a40b7e2a4812affcc354850c1494',
+              'dd57094adbd0f5596efc57f9bbcab6f2d2fe8d0b5a62016a23f84cb0b5ff1a24'
           )
           $names=@(
               'Assert-Compile8GateCondition',
@@ -797,7 +881,11 @@ jobs:
               'Confirm-Compile8GateMark',
               'Read-Compile8GateBody',
               'Assert-Compile8GatePin',
-              'Assert-Compile8GateEntry'
+              'Assert-Compile8GateEntry',
+              'Get-Compile8TypedReturn',
+              'Invoke-Compile8ReturnTransportTest',
+              'Get-TypedGateReturn',
+              'Invoke-OuterReturnTransportTest'
           )
           $slot=$null;$unknown=$false;$childAttempt=$false;$childReturnInvalid=$false;$closed=$false;$passes=0;$phase='AUTHORITY'
           try{
@@ -812,7 +900,7 @@ jobs:
               Require ($path.StartsWith(($workspace+'\'),[StringComparison]::Ordinal)) 'PATH'
               $parents=Chain $path
               $mark=Mark $path $false
-              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536 -and $lfPin[0]-le32768) 'EXTENT'
+              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536 -and $lfPin[0]-le61440) 'EXTENT'
               $slot=[ordered]@{path=$path;parents=$parents;mark=$mark;stream=$null}
               Repeat $slot
               $unknown=$true
@@ -848,17 +936,55 @@ jobs:
               $found=@($tree.EndBlock.Statements|Where-Object{$_-is[Management.Automation.Language.FunctionDefinitionAst]})
               Require ($found.Count-eq$names.Count) 'AST'
               for($i=0;$i-lt$names.Count;$i++){Require (Same $found[$i].Name $names[$i]) 'AST'}
+              # Project only the exact two reviewed function bodies; no whole-gate execution here.
+              $validatorAst=$found[13].Body
+              $outerTestAst=$found[14].Body
+              Require ($validatorAst.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $outerTestAst.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $null-eq$found[13].Parameters -and $null-eq$found[14].Parameters) 'AST'
+              foreach($bodyAst in @($validatorAst,$outerTestAst)){
+                  Require ($null-ne$bodyAst.ParamBlock -and $null-ne$bodyAst.EndBlock -and
+                      $null-eq$bodyAst.BeginBlock -and $null-eq$bodyAst.ProcessBlock -and
+                      $null-eq$bodyAst.DynamicParamBlock -and $null-eq$bodyAst.CleanBlock -and
+                      $bodyAst.UsingStatements.Count-eq0 -and $bodyAst.Attributes.Count-eq0) 'AST'
+              }
+              $vp=$validatorAst.ParamBlock.Parameters
+              $tp=$outerTestAst.ParamBlock.Parameters
+              Require ($vp.Count-eq2 -and $tp.Count-eq1 -and (Same $vp[0].Name.VariablePath.UserPath 'mode') -and
+                  (Same $vp[1].Name.VariablePath.UserPath 'capture') -and
+                  (Same $tp[0].Name.VariablePath.UserPath 'Validator') -and
+                  $tp[0].StaticType-eq[ScriptBlock] -and $vp[0].StaticType-eq[object] -and
+                  $vp[1].StaticType-eq[object]) 'AST'
+              $outerValidator=$validatorAst.GetScriptBlock()
+              $outerTest=$outerTestAst.GetScriptBlock()
+              Require ($outerValidator.GetType()-eq[ScriptBlock] -and $outerTest.GetType()-eq[ScriptBlock] -and
+                  (Same $outerValidator.Ast.Extent.Text $validatorAst.Extent.Text) -and
+                  (Same $outerTest.Ast.Extent.Text $outerTestAst.Extent.Text)) 'AST'
               Write-Output ('ZIP_CLEAN_WIN32_COMPILE8_LIVE_GATE_READY mode='+$mode+' passes=3 knownClose=1 rawCRLF='+$rawPin[0]+
                   ' canonicalLF='+$lfPin[0]+' tokens='+$tokens.Count+' fileIdentity=UNASSESSED')
+              if(Same $mode 'neutral'){
+                  $phase='OUTER_PURE'
+                  $fakeRows=@(& $outerTest -Validator $outerValidator)
+                  $expectedOuter=('ZIP_CLEAN_WIN32_COMPILE8_OUTER_RETURN R0 PASS cases=36 accepted=12 refused=24 '+
+                      'stock=NO compile=NO native=NO raw=NO')
+                  Require ($fakeRows.Count-eq1 -and $fakeRows[0]-is[string] -and
+                      (Same $fakeRows[0] $expectedOuter)) 'RETURN'
+                  Write-Output $fakeRows[0]
+              }
               $phase='ENTRY_GATE'
               $block=[ScriptBlock]::Create($text)
-              $global:LASTEXITCODE=$null
               $childAttempt=$true
-              & $block -Mode $mode
+              $capture=@(& $block -Mode $mode)
               $childReturnInvalid=$true
-              Require ($global:LASTEXITCODE-is[int] -and $global:LASTEXITCODE-in@(0,78,79)) 'RETURN'
+              $packets=@(& $outerValidator -mode $mode -capture $capture)
+              Require ($packets.Count-eq1 -and $packets[0]-is[Collections.Specialized.OrderedDictionary] -and
+                  $packets[0].Count-eq2 -and $packets[0].Contains('code') -and $packets[0].Contains('rows')) 'RETURN'
+              $packet=$packets[0]
+              Require ($packet.code-is[int] -and $packet.code-in@(0,78,79) -and $packet.rows-is[object[]] -and
+                  $packet.rows.Count-ge1 -and $packet.rows.Count-le9) 'RETURN'
               $childReturnInvalid=$false
-              exit $global:LASTEXITCODE
+              foreach($line in $packet.rows){Write-Output $line}
+              exit $packet.code
           }catch{
               $why=$_.Exception.Message
               if($childAttempt){

@@ -1078,7 +1078,7 @@ try {
     Need ($manifest-is[Collections.IDictionary]) 'MANIFEST_SHAPE'
     if(!(Test-Compile8StockManifest $manifest)){
         Write-Output 'ZIP_CLEAN_WIN32_COMPILE8 HOLD phase=AUTHORITY reason=STAGEA_RECEIPT_REQUIRED missing=7 stock=NO compile=0 link=0 raw=NO'
-        exit 78
+        return 78
     }
     Assert-Compile8ProjectManifest $manifest
     Assert-Compile8Authority $manifest
@@ -1162,7 +1162,7 @@ try {
         ' hashReads='+$script:state.hashReads+' readWorkBytes='+$script:state.hashBytes+
         ' markCalls='+$script:state.markCalls+
         ' fileIdentity=UNASSESSED loader=UNASSESSED actualOpen=UNASSESSED link=NO runtime=NO package=NO raw=NO')
-    exit 0
+    return 0
 } catch {
     $why=$_.Exception.Message
     $allowed=@('MANIFEST_SHAPE','MANIFEST_FIXED_ROLE','MANIFEST_PRIOR_PIN','MANIFEST_STAGEA','MANIFEST_PIN',
@@ -1205,6 +1205,6 @@ try {
         ' sourceHeld='+$script:state.sourceHeld+' fixedHeld='+$script:state.fixedHeld+
         ' dynamicHeld='+$script:state.dynamicHeld+' outputHeld='+$script:state.outputHeld+
         ' knownClose='+$script:state.knownClose+' retainScratch=YES link=NO runtime=NO package=NO raw=NO')
-    if($unknown){exit 79}
-    exit 78
+    if($unknown){return 79}
+    return 78
 }
