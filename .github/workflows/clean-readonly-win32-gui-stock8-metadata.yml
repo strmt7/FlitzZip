@@ -1,0 +1,111 @@
+name: FlitzZip clean read-only GUI stock8 metadata (dormant source only)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/clean-readonly-win32-gui-stock8-metadata.yml
+      - tools/ci/flitz_clean_win32_gui_stock8_metadata_r0.ps1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flitzzip-gui-stock8-metadata-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  gui_stock8_metadata:
+    name: Dormant metadata source; no stock or native operation
+    if: >-
+      false &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.run_attempt == '1' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.event.before != github.event.after &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref ==
+        'strmt7/FlitzZip/.github/workflows/clean-readonly-win32-gui-stock8-metadata.yml@refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact current event source
+        id: checkout_gui_stock8
+        if: >-
+          false &&
+          success() &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-readonly-win32-gui-stock8-metadata.yml@refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: strmt7/FlitzZip
+          ref: "${{ github.sha }}"
+          fetch-depth: 2
+          persist-credentials: false
+          lfs: false
+          submodules: false
+          set-safe-directory: false
+
+      - name: Dormant source-only refusal before import
+        id: dormant_gui_stock8
+        if: >-
+          false &&
+          success() &&
+          steps.checkout_gui_stock8.outcome == 'success' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-readonly-win32-gui-stock8-metadata.yml@refs/heads/main'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        run: |
+          # This route is deliberately incomplete and dormant. No helper is imported.
+          # A separately reviewed exact held-source/event/host carrier is required before arming.
+          # The associated inert helper is independently pinned in the private source receipt.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          throw [InvalidOperationException]::new('GUI_STOCK8_DORMANT_SOURCE_ONLY')
