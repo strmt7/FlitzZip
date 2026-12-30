@@ -16,6 +16,7 @@ jobs:
   registry-metadata:
     name: "Protected fixed private registry pre-network diagnostic"
     if: >-
+      false &&
       github.event_name == 'push' &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
@@ -31,7 +32,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == 'cd5592ea71221b8d7e3938027c27cc65324e793c' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
       github.event.before != github.event.after &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
@@ -40,6 +41,7 @@ jobs:
     steps:
       - name: Observe closed pre-network prerequisite stage and refusal only
         if: >-
+          false &&
           github.event_name == 'push' &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
@@ -55,7 +57,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'cd5592ea71221b8d7e3938027c27cc65324e793c' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.before != github.event.after &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -2327,7 +2329,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-registry-freeze-metadata.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == cd5592ea71221b8d7e3938027c27cc65324e793c && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
