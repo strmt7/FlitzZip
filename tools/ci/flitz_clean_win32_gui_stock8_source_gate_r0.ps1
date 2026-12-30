@@ -22,7 +22,7 @@ function Test-GuiHeldExactKeySet($Value,[string[]]$Names) {
     foreach($name in $Names) {if(-not $seen.Contains($name)) {return $false}}
     return $true
 }
-function Get-GuiHeldEventDecision($Enabled,$RequiredParent,$Event) {
+function Get-GuiHeldEventDecision($Enabled,$RequiredParent,$EventRecord) {
     if($Enabled -isnot [bool] -or $RequiredParent -isnot [string]) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
     if(-not $Enabled) {
         if($RequiredParent -ceq '0000000000000000000000000000000000000000') {return 'KNOWN_DORMANT_NO_ENTRY'}
@@ -31,22 +31,22 @@ function Get-GuiHeldEventDecision($Enabled,$RequiredParent,$Event) {
     if(-not (Test-GuiHeldPositiveOid $RequiredParent)) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
     $names=@('repository','owner','event','ref','refType','actor','triggeringActor','attempt','private','visibility',
         'created','deleted','forced','before','after','sha','workflowSha','workflowRef','workspace')
-    if(-not (Test-GuiHeldExactKeySet $Event $names)) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
+    if(-not (Test-GuiHeldExactKeySet $EventRecord $names)) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
     $fixed=[ordered]@{
         repository='strmt7/FlitzZip';owner='strmt7';event='push';ref='refs/heads/main';refType='branch';
         actor='strmt7';triggeringActor='strmt7';attempt='1';visibility='public';
         workflowRef='strmt7/FlitzZip/.github/workflows/clean-readonly-win32-gui-stock8-metadata.yml@refs/heads/main';
         workspace='D:\a\FlitzZip\FlitzZip'
     }
-    foreach($name in $fixed.Keys) {if(-not (Test-GuiHeldExactString $Event[$name] $fixed[$name])) {return 'KNOWN_PRE_ENTRY_REFUSAL'}}
+    foreach($name in $fixed.Keys) {if(-not (Test-GuiHeldExactString $EventRecord[$name] $fixed[$name])) {return 'KNOWN_PRE_ENTRY_REFUSAL'}}
     foreach($name in @('private','created','deleted','forced')) {
-        if($Event[$name] -isnot [bool] -or $Event[$name]) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
+        if($EventRecord[$name] -isnot [bool] -or $EventRecord[$name]) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
     }
     foreach($name in @('before','after','sha','workflowSha')) {
-        if(-not (Test-GuiHeldPositiveOid $Event[$name])) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
+        if(-not (Test-GuiHeldPositiveOid $EventRecord[$name])) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
     }
-    if($Event.before -cne $RequiredParent -or $Event.before -ceq $Event.after -or
-       $Event.after -cne $Event.sha -or $Event.sha -cne $Event.workflowSha) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
+    if($EventRecord.before -cne $RequiredParent -or $EventRecord.before -ceq $EventRecord.after -or
+       $EventRecord.after -cne $EventRecord.sha -or $EventRecord.sha -cne $EventRecord.workflowSha) {return 'KNOWN_PRE_ENTRY_REFUSAL'}
     return 'PRELIMINARY_EVENT_ONLY'
 }
 function Get-GuiHeldGitPlan($Before,$Head) {

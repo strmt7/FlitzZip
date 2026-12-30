@@ -108,8 +108,8 @@ jobs:
           # A separately reviewed exact held-source/event/host carrier is required before arming.
           # The associated inert helper is independently pinned in the private source receipt.
           # Dormant held-event carrier: tools/ci/flitz_clean_win32_gui_stock8_source_gate_r0.ps1
-          # Canonical LF 19271 SHA256 5e5fbccd09f057202f5446a830e6b27fefcf1ef05211cccda8f0065f3292ad46 Git1 59ebe4b2e7688d53dc3a319f6a65328897c96b05 Git256 146726237e7b2e3a02ae20ca8d41c8fe43313390702a370fcc8d422e7a4e52f3
-          # Checkout CRLF 19568 SHA256 63330047ec65df5602ba7f19a153ae1fa16fe5da7ff5c710a24aa92161481d1f Git1 1317b89666d4bd6e4a5bb68acc85057acf458ed9 Git256 73bfeb51c628394b4b44d611d8038547932d44e8d7f6a85ab2cd9788d6dbbd26
+          # Canonical LF 19349 SHA256 02b4a67e20198927b49e4436850528d83d29ca5ab617a0e8d5c97efb96afc73a Git1 0dd3bca367266307191feb119d4da0912ebffef2 Git256 9908809ab0570838f0be7e64bf47f478bb93a8531158fe43e1b227f80e3c31dc
+          # Checkout CRLF 19646 SHA256 0f070a6963bc73de6e3764228a2467301d6596fb7683b33d53e0f6cfa2f5e918 Git1 6ad99d8954af4b819d5aeb1c01687e07159fa2df Git256 60532983efa1ae71cfcef6c66ee30523251838d050154e5bb4f710e93e098fb0
           Set-StrictMode -Version Latest
           $ErrorActionPreference='Stop'
           throw [InvalidOperationException]::new('GUI_STOCK8_DORMANT_SOURCE_ONLY')
