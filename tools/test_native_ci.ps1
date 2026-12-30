@@ -316,6 +316,38 @@ $studyExpected = ('ZIP_LEAN_STUDY_REPEAT_PURE_R1 roster=11 rosterPass=2 rosterRe
     'pairRefused=10 manifest=6 manifestPass=1 manifestRefused=5 files=NO native=NO raw=NO')
 Assert-NativeCi ($LASTEXITCODE -eq 0 -and $studyProfile.Count -eq 1 -and $studyProfile[0] -is [string] -and
     [StringComparer]::Ordinal.Equals($studyProfile[0], $studyExpected)) 'Study final repeat controls remain pure'
+# The original Compact17 fixture helper remains profile-only in ordinary component contracts.
+$compactSource = 'tools/ci/flitzzip_compact17_archive_fixture.py'
+$compactTest = 'tools/test_native_ci.ps1'
+foreach ($path in @($compactSource, 'Tools/ci/flitzzip_compact17_archive_fixture.py',
+        "$compactSource.bak", 'tools/ci/flitzzip_compact17_archive_other.py',
+        ('tools/ci/flitzzip_compact17_archive_fixture' + [char]0x00AD + '.py'), $compactTest)) {
+    $selected = Get-FlitzZipHostedWorkflowSelection -Paths @($path)
+    Assert-NativeCi (-not $selected.windows -and -not $selected.rocm -and
+        -not (Test-NativeCiWorkflowPath windows-ci $path) -and
+        -not (Test-NativeCiWorkflowPath rocm-qualification $path)) "Compact17 source never selects native workflows: $path"
+    foreach ($configuration in @('Debug', 'Release', 'RelWithDebInfo')) {
+        $other = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration $configuration
+        Assert-NativeCi (-not $other.build -and -not $other.leanWorkload -and -not $other.coverage -and
+            $other.testMode -eq 'none' -and -not $other.formatMatrix -and -not $other.gpuExecutionQualified) `
+            "Compact17 source never creates a native producer or consumer: $path"
+    }
+}
+Assert-NativeCi ([regex]::Matches($componentWorkflow, '(?m)^      - tools/\*\*\r?$').Count -eq 1 -and
+    $componentWorkflow.Contains('    paths: &contract-inputs') -and $componentWorkflow.Contains('    paths: *contract-inputs')) `
+    'owned component tool filter includes exact Compact17 source and existing pure test'
+foreach ($path in @($compactSource, $compactTest)) {
+    $policy = Get-FlitzZipVerificationPlan -ChangedPath @($path) -Checkpoint intermediate
+    Assert-NativeCi (@($policy.requiredLocalCommands | Where-Object { $_.id -ceq 'native-ci-contracts' }).Count -eq 1 -and
+        $policy.postPushWorkflows -ccontains 'component-contracts' -and
+        $policy.postPushWorkflows -cnotcontains 'windows-ci' -and $policy.postPushWorkflows -cnotcontains 'rocm-qualification') `
+        "Compact17 exact owned paths select only the existing pure native CI contract, never a native workflow: $path"
+}
+$compactProfile = @(& py -3 -B (Join-Path $PSScriptRoot 'ci/flitzzip_compact17_archive_fixture.py') profile-test)
+$compactExpected = ('ZIP_COMPACT17_FIXTURE_PURE PASS frames=7 archives=31 wire=95045 members=98 targets=47 files=305 restored=5349 ' +
+    'codec=NO native=NO io=NO')
+Assert-NativeCi ($LASTEXITCODE -eq 0 -and $compactProfile.Count -eq 1 -and $compactProfile[0] -is [string] -and
+    [StringComparer]::Ordinal.Equals($compactProfile[0], $compactExpected)) 'Compact17 exact fixture controls remain pure'
 $missingInputs = @()
 foreach ($workflow in @('windows-ci', 'rocm-qualification')) {
     $notTriggered = @($tracked | Where-Object { -not (Test-NativeCiWorkflowPath $workflow $_) })
