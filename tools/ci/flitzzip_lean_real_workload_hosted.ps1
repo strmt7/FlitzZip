@@ -14,8 +14,8 @@ $script:state = [ordered]@{
     stageLimit = 600000L; attemptLimit = 45; t2Phase = 0
 }
 $script:fixtureStrong = '83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055'
-$script:t2Enabled = $false
-$script:t2Parent = '0000000000000000000000000000000000000000'
+$script:t2Enabled = $true
+$script:t2Parent = '85abc07261283b70ca3ffe606e427fdae9bc7eb8'
 $script:t2Strong = '5d2a9ca6d63a3d9120b5f3e4f082190d39db5c3a2ed8650a4e14237eee9c995b'
 $script:t2Wire = '4a5a2bbfa59803af44fe153d014ffa9bc0ca8d12f6a5b0ae76eee4e2bcc0282e'
 $script:t2Sizes = @(0, 1, 7, 31, 63, 255, 512, 1024, 2048, 4096)

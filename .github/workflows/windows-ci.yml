@@ -90,8 +90,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # The Debug job includes a bounded 45-minute debugger collection after compilation and native tests.
     timeout-minutes: >-
-      ${{ !matrix.coverage && false && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == '0000000000000000000000000000000000000000' && 145 || matrix.coverage && 65 || 30 }}
+      ${{ !matrix.coverage && true && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.event.before == '85abc07261283b70ca3ffe606e427fdae9bc7eb8' && 145 || matrix.coverage && 65 || 30 }}
     permissions:
       contents: read
       id-token: write # Codecov authenticates this repository's measured report using GitHub OIDC.
@@ -212,7 +212,7 @@ jobs:
         run: tools/ci/flitzzip_lean_real_workload_hosted.ps1
       - name: Verify one privately generated 100k-file CPU roundtrip
         if: >-
-          false && github.event.before == '0000000000000000000000000000000000000000' &&
+          true && github.event.before == '85abc07261283b70ca3ffe606e427fdae9bc7eb8' &&
           github.event_name == 'push' && github.ref == 'refs/heads/main' && !matrix.coverage &&
           steps.native_plan.outputs.native_build == 'true' && steps.native_plan.outputs.lean_workload == 'true' &&
           steps.checkout_native.outcome == 'success' && steps.native_build_receipt.outcome == 'success' &&
