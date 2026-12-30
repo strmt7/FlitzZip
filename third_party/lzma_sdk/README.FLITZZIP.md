@@ -117,3 +117,11 @@ exercise the public folder decoder. Upstream provenance remains unchanged.
 Empty PPMd output uses a decoded-byte count without arithmetic on a null output
 pointer. Empty folders still validate their packed range state and I/O results;
 direct decoder tests pass the actual null empty span rather than a dummy byte.
+
+The local `C/7zArcIn.c` includes the narrow bitmap-length backport from 7-Zip
+26.07 ([upstream commit](https://github.com/ip7z/7zip/commit/c1cca6e5e2f62b5db537c5ab7c2d918e6718cc9b)).
+`SkipBitUi32s` computes the rounded-up byte count without adding seven to a
+32-bit item count before the shift. The imported SDK baseline, original 26.06
+archive and archived member pins, upstream authorship, and applicable notices
+remain unchanged. This is not adoption of SDK 26.07 or a whole-SDK security
+qualification.
