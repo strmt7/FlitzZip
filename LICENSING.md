@@ -2717,3 +2717,73 @@ Windows qualification, complete security coverage, product release, Store
 approval, Smart App Control acceptance, signing, or fee-free deployment.
 Independent compiler, SDK, runtime, scanner, publisher and service terms and
 admission remain applicable.
+
+### Original hosted AMD64 native ABI StageA metadata-only source qualification
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in these separately introduced first-party source roles is designated
+under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights:
+
+- `tools/ci/flitz_clean_win32_native_abi_stagea_common_r0.ps1`
+- `tools/ci/flitz_clean_win32_native_abi_stagea_roster_r0.ps1`
+- `tools/ci/flitz_clean_win32_native_abi_stagea_pe_r0.ps1`
+- `tools/ci/flitz_clean_win32_native_abi_stagea_live_r0.ps1`
+- `tools/ci/flitz_clean_win32_native_abi_stagea_neutral_r0.ps1`
+- `tools/ci/flitz_clean_win32_native_abi_stagea_fixtures_r0.json`
+- `tools/ci/flitz_clean_win32_native_abi_stagea_source_gate_r0.ps1`
+- `.github/workflows/clean-create-win32-native-abi-stagea.yml`
+
+The earlier original Flitz source lineage, including the separately maintained
+source-owner and stock-observation expressions, attribution, notices and
+independently applicable grants remain unchanged. This designation does not
+cover factual PE or Win32 ABI information, Windows APIs, standards, Microsoft
+SDK or tool binaries, Visual Studio, PowerShell, Git, GitHub Actions or checkout,
+runner, runtime, third-party expression or supplier and service terms. Where
+AGPL applies to a covered modified or combined work, that work as a whole,
+including these changes, remains governed by the applicable AGPL terms without
+any fee, separate agreement or restriction on exercise of those rights.
+
+The strictly dormant workflow and invented metadata controls qualify only
+bounded source custody and inert named metadata observations. They enable no
+compiler, linker, native provider, installed executable, loader, supplier tool
+acquisition, external module acquisition, driver, signing, package, Store,
+retail release, physical FileID or effective ACL authority. Any actual one-event
+metadata observation and later compiler-only qualification require separate
+reviewed current event, source, custody and engineering authority. These terms
+and development evidence establish no exclusive title, separate proprietary
+shipping entitlement, commercial redistribution or fee-free deployment.
+
+### Original clean Win32 read-only compile-evidence source controls
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following separately introduced source and fixture changes
+is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that he holds the applicable rights:
+
+- `tools/ci/flitz_clean_win32_compile8_neutral_r0.ps1`
+- `tools/ci/flitz_clean_win32_compile8_fixtures_r0.json`
+- `tools/ci/flitz_clean_win32_compile8_lifecycle_r0.json`
+- `tools/ci/flitz_clean_win32_compile8_fixed_identity_r0d.json`
+- `.github/workflows/clean-readonly-win32-compile8-neutral.yml`
+
+This designation concerns the original bounded dependency-receipt grammar,
+COFF header observation, named-role budget and ownership controls, invented
+fixture expression and dormant source carrier. Earlier Flitz source-owner
+and stock-observation expressions, attribution, independently applicable
+grants, historic licences and third-party notices and terms remain unchanged.
+It does not designate factual format, ABI, SDK or compiler information,
+Microsoft Windows APIs/SDK/MSVC, PowerShell/.NET, Git, GitHub Actions,
+runner or checkout implementation, supplier software or associated terms.
+Where AGPL applies to a covered modified or combined work, that work as a
+whole, including these changes, remains governed by applicable AGPL terms
+without a fee, separate agreement or restriction on exercise of those rights.
+
+The dormant source carrier admits only pinned source and synthetic in-memory
+controls. It authorizes no stock tool acquisition or execution, compiler,
+linker, executable, user file, output archive, driver, signing, packaging,
+Store submission, retail release or physical FileID/loader authority. Any actual
+hosted source observation and subsequent compiler or link qualification must
+be separately authorized and evidenced. This designation and development
+work do not establish legal title, separate proprietary shipping entitlement,
+third-party commercial redistribution rights or fee-free deployment.

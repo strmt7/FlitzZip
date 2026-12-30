@@ -1,0 +1,248 @@
+{
+  "counts": {
+    "attempts": 24,
+    "events": 79,
+    "rows": 12,
+    "terminalProbes": 24
+  },
+  "meaning": "Attempt count increments only at reserve before child constructor (not proof child creation). READY preflight exact; known child return means natural+dual EOF+both readers/process known close, correct status/typed capture, before output; known output complete means exact expected private roster/body/roles repeated/proven known custody, no executable/link. Unknown child/source/generated owner retains stable owner/arena, no successor, no cleanup/retry. Known error/refusal retains only as mandatory when unexpected output exists; ordinary known-clean role retirement not auto deletion. On terminal, further event attempts must not mutate receipt/counters or produce successor. No claim OS cleanup, actual physical file identity, native or Store.",
+  "prior": "flitz-zip-clean-Win32-readonly-direct-compile8-R0-frozen-prereg-u7p89yn6/prereg.json",
+  "rows": [
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 0,
+      "events": [
+        "HOST_REFUSED"
+      ],
+      "expectNoSuccessor": true,
+      "name": "preflight-host-refuse",
+      "receipt": "KNOWN_HOLD",
+      "retain": false
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 0,
+      "events": [
+        "INPUT_REFUSED"
+      ],
+      "expectNoSuccessor": true,
+      "name": "preflight-input-mismatch",
+      "receipt": "KNOWN_HOLD",
+      "retain": false
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_KNOWN_BAD"
+      ],
+      "expectNoSuccessor": true,
+      "name": "known-compile-error",
+      "receipt": "KNOWN_HOLD",
+      "retain": false
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "START_UNKNOWN"
+      ],
+      "expectNoSuccessor": true,
+      "name": "start-constructor-unknown",
+      "receipt": "UNKNOWN",
+      "retain": true
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_TIMEOUT_OR_NO_EOF"
+      ],
+      "expectNoSuccessor": true,
+      "name": "child-timeout-or-no-EOF",
+      "receipt": "UNKNOWN",
+      "retain": true
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_CLOSE_UNKNOWN"
+      ],
+      "expectNoSuccessor": true,
+      "name": "reader-or-process-close-unknown",
+      "receipt": "UNKNOWN",
+      "retain": true
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_OWNER_UNKNOWN"
+      ],
+      "expectNoSuccessor": true,
+      "name": "output-owner-constructor-or-close-unknown",
+      "receipt": "UNKNOWN",
+      "retain": true
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "HELD_INPUT_CHANGED"
+      ],
+      "expectNoSuccessor": true,
+      "name": "held-input-changed",
+      "receipt": "UNKNOWN",
+      "retain": true
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_DEPENDENCY_REFUSED"
+      ],
+      "expectNoSuccessor": true,
+      "name": "known-dependency-shape-refusal",
+      "receipt": "KNOWN_HOLD",
+      "retain": false
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 1,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_UNEXPECTED"
+      ],
+      "expectNoSuccessor": true,
+      "name": "known-unexpected-output-name",
+      "receipt": "KNOWN_HOLD",
+      "retain": true
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 8,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_BAD"
+      ],
+      "expectNoSuccessor": true,
+      "name": "seven-complete-eighth-known-error",
+      "receipt": "KNOWN_HOLD",
+      "retain": false
+    },
+    {
+      "afterTerminalProbe": [
+        "START_RESERVED",
+        "READY"
+      ],
+      "childAttempts": 8,
+      "events": [
+        "READY",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE",
+        "START_RESERVED",
+        "CHILD_KNOWN_GOOD",
+        "OUTPUT_KNOWN_COMPLETE"
+      ],
+      "expectNoSuccessor": true,
+      "name": "eight-known-complete",
+      "receipt": "OBSERVED_COMPILE_ONLY",
+      "retain": false
+    }
+  ],
+  "scope": "Additive source-only exact lifecycle event elaboration of existing 12 frozen compile8 summary rows. No native/source owner invocation or new behavior; events are invented typed observations, not actual child calls. The actual live adapter must separately prove each known event before submitting it."
+}

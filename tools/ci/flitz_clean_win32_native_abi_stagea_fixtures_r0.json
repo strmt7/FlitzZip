@@ -1,0 +1,932 @@
+{
+  "baseHexChunks": [
+    "4d5a000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000080000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "5045000064860200000000000000000000000000f00022000b02000000000000",
+    "0000000000000000000000000000000000000040010000000010000000020000",
+    "0000000000000000000000000000000000300000000200000000000003000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000010000000000000000000000000100000280000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000002100001800000040100000400000000000000000000000",
+    "00000000000000002e7264617461000000040000001000000004000000020000",
+    "000000000000000000000000400000402e646174610000000002000000200000",
+    "0002000000060000000000000000000000000000400000c00000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0011000000000000000000008010000000210000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0100000090100000002000004021000080110000a0210000c021000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "6b65726e656c33322e646c6c000000004578616d706c652e646c6c0000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "4011000000000000050000000000008000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "07005265616446696c6500000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "c011000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0800577269746546696c65000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "4011000000000000050000000000008000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0015004001000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000",
+    "0015004001000000000000000000000000000000000000000000000000000000",
+    "0000000000000000000000000000000000000000000000000000000000000000"
+  ],
+  "baseSha": "8ea8fdb8f6ad8f3d089870cd8d18aefbd99181c28bdda7f7ce24f1971dbcb8c0",
+  "cases": [
+    {
+      "id": "A00",
+      "reason": "OBSERVED",
+      "expectedDll": false,
+      "patches": [],
+      "sha": "8ea8fdb8f6ad8f3d089870cd8d18aefbd99181c28bdda7f7ce24f1971dbcb8c0",
+      "expected": {
+        "direct": [
+          [
+            "kernel32.dll",
+            1,
+            1,
+            2
+          ]
+        ],
+        "delay": [
+          [
+            "Example.dll",
+            1,
+            0,
+            1,
+            true,
+            true,
+            true
+          ]
+        ],
+        "totalSymbols": 3,
+        "stringBytes": 44,
+        "sections": 2,
+        "imageBytes": 12288
+      }
+    },
+    {
+      "id": "A01",
+      "reason": "OBSERVED",
+      "expectedDll": true,
+      "patches": [
+        {
+          "offset": 150,
+          "hex": "2220"
+        }
+      ],
+      "sha": "bc4984194e153ec240667df084e9d5b2ef92c3f22ed6b5444b1dc524175ccca9",
+      "expected": {
+        "direct": [
+          [
+            "kernel32.dll",
+            1,
+            1,
+            2
+          ]
+        ],
+        "delay": [
+          [
+            "Example.dll",
+            1,
+            0,
+            1,
+            true,
+            true,
+            true
+          ]
+        ],
+        "totalSymbols": 3,
+        "stringBytes": 44,
+        "sections": 2,
+        "imageBytes": 12288
+      }
+    },
+    {
+      "id": "A02",
+      "reason": "OBSERVED",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 368,
+          "hex": "00000000"
+        },
+        {
+          "offset": 372,
+          "hex": "00000000"
+        }
+      ],
+      "sha": "85b33bc2a81e0d70fd14ad857fc4d6dd4078d5f4dfd609d0664c14e01e404c3a",
+      "expected": {
+        "direct": [
+          [
+            "kernel32.dll",
+            1,
+            1,
+            2
+          ]
+        ],
+        "delay": [],
+        "totalSymbols": 2,
+        "stringBytes": 22,
+        "sections": 2,
+        "imageBytes": 12288
+      }
+    },
+    {
+      "id": "A03",
+      "reason": "OBSERVED",
+      "expectedDll": true,
+      "patches": [
+        {
+          "offset": 150,
+          "hex": "2220"
+        },
+        {
+          "offset": 440,
+          "hex": "00030000"
+        },
+        {
+          "offset": 584,
+          "hex": "00220000"
+        }
+      ],
+      "sha": "ef514ca7aa1ebb4afb466696eb0798fd133b047ea0c7b7162e507349ded774e1",
+      "expected": {
+        "direct": [
+          [
+            "kernel32.dll",
+            1,
+            1,
+            2
+          ]
+        ],
+        "delay": [
+          [
+            "Example.dll",
+            1,
+            0,
+            1,
+            true,
+            true,
+            false
+          ]
+        ],
+        "totalSymbols": 3,
+        "stringBytes": 44,
+        "sections": 2,
+        "imageBytes": 12288
+      }
+    },
+    {
+      "id": "N00",
+      "reason": "PE_MZ",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 0,
+          "hex": "00"
+        }
+      ],
+      "sha": "4d7bab08beb927f40ec818f5b85182f6a802d62fc061934f0fe382b810945130",
+      "expected": null
+    },
+    {
+      "id": "N01",
+      "reason": "PE_OFFSET",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 60,
+          "hex": "01100000"
+        }
+      ],
+      "sha": "cdd8639ec99f7be8288d24c5ffdaf49761de7e05f56768d13b8662453e705109",
+      "expected": null
+    },
+    {
+      "id": "N02",
+      "reason": "PE_MACHINE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 132,
+          "hex": "4c01"
+        }
+      ],
+      "sha": "398478f86441d391ae754c27e70506545b44681c8847e9e391708209e3cc666e",
+      "expected": null
+    },
+    {
+      "id": "N03",
+      "reason": "PE_PROFILE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 150,
+          "hex": "2220"
+        }
+      ],
+      "sha": "bc4984194e153ec240667df084e9d5b2ef92c3f22ed6b5444b1dc524175ccca9",
+      "expected": null
+    },
+    {
+      "id": "N04",
+      "reason": "PE_PROFILE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 148,
+          "hex": "ef00"
+        }
+      ],
+      "sha": "09ab59647dc15fff1644603e0c7ac651d2e1b2c6343b0e0fac2891e19c92fc7b",
+      "expected": null
+    },
+    {
+      "id": "N05",
+      "reason": "PE_PROFILE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 152,
+          "hex": "0b01"
+        }
+      ],
+      "sha": "895e2492fa3d6d80a80193c9f54b1fa048dc828b5ba995d708134493deb61622",
+      "expected": null
+    },
+    {
+      "id": "N06",
+      "reason": "PE_PROFILE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 260,
+          "hex": "0f000000"
+        }
+      ],
+      "sha": "d25d2eabca712107506568a530a6542730ada67516f6e9aa126450d54a3a8086",
+      "expected": null
+    },
+    {
+      "id": "N07",
+      "reason": "PE_IMAGE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 208,
+          "hex": "01000004"
+        }
+      ],
+      "sha": "42402f41e26b101457bffdc60ba507f49b2e912251fcf0140ecd5c8a938937fd",
+      "expected": null
+    },
+    {
+      "id": "N08",
+      "reason": "PE_IMAGE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 212,
+          "hex": "d7010000"
+        }
+      ],
+      "sha": "7362f3b33687616c1dac48d7af521f2cef949bd920c5776b3a336c08adcfda6c",
+      "expected": null
+    },
+    {
+      "id": "N09",
+      "reason": "PE_SECTION_ALIAS",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 444,
+          "hex": "00100000"
+        }
+      ],
+      "sha": "a27a058245592d7e7550b0a0a5b9c474d5887ecbed79deb1b5be556b3f872ce5",
+      "expected": null
+    },
+    {
+      "id": "N10",
+      "reason": "PE_SECTION_ALIAS",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 452,
+          "hex": "00040000"
+        }
+      ],
+      "sha": "687c54072cb530e60e7aa7974c74e87ace7779c29735494475e4425b9e1db32b",
+      "expected": null
+    },
+    {
+      "id": "N11",
+      "reason": "PE_SECTION_ALIAS",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 444,
+          "hex": "20100000"
+        },
+        {
+          "offset": 448,
+          "hex": "00000000"
+        },
+        {
+          "offset": 452,
+          "hex": "00000000"
+        }
+      ],
+      "sha": "b8fb53f0425034d44a3f4f28bfa193982b4d69418f06a4a2ea10c2dc78a64539",
+      "expected": null
+    },
+    {
+      "id": "N12",
+      "reason": "PE_SECTION_RAW",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 452,
+          "hex": "00080000"
+        }
+      ],
+      "sha": "554128c6198e7f8157cc31beea57f34551dec7064e68a701e726a2cda94253c7",
+      "expected": null
+    },
+    {
+      "id": "N13",
+      "reason": "PE_SECTION_RAW",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 448,
+          "hex": "00000000"
+        }
+      ],
+      "sha": "97ce749c8344d35e600fcaff3bd6a63c76a38b4a92a11543d40457610ec8f5e7",
+      "expected": null
+    },
+    {
+      "id": "N14",
+      "reason": "PE_DIRECTORY_PAIR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 272,
+          "hex": "00000000"
+        }
+      ],
+      "sha": "0b3426a30fa0c040c1dd489347eb8faf9a24f176fdeb800669bbf8c91cf0d8af",
+      "expected": null
+    },
+    {
+      "id": "N15",
+      "reason": "PE_DIRECTORY_PROFILE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 376,
+          "hex": "00110000"
+        },
+        {
+          "offset": 380,
+          "hex": "08000000"
+        }
+      ],
+      "sha": "1bda01356ee7220d57c0b88da0ff04dfe670ec3b8f1f0762e08a218af7acb5e7",
+      "expected": null
+    },
+    {
+      "id": "N16",
+      "reason": "PE_DIRECTORY_ALIAS",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 368,
+          "hex": "00100000"
+        }
+      ],
+      "sha": "bde4c6ccce0a3b86ba8e24ae60917d87ce5c7df6566565cc59072e21333aab4a",
+      "expected": null
+    },
+    {
+      "id": "N17",
+      "reason": "IMPORT_GEOMETRY",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 276,
+          "hex": "29000000"
+        }
+      ],
+      "sha": "7f7ceb00b7689cf8232ca37b79cd7ce9fee5b2082a678c48626c2f4f5f3e0604",
+      "expected": null
+    },
+    {
+      "id": "N18",
+      "reason": "IMPORT_GEOMETRY",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 276,
+          "hex": "280a0000"
+        }
+      ],
+      "sha": "8a5c9d9f617f04fe3257b7114d95377aec6a99a0ed86af38b7586c579b23d701",
+      "expected": null
+    },
+    {
+      "id": "N19",
+      "reason": "IMPORT_TERMINATOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 512,
+          "hex": "0000000000000000000000000000000000000000"
+        }
+      ],
+      "sha": "f735a141dcdb5e5dfbacbb85a2623aa55c723795a11064580c5323d1e77434a5",
+      "expected": null
+    },
+    {
+      "id": "N20",
+      "reason": "IMPORT_TERMINATOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 532,
+          "hex": "01000000"
+        }
+      ],
+      "sha": "99bb2dd24072ab83c84aee3bca78b895e8d2b4008f634a2990b2abf20717add0",
+      "expected": null
+    },
+    {
+      "id": "N21",
+      "reason": "IMPORT_DESCRIPTOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 512,
+          "hex": "00000000"
+        }
+      ],
+      "sha": "e9fe4e5b8fac5db149ef13ad48e68ab368532fcbb5e1fcf3c86da6f3c5867867",
+      "expected": null
+    },
+    {
+      "id": "N22",
+      "reason": "IMPORT_DESCRIPTOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 516,
+          "hex": "01000000"
+        }
+      ],
+      "sha": "5e6c6a772557e32acae24817f65bd9de64b0097a51e8c318b1d67306cf8d0fb0",
+      "expected": null
+    },
+    {
+      "id": "N23",
+      "reason": "IMPORT_DESCRIPTOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 520,
+          "hex": "01000000"
+        }
+      ],
+      "sha": "2cc73a29d5f94d8e7641ba3b3695de46713a5dec0cb35075a9a5701674872ad1",
+      "expected": null
+    },
+    {
+      "id": "N24",
+      "reason": "IMPORT_MODULE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 524,
+          "hex": "ff2f0000"
+        }
+      ],
+      "sha": "880a87b71f70296da1132e17e38bc706dff680a28261af48bbbb85bc8cb00a8d",
+      "expected": null
+    },
+    {
+      "id": "N25",
+      "reason": "IMPORT_MODULE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 640,
+          "hex": "2f"
+        }
+      ],
+      "sha": "0c06402573e8853ab4c06f182d5e6d06a29f51aa74aa90b420a31aa7aa11707f",
+      "expected": null
+    },
+    {
+      "id": "N26",
+      "reason": "IMPORT_MODULE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 524,
+          "hex": "f0130000"
+        },
+        {
+          "offset": 1520,
+          "hex": "41414141414141414141414141414141"
+        }
+      ],
+      "sha": "30c75893405f94b30bc49026d6b09aebcfe5accf2eb1bb6175824a5bdf7a5b25",
+      "expected": null
+    },
+    {
+      "id": "N27",
+      "reason": "IMPORT_THUNK",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 512,
+          "hex": "f8130000"
+        },
+        {
+          "offset": 1528,
+          "hex": "4011000000000000"
+        }
+      ],
+      "sha": "fd8709f2a8455c5ebfd13e9eeb6aea7e3e9d7605fe4c32adfe0d578847e3b67f",
+      "expected": null
+    },
+    {
+      "id": "N28",
+      "reason": "IMPORT_THUNK",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 780,
+          "hex": "01000080"
+        }
+      ],
+      "sha": "e55f8fd06fb6f457964812da8ff299ef08bf0a97b6da5c022aca90e2451e92c6",
+      "expected": null
+    },
+    {
+      "id": "N29",
+      "reason": "IMPORT_THUNK",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 772,
+          "hex": "01000000"
+        }
+      ],
+      "sha": "1f69f175983cb47e36fe22fb11f42de524d3a487bdc1840f47dfe7ce9c536d64",
+      "expected": null
+    },
+    {
+      "id": "N30",
+      "reason": "IMPORT_THUNK",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 768,
+          "hex": "00000080"
+        }
+      ],
+      "sha": "933c013932e64dc46b25b3fd772cfe5765cc43e35536018c069d05843757d90a",
+      "expected": null
+    },
+    {
+      "id": "N31",
+      "reason": "IMPORT_SYMBOL",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 834,
+          "hex": "01"
+        }
+      ],
+      "sha": "9530667d0c3d5f27b07e6e795934af241fae67a61dec096201a3465e0107d368",
+      "expected": null
+    },
+    {
+      "id": "N32",
+      "reason": "IMPORT_SYMBOL",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 768,
+          "hex": "f013000000000000"
+        },
+        {
+          "offset": 1522,
+          "hex": "4141414141414141414141414141"
+        }
+      ],
+      "sha": "cb93fac2250137d1056db0328061f2cf338df9936fe096efe8f3da06b0e70783",
+      "expected": null
+    },
+    {
+      "id": "N33",
+      "reason": "IMPORT_IAT",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 1792,
+          "hex": "44110000"
+        }
+      ],
+      "sha": "893d4fd29d9d7cb5d8721064ad975a71775104c7ad4672a3dae8dd4632229efc",
+      "expected": null
+    },
+    {
+      "id": "N34",
+      "reason": "IMPORT_IAT_DIRECTORY",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 364,
+          "hex": "08000000"
+        }
+      ],
+      "sha": "e03bcd6f2010eba531b6f18799bcc253fa26f37aabb8d44a1b40820fde5be940",
+      "expected": null
+    },
+    {
+      "id": "N35",
+      "reason": "DELAY_GEOMETRY",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 372,
+          "hex": "41000000"
+        }
+      ],
+      "sha": "276ce7acd387626e976e71b55576951ac71da700fcb98c0f86921e0948973518",
+      "expected": null
+    },
+    {
+      "id": "N36",
+      "reason": "DELAY_GEOMETRY",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 372,
+          "hex": "40100000"
+        }
+      ],
+      "sha": "3d7c65514bfba5df7c9cd9c16b01f8431a06ccc818e06331d152479607ace2f4",
+      "expected": null
+    },
+    {
+      "id": "N37",
+      "reason": "DELAY_TERMINATOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 576,
+          "hex": "0000000000000000000000000000000000000000000000000000000000000000"
+        }
+      ],
+      "sha": "a12b6af09d873e44a65f7a91daf62a69958ada356443b29e7fd5d3331510c96a",
+      "expected": null
+    },
+    {
+      "id": "N38",
+      "reason": "DELAY_TERMINATOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 608,
+          "hex": "01000000"
+        }
+      ],
+      "sha": "a11d65f096d5b669b1096a6eb3b8bfec8943d14b639e3bed310145dded29e10f",
+      "expected": null
+    },
+    {
+      "id": "N39",
+      "reason": "DELAY_DESCRIPTOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 576,
+          "hex": "00000000"
+        }
+      ],
+      "sha": "1ea48e1ddb557a8a77aee7c8e0e088e563185c870384b976a52ac6623e335fb4",
+      "expected": null
+    },
+    {
+      "id": "N40",
+      "reason": "DELAY_DESCRIPTOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 576,
+          "hex": "02000000"
+        }
+      ],
+      "sha": "6fa4cad1f8252b568a3ed36f8dcec3dbc3de3dbfa66fe8c75bfb8e9c066f51e5",
+      "expected": null
+    },
+    {
+      "id": "N41",
+      "reason": "DELAY_DESCRIPTOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 592,
+          "hex": "00000000"
+        }
+      ],
+      "sha": "d264e2df073ee9b7afca7956917e54779acf21289f747b3f048ae49d2fef5464",
+      "expected": null
+    },
+    {
+      "id": "N42",
+      "reason": "DELAY_HANDLE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 584,
+          "hex": "ff2f0000"
+        }
+      ],
+      "sha": "7b711282606049de16a021fd4c7de91392849cf861cfbd2f3383e7f16e75f157",
+      "expected": null
+    },
+    {
+      "id": "N43",
+      "reason": "DELAY_MODULE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 656,
+          "hex": "5c"
+        }
+      ],
+      "sha": "8bd2c394bb0de80ac435146797994467a82f69483e5ba5bafbde1c57eda37391",
+      "expected": null
+    },
+    {
+      "id": "N44",
+      "reason": "DELAY_IAT",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 1856,
+          "hex": "0000000000000000"
+        }
+      ],
+      "sha": "e64a2c3cc63572fa0f5fa4e840fbc861afb74ceb8eb4ab33f06251abbbd6d185",
+      "expected": null
+    },
+    {
+      "id": "N45",
+      "reason": "DELAY_IAT",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 1864,
+          "hex": "0100000000000000"
+        }
+      ],
+      "sha": "8dea67fc523e72e9f46ec0d7a74eb7d9a78ff1654ee21c61a3988726549259ec",
+      "expected": null
+    },
+    {
+      "id": "N46",
+      "reason": "DELAY_AUX",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 1960,
+          "hex": "0100000000000000"
+        }
+      ],
+      "sha": "3f41719881330bfa341c96d5a8c40ecd14add2184adaf01cbf3f23fd1ee1644f",
+      "expected": null
+    },
+    {
+      "id": "N47",
+      "reason": "DELAY_AUX",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 600,
+          "hex": "fc210000"
+        }
+      ],
+      "sha": "ff20d5a8f3fb4356f24cd1d91b573b6e36073815082773a5941b5aa5fb4966a0",
+      "expected": null
+    },
+    {
+      "id": "N48",
+      "reason": "DELAY_DESCRIPTOR",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 596,
+          "hex": "00000000"
+        },
+        {
+          "offset": 604,
+          "hex": "01000000"
+        }
+      ],
+      "sha": "e314147ff92e67483925d2b72d1eea7c62893add37d8ca6e1b8dcf81209fce80",
+      "expected": null
+    },
+    {
+      "id": "N49",
+      "reason": "DELAY_THUNK",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 900,
+          "hex": "01000000"
+        }
+      ],
+      "sha": "91afed6eb4e403d902c38bc12d4c494479e9597f9b16385712dddd75dac71bde",
+      "expected": null
+    },
+    {
+      "id": "N50",
+      "reason": "DELAY_SYMBOL",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 962,
+          "hex": "7f"
+        }
+      ],
+      "sha": "c62efaa0fc0916fa06808cf8cf4426a20ddd1e6f28f4642b9730d2066b35108a",
+      "expected": null
+    },
+    {
+      "id": "N51",
+      "reason": "IMPORT_MODULE_DUPLICATE",
+      "expectedDll": false,
+      "patches": [
+        {
+          "offset": 276,
+          "hex": "3c000000"
+        },
+        {
+          "offset": 532,
+          "hex": "00110000"
+        },
+        {
+          "offset": 544,
+          "hex": "80100000"
+        },
+        {
+          "offset": 548,
+          "hex": "00210000"
+        }
+      ],
+      "sha": "65b5e6f388e598cdc32b35333ded08209520cd99aab31b348e2ecb79911e9957",
+      "expected": null
+    }
+  ]
+}

@@ -1,0 +1,553 @@
+name: FlitzZip clean native AMD64 ABI StageA metadata only
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/clean-create-win32-native-abi-stagea.yml
+      - tools/ci/flitz_clean_win32_native_abi_stagea_common_r0.ps1
+      - tools/ci/flitz_clean_win32_native_abi_stagea_roster_r0.ps1
+      - tools/ci/flitz_clean_win32_native_abi_stagea_pe_r0.ps1
+      - tools/ci/flitz_clean_win32_native_abi_stagea_live_r0.ps1
+      - tools/ci/flitz_clean_win32_native_abi_stagea_neutral_r0.ps1
+      - tools/ci/flitz_clean_win32_native_abi_stagea_fixtures_r0.json
+      - tools/ci/flitz_clean_win32_native_abi_stagea_source_gate_r0.ps1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flitzzip-native-abi-stagea-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  abi_metadata:
+    name: Observe fixed source and named stock only; never compile
+    if: >-
+      false &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.ref_type == 'branch' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.run_attempt == '1' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.repository.visibility == 'public' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.event.before != github.event.after &&
+      github.workflow_sha == github.sha &&
+      github.workflow_ref ==
+        'strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - name: Check out exact current event source
+        id: checkout_native_abi
+        if: >-
+          false &&
+          success() &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: strmt7/FlitzZip
+          ref: "${{ github.sha }}"
+          fetch-depth: 2
+          persist-credentials: false
+          lfs: false
+          submodules: false
+          set-safe-directory: false
+
+      - name: Verify exact source and invented StageA controls only
+        id: neutral_abi
+        if: >-
+          false &&
+          success() &&
+          steps.checkout_native_abi.outcome == 'success' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_ZIP_STOCK_PUBLIC: >-
+            ${{ toJSON(github.event.repository.private == false && github.event.repository.visibility == 'public') }}
+          FLITZ_ZIP_STOCK_CREATED: ${{ toJSON(github.event.created) }}
+          FLITZ_ZIP_STOCK_DELETED: ${{ toJSON(github.event.deleted) }}
+          FLITZ_ZIP_STOCK_FORCED: ${{ toJSON(github.event.forced) }}
+          FLITZ_ZIP_STOCK_AFTER: ${{ github.event.after }}
+          FLITZ_ZIP_STOCK_BEFORE: ${{ github.event.before }}
+          FLITZ_ZIP_STOCK_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ABI_NEUTRAL_SUCCESS: 'not-applicable'
+        run: |
+          # Exact checkout source gate only; original first-party code, no stock/tool execution here.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          function Require([bool]$good,[string]$why){if(!$good){throw $why}}
+          function Same([string]$a,[string]$b){[String]::Equals($a,$b,[StringComparison]::Ordinal)}
+          function Sha([byte[]]$b){[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($b)).ToLowerInvariant()}
+          function GatePath([string]$path){
+              Require ($path.Length-ge3 -and $path.Length-le240 -and
+                  $path-cmatch'\A[A-Za-z]:\\(?:[A-Za-z0-9._+() -]+\\)*[A-Za-z0-9._+() -]*\z') 'PATH'
+              foreach($part in $path.Substring(3).Split('\')){
+                  if($part-ceq''){Require ($path.Length-eq3) 'PATH';continue}
+                  Require ($part.Length-le63 -and $part-cne'.' -and $part-cne'..' -and
+                      -not $part.StartsWith(' ') -and -not $part.EndsWith(' ') -and -not $part.EndsWith('.') -and
+                      $part.Split('.')[0].TrimEnd(' ')-inotmatch'\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z') 'PATH'
+              }
+              Require (Same ([IO.Path]::GetFullPath($path)) $path) 'PATH'
+              return $path
+          }
+          function Mark([string]$path,[bool]$dir){
+              $item=Microsoft.PowerShell.Management\Get-Item -LiteralPath $path -Force -ErrorAction Stop
+              Require ($item.PSIsContainer-eq$dir -and (Same $item.FullName $path) -and
+                  ([long]$item.Attributes-band0x455640L)-eq0L) 'MARK'
+              $bytes=0L;$write=0L
+              if(!$dir){
+                  $link=$item.PSObject.Properties['LinkType']
+                  Require ($null-ne$link -and [string]::IsNullOrEmpty([string]$link.Value)) 'MARK'
+                  $bytes=[long]$item.Length;$write=[long]$item.LastWriteTimeUtc.Ticks
+              }
+              return [ordered]@{path=$path;dir=$dir;bytes=$bytes;write=$write;
+                  created=[long]$item.CreationTimeUtc.Ticks;attrs=[long]$item.Attributes}
+          }
+          function SameMark($a,$b){
+              return ((Same $a.path $b.path)-and $a.dir-eq$b.dir -and $a.bytes-eq$b.bytes -and
+                  $a.write-eq$b.write -and $a.created-eq$b.created -and $a.attrs-eq$b.attrs)
+          }
+          function Chain([string]$path){
+              $parent=GatePath ([IO.Path]::GetDirectoryName($path))
+              $root=$parent.Substring(0,3)
+              $out=[Collections.Generic.List[object]]::new(17)
+              $out.Add((Mark $root $true))
+              if($parent.Length-gt3){
+                  $parts=$parent.Substring(3).Split('\')
+                  Require ($parts.Count-le16) 'PATH'
+                  foreach($part in $parts){
+                      $root=[IO.Path]::Combine($root,$part)
+                      $out.Add((Mark $root $true))
+                  }
+              }
+              Require (Same $root $parent) 'PATH'
+              return ,$out.ToArray()
+          }
+          function Repeat($slot){
+              foreach($row in $slot.parents){Require (SameMark $row (Mark $row.path $true)) 'MARK'}
+              Require (SameMark $slot.mark (Mark $slot.path $false)) 'MARK'
+          }
+          function ReadGate($slot,[int]$expected){
+              Require ($slot.stream-is[IO.FileStream] -and $slot.stream.Length-eq$expected -and
+                  $expected-ge1 -and $expected-le65536) 'EXTENT'
+              Repeat $slot
+              [byte[]]$b=[byte[]]::new($expected)
+              $slot.stream.Position=0L;$slot.stream.ReadExactly($b,0,$b.Length)
+              Require ($slot.stream.ReadByte()-eq-1 -and $slot.stream.Position-eq$expected -and
+                  $slot.stream.Length-eq$expected) 'EOF'
+              Repeat $slot
+              return ,$b
+          }
+          function Pin([byte[]]$b,$expected){
+              Require ($b.Length-eq$expected[0] -and (Same (Sha $b) $expected[1])) 'PIN'
+              [byte[]]$prefix=[Text.Encoding]::ASCII.GetBytes(
+                  'blob '+$b.Length.ToString([Globalization.CultureInfo]::InvariantCulture)+[char]0)
+              [byte[]]$frame=[byte[]]::new($prefix.Length+$b.Length)
+              try{
+                  [Array]::Copy($prefix,0,$frame,0,$prefix.Length)
+                  [Array]::Copy($b,0,$frame,$prefix.Length,$b.Length)
+                  Require ((Same ([Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
+                      (Same (Sha $frame) $expected[3])) 'PIN'
+              }finally{[Array]::Clear($prefix);[Array]::Clear($frame)}
+          }
+          function SourceEntry([string]$mode){
+              $fixed=[ordered]@{
+                  GITHUB_ACTIONS='true';GITHUB_REPOSITORY='strmt7/FlitzZip';GITHUB_REPOSITORY_OWNER='strmt7'
+                  GITHUB_ACTOR='strmt7';GITHUB_TRIGGERING_ACTOR='strmt7';GITHUB_EVENT_NAME='push'
+                  GITHUB_REF='refs/heads/main';GITHUB_REF_TYPE='branch';GITHUB_RUN_ATTEMPT='1'
+                  GITHUB_SERVER_URL='https://github.com';GITHUB_API_URL='https://api.github.com'
+                  GITHUB_WORKFLOW_REF='strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+                  RUNNER_ENVIRONMENT='github-hosted';RUNNER_OS='Windows';RUNNER_ARCH='X64'
+                  ImageOS='win25-vs2026';ImageVersion='20261213.340.1'
+                  FLITZ_ZIP_STOCK_PUBLIC='true';FLITZ_ZIP_STOCK_CREATED='false'
+                  FLITZ_ZIP_STOCK_DELETED='false';FLITZ_ZIP_STOCK_FORCED='false'
+              }
+              foreach($key in $fixed.Keys){
+                  Require (Same ([Environment]::GetEnvironmentVariable($key)) $fixed[$key]) 'ENTRY'
+              }
+              $sha=[ordered]@{}
+              foreach($key in @('GITHUB_SHA','GITHUB_WORKFLOW_SHA','FLITZ_ZIP_STOCK_AFTER',
+                               'FLITZ_ZIP_STOCK_BEFORE','FLITZ_ZIP_STOCK_REQUIRED_PARENT')){
+                  $value=[Environment]::GetEnvironmentVariable($key)
+                  Require ($value-cmatch'\A[0-9a-f]{40}\z' -and $value-cne('0'*40)) 'ENTRY'
+                  $sha.Add($key,$value)
+              }
+              Require ((Same $sha.GITHUB_SHA $sha.GITHUB_WORKFLOW_SHA)-and
+                  (Same $sha.GITHUB_SHA $sha.FLITZ_ZIP_STOCK_AFTER)-and
+                  (Same $sha.FLITZ_ZIP_STOCK_BEFORE $sha.FLITZ_ZIP_STOCK_REQUIRED_PARENT)-and
+                  !(Same $sha.GITHUB_SHA $sha.FLITZ_ZIP_STOCK_BEFORE)) 'ENTRY'
+              Require ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('GH_TOKEN')) -and
+                  [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('GITHUB_TOKEN')) -and
+                  [Environment]::OSVersion.Version.Build-eq26100 -and
+                  [Runtime.InteropServices.RuntimeInformation]::OSArchitecture-eq[Runtime.InteropServices.Architecture]::X64 -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture-eq[Runtime.InteropServices.Architecture]::X64 -and
+                  (Same $PSVersionTable.PSEdition 'Core')-and (Same ($PSVersionTable.PSVersion.ToString()) '7.6.11')-and
+                  $ExecutionContext.SessionState.LanguageMode-eq'FullLanguage' -and
+                  (Same $PSHOME 'C:\Program Files\PowerShell\7')) 'HOST'
+              $success=[Environment]::GetEnvironmentVariable('FLITZ_ABI_NEUTRAL_SUCCESS')
+              Require (((Same $mode 'neutral') -and (Same $success 'not-applicable')) -or
+                  ((Same $mode 'live') -and (Same $success 'success'))) 'ENTRY'
+          }
+          $mode='neutral'
+
+          $rawPin=@(24228,'5c21468da0ab273b79d79fadd2bff93654cd0dd32684788ce01f60e0d928fa45','a2535c281e70c1e40bc8c7c9e982340e41335252','2a7302edd6a2871c9bfb16796952737df262e494696e4bd77c6b3c081621e836')
+          $lfPin=@(23824,'9ed731e46ff148c3e53aa92cd6d3aad98ce3a5f0435d61777a3881bbfff97740','216b0d41bb7a22142573e85042d8afcc6d1bf209','487fee1b474fc6398b7f31717fac9a5923ebae04772b250602f6a090d7efb2bf')
+          $names=@('Need','Exact','Same-Path','Member-Exact','Test-HostedAuthority','Get-AuthorityNames','Require','Sha','Path-MarkRaw','Same-Mark','Fixed-LexicalPath','Dir-Chain','Path-Mark','Repeat-Chains','Path-Equal','Require-FixedNtfs','OuterActorRead','OuterActorSame','OuterActorPin','Require-StageASourceEntry','Convert-StageACanonical','Get-StageASourceRoles','Confirm-StageAProgram')
+          $slot=$null;$unknown=$false;$childAttempt=$false;$childReturnInvalid=$false;$closed=$false;$passes=0;$phase='AUTHORITY'
+          try{
+              SourceEntry $mode
+              $workspace=GatePath ([Environment]::GetEnvironmentVariable('GITHUB_WORKSPACE'))
+              Require ($workspace.EndsWith('\FlitzZip\FlitzZip',[StringComparison]::Ordinal)) 'PATH'
+              $drive=[IO.DriveInfo]::new($workspace.Substring(0,3))
+              Require ($drive.IsReady -and $drive.DriveType-eq[IO.DriveType]::Fixed -and
+                  (Same $drive.DriveFormat 'NTFS')) 'PATH'
+              $phase='GATE_SOURCE'
+              $path=GatePath ([IO.Path]::Combine($workspace,'tools\ci\flitz_clean_win32_native_abi_stagea_source_gate_r0.ps1'))
+              Require ($path.StartsWith(($workspace+'\'),[StringComparison]::Ordinal)) 'PATH'
+              $parents=Chain $path
+              $mark=Mark $path $false
+              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536) 'EXTENT'
+              $slot=[ordered]@{path=$path;parents=$parents;mark=$mark;stream=$null}
+              Repeat $slot
+              $unknown=$true
+              $slot.stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              Require ($slot.stream-is[IO.FileStream] -and $slot.stream.CanRead -and
+                  !$slot.stream.CanWrite -and $slot.stream.CanSeek -and (Same $slot.stream.Name $path)) 'OWNER'
+              [byte[]]$first=ReadGate $slot $rawPin[0];Pin $first $rawPin;$passes++
+              for($i=0;$i-lt2;$i++){
+                  [byte[]]$again=ReadGate $slot $rawPin[0];Pin $again $rawPin;$passes++
+                  Require ($again.Length-eq$first.Length) 'REPEAT'
+                  for($j=0;$j-lt$again.Length;$j++){Require ($again[$j]-eq$first[$j]) 'REPEAT'}
+                  [Array]::Clear($again);$again=$null
+              }
+              $slot.stream.Dispose();$slot.stream=$null;$closed=$true;$unknown=$false
+              Require ($closed -and $passes-eq3) 'CLOSE'
+              Repeat $slot
+              $phase='CANONICAL'
+              $rawText=[Text.UTF8Encoding]::new($false,$true).GetString($first)
+              $crlf=[string][char]13+[char]10;$lf=[string][char]10
+              Require ($rawText.Length-eq$first.Length -and $rawText.IndexOf([char]0)-lt0 -and $rawText.Contains($crlf)) 'TEXT'
+              $text=$rawText.Replace($crlf,$lf)
+              Require ($text.IndexOf([char]13)-lt0 -and $text.EndsWith($lf) -and (Same ($text.Replace($lf,$crlf)) $rawText)) 'TEXT'
+              [byte[]]$canonical=[Text.Encoding]::UTF8.GetBytes($text)
+              Pin $canonical $lfPin
+              [Array]::Clear($canonical);[Array]::Clear($first);$rawText=$null;$first=$null
+              $phase='PARSE'
+              $tokens=$null;$errors=$null
+              $tree=[Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors)
+              Require ($null-ne$tree -and $tree.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $null-ne$tokens -and $tokens.GetType()-eq[Management.Automation.Language.Token[]] -and
+                  $tokens.Count-gt0 -and $tokens.Count-le40000 -and $null-ne$errors -and
+                  $errors.GetType()-eq[Management.Automation.Language.ParseError[]] -and $errors.Count-eq0) 'AST'
+              $found=@($tree.EndBlock.Statements|Where-Object{$_-is[Management.Automation.Language.FunctionDefinitionAst]})
+              Require ($found.Count-eq$names.Count) 'AST'
+              for($i=0;$i-lt$names.Count;$i++){Require (Same $found[$i].Name $names[$i]) 'AST'}
+              Write-Output ('ZIP_NATIVE_ABI_STAGEA_GATE_READY mode='+$mode+' passes=3 knownClose=1 rawCRLF='+$rawPin[0]+
+                  ' canonicalLF='+$lfPin[0]+' tokens='+$tokens.Count+' fileIdentity=UNASSESSED')
+              $phase='ENTRY_GATE'
+              $block=[ScriptBlock]::Create($text)
+              $global:LASTEXITCODE=$null
+              $childAttempt=$true
+              & $block -Mode $mode
+              $childReturnInvalid=$true
+              Require ($global:LASTEXITCODE-is[int] -and $global:LASTEXITCODE-in@(0,78,79)) 'RETURN'
+              $childReturnInvalid=$false
+              exit $global:LASTEXITCODE
+          }catch{
+              $why=$_.Exception.Message
+              if($childAttempt){
+                  $why='GATE_MANAGED_UNKNOWN'
+                  if($childReturnInvalid){$why='RETURN_SHAPE'}
+              }elseif($why-cnotin@('ENTRY','HOST','PATH','MARK','EXTENT','EOF','PIN','OWNER','REPEAT','CLOSE','TEXT','AST','RETURN')){
+                  $why='GATE_MANAGED_UNKNOWN'
+              }
+              $unretired=$childAttempt -or $unknown -or ($null-ne$slot -and $null-ne$slot.stream)
+              Write-Output ('ZIP_NATIVE_ABI_STAGEA_GATE_HOLD phase='+$phase+' reason='+$why+
+                  ' closeKnown='+[int]$closed+' unknown='+[int]$unretired+' stock=NO_OR_UNASSESSED raw=NO')
+              if($unretired){exit 79}
+              exit 78
+          }
+
+      - name: Observe fixed named Windows stock and inert PE metadata only
+        id: observe_abi_stagea
+        if: >-
+          false &&
+          success() &&
+          steps.checkout_native_abi.outcome == 'success' &&
+          steps.neutral_abi.outcome == 'success' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.repository_owner == 'strmt7' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/main' &&
+          github.ref_type == 'branch' &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.run_attempt == '1' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          github.event.repository.visibility == 'public' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.deleted) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.after == github.sha &&
+          github.event.before != github.event.after &&
+          github.workflow_sha == github.sha &&
+          github.workflow_ref ==
+            'strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_ZIP_STOCK_PUBLIC: >-
+            ${{ toJSON(github.event.repository.private == false && github.event.repository.visibility == 'public') }}
+          FLITZ_ZIP_STOCK_CREATED: ${{ toJSON(github.event.created) }}
+          FLITZ_ZIP_STOCK_DELETED: ${{ toJSON(github.event.deleted) }}
+          FLITZ_ZIP_STOCK_FORCED: ${{ toJSON(github.event.forced) }}
+          FLITZ_ZIP_STOCK_AFTER: ${{ github.event.after }}
+          FLITZ_ZIP_STOCK_BEFORE: ${{ github.event.before }}
+          FLITZ_ZIP_STOCK_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ABI_NEUTRAL_SUCCESS: ${{ steps.neutral_abi.outcome }}
+        run: |
+          # Exact checkout source gate only; original first-party code, no stock/tool execution here.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          function Require([bool]$good,[string]$why){if(!$good){throw $why}}
+          function Same([string]$a,[string]$b){[String]::Equals($a,$b,[StringComparison]::Ordinal)}
+          function Sha([byte[]]$b){[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($b)).ToLowerInvariant()}
+          function GatePath([string]$path){
+              Require ($path.Length-ge3 -and $path.Length-le240 -and
+                  $path-cmatch'\A[A-Za-z]:\\(?:[A-Za-z0-9._+() -]+\\)*[A-Za-z0-9._+() -]*\z') 'PATH'
+              foreach($part in $path.Substring(3).Split('\')){
+                  if($part-ceq''){Require ($path.Length-eq3) 'PATH';continue}
+                  Require ($part.Length-le63 -and $part-cne'.' -and $part-cne'..' -and
+                      -not $part.StartsWith(' ') -and -not $part.EndsWith(' ') -and -not $part.EndsWith('.') -and
+                      $part.Split('.')[0].TrimEnd(' ')-inotmatch'\A(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])\z') 'PATH'
+              }
+              Require (Same ([IO.Path]::GetFullPath($path)) $path) 'PATH'
+              return $path
+          }
+          function Mark([string]$path,[bool]$dir){
+              $item=Microsoft.PowerShell.Management\Get-Item -LiteralPath $path -Force -ErrorAction Stop
+              Require ($item.PSIsContainer-eq$dir -and (Same $item.FullName $path) -and
+                  ([long]$item.Attributes-band0x455640L)-eq0L) 'MARK'
+              $bytes=0L;$write=0L
+              if(!$dir){
+                  $link=$item.PSObject.Properties['LinkType']
+                  Require ($null-ne$link -and [string]::IsNullOrEmpty([string]$link.Value)) 'MARK'
+                  $bytes=[long]$item.Length;$write=[long]$item.LastWriteTimeUtc.Ticks
+              }
+              return [ordered]@{path=$path;dir=$dir;bytes=$bytes;write=$write;
+                  created=[long]$item.CreationTimeUtc.Ticks;attrs=[long]$item.Attributes}
+          }
+          function SameMark($a,$b){
+              return ((Same $a.path $b.path)-and $a.dir-eq$b.dir -and $a.bytes-eq$b.bytes -and
+                  $a.write-eq$b.write -and $a.created-eq$b.created -and $a.attrs-eq$b.attrs)
+          }
+          function Chain([string]$path){
+              $parent=GatePath ([IO.Path]::GetDirectoryName($path))
+              $root=$parent.Substring(0,3)
+              $out=[Collections.Generic.List[object]]::new(17)
+              $out.Add((Mark $root $true))
+              if($parent.Length-gt3){
+                  $parts=$parent.Substring(3).Split('\')
+                  Require ($parts.Count-le16) 'PATH'
+                  foreach($part in $parts){
+                      $root=[IO.Path]::Combine($root,$part)
+                      $out.Add((Mark $root $true))
+                  }
+              }
+              Require (Same $root $parent) 'PATH'
+              return ,$out.ToArray()
+          }
+          function Repeat($slot){
+              foreach($row in $slot.parents){Require (SameMark $row (Mark $row.path $true)) 'MARK'}
+              Require (SameMark $slot.mark (Mark $slot.path $false)) 'MARK'
+          }
+          function ReadGate($slot,[int]$expected){
+              Require ($slot.stream-is[IO.FileStream] -and $slot.stream.Length-eq$expected -and
+                  $expected-ge1 -and $expected-le65536) 'EXTENT'
+              Repeat $slot
+              [byte[]]$b=[byte[]]::new($expected)
+              $slot.stream.Position=0L;$slot.stream.ReadExactly($b,0,$b.Length)
+              Require ($slot.stream.ReadByte()-eq-1 -and $slot.stream.Position-eq$expected -and
+                  $slot.stream.Length-eq$expected) 'EOF'
+              Repeat $slot
+              return ,$b
+          }
+          function Pin([byte[]]$b,$expected){
+              Require ($b.Length-eq$expected[0] -and (Same (Sha $b) $expected[1])) 'PIN'
+              [byte[]]$prefix=[Text.Encoding]::ASCII.GetBytes(
+                  'blob '+$b.Length.ToString([Globalization.CultureInfo]::InvariantCulture)+[char]0)
+              [byte[]]$frame=[byte[]]::new($prefix.Length+$b.Length)
+              try{
+                  [Array]::Copy($prefix,0,$frame,0,$prefix.Length)
+                  [Array]::Copy($b,0,$frame,$prefix.Length,$b.Length)
+                  Require ((Same ([Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
+                      (Same (Sha $frame) $expected[3])) 'PIN'
+              }finally{[Array]::Clear($prefix);[Array]::Clear($frame)}
+          }
+          function SourceEntry([string]$mode){
+              $fixed=[ordered]@{
+                  GITHUB_ACTIONS='true';GITHUB_REPOSITORY='strmt7/FlitzZip';GITHUB_REPOSITORY_OWNER='strmt7'
+                  GITHUB_ACTOR='strmt7';GITHUB_TRIGGERING_ACTOR='strmt7';GITHUB_EVENT_NAME='push'
+                  GITHUB_REF='refs/heads/main';GITHUB_REF_TYPE='branch';GITHUB_RUN_ATTEMPT='1'
+                  GITHUB_SERVER_URL='https://github.com';GITHUB_API_URL='https://api.github.com'
+                  GITHUB_WORKFLOW_REF='strmt7/FlitzZip/.github/workflows/clean-create-win32-native-abi-stagea.yml@refs/heads/main'
+                  RUNNER_ENVIRONMENT='github-hosted';RUNNER_OS='Windows';RUNNER_ARCH='X64'
+                  ImageOS='win25-vs2026';ImageVersion='20261213.340.1'
+                  FLITZ_ZIP_STOCK_PUBLIC='true';FLITZ_ZIP_STOCK_CREATED='false'
+                  FLITZ_ZIP_STOCK_DELETED='false';FLITZ_ZIP_STOCK_FORCED='false'
+              }
+              foreach($key in $fixed.Keys){
+                  Require (Same ([Environment]::GetEnvironmentVariable($key)) $fixed[$key]) 'ENTRY'
+              }
+              $sha=[ordered]@{}
+              foreach($key in @('GITHUB_SHA','GITHUB_WORKFLOW_SHA','FLITZ_ZIP_STOCK_AFTER',
+                               'FLITZ_ZIP_STOCK_BEFORE','FLITZ_ZIP_STOCK_REQUIRED_PARENT')){
+                  $value=[Environment]::GetEnvironmentVariable($key)
+                  Require ($value-cmatch'\A[0-9a-f]{40}\z' -and $value-cne('0'*40)) 'ENTRY'
+                  $sha.Add($key,$value)
+              }
+              Require ((Same $sha.GITHUB_SHA $sha.GITHUB_WORKFLOW_SHA)-and
+                  (Same $sha.GITHUB_SHA $sha.FLITZ_ZIP_STOCK_AFTER)-and
+                  (Same $sha.FLITZ_ZIP_STOCK_BEFORE $sha.FLITZ_ZIP_STOCK_REQUIRED_PARENT)-and
+                  !(Same $sha.GITHUB_SHA $sha.FLITZ_ZIP_STOCK_BEFORE)) 'ENTRY'
+              Require ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('GH_TOKEN')) -and
+                  [string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable('GITHUB_TOKEN')) -and
+                  [Environment]::OSVersion.Version.Build-eq26100 -and
+                  [Runtime.InteropServices.RuntimeInformation]::OSArchitecture-eq[Runtime.InteropServices.Architecture]::X64 -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture-eq[Runtime.InteropServices.Architecture]::X64 -and
+                  (Same $PSVersionTable.PSEdition 'Core')-and (Same ($PSVersionTable.PSVersion.ToString()) '7.6.11')-and
+                  $ExecutionContext.SessionState.LanguageMode-eq'FullLanguage' -and
+                  (Same $PSHOME 'C:\Program Files\PowerShell\7')) 'HOST'
+              $success=[Environment]::GetEnvironmentVariable('FLITZ_ABI_NEUTRAL_SUCCESS')
+              Require (((Same $mode 'neutral') -and (Same $success 'not-applicable')) -or
+                  ((Same $mode 'live') -and (Same $success 'success'))) 'ENTRY'
+          }
+          $mode='live'
+
+          $rawPin=@(24228,'5c21468da0ab273b79d79fadd2bff93654cd0dd32684788ce01f60e0d928fa45','a2535c281e70c1e40bc8c7c9e982340e41335252','2a7302edd6a2871c9bfb16796952737df262e494696e4bd77c6b3c081621e836')
+          $lfPin=@(23824,'9ed731e46ff148c3e53aa92cd6d3aad98ce3a5f0435d61777a3881bbfff97740','216b0d41bb7a22142573e85042d8afcc6d1bf209','487fee1b474fc6398b7f31717fac9a5923ebae04772b250602f6a090d7efb2bf')
+          $names=@('Need','Exact','Same-Path','Member-Exact','Test-HostedAuthority','Get-AuthorityNames','Require','Sha','Path-MarkRaw','Same-Mark','Fixed-LexicalPath','Dir-Chain','Path-Mark','Repeat-Chains','Path-Equal','Require-FixedNtfs','OuterActorRead','OuterActorSame','OuterActorPin','Require-StageASourceEntry','Convert-StageACanonical','Get-StageASourceRoles','Confirm-StageAProgram')
+          $slot=$null;$unknown=$false;$childAttempt=$false;$childReturnInvalid=$false;$closed=$false;$passes=0;$phase='AUTHORITY'
+          try{
+              SourceEntry $mode
+              $workspace=GatePath ([Environment]::GetEnvironmentVariable('GITHUB_WORKSPACE'))
+              Require ($workspace.EndsWith('\FlitzZip\FlitzZip',[StringComparison]::Ordinal)) 'PATH'
+              $drive=[IO.DriveInfo]::new($workspace.Substring(0,3))
+              Require ($drive.IsReady -and $drive.DriveType-eq[IO.DriveType]::Fixed -and
+                  (Same $drive.DriveFormat 'NTFS')) 'PATH'
+              $phase='GATE_SOURCE'
+              $path=GatePath ([IO.Path]::Combine($workspace,'tools\ci\flitz_clean_win32_native_abi_stagea_source_gate_r0.ps1'))
+              Require ($path.StartsWith(($workspace+'\'),[StringComparison]::Ordinal)) 'PATH'
+              $parents=Chain $path
+              $mark=Mark $path $false
+              Require ($mark.bytes-eq$rawPin[0] -and $rawPin[0]-le65536) 'EXTENT'
+              $slot=[ordered]@{path=$path;parents=$parents;mark=$mark;stream=$null}
+              Repeat $slot
+              $unknown=$true
+              $slot.stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              Require ($slot.stream-is[IO.FileStream] -and $slot.stream.CanRead -and
+                  !$slot.stream.CanWrite -and $slot.stream.CanSeek -and (Same $slot.stream.Name $path)) 'OWNER'
+              [byte[]]$first=ReadGate $slot $rawPin[0];Pin $first $rawPin;$passes++
+              for($i=0;$i-lt2;$i++){
+                  [byte[]]$again=ReadGate $slot $rawPin[0];Pin $again $rawPin;$passes++
+                  Require ($again.Length-eq$first.Length) 'REPEAT'
+                  for($j=0;$j-lt$again.Length;$j++){Require ($again[$j]-eq$first[$j]) 'REPEAT'}
+                  [Array]::Clear($again);$again=$null
+              }
+              $slot.stream.Dispose();$slot.stream=$null;$closed=$true;$unknown=$false
+              Require ($closed -and $passes-eq3) 'CLOSE'
+              Repeat $slot
+              $phase='CANONICAL'
+              $rawText=[Text.UTF8Encoding]::new($false,$true).GetString($first)
+              $crlf=[string][char]13+[char]10;$lf=[string][char]10
+              Require ($rawText.Length-eq$first.Length -and $rawText.IndexOf([char]0)-lt0 -and $rawText.Contains($crlf)) 'TEXT'
+              $text=$rawText.Replace($crlf,$lf)
+              Require ($text.IndexOf([char]13)-lt0 -and $text.EndsWith($lf) -and (Same ($text.Replace($lf,$crlf)) $rawText)) 'TEXT'
+              [byte[]]$canonical=[Text.Encoding]::UTF8.GetBytes($text)
+              Pin $canonical $lfPin
+              [Array]::Clear($canonical);[Array]::Clear($first);$rawText=$null;$first=$null
+              $phase='PARSE'
+              $tokens=$null;$errors=$null
+              $tree=[Management.Automation.Language.Parser]::ParseInput($text,[ref]$tokens,[ref]$errors)
+              Require ($null-ne$tree -and $tree.GetType()-eq[Management.Automation.Language.ScriptBlockAst] -and
+                  $null-ne$tokens -and $tokens.GetType()-eq[Management.Automation.Language.Token[]] -and
+                  $tokens.Count-gt0 -and $tokens.Count-le40000 -and $null-ne$errors -and
+                  $errors.GetType()-eq[Management.Automation.Language.ParseError[]] -and $errors.Count-eq0) 'AST'
+              $found=@($tree.EndBlock.Statements|Where-Object{$_-is[Management.Automation.Language.FunctionDefinitionAst]})
+              Require ($found.Count-eq$names.Count) 'AST'
+              for($i=0;$i-lt$names.Count;$i++){Require (Same $found[$i].Name $names[$i]) 'AST'}
+              Write-Output ('ZIP_NATIVE_ABI_STAGEA_GATE_READY mode='+$mode+' passes=3 knownClose=1 rawCRLF='+$rawPin[0]+
+                  ' canonicalLF='+$lfPin[0]+' tokens='+$tokens.Count+' fileIdentity=UNASSESSED')
+              $phase='ENTRY_GATE'
+              $block=[ScriptBlock]::Create($text)
+              $global:LASTEXITCODE=$null
+              $childAttempt=$true
+              & $block -Mode $mode
+              $childReturnInvalid=$true
+              Require ($global:LASTEXITCODE-is[int] -and $global:LASTEXITCODE-in@(0,78,79)) 'RETURN'
+              $childReturnInvalid=$false
+              exit $global:LASTEXITCODE
+          }catch{
+              $why=$_.Exception.Message
+              if($childAttempt){
+                  $why='GATE_MANAGED_UNKNOWN'
+                  if($childReturnInvalid){$why='RETURN_SHAPE'}
+              }elseif($why-cnotin@('ENTRY','HOST','PATH','MARK','EXTENT','EOF','PIN','OWNER','REPEAT','CLOSE','TEXT','AST','RETURN')){
+                  $why='GATE_MANAGED_UNKNOWN'
+              }
+              $unretired=$childAttempt -or $unknown -or ($null-ne$slot -and $null-ne$slot.stream)
+              Write-Output ('ZIP_NATIVE_ABI_STAGEA_GATE_HOLD phase='+$phase+' reason='+$why+
+                  ' closeKnown='+[int]$closed+' unknown='+[int]$unretired+' stock=NO_OR_UNASSESSED raw=NO')
+              if($unretired){exit 79}
+              exit 78
+          }
+

@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "scope": "Additive source-only fixed-but-not-yet-seen stock union identity precedence; existing 84 raw cases unmodified. All names invented. No stock, body, compiler, Windows actual.",
+  "fixed": {
+    "name": "Anchor",
+    "root": 0,
+    "extent": 1024,
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "saturation": {
+    "count": 2048,
+    "first": 0,
+    "last": 2047,
+    "grammar": "F plus invariant decimal D4 ordinal",
+    "root": 0,
+    "extent": 1,
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "rows": [
+    {
+      "id": "P01",
+      "saturate": false,
+      "name": "Anchor",
+      "root": 0,
+      "extent": 2097153,
+      "expected": "UNKNOWN_ROLE_CHANGED",
+      "unknown": true,
+      "distinct": 0,
+      "bytes": 0,
+      "pending": false
+    },
+    {
+      "id": "P02",
+      "saturate": false,
+      "name": "Anchor",
+      "root": 1,
+      "extent": 1024,
+      "expected": "UNKNOWN_ROLE_CHANGED",
+      "unknown": true,
+      "distinct": 0,
+      "bytes": 0,
+      "pending": false
+    },
+    {
+      "id": "P03",
+      "saturate": true,
+      "name": "Anchor",
+      "root": 0,
+      "extent": 1024,
+      "expected": "DEPS_DISTINCT_CAP",
+      "unknown": false,
+      "distinct": 2048,
+      "bytes": 2048,
+      "pending": false
+    },
+    {
+      "id": "P04",
+      "saturate": true,
+      "name": "Anchor",
+      "root": 0,
+      "extent": 2048,
+      "expected": "UNKNOWN_ROLE_CHANGED",
+      "unknown": true,
+      "distinct": 2048,
+      "bytes": 2048,
+      "pending": false
+    },
+    {
+      "id": "P05",
+      "saturate": true,
+      "name": "anchor",
+      "root": 0,
+      "extent": 1024,
+      "expected": "DEPS_GLOBAL_ALIAS",
+      "unknown": false,
+      "distinct": 2048,
+      "bytes": 2048,
+      "pending": false
+    }
+  ],
+  "checks": "Each builds fixed state before any dynamic role. Saturation is genuine via 2048 exact NEW start+complete reservations, no manually forged state. Test exact returned error, sticky unknown bit, unchanged distinct/bytes/fixed+seen counts, no pending or dynamic record created for the candidate. For each unknown attempt second exact old identity reservation must refuse UNKNOWN_ROLE_CHANGED with same unchanged counters. Fixed stable cap and case alias are known refusals, no admission or body read.",
+  "expected": "Five directed refusal controls, three sticky, two known; 6144 synthetic new reservations+completions; three post-unknown successor refusal controls. Existing 84 untouched."
+}
