@@ -10,6 +10,7 @@ $script:state = [ordered]@{
     elapsed = [Diagnostics.Stopwatch]::StartNew()
     children = [Collections.Generic.List[object]]::new(45)
     childLimit = 120000L; pathRole = 'NONE'; pathOrdinal = 0; leafClass = 'NOT_OBSERVED'
+    sourceClass = 'NOT_OBSERVED'
 }
 $script:fixtureStrong = '83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055'
 
@@ -35,6 +36,18 @@ function Get-LeanLeafClass($Leaf, $Name) {
     return 'OTHER'
 }
 
+function Get-LeanSourceClass($Value) {
+    if ($null -eq $Value) { return 'NULL' }
+    if ($Value -is [string]) { return 'STRING' }
+    if ($Value -is [array]) {
+        if ($Value.Count -eq 0) { return 'ARRAY_EMPTY' }
+        if ($Value.Count -eq 1) { return 'ARRAY_ONE' }
+        if ($Value.Count -le 8) { return 'ARRAY_TWO_TO_EIGHT' }
+        return 'ARRAY_OVER_EIGHT'
+    }
+    return 'OTHER'
+}
+
 function Test-LeanCacheProfile($Image, $Version, $Cache) {
     return ((Test-LeanExact $Image 'win25-vs2026') -and (Test-LeanExact $Version '20261213.340.1') -and
         (Test-LeanExact $Cache 'C:\hostedtoolcache\windows'))
@@ -54,10 +67,12 @@ function Get-LeanApplication([string]$Name, [string]$Role) {
     $script:state.pathRole = $Role
     $script:state.pathOrdinal = 0
     $script:state.leafClass = 'NOT_OBSERVED'
+    $script:state.sourceClass = 'NOT_OBSERVED'
     $script:state.reason = 'PATH_COMMAND'
     $app = Get-Command $Name -CommandType Application -ErrorAction Stop
     $path = $app.Source
-    Assert-LeanCondition ($path -is [string]) 'PATH_SOURCE_TYPE'
+    $script:state.sourceClass = Get-LeanSourceClass $path
+    Assert-LeanCondition (Test-LeanExact $script:state.sourceClass 'STRING') 'PATH_SOURCE_TYPE'
     $script:state.reason = 'PATH_QUALIFIED'
     Assert-LeanCondition ([IO.Path]::IsPathFullyQualified($path)) 'PATH_QUALIFIED'
     Assert-LeanCondition ($path.StartsWith('C:\', [StringComparison]::Ordinal)) 'PATH_ROOT'
@@ -90,7 +105,19 @@ function Write-LeanDefaultPythonObservation {
         $status = 'ADMITTED_NAME_ONLY'
     } catch { $status = 'REFUSED' }
     Write-Output (('ZIP_LEAN_DEFAULT_PYTHON_R1A status={0} reason={1} pathOrdinal={2} leaf={3} ' +
-            'execution=NO raw=NO') -f $status, $script:state.reason, $script:state.pathOrdinal, $script:state.leafClass)
+            'execution=NO raw=NO sourceClass={4}') -f $status, $script:state.reason, $script:state.pathOrdinal,
+        $script:state.leafClass, $script:state.sourceClass)
+}
+
+function Write-LeanDefaultGitObservation {
+    # Same prior ambient admission is now an observation only, never executable authority.
+    try {
+        $null = Get-LeanApplication 'git' 'DEFAULT_GIT'
+        $status = 'ADMITTED_NAME_ONLY'
+    } catch { $status = 'REFUSED' }
+    Write-Output (('ZIP_LEAN_DEFAULT_GIT_R1A status={0} reason={1} pathOrdinal={2} leaf={3} ' +
+            'execution=NO raw=NO sourceClass={4}') -f $status, $script:state.reason, $script:state.pathOrdinal,
+        $script:state.leafClass, $script:state.sourceClass)
 }
 
 function Get-LeanStockMark([string]$Path, [string]$Kind) {
@@ -106,7 +133,8 @@ function Get-LeanStockMark([string]$Path, [string]$Kind) {
         Assert-LeanCondition ($null -ne $link -and [string]::IsNullOrEmpty([string]$link.Value)) 'STOCK_ALIAS'
         $extent = [long]$item.Length
         Assert-LeanCondition (((Test-LeanExact $Kind 'COMPLETE') -and $extent -eq 0L) -or
-            ((Test-LeanExact $Kind 'EXECUTABLE') -and $extent -gt 0L -and $extent -le 1048576L)) 'STOCK_EXTENT'
+            ((Test-LeanExact $Kind 'EXECUTABLE') -and $extent -gt 0L -and $extent -le 1048576L) -or
+            ((Test-LeanExact $Kind 'GIT_EXECUTABLE') -and $extent -gt 0L -and $extent -le 16777216L)) 'STOCK_EXTENT'
     }
     $script:state.reason = 'STOCK_ACL'
     $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
@@ -126,6 +154,7 @@ function Get-LeanPythonStock {
     $script:state.pathRole = 'FIXED_PYTHON'
     $script:state.pathOrdinal = 0
     $script:state.leafClass = 'NOT_OBSERVED'
+    $script:state.sourceClass = 'NOT_OBSERVED'
     Assert-LeanCondition (Test-LeanCacheProfile $env:ImageOS $env:ImageVersion $env:RUNNER_TOOL_CACHE) 'STOCK_PROFILE'
     # Exact published image cache; no setup action or download branch, and no ambient fallback.
     $rows = @(
@@ -146,9 +175,38 @@ function Get-LeanPythonStock {
     return ,$marks.ToArray()
 }
 
-function Test-LeanStockRepeat($Before, $After) {
-    if ($Before.Count -ne 8 -or $After.Count -ne 8) { return $false }
-    for ($i = 0; $i -lt 8; $i++) {
+function Get-LeanGitStock {
+    $script:state.pathRole = 'FIXED_GIT'
+    $script:state.pathOrdinal = 0
+    $script:state.leafClass = 'NOT_OBSERVED'
+    $script:state.sourceClass = 'NOT_OBSERVED'
+    Assert-LeanCondition (Test-LeanCacheProfile $env:ImageOS $env:ImageVersion $env:RUNNER_TOOL_CACHE) 'STOCK_PROFILE'
+    # Exact same-image checkout Git path already observed on the existing hosted build route.
+    $rows = @(
+        @('C:\', 'DIRECTORY'),
+        @('C:\Program Files', 'DIRECTORY'),
+        @('C:\Program Files\Git', 'DIRECTORY'),
+        @('C:\Program Files\Git\bin', 'DIRECTORY'),
+        @('C:\Program Files\Git\bin\git.exe', 'GIT_EXECUTABLE')
+    )
+    $marks = [Collections.Generic.List[object]]::new(5)
+    foreach ($row in $rows) {
+        $script:state.pathOrdinal++
+        $marks.Add((Get-LeanStockMark $row[0] $row[1]))
+    }
+    return ,$marks.ToArray()
+}
+
+function Test-LeanGitVersion($Value) {
+    return ((Test-LeanExact $Value ('git version 2.56.1.windows.2' + [char]10)) -or
+        (Test-LeanExact $Value ('git version 2.56.1.windows.2' + [char]13 + [char]10)))
+}
+
+function Test-LeanStockRepeat($Before, $After, [int]$ExpectedCount = 8) {
+    if ($ExpectedCount -notin @(5, 8) -or $Before.Count -ne $ExpectedCount -or $After.Count -ne $ExpectedCount) {
+        return $false
+    }
+    for ($i = 0; $i -lt $ExpectedCount; $i++) {
         foreach ($key in @('created', 'modified', 'attributes', 'bytes')) {
             if ($Before[$i][$key] -ne $After[$i][$key]) { return $false }
         }
@@ -199,7 +257,26 @@ function Test-LeanAuthorityControl {
         $after[7][$key] = $old
     }
     Assert-LeanCondition (!(Test-LeanStockRepeat $before $after[0..6])) 'REPEAT_CONTROL'
+    # Closed typed observations only; never choose one entry of an ambient array.
+    Assert-LeanCondition (Test-LeanExact (Get-LeanSourceClass $null) 'NULL') 'SOURCE_CONTROL'
+    Assert-LeanCondition (Test-LeanExact (Get-LeanSourceClass 'x') 'STRING') 'SOURCE_CONTROL'
+    Assert-LeanCondition (Test-LeanExact (Get-LeanSourceClass @()) 'ARRAY_EMPTY') 'SOURCE_CONTROL'
+    Assert-LeanCondition (Test-LeanExact (Get-LeanSourceClass @('x')) 'ARRAY_ONE') 'SOURCE_CONTROL'
+    Assert-LeanCondition (Test-LeanExact (Get-LeanSourceClass @('x', 'y')) 'ARRAY_TWO_TO_EIGHT') 'SOURCE_CONTROL'
+    Assert-LeanCondition (Test-LeanExact (Get-LeanSourceClass @(1..9)) 'ARRAY_OVER_EIGHT') 'SOURCE_CONTROL'
+    Assert-LeanCondition (Test-LeanExact (Get-LeanSourceClass 4) 'OTHER') 'SOURCE_CONTROL'
+    Assert-LeanCondition (Test-LeanGitVersion ('git version 2.56.1.windows.2' + [char]10)) 'GIT_VERSION_CONTROL'
+    Assert-LeanCondition (Test-LeanGitVersion ('git version 2.56.1.windows.2' + [char]13 + [char]10)) 'GIT_VERSION_CONTROL'
+    foreach ($value in @('git version 2.56.1.windows.2', ('git version 2.56.1.windows.1' + [char]10),
+            ('Git version 2.56.1.windows.2' + [char]10), ('git version 2.56.1.windows.2' + [char]10 + [char]10),
+            ('git version 2.56.1.windows.2 ' + [char]10), $null)) {
+        Assert-LeanCondition (!(Test-LeanGitVersion $value)) 'GIT_VERSION_CONTROL'
+    }
+    Assert-LeanCondition (Test-LeanStockRepeat $before[0..4] $after[0..4] 5) 'GIT_REPEAT_CONTROL'
+    Assert-LeanCondition (!(Test-LeanStockRepeat $before[0..4] $after[0..3] 5)) 'GIT_REPEAT_CONTROL'
+    Assert-LeanCondition (!(Test-LeanStockRepeat $before[0..4] $after[0..4] 4)) 'GIT_REPEAT_CONTROL'
     Write-Output 'ZIP_LEAN_AUTHORITY_PURE_R1A PASS profile=8 leaf=10 owner=7 repeat=8 stock=NO native=NO raw=NO'
+    Write-Output 'ZIP_LEAN_FIXED_GIT_PURE_R1D PASS sourceClass=7 gitVersion=8 gitRepeat=3 stock=NO native=NO raw=NO'
 }
 
 function Invoke-LeanChild([string]$Program, [string[]]$Argument, [int]$OutputCap) {
@@ -395,6 +472,14 @@ function Invoke-LeanVersionCheck {
     Complete-LeanChild $slot
 }
 
+function Invoke-LeanGitVersionCheck {
+    $slot = Invoke-LeanChild -Program $script:git -Argument @('--version') -OutputCap 131072
+    $script:state.reason = 'GIT_VERSION_RECEIPT'
+    $value = [Text.UTF8Encoding]::new($false, $true).GetString($slot.capture[0].buffer, 0, $slot.capture[0].used)
+    Assert-LeanCondition ($slot.capture[1].used -eq 0 -and (Test-LeanGitVersion $value)) 'GIT_VERSION_RECEIPT'
+    Complete-LeanChild $slot
+}
+
 function Get-LeanBuildReceipt {
     $value = Invoke-LeanReceipt -OutputCap 6291456 -Argument @(
         '-E', '-s', '-B', '-m', 'tools.native_build_receipt', 'validate-execution',
@@ -455,11 +540,15 @@ try {
     Assert-LeanCondition ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
         (Test-LeanExact $drive.DriveFormat 'NTFS') -and $drive.AvailableFreeSpace -ge 3221225472L) 'CAPACITY'
     $script:arena = $env:RUNNER_TEMP + '\flitzzip-lean-' + $env:GITHUB_RUN_ID + '-1'
-    if (Test-LeanExact $Mode 'PreBuild') { Write-LeanDefaultPythonObservation }
+    if (Test-LeanExact $Mode 'PreBuild') {
+        Write-LeanDefaultPythonObservation
+        Write-LeanDefaultGitObservation
+    }
     else { Assert-LeanCondition (Test-LeanExact $env:FLITZZIP_LEAN_AUTHORITY 'success') 'AUTHORITY_RECEIPT' }
     $script:python = 'C:\hostedtoolcache\windows\Python\3.13.17\x64\python.exe'
+    $script:git = 'C:\Program Files\Git\bin\git.exe'
     $stockBefore = Get-LeanPythonStock
-    $git = Get-LeanApplication 'git' 'GIT'
+    $gitBefore = Get-LeanGitStock
     if (Test-LeanExact $Mode 'PreBuild') {
         $script:state.pathRole = 'FIXED_PYTHON'
         $script:state.pathOrdinal = 8
@@ -467,20 +556,29 @@ try {
         $script:state.childLimit = 30000L
         $script:childEnvironment = [ordered]@{
             SystemRoot = 'C:\Windows'; WINDIR = 'C:\Windows'; SystemDrive = 'C:'
-            PATH = ([IO.Path]::GetDirectoryName($script:python) + ';C:\Windows\System32;C:\Windows')
+            PATH = ([IO.Path]::GetDirectoryName($script:python) + ';' + [IO.Path]::GetDirectoryName($script:git) +
+                ';C:\Windows\System32;C:\Windows')
+            GIT_CONFIG_NOSYSTEM = '1'; GIT_CONFIG_GLOBAL = 'NUL'; GIT_TERMINAL_PROMPT = '0'; GIT_OPTIONAL_LOCKS = '0'
         }
         Invoke-LeanVersionCheck
         $stockAfter = Get-LeanPythonStock
-        Assert-LeanCondition ((Test-LeanStockRepeat $stockBefore $stockAfter) -and $script:state.attempts -eq 1 -and
-            $script:state.knownClose -eq 1 -and !$script:state.unknown) 'STOCK_REPEAT'
-        Write-Output ('ZIP_LEAN_AUTHORITY_R1A PASS stockRoles=8 python=3.13.17 arch=X64 children=1 knownClose=1 ' +
-            'defaultExecution=NO networkSetup=NO physicalIdentity=UNASSESSED effectiveACL=UNASSESSED raw=NO')
+        Assert-LeanCondition (Test-LeanStockRepeat $stockBefore $stockAfter) 'STOCK_REPEAT'
+        $script:state.pathRole = 'FIXED_GIT'
+        $script:state.pathOrdinal = 5
+        $script:state.leafClass = 'ORDINAL_EXACT'
+        Invoke-LeanGitVersionCheck
+        $gitAfter = Get-LeanGitStock
+        Assert-LeanCondition ((Test-LeanStockRepeat $gitBefore $gitAfter 5) -and $script:state.attempts -eq 2 -and
+            $script:state.knownClose -eq 2 -and !$script:state.unknown) 'GIT_STOCK_REPEAT'
+        Write-Output ('ZIP_LEAN_AUTHORITY_R1D PASS pythonRoles=8 gitRoles=5 python=3.13.17 git=2.56.1.windows.2 ' +
+            'arch=X64 children=2 knownClose=2 defaultExecution=NO networkSetup=NO ' +
+            'physicalIdentity=UNASSESSED effectiveACL=UNASSESSED raw=NO')
         exit 0
     }
     $script:state.pathRole = 'NONE'
     $script:childEnvironment = [ordered]@{
         SystemRoot = 'C:\Windows'; WINDIR = 'C:\Windows'; SystemDrive = 'C:'
-        PATH = ([IO.Path]::GetDirectoryName($script:python) + ';' + [IO.Path]::GetDirectoryName($git) +
+        PATH = ([IO.Path]::GetDirectoryName($script:python) + ';' + [IO.Path]::GetDirectoryName($script:git) +
             ';C:\Windows\System32;C:\Windows')
         TEMP = $script:arena; TMP = $script:arena
         GIT_CONFIG_NOSYSTEM = '1'; GIT_CONFIG_GLOBAL = 'NUL'; GIT_TERMINAL_PROMPT = '0'; GIT_OPTIONAL_LOCKS = '0'
@@ -572,6 +670,8 @@ try {
     $finalBuild = Get-LeanBuildReceipt
     $stockAfter = Get-LeanPythonStock
     Assert-LeanCondition (Test-LeanStockRepeat $stockBefore $stockAfter) 'STOCK_REPEAT'
+    $gitAfter = Get-LeanGitStock
+    Assert-LeanCondition (Test-LeanStockRepeat $gitBefore $gitAfter 5) 'GIT_STOCK_REPEAT'
     $script:state.pathRole = 'NONE'
     Assert-LeanCondition ((Test-LeanExact $finalBuild.receipt $build.receipt) -and
         (Test-LeanExact $finalBuild.inputs $build.inputs) -and
@@ -587,8 +687,8 @@ try {
     $status = if ($script:state.unknown) { 'UNKNOWN' } else { 'HOLD' }
     if (Test-LeanExact $script:state.phase 'AUTHORITY') {
         Write-Output (('ZIP_LEAN_AUTHORITY_R1A status={0} mode={1} reason={2} pathRole={3} pathOrdinal={4} ' +
-                'leaf={5} raw=NO') -f $status, $Mode, $script:state.reason, $script:state.pathRole,
-            $script:state.pathOrdinal, $script:state.leafClass)
+                'leaf={5} raw=NO sourceClass={6}') -f $status, $Mode, $script:state.reason, $script:state.pathRole,
+            $script:state.pathOrdinal, $script:state.leafClass, $script:state.sourceClass)
     }
     $code = if ($script:state.unknown) { 79 } else { 78 }
     Write-Output (("{0} phase={1} reason={2} ordinal={3} attempts={4} knownClose={5} completed={6} " +
