@@ -1,0 +1,35 @@
+name: DevSkim P0 observed profile (dormant source only)
+
+on:
+  push:
+    branches:
+      - main
+
+permissions: {}
+
+jobs:
+  observed-profile:
+    if: >-
+      ${{ false &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_owner == 'strmt7' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.after == github.sha &&
+      github.workflow_ref == 'strmt7/FlitzZip/.github/workflows/flitz-devskim-p0-observed-profile.yml@refs/heads/main' &&
+      github.workflow_sha == github.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Refuse before unqualified bootstrap
+        shell: bash
+        run: |
+          printf '%s\n' 'FLITZ_DEVSKIM_P0_OBSERVED_PROFILE state=HOLD78 reason=BOOTSTRAP_UNQUALIFIED'
+          exit 78
