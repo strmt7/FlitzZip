@@ -1,6 +1,6 @@
 # Original private Release CPU workload consumer. Fresh R1 source continuity.
 # Existing hosted build receipt and original fixtures only; no package or timing.
-param([ValidateSet('Run', 'PreBuild', 'ProfileTest', 'T2', 'T2ProfileTest')][string]$Mode = 'Run')
+param([ValidateSet('Run', 'PreBuild', 'ProfileTest', 'T2', 'T2ProfileTest', 'Study', 'StudyProfileTest')][string]$Mode = 'Run')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $script:state = [ordered]@{
@@ -12,10 +12,14 @@ $script:state = [ordered]@{
     childLimit = 120000L; pathRole = 'NONE'; pathOrdinal = 0; leafClass = 'NOT_OBSERVED'
     sourceClass = 'NOT_OBSERVED'
     stageLimit = 600000L; attemptLimit = 45; t2Phase = 0
+    studyDocument = $null; studyStages = $null; studyBaseline = $null; studyCompleted = 0
 }
 $script:fixtureStrong = '83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055'
 $script:t2Enabled = $false
 $script:t2Parent = '0000000000000000000000000000000000000000'
+$script:studyEnabled = $false
+$script:studyParent = '0000000000000000000000000000000000000000'
+$script:studyRepeatStrong = '2002dddef56824603edbb0b5892db449d2102a094fab5b93882ffad735673346'
 $script:t2Strong = '5d2a9ca6d63a3d9120b5f3e4f082190d39db5c3a2ed8650a4e14237eee9c995b'
 $script:t2Wire = '4a5a2bbfa59803af44fe153d014ffa9bc0ca8d12f6a5b0ae76eee4e2bcc0282e'
 $script:t2Sizes = @(0, 1, 7, 31, 63, 255, 512, 1024, 2048, 4096)
@@ -983,7 +987,8 @@ function Test-LeanChildWaitControl {
 function Invoke-LeanChild([string]$Program, [string[]]$Argument, [int]$OutputCap) {
     Assert-LeanCondition (!$script:state.unknown -and $script:state.attempts -lt $script:state.attemptLimit -and
         $Argument.Count -gt 0 -and $Argument.Count -le 24 -and
-        $OutputCap -in @(131072, 6291456)) 'CHILD_PRECHECK'
+        ($OutputCap -in @(131072, 6291456) -or ((Test-LeanExact $Mode 'Study') -and $OutputCap -eq 4096))) `
+        'CHILD_PRECHECK'
     $slot = [ordered]@{
         process = $null; start = $null; capture = [Collections.Generic.List[object]]::new(2)
         watch = [Diagnostics.Stopwatch]::StartNew()
@@ -2105,12 +2110,998 @@ function Invoke-LeanT2Native($StockBefore, $GitBefore) {
             'timing=NO package=NO upload=NO user=NO physicalIdentity=UNASSESSED raw=NO') -f $checked.archive.bytes)
 }
 
+# Original private matched T1 archive price observation. No default, device, timing or release change.
+function Get-LeanStudyGuardReason($Enabled, $FixedParent, $EventParent, $EventName, $RefName, $Attempt,
+    $Configuration, $Checkout, $Authority, $BuildReceipt, $TierTwoEnabled, $TierTwoParent) {
+    if ($Enabled -isnot [bool] -or !$Enabled) { return 'STUDY_DISABLED' }
+    if ($FixedParent -isnot [string] -or $FixedParent -cnotmatch '\A[0-9a-f]{40}\z' -or
+        (Test-LeanExact $FixedParent '0000000000000000000000000000000000000000')) { return 'STUDY_PARENT' }
+    if (!(Test-LeanExact $FixedParent $EventParent)) { return 'STUDY_EVENT_PARENT' }
+    if ($TierTwoEnabled -isnot [bool] -or $TierTwoEnabled -or
+        !(Test-LeanExact $TierTwoParent '0000000000000000000000000000000000000000')) { return 'STUDY_EXCLUSIVE' }
+    if (!(Test-LeanExact $EventName 'push') -or !(Test-LeanExact $RefName 'refs/heads/main') -or
+        !(Test-LeanExact $Attempt '1') -or !(Test-LeanExact $Configuration 'Release')) { return 'STUDY_CONTEXT' }
+    if (!(Test-LeanExact $Checkout 'success') -or !(Test-LeanExact $Authority 'success') -or
+        !(Test-LeanExact $BuildReceipt 'success')) { return 'STUDY_OUTCOME' }
+    return 'ACCEPT'
+}
+
+function Get-LeanStudyShape([string]$Label) {
+    if (Test-LeanExact $Label 'tiny_256') {
+        return [pscustomobject]@{ files = 256L; dirs = 17L; logical = 8320L; entries = 274L; nonempty = 256L
+            paths = 6675L; priorArchive = 26590L; wireBytes = 22931L
+            wire = 'a8fdca8772dc15dfadffadc4324312beb6d5fc1a97a650146fe574dcfc54d6ca' }
+    }
+    if (Test-LeanExact $Label 'small_4096') {
+        return [pscustomobject]@{ files = 4096L; dirs = 65L; logical = 8390656L; entries = 4162L; nonempty = 4096L
+            paths = 107604L; priorArchive = 2553297L; wireBytes = 376501L
+            wire = '13e1c6f7df0fcbe217bffd9426a00bac1303832feffdcea4229d462719e75216' }
+    }
+    if (Test-LeanExact $Label 'duplicates_and_near_257') {
+        return [pscustomobject]@{ files = 257L; dirs = 10L; logical = 1052672L; entries = 268L; nonempty = 257L
+            paths = 6855L; priorArchive = 1073569L; wireBytes = 23760L
+            wire = '65a423b056ff368763d3d8fce860815de7db30413f6ca123b1ce9e07afef4e36' }
+    }
+    throw 'STUDY_SHAPE_INVARIANT'
+}
+
+function Get-LeanStudyResult([string]$Reason, [long]$Archive = 0L, [long]$Payload = 0L,
+    [long]$RawIndex = 0L, [long]$StoredIndex = 0L, [long]$Version = 0L, [long]$Packed = 0L, [long]$Groups = 0L) {
+    return [pscustomobject]@{ reason = $Reason; archive = $Archive; payload = $Payload; rawIndex = $RawIndex
+        storedIndex = $StoredIndex; version = $Version; packed = $Packed; groups = $Groups }
+}
+
+function Get-LeanStudyPropertyMap($Element, [string[]]$Required, [string[]]$Optional) {
+    if ($Element.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) { return $null }
+    $allowed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($key in @($Required + $Optional)) { $null = $allowed.Add($key) }
+    $map = [Collections.Generic.Dictionary[string, System.Text.Json.JsonElement]]::new([StringComparer]::Ordinal)
+    foreach ($property in $Element.EnumerateObject()) {
+        if (!$allowed.Contains($property.Name) -or $map.ContainsKey($property.Name)) { return $null }
+        $map.Add($property.Name, $property.Value)
+    }
+    foreach ($key in $Required) { if (!$map.ContainsKey($key)) { return $null } }
+    return ,$map
+}
+
+function Get-LeanStudyUInt($Element) {
+    if ($Element.ValueKind -ne [System.Text.Json.JsonValueKind]::Number -or
+        $Element.GetRawText() -cnotmatch '\A(?:0|[1-9][0-9]{0,18})\z') { return -1L }
+    $value = 0L
+    if (!$Element.TryGetInt64([ref]$value) -or $value -lt 0L) { return -1L }
+    return $value
+}
+
+function Test-LeanStudyText($Element, [string]$Expected) {
+    return ($Element.ValueKind -eq [System.Text.Json.JsonValueKind]::String -and
+        (Test-LeanExact ($Element.GetString()) $Expected))
+}
+
+function Read-LeanStudyPrice($Root, [string]$Label, [string]$StudyKind, [long]$ArchiveBytes, [string]$Digest) {
+    $required = @('schema_version', 'format', 'wire_version', 'block_methods', 'metadata', 'payload', 'entries',
+        'archive_bytes', 'declared_output_bytes', 'checked_member_payloads', 'compression_stream_validated',
+        'source_sha256', 'destination', 'members_omitted')
+    $optional = @('packed_members', 'packed_groups', 'decoded_index_bytes', 'stored_index_bytes', 'index_representation')
+    if ($Root.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) { return (Get-LeanStudyResult 'JSON_SYNTAX') }
+    $map = Get-LeanStudyPropertyMap $Root $required $optional
+    if ($null -eq $map) { return (Get-LeanStudyResult 'JSON_KEYS') }
+    if ($map['block_methods'].ValueKind -ne [System.Text.Json.JsonValueKind]::Array) {
+        return (Get-LeanStudyResult 'JSON_TYPES')
+    }
+    $methodArray = [Collections.Generic.List[object]]::new(17)
+    foreach ($element in $map['block_methods'].EnumerateArray()) {
+        if ($element.ValueKind -ne [System.Text.Json.JsonValueKind]::Object) {
+            return (Get-LeanStudyResult 'JSON_TYPES')
+        }
+        $method = Get-LeanStudyPropertyMap $element @('id', 'blocks') @()
+        if ($null -eq $method) { return (Get-LeanStudyResult 'JSON_KEYS') }
+        if ($methodArray.Count -ge 17) { return (Get-LeanStudyResult 'METHOD_SHAPE') }
+        $methodArray.Add($method)
+    }
+    $numbers = [ordered]@{}
+    foreach ($name in @('schema_version', 'wire_version', 'entries', 'archive_bytes', 'declared_output_bytes',
+            'checked_member_payloads', 'packed_members', 'packed_groups', 'decoded_index_bytes', 'stored_index_bytes')) {
+        if (!$map.ContainsKey($name)) { continue }
+        $value = Get-LeanStudyUInt $map[$name]
+        if ($value -lt 0L) { return (Get-LeanStudyResult 'JSON_TYPES') }
+        $numbers.Add($name, $value)
+    }
+    foreach ($name in @('format', 'metadata', 'payload', 'source_sha256', 'index_representation')) {
+        if ($map.ContainsKey($name) -and $map[$name].ValueKind -ne [System.Text.Json.JsonValueKind]::String) {
+            return (Get-LeanStudyResult 'JSON_TYPES')
+        }
+    }
+    foreach ($name in @('compression_stream_validated', 'members_omitted')) {
+        if ($map[$name].ValueKind -notin @([System.Text.Json.JsonValueKind]::True, [System.Text.Json.JsonValueKind]::False)) {
+            return (Get-LeanStudyResult 'JSON_TYPES')
+        }
+    }
+    $methods = [Collections.Generic.List[object]]::new(17)
+    foreach ($method in $methodArray) {
+        $id = Get-LeanStudyUInt $method['id']
+        $count = Get-LeanStudyUInt $method['blocks']
+        if ($id -lt 0L -or $count -lt 0L) { return (Get-LeanStudyResult 'JSON_TYPES') }
+        $methods.Add([pscustomobject]@{ id = $id; count = $count })
+    }
+    $shape = Get-LeanStudyShape $Label
+    if ($numbers.schema_version -ne 1L -or !(Test-LeanStudyText $map['format'] 'flzip') -or
+        !(Test-LeanStudyText $map['metadata'] 'validated') -or !(Test-LeanStudyText $map['payload'] 'unchecked') -or
+        $numbers.entries -ne $shape.entries -or $numbers.archive_bytes -ne $ArchiveBytes -or
+        $numbers.declared_output_bytes -ne $shape.logical -or $numbers.checked_member_payloads -ne 0L -or
+        $map['compression_stream_validated'].ValueKind -ne [System.Text.Json.JsonValueKind]::False -or
+        $map['members_omitted'].ValueKind -ne [System.Text.Json.JsonValueKind]::True -or
+        $map['destination'].ValueKind -ne [System.Text.Json.JsonValueKind]::Null -or
+        !(Test-LeanStudyText $map['source_sha256'] $Digest)) { return (Get-LeanStudyResult 'SUMMARY') }
+    $version = $numbers.wire_version
+    $density = Test-LeanExact $StudyKind 'PACKED_DENSITY_COMPACT'
+    $compactProfile = $density -or (Test-LeanExact $StudyKind 'COMPACT') -or (Test-LeanExact $StudyKind 'EXACT_DEDUP_COMPACT')
+    $versions = @(3L, 5L, 6L, 16L, 17L)
+    if ($density) { $versions += @(12L, 13L, 14L, 15L) }
+    if ($version -notin $versions) { return (Get-LeanStudyResult 'METHOD_SHAPE') }
+    $ids = @(0L, 1L, 2L, 3L, 7L, 8L)
+    if ($density) { $ids += @(14L, 15L, 16L) }
+    $minimum = @{ 0L = 1L; 1L = 1L; 2L = 1L; 3L = 1L; 7L = 5L; 8L = 6L; 14L = 12L; 15L = 13L; 16L = 14L }
+    $total = 0L; $cpu = 0L; $last = -1L
+    foreach ($method in $methods) {
+        if ($method.id -notin $ids -or $method.id -le $last -or $method.count -le 0L -or
+            $method.count -gt $shape.nonempty -or $version -lt $minimum[$method.id]) {
+            return (Get-LeanStudyResult 'METHOD_SHAPE')
+        }
+        $last = $method.id
+        $total += $method.count
+        if ($method.id -in @(2L, 8L, 14L, 15L, 16L)) { $cpu += $method.count }
+    }
+    if ($total -ne $shape.nonempty) { return (Get-LeanStudyResult 'METHOD_TOTAL') }
+    $packed = 0L; $groups = 0L
+    $havePacked = $map.ContainsKey('packed_members'); $haveGroups = $map.ContainsKey('packed_groups')
+    if ($havePacked -ne $haveGroups) { return (Get-LeanStudyResult 'PACKED_SHAPE') }
+    if ($havePacked) {
+        $packed = $numbers.packed_members; $groups = $numbers.packed_groups
+        if (!$density -or $packed -lt 2L -or $packed -gt $shape.nonempty -or $packed -gt $cpu -or
+            $groups -lt 1L -or $groups -gt $packed -or 2L * $groups -gt $packed -or
+            $packed -gt 256L * $groups -or $version -notin @(16L, 17L)) {
+            return (Get-LeanStudyResult 'PACKED_SHAPE')
+        }
+    } elseif ($version -eq 16L) { return (Get-LeanStudyResult 'PACKED_SHAPE') }
+    $rawIndex = 12L + 35L * $shape.entries + $shape.paths + 18L * ($total - ($packed - $groups)) +
+        8L * $groups + 4L * ($packed - $groups)
+    $storedIndex = $rawIndex
+    $compactCount = 0
+    foreach ($name in @('decoded_index_bytes', 'stored_index_bytes', 'index_representation')) {
+        if ($map.ContainsKey($name)) { $compactCount++ }
+    }
+    if ($compactCount -notin @(0, 3)) { return (Get-LeanStudyResult 'COMPACT_SHAPE') }
+    if ($compactCount -eq 3) {
+        $storedIndex = $numbers.stored_index_bytes
+        if (!$compactProfile -or $version -ne 17L -or $numbers.decoded_index_bytes -ne $rawIndex -or
+            $rawIndex -lt 4096L -or $rawIndex -gt 8388608L -or $storedIndex -lt 25L -or
+            $storedIndex -gt $rawIndex - 1024L -or 10L * $storedIndex -gt 9L * $rawIndex -or
+            (!(Test-LeanStudyText $map['index_representation'] 'plain') -and
+                !(Test-LeanStudyText $map['index_representation'] 'lanes'))) {
+            return (Get-LeanStudyResult 'COMPACT_SHAPE')
+        }
+    } elseif ($version -eq 17L) { return (Get-LeanStudyResult 'COMPACT_SHAPE') }
+    $payload = $ArchiveBytes - $storedIndex - 24L
+    if ($payload -lt 0L -or $payload -gt $shape.logical) { return (Get-LeanStudyResult 'PRICE') }
+    return (Get-LeanStudyResult 'ACCEPT' $ArchiveBytes $payload $rawIndex $storedIndex $version $packed $groups)
+}
+
+function Get-LeanStudyPrice($Body, [string]$Label, [string]$StudyKind, $ArchiveBytes, $Digest) {
+    if ($Body -isnot [byte[]] -or $Body.Length -le 0 -or $Body.Length -gt 4096 -or
+        !(Test-LeanT2Integer $ArchiveBytes) -or [decimal]$ArchiveBytes -le 0 -or
+        [decimal]$ArchiveBytes -gt 134217728L -or $Digest -isnot [string] -or $Digest -cnotmatch '\A[0-9a-f]{64}\z') {
+        return (Get-LeanStudyResult 'CAPTURE')
+    }
+    $last = $Body.Length - 1
+    if ($Body[$last] -ne 10) { return (Get-LeanStudyResult 'CAPTURE') }
+    if ($last -gt 0 -and $Body[$last - 1] -eq 13) { $last-- }
+    if ($last -lt 1) { return (Get-LeanStudyResult 'CAPTURE') }
+    for ($i = 0; $i -lt $last; $i++) {
+        if ($Body[$i] -lt 32 -or $Body[$i] -gt 126) { return (Get-LeanStudyResult 'CAPTURE') }
+    }
+    if ($Body[0] -ne 123 -or $Body[$last - 1] -ne 125) { return (Get-LeanStudyResult 'JSON_SYNTAX') }
+    $text = [Text.Encoding]::ASCII.GetString($Body, 0, $last)
+    $options = [System.Text.Json.JsonDocumentOptions]::new()
+    $options.MaxDepth = 6
+    $options.AllowTrailingCommas = $false
+    $options.CommentHandling = [System.Text.Json.JsonCommentHandling]::Disallow
+    Assert-LeanCondition (!$script:state.unknown -and $null -eq $script:state.studyDocument) 'STUDY_PARSER_OWNER'
+    $script:state.unknown = $true
+    $script:state.reason = 'STUDY_JSON_PARSE'
+    try { $script:state.studyDocument = [System.Text.Json.JsonDocument]::Parse($text, $options) }
+    catch {
+        if ($null -eq $script:state.studyDocument -and ($_.Exception -is [System.Text.Json.JsonException] -or
+                $_.Exception.InnerException -is [System.Text.Json.JsonException])) {
+            $script:state.unknown = $false
+            return (Get-LeanStudyResult 'JSON_SYNTAX')
+        }
+        throw
+    }
+    $script:state.reason = 'STUDY_JSON_READ'
+    $result = Read-LeanStudyPrice $script:state.studyDocument.RootElement $Label $StudyKind $ArchiveBytes $Digest
+    Assert-LeanCondition ($null -ne $result -and $result.reason -is [string]) 'STUDY_JSON_RESULT'
+    $script:state.reason = 'STUDY_JSON_CLOSE'
+    $closed = $script:state.studyDocument.Dispose()
+    Assert-LeanCondition ($null -eq $closed) 'STUDY_JSON_CLOSE'
+    $script:state.studyDocument = $null
+    $script:state.unknown = $false
+    return $result
+}
+
+function Assert-LeanStudySource($Source, [string]$Label) {
+    $shape = Get-LeanStudyShape $Label
+    Assert-LeanT2KeySet $Source @('files', 'directories', 'bytes', 'wireBytes', 'wireSha256', 'sameViewMarkSha256')
+    Assert-LeanT2Count $Source.files $shape.files
+    Assert-LeanT2Count $Source.directories $shape.dirs
+    Assert-LeanT2Count $Source.bytes $shape.logical
+    Assert-LeanT2Count $Source.wireBytes $shape.wireBytes
+    Assert-LeanCondition ((Test-LeanExact $Source.wireSha256 $shape.wire) -and
+        $Source.sameViewMarkSha256 -is [string] -and $Source.sameViewMarkSha256 -cmatch '\A[0-9a-f]{64}\z') 'STUDY_SOURCE'
+}
+
+function Assert-LeanStudyArchive($Archive) {
+    Assert-LeanCondition ($Archive -is [array] -and $Archive.Count -eq 4 -and
+        (Test-LeanT2Integer $Archive[0]) -and [decimal]$Archive[0] -gt 0 -and [decimal]$Archive[0] -le 134217728L -and
+        $Archive[1] -is [string] -and $Archive[1] -cmatch '\A[0-9a-f]{64}\z' -and
+        $Archive[2] -is [string] -and $Archive[2] -cmatch '\A[0-9a-f]{40}\z' -and
+        $Archive[3] -is [string] -and $Archive[3] -cmatch '\A[0-9a-f]{64}\z') 'STUDY_ARCHIVE'
+}
+
+function Confirm-LeanStudyStage([string]$Label, [string]$Name) {
+    Assert-LeanCondition ($Name -cmatch ('\Acase-' + [regex]::Escape($Label) + '-[a-z0-9_]{8}\z') -and
+        $script:state.studyStages.Count -lt 12) 'STUDY_STAGE'
+    foreach ($old in $script:state.studyStages) {
+        Assert-LeanCondition (!(Test-LeanExact $old $Name)) 'STUDY_STAGE_DUPLICATE'
+    }
+    $script:state.studyStages.Add($Name)
+}
+
+function Enter-LeanStudyPhase([long]$Ordinal, [string]$Name, [long]$Milliseconds) {
+    Assert-LeanCondition ((Test-LeanExact $Mode 'Study') -and $Ordinal -ge 45L -and $Ordinal -lt 98L -and
+        $script:state.attempts -eq $Ordinal -and $script:state.knownClose -eq $Ordinal -and
+        !$script:state.unknown -and $Milliseconds -in @(60000L, 120000L, 180000L)) 'STUDY_PHASE'
+    $script:state.phase = $Name
+    $script:state.childLimit = $Milliseconds
+    Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit) 'DEADLINE'
+    Assert-LeanT2Capacity
+    Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit) 'DEADLINE'
+}
+
+function Invoke-LeanStudyPrice([string]$Name, [string]$StudyKind, [string]$ArchivePath, $ArchivePin) {
+    Assert-LeanStudyArchive $ArchivePin
+    $slot = Invoke-LeanChild -Program $script:cli -Argument @('inspect', '--json', '--summary', '--expect-sha256',
+        $ArchivePin[1], '--', $ArchivePath) -OutputCap 4096
+    Assert-LeanCondition ($slot.capture[1].used -eq 0 -and $slot.capture[0].used -gt 0 -and
+        $slot.capture[0].used -le 4096) 'STUDY_INSPECT_CAPTURE'
+    $body = [byte[]]::new($slot.capture[0].used)
+    [Array]::Copy($slot.capture[0].buffer, $body, $body.Length)
+    $result = Get-LeanStudyPrice $body $Name $StudyKind $ArchivePin[0] $ArchivePin[1]
+    Assert-LeanCondition (Test-LeanExact $result.reason 'ACCEPT') ('STUDY_INSPECT_' + $result.reason)
+    [Array]::Clear($body)
+    Complete-LeanChild $slot
+    return $result
+}
+
+function Write-LeanStudyPrice([string]$Kind, [int]$Ordinal, [string]$Label, [string]$StudyKind, $Price) {
+    Write-Output (('ZIP_T1_STUDY_PRICE_R0 {0} ordinal={1} case={2} profile={3} archiveBytes={4} payloadBytes={5} ' +
+            'rawIndexBytes={6} storedIndexBytes={7} footerBytes=24 wireVersion={8} packedMembers={9} packedGroups={10} ' +
+            'metadata=VALIDATED payload=VERIFIED extract=YES cpu=FORCED timing=NO raw=NO') -f $Kind, $Ordinal,
+        $Label, $StudyKind, $Price.archive, $Price.payload, $Price.rawIndex, $Price.storedIndex, $Price.version,
+        $Price.packed, $Price.groups)
+}
+
+function Invoke-LeanStudyNative([string]$Fixture, $Build, $Staged, $StockBefore, $GitBefore) {
+    Assert-LeanCondition ($script:state.attempts -eq 45 -and $script:state.knownClose -eq 45 -and
+        $script:state.completed -eq 6 -and $script:state.studyStages.Count -eq 6 -and
+        $script:state.studyBaseline.Count -eq 3 -and !$script:state.unknown -and
+        $script:state.elapsed.ElapsedMilliseconds -lt 600000L) 'STUDY_BASELINE'
+    $script:state.stageLimit = 6600000L
+    $script:state.attemptLimit = 98
+    $script:state.children.Capacity = 98
+    $baselineOrder = @('tiny_256', 'small_4096', 'duplicates_and_near_257')
+    $baselinePrice = [Collections.Generic.List[object]]::new(3)
+    for ($i = 0; $i -lt 3; $i++) {
+        $label = $baselineOrder[$i]
+        $row = $script:state.studyBaseline[$i]
+        Assert-LeanCondition (Test-LeanExact $row.label $label) 'STUDY_BASELINE_ORDER'
+        Assert-LeanStudySource $row.source $label
+        Assert-LeanStudyArchive $row.archive
+        $shape = Get-LeanStudyShape $label
+        Assert-LeanCondition ($row.archive[0] -eq $shape.priorArchive -and
+            $row.stage -cmatch ('\Acase-' + [regex]::Escape($label) + '-[a-z0-9_]{8}\z')) 'STUDY_BASELINE_PRICE'
+        Enter-LeanStudyPhase (45L + $i) 'STUDY_BASELINE_INSPECT' 60000L
+        $archivePath = $script:arena + '\' + $row.stage + '\archive.flzip'
+        $price = Invoke-LeanStudyPrice $label 'BASE' $archivePath $row.archive
+        $baselinePrice.Add($price)
+        Write-LeanStudyPrice 'BASE' ($i + 1) $label 'BASE' $price
+    }
+    $treatment = @(
+        @('tiny_256', 'COMPACT', 0, @('--compact-index')),
+        @('small_4096', 'COMPACT', 1, @('--compact-index')),
+        @('duplicates_and_near_257', 'EXACT_DEDUP', 2, @('--deduplicate')),
+        @('duplicates_and_near_257', 'EXACT_DEDUP_COMPACT', 2, @('--deduplicate', '--compact-index')),
+        @('duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 2, @('--cpu-packed', '--compact-index')),
+        @('tiny_256', 'PACKED_DENSITY_COMPACT', 0, @('--cpu-packed', '--compact-index'))
+    )
+    $base = @('-I', '-B', $Fixture)
+    $files = 0L; $logical = 0L; $completed = 0
+    for ($i = 0; $i -lt 6; $i++) {
+        $label = $treatment[$i][0]; $StudyKind = $treatment[$i][1]; $baseIndex = $treatment[$i][2]
+        $shape = Get-LeanStudyShape $label
+        $case = @($label, $shape.files, $shape.dirs, $shape.logical, $shape.wireBytes)
+        $child = 48L + 8L * $i
+        Enter-LeanStudyPhase $child 'STUDY_GENERATE' 60000L
+        $generated = Invoke-LeanReceipt -Argument ($base + @('generate', $label))
+        Assert-LeanCondition ((Test-LeanExact $generated.state 'FIXTURE_GENERATED') -and
+            $generated.stage -is [string] -and
+            $generated.stage -cmatch ('\Acase-' + [regex]::Escape($label) + '-[a-z0-9_]{8}\z') -and
+            $generated.receiptSha256 -is [string] -and $generated.receiptSha256 -cmatch '\A[0-9a-f]{64}\z') 'STUDY_GENERATED'
+        Assert-LeanStudySource $generated.source $label
+        $suffix = @($label, $generated.stage, $generated.receiptSha256)
+        $dir = $script:arena + '\' + $generated.stage
+        $source = $dir + '\source'; $archivePath = $dir + '\archive.flzip'; $extract = $dir + '\extract'
+        Enter-LeanStudyPhase ($child + 1L) 'STUDY_SOURCE_VERIFY' 60000L
+        $before = Invoke-LeanReceipt -Argument ($base + 'verify-source' + $suffix)
+        Assert-LeanStage $before 'verify-source' $generated.stage @('receipt.json', 'source') $generated.source $case
+        Assert-LeanStudySource $before.source $label
+        Enter-LeanStudyPhase ($child + 2L) 'STUDY_COMPRESS' 180000L
+        $compress = @('compress', '--format', 'flzip', '--force-cpu', '--compression-level', '5',
+            '--workers', '2', '--inflight', '2', '--verify-after-write') + @($treatment[$i][3]) +
+            @('--output', $archivePath, '--', $source)
+        Invoke-LeanProduct $compress
+        Enter-LeanStudyPhase ($child + 3L) 'STUDY_ARCHIVE_CHECK' 60000L
+        $checked = Invoke-LeanReceipt -Argument ($base + 'check-archive' + $suffix)
+        Assert-LeanStage $checked 'check-archive' $generated.stage @('archive.flzip', 'receipt.json', 'source') `
+            $generated.source $case
+        Assert-LeanStudySource $checked.source $label
+        Assert-LeanStudyArchive $checked.archive
+        $digest = $checked.archive[1]
+        Enter-LeanStudyPhase ($child + 4L) 'STUDY_INSPECT' 60000L
+        $price = Invoke-LeanStudyPrice $label $StudyKind $archivePath $checked.archive
+        Enter-LeanStudyPhase ($child + 5L) 'STUDY_VERIFY' 180000L
+        Invoke-LeanProduct @('verify', '--force-cpu', '--workers', '2', '--inflight', '2',
+            '--sha256', '--expect-sha256', $digest, '--', $archivePath)
+        Enter-LeanStudyPhase ($child + 6L) 'STUDY_EXTRACT' 180000L
+        Invoke-LeanProduct @('extract', '--force-cpu', '--workers', '2', '--inflight', '2',
+            '--validate-before-publish', '--expect-sha256', $digest, '--output', $extract, '--', $archivePath)
+        Enter-LeanStudyPhase ($child + 7L) 'STUDY_EXTRACT_VERIFY' 120000L
+        $after = Invoke-LeanReceipt -Argument ($base + 'verify-extract' + $suffix + $digest)
+        Assert-LeanStage $after 'verify-extract' $generated.stage @('archive.flzip', 'extract', 'receipt.json', 'source') `
+            $generated.source $case
+        Assert-LeanStudySource $after.source $label
+        Assert-LeanStudySource $after.extract $label
+        Assert-LeanStudyArchive $after.archive
+        Assert-LeanCondition ((Test-LeanExact ($after.archive -join '|') ($checked.archive -join '|')) -and
+            (Test-LeanExact $after.extract.wireSha256 $generated.source.wireSha256) -and
+            (Test-LeanExact $script:state.studyBaseline[$baseIndex].label $label) -and
+            (Test-LeanExact $script:state.studyBaseline[$baseIndex].source.wireSha256 $generated.source.wireSha256)) `
+            'STUDY_EXTRACT_MISMATCH'
+        Confirm-LeanStudyStage $label $generated.stage
+        $files += $shape.files; $logical += $shape.logical; $completed++
+        $script:state.studyCompleted = $completed
+        Write-LeanStudyPrice 'TREATMENT' ($i + 1) $label $StudyKind $price
+        Write-Output (('ZIP_T1_STUDY_MATCH_R0 ordinal={0} baselineArchiveBytes={1} treatmentArchiveBytes={2} ' +
+                'sameWire=YES verify=YES extract=YES raw=NO') -f ($i + 1), $baselinePrice[$baseIndex].archive, $price.archive)
+    }
+    Enter-LeanStudyPhase 96L 'STUDY_SOURCE_REPEAT' 60000L
+    $repeatSource = $script:checkout + '\tools\ci\flitzzip_lean_study_final_repeat.py'
+    Assert-LeanCondition (!$script:childEnvironment.Contains('FLITZZIP_LEAN_STUDY_REPEAT_SHA')) 'STUDY_SOURCE_REPEAT'
+    $null = $script:childEnvironment.Add('FLITZZIP_LEAN_STUDY_REPEAT_SHA', $script:studyRepeatStrong)
+    $repeat = Invoke-LeanReceipt -Argument (@('-I', '-B', $repeatSource, 'hosted-study-repeat') +
+        @($script:state.studyStages))
+    $null = $script:childEnvironment.Remove('FLITZZIP_LEAN_STUDY_REPEAT_SHA')
+    Assert-LeanCondition (!$script:childEnvironment.Contains('FLITZZIP_LEAN_STUDY_REPEAT_SHA')) 'STUDY_SOURCE_REPEAT'
+    Assert-LeanT2KeySet $repeat @('state', 'files', 'bytes', 'fixtureSha256', 'manifestPin', 'caseCount', 'rootNames')
+    Assert-LeanCondition ((Test-LeanExact $repeat.state 'HOSTED_STUDY_SOURCE_REPEAT') -and
+        (Test-LeanExact $repeat.fixtureSha256 $script:fixtureStrong) -and
+        (Test-LeanExact ($repeat.manifestPin -join '|') ($Staged.manifestPin -join '|'))) 'STUDY_SOURCE_REPEAT'
+    Assert-LeanT2Count $repeat.files 17L
+    Assert-LeanT2Count $repeat.bytes 248852L
+    Assert-LeanT2Count $repeat.caseCount 12L
+    Assert-LeanT2Count $repeat.rootNames 15L
+    Enter-LeanStudyPhase 97L 'STUDY_BUILD_RECEIPT_POST' 120000L
+    $finalBuild = Get-LeanBuildReceipt
+    $stockAfter = Get-LeanPythonStock
+    $gitAfter = Get-LeanGitStock
+    Assert-LeanCondition ((Test-LeanStockRepeat $StockBefore $stockAfter) -and
+        (Test-LeanStockRepeat $GitBefore $gitAfter 5) -and
+        (Test-LeanExact $finalBuild.receipt $Build.receipt) -and (Test-LeanExact $finalBuild.inputs $Build.inputs) -and
+        (Test-LeanExact $finalBuild.executable $Build.executable) -and $files -eq 5379L -and $logical -eq 11565312L -and
+        $completed -eq 6 -and $script:state.studyStages.Count -eq 12 -and $script:state.attempts -eq 98 -and
+        $script:state.knownClose -eq 98 -and !$script:state.unknown -and $null -eq $script:state.studyDocument -and
+        $script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit) 'STUDY_TERMINAL'
+    Write-Output ('ZIP_T1_STUDY_R0 PASS bases=3 treatments=6 treatmentFiles=5379 treatmentBytes=11565312 ' +
+        'children=98 knownClose=98 sourceRepeat=YES buildRepeat=YES cpu=FORCED gpu=NO timing=NO package=NO ' +
+        'upload=NO user=NO physicalIdentity=UNASSESSED raw=NO')
+}
+
+function Test-LeanStudyControl {
+    $guards = @(
+        @('ACCEPT', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_DISABLED', @($false, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_DISABLED', @('true', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_PARENT', @($true, '0000000000000000000000000000000000000000', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_PARENT', @($true, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_EVENT_PARENT', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_CONTEXT', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'pull_request', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_CONTEXT', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/other', '1', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_CONTEXT', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '2', 'Release', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_CONTEXT', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Debug', 'success', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_OUTCOME', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'skipped', 'success', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_OUTCOME', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'failure', 'success', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_OUTCOME', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'cancelled', $false, '0000000000000000000000000000000000000000')),
+        @('STUDY_EXCLUSIVE', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $true, '0000000000000000000000000000000000000000')),
+        @('STUDY_EXCLUSIVE', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', 'false', '0000000000000000000000000000000000000000')),
+        @('STUDY_EXCLUSIVE', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')),
+        @('STUDY_EXCLUSIVE', @($true, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'push', 'refs/heads/main', '1', 'Release', 'success', 'success', 'success', $false, $null))
+    )
+    foreach ($row in $guards) {
+        $argv = $row[1]
+        $actual = Get-LeanStudyGuardReason @argv
+        Assert-LeanCondition (Test-LeanExact $actual $row[0]) 'STUDY_GUARD_CONTROL'
+    }
+    $controls = @(
+        @('TINY_BASE', 'tiny_256', 'BASE', 26590L, 'ACCEPT', 459L, 'a8c3dd0c7fe950a187f646176159677906c38b9b609e7fe8d4231b31e42432e3',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            26590L, 5681L, 20885L, 20885L),
+        @('TINY_COMPACT', 'tiny_256', 'COMPACT', 7705L, 'ACCEPT', 544L, '2d3adec4ce3b6e985510c803987917fc5f42d157d024a93e9f4abae6130c7561',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sImRlY29kZWRf' +
+                'aW5kZXhfYnl0ZXMiOjIwODg1LCJzdG9yZWRfaW5kZXhfYnl0ZXMiOjIwMDAsImluZGV4X3JlcHJlc2VudGF0aW9uIjoibGFuZXMiLCJtZXRhZGF0' +
+                'YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVzIjoyNzQsImFyY2hpdmVfYnl0ZXMiOjc3MDUsImRlY2xhcmVkX291' +
+                'dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            7705L, 5681L, 20885L, 2000L),
+        @('DUP_DEDUP', 'duplicates_and_near_257', 'EXACT_DEDUP', 582049L, 'ACCEPT', 399L, 'dc4ae88d5fdf24b4c92e995033c723fb8e9994b9a8040a1a5f10cc3aba481015',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjI1N31dLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVzIjoyNjgsImFyY2hpdmVfYnl0ZXMi' +
+                'OjU4MjA0OSwiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjoxMDUyNjcyLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3Ry' +
+                'ZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            582049L, 561152L, 20873L, 20873L),
+        @('DUP_DEDUP_COMPACT', 'duplicates_and_near_257', 'EXACT_DEDUP_COMPACT', 564176L, 'ACCEPT', 485L, '30b46cb03dd8ba4c0b6f6bb533d5eaee40797b08cd9e10b2a092ea6d98b72520',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoyNTd9XSwiZGVjb2RlZF9pbmRleF9ieXRlcyI6MjA4NzMsInN0b3JlZF9pbmRleF9ieXRlcyI6MzAwMCwiaW5kZXhfcmVwcmVzZW50YXRp' +
+                'b24iOiJsYW5lcyIsIm1ldGFkYXRhIjoidmFsaWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI2OCwiYXJjaGl2ZV9ieXRl' +
+                'cyI6NTY0MTc2LCJkZWNsYXJlZF9vdXRwdXRfYnl0ZXMiOjEwNTI2NzIsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9z' +
+                'dHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            564176L, 561152L, 20873L, 3000L),
+        @('DUP_PACKED_COMPACT', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 41524L, 'ACCEPT', 543L, '6fb8821b1b624ea7203695412dc32c2876d704cb8eb1090fcaf0486210f25197',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxfSx7ImlkIjo4LCJibG9ja3MiOjI1Nn1dLCJkZWNvZGVkX2luZGV4X2J5dGVzIjoxNzMxMSwic3RvcmVkX2luZGV4X2J5dGVzIjoxNTAw' +
+                'LCJpbmRleF9yZXByZXNlbnRhdGlvbiI6ImxhbmVzIiwicGFja2VkX21lbWJlcnMiOjI1NiwicGFja2VkX2dyb3VwcyI6MSwibWV0YWRhdGEiOiJ2' +
+                'YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6MjY4LCJhcmNoaXZlX2J5dGVzIjo0MTUyNCwiZGVjbGFyZWRfb3V0cHV0' +
+                'X2J5dGVzIjoxMDUyNjcyLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            41524L, 40000L, 17311L, 1500L),
+        @('TINY_PACKED_NO_COMPACT', 'tiny_256', 'PACKED_DENSITY_COMPACT', 18347L, 'ACCEPT', 435L, '9ce56c92521519ae3a64f02d7705104f3524b4e1307397a268e6f793f1952c8b',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE2LCJibG9ja19tZXRob2RzIjpbeyJpZCI6OCwiYmxv' +
+                'Y2tzIjoyNTZ9XSwicGFja2VkX21lbWJlcnMiOjI1NiwicGFja2VkX2dyb3VwcyI6MSwibWV0YWRhdGEiOiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoi' +
+                'dW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoxODM0NywiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjo4MzIwLCJjaGVja2Vk' +
+                'X21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1lbWJlcnNf' +
+                'b21pdHRlZCI6dHJ1ZX0K'),
+            18347L, 1000L, 17323L, 17323L),
+        @('DUP_DENSITY_NO_PACK', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 820897L, 'ACCEPT', 423L, '3361ff9894ad6a52d91e6796a13540c01d7fb4848925448c9788a84ff08f7f03',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE1LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMjl9LHsiaWQiOjE0LCJibG9ja3MiOjEyOH1dLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRy' +
+                'aWVzIjoyNjgsImFyY2hpdmVfYnl0ZXMiOjgyMDg5NywiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjoxMDUyNjcyLCJjaGVja2VkX21lbWJlcl9wYXls' +
+                'b2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1' +
+                'ZX0K'),
+            820897L, 800000L, 20873L, 20873L),
+        @('CPU_SPARSE_HISTORICAL_WIRE', 'tiny_256', 'COMPACT', 26590L, 'ACCEPT', 416L, 'c749eba6e0915f0e799c6fc41fcfada7a6c360d172c6eff1c23a236822eca73e',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjUsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjI0MH0seyJpZCI6NywiYmxvY2tzIjoxNn1dLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVz' +
+                'IjoyNzQsImFyY2hpdmVfYnl0ZXMiOjI2NTkwLCJkZWNsYXJlZF9vdXRwdXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjow' +
+                'LCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFh' +
+                'MWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            26590L, 5681L, 20885L, 20885L),
+        @('NO_TERMINAL_LF', 'tiny_256', 'BASE', 26590L, 'CAPTURE', 458L, '4283d329e9a76c9e5d1f5a27ff1b4d20c818f868f1bdc15d13e3545bb3cb0a0d',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0='),
+            0L, 0L, 0L, 0L),
+        @('TWO_LINES', 'tiny_256', 'BASE', 26590L, 'CAPTURE', 460L, '0aab5c9137664dc2b09cda79234df11a3f73b24a401694f1a7f783d2cee96660',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0KCg=='),
+            0L, 0L, 0L, 0L),
+        @('NONASCII', 'tiny_256', 'BASE', 26590L, 'CAPTURE', 461L, '3b66a47b7e690132bb78058935dbf4a1be5de54baeb7c82fc69476b400056ef9',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6wq1pcCIsIndpcmVfdmVyc2lvbiI6MywiYmxvY2tfbWV0aG9kcyI6W3siaWQiOjAsImJs' +
+                'b2NrcyI6MTAwfSx7ImlkIjoxLCJibG9ja3MiOjIwfSx7ImlkIjoyLCJibG9ja3MiOjEyMH0seyJpZCI6MywiYmxvY2tzIjoxNn1dLCJtZXRhZGF0' +
+                'YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVzIjoyNzQsImFyY2hpdmVfYnl0ZXMiOjI2NTkwLCJkZWNsYXJlZF9v' +
+                'dXRwdXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwi' +
+                'c291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJk' +
+                'ZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('OVERCAP', 'tiny_256', 'BASE', 26590L, 'CAPTURE', 4555L, 'cf82a90f98723091ac97e9692fe1e542d1d371f1d62cf7ad8e22296f2dfebee9',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg' +
+                'ICAgICAgICAgICAgICAgICAgCg=='),
+            0L, 0L, 0L, 0L),
+        @('BAD_JSON', 'tiny_256', 'BASE', 26590L, 'JSON_SYNTAX', 9L, 'be6ea72b92754fa6512eb938f70bfb3bf875eda29a8c5cb06d19cd783a77dc4d',
+            ('e2Jyb2tlbn0K'),
+            0L, 0L, 0L, 0L),
+        @('DUP_KEY', 'tiny_256', 'BASE', 26590L, 'JSON_KEYS', 478L, 'b5176741728cb932a677ba1038166ddc2203f6d8275a15eb73625359382f4cc8',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwic2NoZW1hX3ZlcnNpb24iOjEsImZvcm1hdCI6ImZsemlwIiwid2lyZV92ZXJzaW9uIjozLCJibG9ja19tZXRo' +
+                'b2RzIjpbeyJpZCI6MCwiYmxvY2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9j' +
+                'a3MiOjE2fV0sIm1ldGFkYXRhIjoidmFsaWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI3NCwiYXJjaGl2ZV9ieXRlcyI6' +
+                'MjY1OTAsImRlY2xhcmVkX291dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92' +
+                'YWxpZGF0ZWQiOmZhbHNlLCJzb3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFh' +
+                'MWExYTFhMWExYTFhMSIsImRlc3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('EXTRA_HISTORY_KEY', 'tiny_256', 'BASE', 26590L, 'JSON_KEYS', 477L, '6779dfede15b70151a0a01f6e1111f933a2290726f1271c9a152143579538f8a',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZSwiaGlzdG9yeV91bml0cyI6MX0K'),
+            0L, 0L, 0L, 0L),
+        @('MISSING_KEY', 'tiny_256', 'BASE', 26590L, 'JSON_KEYS', 440L, '6e8284786efaab1dbbadcf267638bcbff273b8857dd05c1c4ca585bae4b290e0',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwibWVt' +
+                'YmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('BOOL_SIZE', 'tiny_256', 'BASE', 26590L, 'JSON_TYPES', 458L, '7bead0abe80c8aa52269d657784ccfe685630e222a56c0ef4f27b120e464b4b3',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjp0cnVlLCJkZWNsYXJlZF9vdXRw' +
+                'dXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291' +
+                'cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0' +
+                'aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('FLOAT_SIZE', 'tiny_256', 'BASE', 26590L, 'JSON_TYPES', 461L, 'a2766e6a2b885859d78e2374bf316e0958b0d38b3e511af097f7b4cab7bb05ca',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LjAsImFyY2hpdmVfYnl0ZXMiOjI2NTkwLCJkZWNsYXJlZF9v' +
+                'dXRwdXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwi' +
+                'c291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJk' +
+                'ZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('STRING_COUNT', 'tiny_256', 'BASE', 26590L, 'JSON_TYPES', 461L, '076a9ec289a31fe04078994e4376e5ac8eb0457ba2d442fbe760e86fda89363c',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6IjI3NCIsImFyY2hpdmVfYnl0ZXMiOjI2NTkwLCJkZWNsYXJlZF9v' +
+                'dXRwdXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwi' +
+                'c291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJk' +
+                'ZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('WRONG_DIGEST', 'tiny_256', 'BASE', 26590L, 'SUMMARY', 459L, '6a29fb4279bcc44111b5cf536d6d5b5400d8a6a41307c6afac50182d04640dd8',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('WRONG_ENTRY_COUNT', 'tiny_256', 'BASE', 26590L, 'SUMMARY', 459L, '8eaf34655423ef820ee93b7eb811378bbadb906920e1c67271a2fc929abc16d9',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6MjczLCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('WRONG_ARCHIVE_EXTENT', 'tiny_256', 'BASE', 26590L, 'SUMMARY', 459L, '6bf091d673c88b48eea50fa141224bd91af0cbd424c2cdcab44a1f8f0f6f0112',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MSwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('PAYLOAD_CHECKED', 'tiny_256', 'BASE', 26590L, 'SUMMARY', 463L, '04515c52d99f31f1f3d8bcb959e946ef0809a524194a7585eadf0c60d9489012',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoibWVtYmVyLWNoZWNrcyIsImVudHJpZXMiOjI3NCwiYXJjaGl2ZV9ieXRlcyI6MjY1OTAsImRlY2xhcmVk' +
+                'X291dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNl' +
+                'LCJzb3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIs' +
+                'ImRlc3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('DESTINATION_NOT_NULL', 'tiny_256', 'BASE', 26590L, 'SUMMARY', 457L, '5d2dfceb5ffa72280877f57d9e6c695f7861cfe9e4195f45e2eb08af9c9f13f5',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOnt9LCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('MEMBERS_NOT_OMITTED', 'tiny_256', 'BASE', 26590L, 'SUMMARY', 460L, '53b7d61dcfdc899733390dcd6a584c1a154d5eb185b001a58182cf2ca4bc198c',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6ZmFsc2V9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('GFX_METHOD_NOT_CPU_ROUTE', 'tiny_256', 'BASE', 26590L, 'METHOD_SHAPE', 459L, 'd3fbde5f6062e75ba00438640c113cc6a671f95b349ca7076319be143cd67605',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6NCwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('METHOD_ORDER', 'tiny_256', 'BASE', 26590L, 'METHOD_SHAPE', 459L, 'ceec155178fc35014975874d0a500b1d312b86b91ace485f00fba926daa16ee0',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjozLCJibG9j' +
+                'a3MiOjE2fSx7ImlkIjoyLCJibG9ja3MiOjEyMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MCwiYmxvY2tzIjoxMDB9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('METHOD_DUPLICATE', 'tiny_256', 'BASE', 26590L, 'METHOD_SHAPE', 459L, '1474e9549c24a019634d54d7d6d7bbd69f17c4d01dba6eeccd74279f2d3358ee',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MCwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('METHOD_ZERO_COUNT', 'tiny_256', 'BASE', 26590L, 'METHOD_SHAPE', 457L, 'c8ce42d7b5b3c8e354d8fbe2c4135bbbae39bffda90195cf984cc77c3b284ae8',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sIm1ldGFkYXRhIjoi' +
+                'dmFsaWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI3NCwiYXJjaGl2ZV9ieXRlcyI6MjY1OTAsImRlY2xhcmVkX291dHB1' +
+                'dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJzb3Vy' +
+                'Y2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRlc3Rp' +
+                'bmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('METHOD_TOTAL', 'tiny_256', 'BASE', 26590L, 'METHOD_TOTAL', 458L, '58c47ea77bee1b8d2311b97ba15c4cea438171b3ea2bdc15d4819d17fac243de',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjk5fSx7ImlkIjoxLCJibG9ja3MiOjIwfSx7ImlkIjoyLCJibG9ja3MiOjEyMH0seyJpZCI6MywiYmxvY2tzIjoxNn1dLCJtZXRhZGF0YSI6' +
+                'InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVzIjoyNzQsImFyY2hpdmVfYnl0ZXMiOjI2NTkwLCJkZWNsYXJlZF9vdXRw' +
+                'dXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291' +
+                'cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0' +
+                'aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('METHOD_VERSION_MIN', 'tiny_256', 'COMPACT', 26590L, 'METHOD_SHAPE', 416L, '6ca169483d5b0b8f170ba556fd64d839ab6cbe77b59e2580bc060f6425e6bbe0',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjI0MH0seyJpZCI6NywiYmxvY2tzIjoxNn1dLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVz' +
+                'IjoyNzQsImFyY2hpdmVfYnl0ZXMiOjI2NTkwLCJkZWNsYXJlZF9vdXRwdXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjow' +
+                'LCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFh' +
+                'MWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('PACKED_PAIR_MISSING', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 41524L, 'PACKED_SHAPE', 525L, '1053816a2b8ffc5282bd7fec56736b150cab1ffdc5483c937d394d4f70f9ff93',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxfSx7ImlkIjo4LCJibG9ja3MiOjI1Nn1dLCJkZWNvZGVkX2luZGV4X2J5dGVzIjoxNzMxMSwic3RvcmVkX2luZGV4X2J5dGVzIjoxNTAw' +
+                'LCJpbmRleF9yZXByZXNlbnRhdGlvbiI6ImxhbmVzIiwicGFja2VkX21lbWJlcnMiOjI1NiwibWV0YWRhdGEiOiJ2YWxpZGF0ZWQiLCJwYXlsb2Fk' +
+                'IjoidW5jaGVja2VkIiwiZW50cmllcyI6MjY4LCJhcmNoaXZlX2J5dGVzIjo0MTUyNCwiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjoxMDUyNjcyLCJj' +
+                'aGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1l' +
+                'bWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('PACKED_GROUP_GEOMETRY', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 41524L, 'PACKED_SHAPE', 541L, 'f1acf071d5d5b68ae33eeaabb1d7c5f71c12807199a8f063b54e20899ed67c60',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxfSx7ImlkIjo4LCJibG9ja3MiOjI1Nn1dLCJkZWNvZGVkX2luZGV4X2J5dGVzIjoxNzMxMSwic3RvcmVkX2luZGV4X2J5dGVzIjoxNTAw' +
+                'LCJpbmRleF9yZXByZXNlbnRhdGlvbiI6ImxhbmVzIiwicGFja2VkX21lbWJlcnMiOjEsInBhY2tlZF9ncm91cHMiOjEsIm1ldGFkYXRhIjoidmFs' +
+                'aWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI2OCwiYXJjaGl2ZV9ieXRlcyI6NDE1MjQsImRlY2xhcmVkX291dHB1dF9i' +
+                'eXRlcyI6MTA1MjY3MiwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJzb3Vy' +
+                'Y2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRlc3Rp' +
+                'bmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('PACKED_WHEN_FORBIDDEN', 'tiny_256', 'BASE', 26590L, 'PACKED_SHAPE', 496L, 'd282aad8f77f7aed81e592ec9bf939a2dabb58d652f3e02b40ef40e5f515f00d',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZSwicGFja2VkX21lbWJlcnMiOjIsInBhY2tlZF9ncm91cHMiOjF9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('COMPACT_PAIR_MISSING', 'tiny_256', 'COMPACT', 7705L, 'COMPACT_SHAPE', 518L, '8e2425927cc4ff56168f5391116ccd3cc50f0ef924bc3c7b8953e1be9b33ba5d',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sImRlY29kZWRf' +
+                'aW5kZXhfYnl0ZXMiOjIwODg1LCJpbmRleF9yZXByZXNlbnRhdGlvbiI6ImxhbmVzIiwibWV0YWRhdGEiOiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoi' +
+                'dW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjo3NzA1LCJkZWNsYXJlZF9vdXRwdXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRf' +
+                'bWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFh' +
+                'MWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19v' +
+                'bWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('COMPACT_VERSION', 'tiny_256', 'COMPACT', 7705L, 'COMPACT_SHAPE', 543L, 'ffa143c7a115f62ff6915ae05a1618dbc0bf9ec5de785db28a69fe0bf5804507',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwiZGVjb2RlZF9p' +
+                'bmRleF9ieXRlcyI6MjA4ODUsInN0b3JlZF9pbmRleF9ieXRlcyI6MjAwMCwiaW5kZXhfcmVwcmVzZW50YXRpb24iOiJsYW5lcyIsIm1ldGFkYXRh' +
+                'IjoidmFsaWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI3NCwiYXJjaGl2ZV9ieXRlcyI6NzcwNSwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('COMPACT_RAW_MISMATCH', 'tiny_256', 'COMPACT', 7705L, 'COMPACT_SHAPE', 544L, '02cfcab7642bd3932d8aaac149463898461652c0f4539eca6cf173049be50444',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sImRlY29kZWRf' +
+                'aW5kZXhfYnl0ZXMiOjIwODg0LCJzdG9yZWRfaW5kZXhfYnl0ZXMiOjIwMDAsImluZGV4X3JlcHJlc2VudGF0aW9uIjoibGFuZXMiLCJtZXRhZGF0' +
+                'YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVzIjoyNzQsImFyY2hpdmVfYnl0ZXMiOjc3MDUsImRlY2xhcmVkX291' +
+                'dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('COMPACT_MIN_SAVINGS', 'tiny_256', 'COMPACT', 7705L, 'COMPACT_SHAPE', 545L, 'd771d1176b65aec360ca02876efd658d9897921f976c1e644af6a6c7b93f19ea',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sImRlY29kZWRf' +
+                'aW5kZXhfYnl0ZXMiOjIwODg1LCJzdG9yZWRfaW5kZXhfYnl0ZXMiOjIwODAwLCJpbmRleF9yZXByZXNlbnRhdGlvbiI6ImxhbmVzIiwibWV0YWRh' +
+                'dGEiOiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjo3NzA1LCJkZWNsYXJlZF9v' +
+                'dXRwdXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwi' +
+                'c291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJk' +
+                'ZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('COMPACT_REPR', 'tiny_256', 'COMPACT', 7705L, 'COMPACT_SHAPE', 542L, '28b7e606cd9d4e0964afb40894676c1b20f9d4c2c93e8b242c599dca998dcab3',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sImRlY29kZWRf' +
+                'aW5kZXhfYnl0ZXMiOjIwODg1LCJzdG9yZWRfaW5kZXhfYnl0ZXMiOjIwMDAsImluZGV4X3JlcHJlc2VudGF0aW9uIjoicmF3IiwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjo3NzA1LCJkZWNsYXJlZF9vdXRw' +
+                'dXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291' +
+                'cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0' +
+                'aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('COMPACT_TOO_SMALL', 'tiny_256', 'COMPACT', 7705L, 'COMPACT_SHAPE', 542L, '241d5a6702def12383b66a3471e1daf319e228da3b758029db398498ca597454',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sImRlY29kZWRf' +
+                'aW5kZXhfYnl0ZXMiOjIwODg1LCJzdG9yZWRfaW5kZXhfYnl0ZXMiOjI0LCJpbmRleF9yZXByZXNlbnRhdGlvbiI6ImxhbmVzIiwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjo3NzA1LCJkZWNsYXJlZF9vdXRw' +
+                'dXRfYnl0ZXMiOjgzMjAsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1fdmFsaWRhdGVkIjpmYWxzZSwic291' +
+                'cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTEiLCJkZXN0' +
+                'aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            0L, 0L, 0L, 0L),
+        @('PRICE_NEGATIVE_PAYLOAD', 'tiny_256', 'BASE', 20000L, 'PRICE', 459L, '58798b4b8f0ac5bbaa90a868aa4aa8f3d310bd6919fe09d8ee74de1c8129efbb',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyMDAwMCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('PRICE_PAYLOAD_OVER_LOGICAL', 'tiny_256', 'BASE', 30000L, 'PRICE', 459L, 'be58bf0b77756c9dad6fb718d83b5a8104771fac80c324f2e58a0d78fff73043',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjozMDAwMCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('TINY_BASE_CRLF', 'tiny_256', 'BASE', 26590L, 'ACCEPT', 460L, '4dcaf32a160357eafb78264fb5cdc7d9c48c33f2ed428a1513a91b47164f1513',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0NCg=='),
+            26590L, 5681L, 20885L, 20885L),
+        @('UINT_NEGATIVE_ZERO', 'tiny_256', 'BASE', 26590L, 'JSON_TYPES', 460L, '6d5e64fd4745a00198079bad5c9522d446fb2afa34d52aee3ea2f2694a542c5b',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6LTAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('UINT_SCIENTIFIC', 'tiny_256', 'BASE', 26590L, 'JSON_TYPES', 460L, '405b1fd82bbc31a732964af271ac0f44d7a5f909c4df33d8f2285a63f10e0759',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5ZTEsImRlY2xhcmVkX291' +
+                'dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('UINT_NEGATIVE_ONE', 'tiny_256', 'BASE', 26590L, 'JSON_TYPES', 460L, '1e3b466173015cc19aaa89c8e3a9b2264b0163d5d162bfa87b37d5f7288af662',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6LTEsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('UINT_LEADING_ZERO', 'tiny_256', 'BASE', 26590L, 'JSON_SYNTAX', 460L, '2deb43718c80d4ca72c79bf78223349f562276642fd65af44b2de965a43ea5f8',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjMsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MDAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('PACKED_ALL_RAW', 'tiny_256', 'PACKED_DENSITY_COMPACT', 18347L, 'PACKED_SHAPE', 435L, 'f68b6c09f75ec41d8cfef79dc8e0f3389fd7eb9332e077ebbf956eb6b7da6701',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE2LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoyNTZ9XSwicGFja2VkX21lbWJlcnMiOjI1NiwicGFja2VkX2dyb3VwcyI6MSwibWV0YWRhdGEiOiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoi' +
+                'dW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoxODM0NywiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjo4MzIwLCJjaGVja2Vk' +
+                'X21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1lbWJlcnNf' +
+                'b21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('PACKED_INSUFFICIENT_CPU', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 41524L, 'PACKED_SHAPE', 543L, '1f178f9e1674f3b35806f11753ee108267bb750e12647877d935e4da4d7dfcc7',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoyfSx7ImlkIjo4LCJibG9ja3MiOjI1NX1dLCJkZWNvZGVkX2luZGV4X2J5dGVzIjoxNzMxMSwic3RvcmVkX2luZGV4X2J5dGVzIjoxNTAw' +
+                'LCJpbmRleF9yZXByZXNlbnRhdGlvbiI6ImxhbmVzIiwicGFja2VkX21lbWJlcnMiOjI1NiwicGFja2VkX2dyb3VwcyI6MSwibWV0YWRhdGEiOiJ2' +
+                'YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6MjY4LCJhcmNoaXZlX2J5dGVzIjo0MTUyNCwiZGVjbGFyZWRfb3V0cHV0' +
+                'X2J5dGVzIjoxMDUyNjcyLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('PACKED_MIXED_CPU_EXACT', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 41524L, 'ACCEPT', 563L, '9d544343ce50c6c694ff40f62561c9df29871b55682ca8d5a50e37dfac38effc',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxfSx7ImlkIjoyLCJibG9ja3MiOjF9LHsiaWQiOjgsImJsb2NrcyI6MjU1fV0sImRlY29kZWRfaW5kZXhfYnl0ZXMiOjE3MzExLCJzdG9y' +
+                'ZWRfaW5kZXhfYnl0ZXMiOjE1MDAsImluZGV4X3JlcHJlc2VudGF0aW9uIjoibGFuZXMiLCJwYWNrZWRfbWVtYmVycyI6MjU2LCJwYWNrZWRfZ3Jv' +
+                'dXBzIjoxLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRyaWVzIjoyNjgsImFyY2hpdmVfYnl0ZXMiOjQx' +
+                'NTI0LCJkZWNsYXJlZF9vdXRwdXRfYnl0ZXMiOjEwNTI2NzIsImNoZWNrZWRfbWVtYmVyX3BheWxvYWRzIjowLCJjb21wcmVzc2lvbl9zdHJlYW1f' +
+                'dmFsaWRhdGVkIjpmYWxzZSwic291cmNlX3NoYTI1NiI6ImExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTEiLCJkZXN0aW5hdGlvbiI6bnVsbCwibWVtYmVyc19vbWl0dGVkIjp0cnVlfQo='),
+            41524L, 40000L, 17311L, 1500L),
+        @('STANDARD_DENSITY_VERSION', 'tiny_256', 'BASE', 26590L, 'METHOD_SHAPE', 460L, 'ef973844d5e7472ff37652eaa8876fc44b9328dceb13e2d87c19d44a2c2fa951',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjEyLCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sIm1ldGFkYXRh' +
+                'IjoidmFsaWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI3NCwiYXJjaGl2ZV9ieXRlcyI6MjY1OTAsImRlY2xhcmVkX291' +
+                'dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('STANDARD_HISTORY_VERSION', 'tiny_256', 'BASE', 26590L, 'METHOD_SHAPE', 460L, 'bc2cd38ae84c3db29bc2e1a49ba5bd0d8c65bf7eb684eaf641abdd6f51845029',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE4LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sIm1ldGFkYXRh' +
+                'IjoidmFsaWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI3NCwiYXJjaGl2ZV9ieXRlcyI6MjY1OTAsImRlY2xhcmVkX291' +
+                'dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('STANDARD_GAP_VERSION', 'tiny_256', 'BASE', 26590L, 'METHOD_SHAPE', 459L, '3d03c30fd0b94ab1c868d44e08fadcf2bb1b42d6e20ad1ba0ec6b9334a0d3054',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjQsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MiwiYmxvY2tzIjoxMjB9LHsiaWQiOjMsImJsb2NrcyI6MTZ9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('DENSITY_GAP_VERSION', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 820897L, 'METHOD_SHAPE', 423L, '81a97d0ed502f7f4a704ad55677a3ca3dca6a852e08c98373fbb09fccbfd2caa',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjExLCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMjl9LHsiaWQiOjE0LCJibG9ja3MiOjEyOH1dLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRy' +
+                'aWVzIjoyNjgsImFyY2hpdmVfYnl0ZXMiOjgyMDg5NywiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjoxMDUyNjcyLCJjaGVja2VkX21lbWJlcl9wYXls' +
+                'b2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1' +
+                'ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('DENSITY_HISTORY_VERSION', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 820897L, 'METHOD_SHAPE', 423L, '698d3f28891a5152e58e990d9a0cb03959510fc7eaa687838574eb8e410bc030',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE4LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMjl9LHsiaWQiOjE0LCJibG9ja3MiOjEyOH1dLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRy' +
+                'aWVzIjoyNjgsImFyY2hpdmVfYnl0ZXMiOjgyMDg5NywiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjoxMDUyNjcyLCJjaGVja2VkX21lbWJlcl9wYXls' +
+                'b2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1' +
+                'ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('PACKED_VERSION_NO_PAIR', 'duplicates_and_near_257', 'PACKED_DENSITY_COMPACT', 820897L, 'PACKED_SHAPE', 423L, '5b6eebae7c0513786621d883ba409ca797396b8be9870caf2682246206f9aedf',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE2LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMjl9LHsiaWQiOjE0LCJibG9ja3MiOjEyOH1dLCJtZXRhZGF0YSI6InZhbGlkYXRlZCIsInBheWxvYWQiOiJ1bmNoZWNrZWQiLCJlbnRy' +
+                'aWVzIjoyNjgsImFyY2hpdmVfYnl0ZXMiOjgyMDg5NywiZGVjbGFyZWRfb3V0cHV0X2J5dGVzIjoxMDUyNjcyLCJjaGVja2VkX21lbWJlcl9wYXls' +
+                'b2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNvdXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWEx' +
+                'YTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVzdGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1' +
+                'ZX0K'),
+            0L, 0L, 0L, 0L),
+        @('COMPACT_VERSION_NO_TRIPLE', 'tiny_256', 'BASE', 26590L, 'COMPACT_SHAPE', 460L, 'a6ded11fff085cee7e01f85500b1f1bba7f4c0f729f710b18c72444eb954f43c',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjE3LCJibG9ja19tZXRob2RzIjpbeyJpZCI6MCwiYmxv' +
+                'Y2tzIjoxMDB9LHsiaWQiOjEsImJsb2NrcyI6MjB9LHsiaWQiOjIsImJsb2NrcyI6MTIwfSx7ImlkIjozLCJibG9ja3MiOjE2fV0sIm1ldGFkYXRh' +
+                'IjoidmFsaWRhdGVkIiwicGF5bG9hZCI6InVuY2hlY2tlZCIsImVudHJpZXMiOjI3NCwiYXJjaGl2ZV9ieXRlcyI6MjY1OTAsImRlY2xhcmVkX291' +
+                'dHB1dF9ieXRlcyI6ODMyMCwiY2hlY2tlZF9tZW1iZXJfcGF5bG9hZHMiOjAsImNvbXByZXNzaW9uX3N0cmVhbV92YWxpZGF0ZWQiOmZhbHNlLCJz' +
+                'b3VyY2Vfc2hhMjU2IjoiYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMSIsImRl' +
+                'c3RpbmF0aW9uIjpudWxsLCJtZW1iZXJzX29taXR0ZWQiOnRydWV9Cg=='),
+            0L, 0L, 0L, 0L),
+        @('STANDARD_VERSION6', 'tiny_256', 'BASE', 26590L, 'ACCEPT', 459L, '2d422f08b7b2d05f54ae450ab085e40b765db9f72556eceb9fdb725c195b7c5a',
+            ('eyJzY2hlbWFfdmVyc2lvbiI6MSwiZm9ybWF0IjoiZmx6aXAiLCJ3aXJlX3ZlcnNpb24iOjYsImJsb2NrX21ldGhvZHMiOlt7ImlkIjowLCJibG9j' +
+                'a3MiOjEwMH0seyJpZCI6MSwiYmxvY2tzIjoyMH0seyJpZCI6MywiYmxvY2tzIjoxNn0seyJpZCI6OCwiYmxvY2tzIjoxMjB9XSwibWV0YWRhdGEi' +
+                'OiJ2YWxpZGF0ZWQiLCJwYXlsb2FkIjoidW5jaGVja2VkIiwiZW50cmllcyI6Mjc0LCJhcmNoaXZlX2J5dGVzIjoyNjU5MCwiZGVjbGFyZWRfb3V0' +
+                'cHV0X2J5dGVzIjo4MzIwLCJjaGVja2VkX21lbWJlcl9wYXlsb2FkcyI6MCwiY29tcHJlc3Npb25fc3RyZWFtX3ZhbGlkYXRlZCI6ZmFsc2UsInNv' +
+                'dXJjZV9zaGEyNTYiOiJhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExYTFhMWExIiwiZGVz' +
+                'dGluYXRpb24iOm51bGwsIm1lbWJlcnNfb21pdHRlZCI6dHJ1ZX0K'),
+            26590L, 5681L, 20885L, 20885L)
+    )
+    $accepted = 0; $refused = 0
+    $digest = 'a1' * 32
+    foreach ($row in $controls) {
+        $body = [Convert]::FromBase64String($row[7])
+        Assert-LeanCondition ($body.Length -eq $row[5] -and
+            (Test-LeanExact ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($body)).ToLowerInvariant()) `
+                $row[6])) 'STUDY_FIXTURE_PIN'
+        $result = Get-LeanStudyPrice $body $row[1] $row[2] $row[3] $digest
+        Assert-LeanCondition ((Test-LeanExact $result.reason $row[4]) -and !$script:state.unknown -and
+            $null -eq $script:state.studyDocument) ('STUDY_CONTROL_' + $row[0])
+        if (Test-LeanExact $result.reason 'ACCEPT') {
+            Assert-LeanCondition ($result.archive -eq $row[8] -and $result.payload -eq $row[9] -and
+                $result.rawIndex -eq $row[10] -and $result.storedIndex -eq $row[11]) 'STUDY_CONTROL_PRICE'
+            $accepted++
+        } else { $refused++ }
+    }
+    Assert-LeanCondition ($guards.Count -eq 17 -and $controls.Count -eq 58 -and $accepted -eq 11 -and
+        $refused -eq 47) 'STUDY_CONTROL_COUNT'
+    Write-Output ('ZIP_T1_STUDY_PURE_R0 PASS guard=17 positive=1 refusal=16 parser=58 positive=11 refusal=47 ' +
+        'stock=NO native=NO raw=NO')
+}
+
+
 try {
     if (Test-LeanExact $Mode 'ProfileTest') { Test-LeanAuthorityControl; Test-LeanChildWaitControl; exit 0 }
     if (Test-LeanExact $Mode 'T2ProfileTest') { Test-LeanT2Control; exit 0 }
+    if (Test-LeanExact $Mode 'StudyProfileTest') { Test-LeanStudyControl; exit 0 }
+    if ([StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'Study') -or
+        [StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'StudyProfileTest')) {
+        Assert-LeanCondition (Test-LeanExact $Mode 'Study') 'STUDY_MODE'
+        $reason = Get-LeanStudyGuardReason $script:studyEnabled $script:studyParent $env:FLITZZIP_LEAN_STUDY_PARENT `
+            $env:GITHUB_EVENT_NAME $env:GITHUB_REF $env:GITHUB_RUN_ATTEMPT $env:FLITZZIP_CONFIGURATION `
+            $env:FLITZZIP_LEAN_STUDY_CHECKOUT $env:FLITZZIP_LEAN_AUTHORITY $env:FLITZZIP_LEAN_STUDY_BUILD_RECEIPT `
+            $script:t2Enabled $script:t2Parent
+        Assert-LeanCondition (Test-LeanExact $reason 'ACCEPT') $reason
+        $script:state.studyStages = [Collections.Generic.List[string]]::new(12)
+        $script:state.studyBaseline = [Collections.Generic.List[object]]::new(3)
+    }
     if ([StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2') -or
         [StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2ProfileTest')) {
         Assert-LeanCondition (Test-LeanExact $Mode 'T2') 'T2_MODE'
+        Assert-LeanCondition ($script:studyEnabled -is [bool] -and !$script:studyEnabled -and
+            (Test-LeanExact $script:studyParent '0000000000000000000000000000000000000000')) 'STUDY_EXCLUSIVE'
         $reason = Get-LeanT2GuardReason $script:t2Enabled $script:t2Parent $env:FLITZZIP_LEAN_T2_PARENT `
             $env:GITHUB_EVENT_NAME $env:GITHUB_REF $env:GITHUB_RUN_ATTEMPT $env:FLITZZIP_CONFIGURATION `
             $env:FLITZZIP_LEAN_T2_CHECKOUT $env:FLITZZIP_LEAN_AUTHORITY $env:FLITZZIP_LEAN_T2_BUILD_RECEIPT `
@@ -2265,6 +3256,16 @@ try {
                 $repeat.bytes -eq 248852 -and (Test-LeanExact $repeat.fixtureSha256 $script:fixtureStrong) -and
                 (Test-LeanExact ($repeat.manifestPin -join '|') ($staged.manifestPin -join '|'))) 'HOST_SOURCE_REPEAT'
         }
+        if (Test-LeanExact $Mode 'Study') {
+            Confirm-LeanStudyStage $label $generated.stage
+            if ($script:state.ordinal -in @(2, 3, 4)) {
+                Assert-LeanCondition ($script:state.studyBaseline.Count -eq $script:state.ordinal - 2) 'STUDY_BASELINE_ORDER'
+                Assert-LeanStudySource $generated.source $label
+                Assert-LeanStudyArchive $checked.archive
+                $script:state.studyBaseline.Add([pscustomobject]@{ label = $label; stage = $generated.stage
+                    source = $generated.source; archive = $checked.archive })
+            }
+        }
         $totalFiles += $case[1]
         $totalDirectories += $case[2]
         $totalBytes += $case[3]
@@ -2288,6 +3289,7 @@ try {
     Write-Output ('ZIP_LEAN_WORKLOAD_R1 PASS cases=6 files=4726 dirs=116 bytes=18089108 ' +
         'caseChildren=42 stageChildren=1 receiptChildren=2 knownClose=45 sourceDonors=17 cpu=FORCED gpu=NO ' +
         'timing=NO package=NO upload=NO user=NO physicalIdentity=UNASSESSED')
+    if (Test-LeanExact $Mode 'Study') { Invoke-LeanStudyNative $fixture $build $staged $stockBefore $gitBefore }
     exit 0
 } catch {
     $status = if ($script:state.unknown) { 'UNKNOWN' } else { 'HOLD' }
@@ -2297,6 +3299,15 @@ try {
             $script:state.pathOrdinal, $script:state.leafClass, $script:state.sourceClass)
     }
     $code = if ($script:state.unknown) { 79 } else { 78 }
+    if ([StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'Study') -or
+        [StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'StudyProfileTest')) {
+        Write-Output (('ZIP_T1_STUDY_R0 {0} phase={1} reason={2} attempts={3} knownClose={4} ' +
+                'completed={5} lastKnownExit={6} lastOutBytes={7} lastErrBytes={8} retain=YES ' +
+                'gpu=NO package=NO raw=NO') -f $status, $script:state.phase, $script:state.reason,
+            $script:state.attempts, $script:state.knownClose, $script:state.studyCompleted,
+            $script:state.lastExit, $script:state.lastOut, $script:state.lastError)
+        exit $code
+    }
     if ([StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2') -or
         [StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2ProfileTest')) {
         Write-Output (('ZIP_T2_NATIVE_R0 {0} phase={1} reason={2} attempts={3} knownClose={4} ' +

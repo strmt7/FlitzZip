@@ -90,8 +90,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     # The Debug job includes a bounded 45-minute debugger collection after compilation and native tests.
     timeout-minutes: >-
-      ${{ !matrix.coverage && false && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      github.event.before == '0000000000000000000000000000000000000000' && 145 || matrix.coverage && 65 || 30 }}
+      ${{ !matrix.coverage && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      ((false && github.event.before == '0000000000000000000000000000000000000000') ||
+      (false && github.event.before == '0000000000000000000000000000000000000000')) &&
+      145 || matrix.coverage && 65 || 30 }}
     permissions:
       contents: read
       id-token: write # Codecov authenticates this repository's measured report using GitHub OIDC.
@@ -205,7 +207,8 @@ jobs:
         if: >-
           github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           !matrix.coverage && steps.native_plan.outputs.native_build == 'true' &&
-          steps.native_plan.outputs.lean_workload == 'true' && steps.lean_authority.outcome == 'success'
+          steps.native_plan.outputs.lean_workload == 'true' && steps.lean_authority.outcome == 'success' &&
+          !(false && github.event.before == '0000000000000000000000000000000000000000')
         shell: pwsh
         env:
           FLITZZIP_LEAN_AUTHORITY: ${{ steps.lean_authority.outcome }}
@@ -226,6 +229,21 @@ jobs:
           FLITZZIP_LEAN_T2_BUILD_RECEIPT: ${{ steps.native_build_receipt.outcome }}
           FLITZZIP_LEAN_T2_CHECKOUT: ${{ steps.checkout_native.outcome }}
         run: tools/ci/flitzzip_lean_real_workload_hosted.ps1 -Mode T2
+      - name: Observe six matched private CPU archive price treatments
+        if: >-
+          false && github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' && !matrix.coverage &&
+          steps.native_plan.outputs.native_build == 'true' && steps.native_plan.outputs.lean_workload == 'true' &&
+          steps.checkout_native.outcome == 'success' && steps.native_build_receipt.outcome == 'success' &&
+          steps.lean_authority.outcome == 'success'
+        shell: pwsh
+        timeout-minutes: 125
+        env:
+          FLITZZIP_LEAN_AUTHORITY: ${{ steps.lean_authority.outcome }}
+          FLITZZIP_LEAN_STUDY_PARENT: ${{ github.event.before }}
+          FLITZZIP_LEAN_STUDY_BUILD_RECEIPT: ${{ steps.native_build_receipt.outcome }}
+          FLITZZIP_LEAN_STUDY_CHECKOUT: ${{ steps.checkout_native.outcome }}
+        run: tools/ci/flitzzip_lean_real_workload_hosted.ps1 -Mode Study
       - name: Measure native CPU coverage
         id: native_coverage
         if: matrix.coverage && steps.native_plan.outputs.native_coverage == 'true'

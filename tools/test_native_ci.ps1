@@ -284,6 +284,38 @@ $t2Expected = ('ZIP_T2_PURE PASS files=100000 dirs=1100 bytes=80370000 wireBytes
     'charge=9 host=13 writeClose=8 writes=NO archive=NO native=NO raw=NO')
 Assert-NativeCi ($LASTEXITCODE -eq 0 -and $t2Profile.Count -eq 1 -and $t2Profile[0] -is [string] -and
     [StringComparer]::Ordinal.Equals($t2Profile[0], $t2Expected)) 'T2 exact formula and authority profile remains pure'
+# The independent final Study repeat helper remains profile-only in ordinary component contracts.
+$studySource = 'tools/ci/flitzzip_lean_study_final_repeat.py'
+$studyTest = 'tools/test_native_ci.ps1'
+foreach ($path in @($studySource, 'Tools/ci/flitzzip_lean_study_final_repeat.py',
+        "$studySource.bak", 'tools/ci/flitzzip_lean_study_final_other.py',
+        ('tools/ci/flitzzip_lean_study_final_repeat' + [char]0x00AD + '.py'), $studyTest)) {
+    $selected = Get-FlitzZipHostedWorkflowSelection -Paths @($path)
+    Assert-NativeCi (-not $selected.windows -and -not $selected.rocm -and
+        -not (Test-NativeCiWorkflowPath windows-ci $path) -and
+        -not (Test-NativeCiWorkflowPath rocm-qualification $path)) "Study source never selects native workflows: $path"
+    foreach ($configuration in @('Debug', 'Release', 'RelWithDebInfo')) {
+        $other = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration $configuration
+        Assert-NativeCi (-not $other.build -and -not $other.leanWorkload -and -not $other.coverage -and
+            $other.testMode -eq 'none' -and -not $other.formatMatrix -and -not $other.gpuExecutionQualified) `
+            "Study source never creates a native producer or consumer: $path"
+    }
+}
+Assert-NativeCi ([regex]::Matches($componentWorkflow, '(?m)^      - tools/\*\*\r?$').Count -eq 1 -and
+    $componentWorkflow.Contains('    paths: &contract-inputs') -and $componentWorkflow.Contains('    paths: *contract-inputs')) `
+    'owned component tool filter includes exact Study source and existing pure test'
+foreach ($path in @($studySource, $studyTest)) {
+    $policy = Get-FlitzZipVerificationPlan -ChangedPath @($path) -Checkpoint intermediate
+    Assert-NativeCi (@($policy.requiredLocalCommands | Where-Object { $_.id -ceq 'native-ci-contracts' }).Count -eq 1 -and
+        $policy.postPushWorkflows -ccontains 'component-contracts' -and
+        $policy.postPushWorkflows -cnotcontains 'windows-ci' -and $policy.postPushWorkflows -cnotcontains 'rocm-qualification') `
+        "Study exact owned paths select only the existing pure native CI contract, never a native workflow: $path"
+}
+$studyProfile = @(& py -3 -B (Join-Path $PSScriptRoot 'ci/flitzzip_lean_study_final_repeat.py') profile-test)
+$studyExpected = ('ZIP_LEAN_STUDY_REPEAT_PURE_R1 roster=11 rosterPass=2 rosterRefused=9 pair=11 pairPass=1 ' +
+    'pairRefused=10 manifest=6 manifestPass=1 manifestRefused=5 files=NO native=NO raw=NO')
+Assert-NativeCi ($LASTEXITCODE -eq 0 -and $studyProfile.Count -eq 1 -and $studyProfile[0] -is [string] -and
+    [StringComparer]::Ordinal.Equals($studyProfile[0], $studyExpected)) 'Study final repeat controls remain pure'
 $missingInputs = @()
 foreach ($workflow in @('windows-ci', 'rocm-qualification')) {
     $notTriggered = @($tracked | Where-Object { -not (Test-NativeCiWorkflowPath $workflow $_) })
