@@ -85,6 +85,17 @@ function Test-OwnedWorkflowPathFilter {
             if ($Path -cmatch '^[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT]\.[pP][yY]$') { return $true }
             continue
         }
+        # The distinct Win32 source graph owns precisely these two trigger globs.
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[wW][iI][nN]32/**'") {
+            if ($Path -cmatch '^[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[wW][iI][nN]32/') { return $true }
+            continue
+        }
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[wW][iI][nN]32_[rR][eE][aA][dD][oO][nN][lL][yY]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT].[pP][yY]'") {
+            if ($Path -cmatch '^[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[wW][iI][nN]32_[rR][eE][aA][dD][oO][nN][lL][yY]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT]\.[pP][yY]$') { return $true }
+            continue
+        }
         # The two new adapter paths have exact ASCII case-family trigger-only globs.
         if ($Workflow -ceq 'component-contracts' -and $glob -cin @(
                 "'[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[cC][oO][mM][mM][eE][rR][cC][eE]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0.[hH][pP][pP]'",
@@ -481,6 +492,11 @@ $asciiWin32Foreign = @('clean_product_user_root_win32/foreign.hpp',
     'clean_product_user_root_win32/flzip_user_root_archive_output.cpp')
 foreach ($foreign in $asciiWin32Foreign) {
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreign) "Win32 alias must trigger classification HOLD: $foreign"
+}
+foreach ($outsideWin32Trigger in @('clean_product_user_root_win320/foreign.hpp',
+        'Tools/test_clean_win32_readonly_graph_contract.py.bak')) {
+    Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $outsideWin32Trigger)) `
+        "Near-name Win32 paths must not be admitted by the exact trigger-only fixture: $outsideWin32Trigger"
 }
 $win32Foreign = $asciiWin32Foreign + @('clean_product_user_root_win32',
     ('tools/test_clean_win32_readonly_graph_contract.py'.Replace('win32_', ('win32_' + $ignoredGraphChar))),
