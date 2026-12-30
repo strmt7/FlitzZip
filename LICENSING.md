@@ -2672,3 +2672,48 @@ creation, production limits, exclusive legal title, redistribution rights,
 Store approval, Smart App Control acceptance, release, signing or fee-free
 deployment. Independent compiler, SDK, CRT, tool, runtime and service terms
 and admission remain applicable.
+
+### Original bounded CAB path admission and Linux Clang profile planning
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following existing source and source-contract changes is
+designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that he holds the applicable rights. The designation is confined to the new
+original changes, not their previously granted bodies:
+
+- `src/cab/cab_format.cpp`.
+- `tests/cpp/test_cab_compat.cpp`.
+- `tools/ci/clang_known_calibration.py`.
+- `tools/ci/clang_zip_linux_cpu.py`.
+- `tools/ci/test_clang_zip_cpu.py`.
+- `.github/workflows/clang-zip-linux-cpu.yml`.
+
+The CAB changes apply the existing cumulative logical path-metadata budget
+before retaining normalized path copies. They preserve the existing format,
+path validation, encoding and output admission. The retained strict and
+sanitizer evidence is limited to the exact portable actor, invented small
+archives and private seeded boundary controls; it does not establish a
+Windows FDI result, a process-memory ceiling or native extraction behavior.
+
+The Clang changes introduce a distinct dormant owner-pinned current-source
+profile-plan route and source-only controls. Earlier manual and historical
+routes, supplier qualification and calibration remain intact. This source
+designation does not activate the job, authorize a supplier or analyzer
+invocation, establish current product scanning coverage, or authorize any
+report upload.
+
+Earlier source lineage, attribution, independently applicable grants,
+historic licences and third-party notices and terms remain unchanged. Where
+the AGPL applies to a covered modified or combined work, that work as a
+whole, including these changes, remains governed by the applicable AGPL
+terms. This separate designation adds no fee or restriction to exercise of
+those rights and establishes no separate proprietary shipping entitlement.
+No ownership or new grant is asserted for system interfaces, tool or SDK
+implementations, compiler/runtime libraries, archive-format facts, external
+libraries, supplier rules or their notices and licences.
+
+There is no claim of exclusive legal title, redistribution rights, native
+Windows qualification, complete security coverage, product release, Store
+approval, Smart App Control acceptance, signing, or fee-free deployment.
+Independent compiler, SDK, runtime, scanner, publisher and service terms and
+admission remain applicable.

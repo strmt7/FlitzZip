@@ -116,10 +116,10 @@ COMMERCE_SOURCE_ROLES = (
 SHIPPING_REVIEWED = json.loads(r"""{
   "strmt7/FlitzFS": {
     ".gitattributes": [
-      17275,
-      "5753fed0fce902d2f3b46b06a9dc8ad4623372f7d030e100424988bee74bf367",
-      "9f7fcb9a90a943ce93ee7efe3d58e2f471568875",
-      "ca011ee2be708644c761d528af561babdb9f1610bd7c038a87dabe6f6776486e"
+      17745,
+      "ab971ccfc2d4c25c1f4432ccef0ff0e9ff5c54bdcd4cf7a9ca5a215b71c9ad13",
+      "2455f5a3426b8f56eab493238e69c0d6008dd0a1",
+      "5e53f5eb037d2315274c9b882c30a8938668db5b6d3922e5d3b458aa354390df"
     ],
     "LICENSE": [
       2413,
@@ -140,10 +140,10 @@ SHIPPING_REVIEWED = json.loads(r"""{
       "243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a"
     ],
     "LICENSING.md": [
-      158272,
-      "bae9bbf23744ec2c58ab34559acecf93119053724cef0250941be3d34fc22bae",
-      "e27e91e15df2bbd19b5f927d5c79d396609aa4b6",
-      "b74fb0e1a6f94d7b82d7e52805f4ec5168f474112172678051ddbd533fd69b40"
+      160365,
+      "4ca5c2f0834ef556c47d38d1e8ad1fbe93568654975c773936441fe1a95e6790",
+      "dde625773d4cbb7d22e4873c3b40af1256beb2b2",
+      "28e7cf55f2774786c3f4f8f51552acbbf87b1d8fc6d84e371d5e555077bbe834"
     ],
     "clean_product/CMakeLists.txt": [
       13628,
@@ -232,10 +232,10 @@ SHIPPING_REVIEWED = json.loads(r"""{
       "243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a"
     ],
     "LICENSING.md": [
-      254615,
-      "63997484d1a74f4888a7a784ca655c3afe4f1343d4736937e65f04ed17431e2e",
-      "60a3adb284831464101697d8bfc301298e6c4e2c",
-      "24f94accfee58cc8f06d79b051fd6189b9adf8746b220e8d617a789b208dd3b2"
+      257077,
+      "efd56d11e32ae2fe219a5b9ed17737215b6d2ae6abb6bf0e8821aaba35af0ebf",
+      "bb4057d0bf9f823680b0ac704be67875d39b21b9",
+      "29db00dcf982aba91d6ab8f9193b4f10adfc366528374749c322914eedc9fabd"
     ],
     "clean_product/CMakeLists.txt": [
       5179,

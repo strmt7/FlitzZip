@@ -1148,6 +1148,14 @@ def shard_graph_identity(graph, source, generated, compiler, cmake_actor, llvm_r
     )
 
 
+def profile_plan_job(event, job):
+    need(
+        type(event) is str
+        and type(job) is str
+        and (event, job) in (("workflow_dispatch", "qualify-linux-cpu"), ("push", "qualify-linux-cpu-profile-plan"))
+    )
+
+
 def planning_ranges(row_count):
     # A proposed shard is a finite plan, not an execution or a coverage receipt.
     # 12 * (90s dependency + 240s analyzer) = 3960s, below the existing
@@ -1554,7 +1562,7 @@ def main():
     selection = env0["ANALYSIS_SELECTION"]
     need(selection in ("off", "all", PROFILE_PLAN_SELECTION, *FIXED_SHARD_SELECTIONS))
     if selection == PROFILE_PLAN_SELECTION:
-        need(env0["GITHUB_EVENT_NAME"] == "workflow_dispatch" and env0.get("GITHUB_JOB") == "qualify-linux-cpu")
+        profile_plan_job(env0["GITHUB_EVENT_NAME"], env0.get("GITHUB_JOB"))
     if selection in FIXED_SHARD_SELECTIONS:
         fixed_shard_job(selection, env0.get("GITHUB_EVENT_NAME"), env0.get("GITHUB_JOB"))
     src, temporary = Path(env0["GITHUB_WORKSPACE"]).resolve(strict=True), Path(env0["RUNNER_TEMP"]).resolve(strict=True)

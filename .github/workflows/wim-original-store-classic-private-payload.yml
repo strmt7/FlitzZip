@@ -126,9 +126,9 @@ jobs:
           $stageClassicPhysicalWrapperPath = [IO.Path]::Combine($env:GITHUB_WORKSPACE,'tools','native_qualification',
               'observe_original_store_classic_private_payload.ps1')
           $stageClassicPhysicalWrapperExtent = 90343
-          $stageClassicPhysicalWrapperStrong = '4340ce3b7639b0f365e2573306fc7acc568ddb46b51110dfb7227e24ed2c4193'
+          $stageClassicPhysicalWrapperStrong = '59817854cbb32c8b8fd3e781832a5670340f70c4fa26ab75150739d78d0cc3b6'
           $stageClassicPhysicalWrapperLfExtent = 88813
-          $stageClassicPhysicalWrapperLfStrong = 'c959d3d5c51e6b95ab0bb72e2c83e58311bb25398302520aafe3b1f6f1739f95'
+          $stageClassicPhysicalWrapperLfStrong = '71bfce705331da138d4ea51547504c27a01137aee3a9565a41a9db85e57ea80e'
           $stageClassicPhysicalWrapperParents = ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress
           $stageClassicPhysicalWrapperBefore = Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent
           $stageClassicPhysicalWrapperKnown = $true

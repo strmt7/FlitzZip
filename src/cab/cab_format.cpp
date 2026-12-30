@@ -4,6 +4,7 @@
 #include "core/archive_stream_progress.hpp"
 #include "core/path_safety.hpp"
 #include "core/path_text.hpp"
+#include "core/resource_limit_checks.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
 
@@ -322,6 +323,7 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
 
     CabMetadata result;
     std::vector<ArchivePathValidationEntry> validation_entries;
+    std::uint64_t total_path_bytes = 0;
     bool folder_range_invalid = false;
     auto file_offset = static_cast<std::uint64_t>(header.coff_files);
     for (std::uint16_t index = 0; index < header.file_count; ++index) {
@@ -358,6 +360,7 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
             name = decode_archive_name(name, encoding);
         }
         const auto normalized = normalize_cab_entry_path(std::move(name));
+        total_path_bytes = checked_add_archive_path_metadata_bytes(total_path_bytes, normalized.size(), "CAB paths");
         validation_entries.push_back(ArchivePathValidationEntry{
             .path = normalized,
             .directory = false,

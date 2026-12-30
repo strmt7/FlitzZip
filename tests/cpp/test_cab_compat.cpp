@@ -10,6 +10,7 @@
 #include "core/archive_format.hpp"
 #include "core/archive_operations.hpp"
 #include "core/file_publish.hpp"
+#include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
 #include "core/path_text.hpp"
 
@@ -23,6 +24,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <new>
 #include <string>
@@ -1376,4 +1378,49 @@ TEST_CASE(cab_declared_name_and_block_limits_preserve_destination) {
     REQUIRE_EQ(stats.entries, 1U);
     REQUIRE_EQ(stats.output_bytes, entries.front().payload.size());
     REQUIRE_EQ(read_text_file(destination / "file.txt"), entries.front().payload);
+}
+
+// Purpose: Preserve the admitted mixed-encoding metadata geometry with the retained path budget.
+TEST_CASE(cab_retained_path_metadata_admission_preserves_mixed_fixture) {
+    const auto root = test_temp_dir("cab-path-metadata-admission");
+    const auto archive = root / "small.cab";
+    write_uncompressed_cab(archive, {
+                                        {.name = "alpha.txt", .payload = "abc"},
+                                        {.name = "dir\\beta.bin", .payload = "d"},
+                                        {.name = "\xC3\xA9.txt", .payload = "", .attributes = 0xA0U},
+                                    });
+    REQUIRE_EQ(std::filesystem::file_size(archive), 134U);
+    const auto metadata = flitzzip::scan_cab_metadata(archive);
+    REQUIRE_EQ(metadata.entries.size(), 3U);
+    REQUIRE_EQ(metadata.total_file_bytes, 4U);
+    REQUIRE_EQ(metadata.entries[0].path, std::string("alpha.txt"));
+    REQUIRE_EQ(metadata.entries[1].path, std::string("dir/beta.bin"));
+    REQUIRE_EQ(metadata.entries[2].path, std::string("\xC3\xA9.txt"));
+    REQUIRE_TRUE(metadata.entries[0].encoding == flitzzip::ArchivePathEncoding::HostCodePage);
+    REQUIRE_TRUE(metadata.entries[1].encoding == flitzzip::ArchivePathEncoding::HostCodePage);
+    REQUIRE_TRUE(metadata.entries[2].encoding == flitzzip::ArchivePathEncoding::Utf8);
+    REQUIRE_EQ(metadata.entries[0].size, 3U);
+    REQUIRE_EQ(metadata.entries[1].size, 1U);
+    REQUIRE_EQ(metadata.entries[2].size, 0U);
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Exercise the exact shared path-metadata cap without allocating a large cabinet.
+TEST_CASE(cab_path_metadata_admission_arithmetic_is_bounded) {
+    const auto cap = flitzzip::kMaxArchivePathMetadataBytes;
+    REQUIRE_EQ(flitzzip::checked_add_archive_path_metadata_bytes(0U, 27U, "CAB paths"), 27U);
+    REQUIRE_EQ(flitzzip::checked_add_archive_path_metadata_bytes(cap - 27U, 27U, "CAB paths"), cap);
+    REQUIRE_EQ(flitzzip::checked_add_archive_path_metadata_bytes(cap, 0U, "CAB paths"), cap);
+    const auto refuse = [](std::uint64_t total, std::uint64_t bytes, std::string_view expected) {
+        bool rejected = false;
+        try {
+            (void)flitzzip::checked_add_archive_path_metadata_bytes(total, bytes, "CAB paths");
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_EQ(std::string_view(error.what()), expected);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    refuse(cap - 10U, 11U, "CAB paths exceeds FlitzZip path metadata limit");
+    refuse(std::numeric_limits<std::uint64_t>::max(), 1U, "CAB paths metadata byte count overflows");
 }

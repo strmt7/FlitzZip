@@ -1473,3 +1473,91 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             ):
                 calibration.gh_stock_call(publisher, "member-name", prefix)
             self.assertNotIn("private synthetic detail", calibration.hold_marker("gh-extract", held.exception))
+
+    def test_profile_plan_owner_push_route_is_distinct(self):
+        (previous, before), (current, head), *_bad_parents = self.pulse_commit_fixtures()
+        tree = "1" * 40
+        newer = "2" * 40
+        env = {
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_ACTIONS": "true",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "GITHUB_REPOSITORY": calibration.PULSE_REPO,
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_ACTOR": "strmt7",
+            "GITHUB_TRIGGERING_ACTOR": "strmt7",
+            "GITHUB_JOB": "qualify-linux-cpu-profile-plan",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_WORKFLOW_REF": (
+                calibration.PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main"
+            ),
+            "FLITZ_CALIBRATION_PUBLIC": "public:false",
+            "ANALYSIS_SELECTION": "profile-plan",
+            "FLITZ_CLANG_PROFILE_BEFORE": before,
+            "FLITZ_CLANG_PROFILE_BEFORE_TREE": tree,
+            "GITHUB_SHA": head,
+            "GITHUB_WORKFLOW_SHA": head,
+            "EXPECTED_HEAD": head,
+        }
+        self.assertIsNone(actor.profile_plan_job("workflow_dispatch", "qualify-linux-cpu"))
+        self.assertIsNone(actor.profile_plan_job("push", "qualify-linux-cpu-profile-plan"))
+        for event, job in (
+            ("push", "qualify-linux-cpu"),
+            ("workflow_dispatch", "qualify-linux-cpu-profile-plan"),
+            ("workflow_dispatch", "foreign"),
+            ("schedule", "qualify-linux-cpu-profile-plan"),
+        ):
+            with self.subTest(event=event, job=job), self.assertRaises(ValueError):
+                actor.profile_plan_job(event, job)
+        self.assertTrue(calibration.pulse_context(env, head))
+        self.assertEqual(calibration.pulse_route(env), (before, tree, "qualify-linux-cpu-profile-plan"))
+        paths = calibration.PROFILE_PLAN_PULSE_PATHS
+        self.assertEqual(paths, (".github/workflows/clang-zip-linux-cpu.yml",))
+        self.assertEqual(calibration.pulse_paths("profile-plan"), paths)
+        self.assertEqual(calibration.pulse_paths("off"), calibration.PULSE_PATHS)
+        self.assertEqual(calibration.pulse_paths("shard00"), calibration.SHARD_PULSE_PATHS)
+        self.assertFalse(calibration.pulse_context({"GITHUB_EVENT_NAME": "workflow_dispatch"}, head))
+        for field in ("FLITZ_CLANG_PROFILE_BEFORE", "FLITZ_CLANG_PROFILE_BEFORE_TREE"):
+            for value in (None, "", "0" * 40, "a" * 39, "A" * 40, 1):
+                with self.subTest(field=field, value=value), self.assertRaises(calibration.CalibrationHold):
+                    calibration.pulse_context({**env, field: value}, head)
+            missing = dict(env)
+            del missing[field]
+            with self.assertRaises(calibration.CalibrationHold):
+                calibration.pulse_context(missing, head)
+        for field, value in (
+            ("GITHUB_JOB", "qualify-linux-cpu"),
+            ("GITHUB_ACTOR", "other"),
+            ("GITHUB_REPOSITORY", "other/repo"),
+            ("GITHUB_RUN_ATTEMPT", "2"),
+            ("GITHUB_EVENT_NAME", "schedule"),
+            ("FLITZ_CLANG_PROFILE_BEFORE", head),
+            ("GH_TOKEN", ""),
+            ("GITHUB_TOKEN", ""),
+        ):
+            with self.subTest(field=field), self.assertRaises(calibration.CalibrationHold):
+                calibration.pulse_context({**env, field: value}, head)
+
+        current_native = calibration.pulse_commit_observation(current, head)
+        previous_native = calibration.pulse_commit_observation(previous, before)
+        change = paths[0].encode("ascii") + b"\0"
+
+        def join(changed=change, old_tree=tree, expected=paths):
+            return calibration.pulse_join(
+                current, previous, head, before, old_tree, changed, current_native, previous_native, expected
+            )
+
+        self.assertEqual(
+            join(), {"head": head, "before": before, "tree": newer, "before_tree": tree, "changed": list(paths)}
+        )
+        for changed in (b"", change + change, change + b"extra.py\0", b"foreign.py\0"):
+            with self.subTest(changed=changed), self.assertRaises(calibration.CalibrationHold):
+                join(changed=changed)
+        with self.assertRaises(calibration.CalibrationHold):
+            join(old_tree="3" * 40)
+        with self.assertRaises(calibration.CalibrationHold):
+            join(changed=b"foreign.py\0", expected=("foreign.py",))
+        with self.assertRaises(calibration.CalibrationHold):
+            join(expected=calibration.PULSE_PATHS)

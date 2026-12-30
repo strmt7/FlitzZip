@@ -538,6 +538,7 @@ SHARD_PULSE_PATHS = (
     "tools/ci/clang_zip_linux_cpu.py",
     "tools/ci/test_clang_zip_cpu.py",
 )
+PROFILE_PLAN_PULSE_PATHS = (".github/workflows/clang-zip-linux-cpu.yml",)
 PULSE_CAP = 4 * MIB
 # Git 2.56.1 object-file.c index_core reads small regular inputs; larger
 # files use mmap and do not provide the required shared-offset observation.
@@ -550,12 +551,35 @@ def pulse_route(environment):
         return PULSE_BEFORE, PULSE_BEFORE_TREE, "qualify-linux-cpu"
     if selection == "shard00":
         return SHARD_PULSE_BEFORE, SHARD_PULSE_BEFORE_TREE, "qualify-linux-cpu-shard0"
+    if selection == "profile-plan":
+        before = environment.get("FLITZ_CLANG_PROFILE_BEFORE")
+        tree = environment.get("FLITZ_CLANG_PROFILE_BEFORE_TREE")
+        need(
+            all(
+                type(value) is str and re.fullmatch(r"[a-f0-9]{40}", value) is not None and value != "0" * 40
+                for value in (before, tree)
+            ),
+            "pulse environment",
+        )
+        return before, tree, "qualify-linux-cpu-profile-plan"
     if selection == "bzip-recheck00":
         return BZIP_RECHECK_BEFORE, BZIP_RECHECK_BEFORE_TREE, "qualify-linux-cpu-bzip-recheck0"
     if selection == "bzip-recheck01":
         return BZIP_RECHECK_R2_BEFORE, BZIP_RECHECK_R2_BEFORE_TREE, "qualify-linux-cpu-bzip-recheck1"
     need(type(selection) is str and selection == "bzip-recheck02", "pulse environment")
     return BZIP_RECHECK_R3_BEFORE, BZIP_RECHECK_R3_BEFORE_TREE, "qualify-linux-cpu-bzip-recheck2"
+
+
+def pulse_paths(selection):
+    if selection == "off":
+        return PULSE_PATHS
+    if selection == "profile-plan":
+        return PROFILE_PLAN_PULSE_PATHS
+    need(
+        selection in ("shard00", "bzip-recheck00", "bzip-recheck01", "bzip-recheck02"),
+        "pulse environment",
+    )
+    return SHARD_PULSE_PATHS
 
 
 def pulse_context(environment, head):
@@ -706,7 +730,10 @@ def pulse_join(
         "pulse changed roster",
     )
     paths = changed[:-1].split(b"\0")
-    need(expected_paths in (PULSE_PATHS, SHARD_PULSE_PATHS), "pulse changed roster")
+    need(
+        expected_paths in (PULSE_PATHS, SHARD_PULSE_PATHS, PROFILE_PLAN_PULSE_PATHS),
+        "pulse changed roster",
+    )
     expected = [p.encode("ascii") for p in expected_paths]
     need(len(paths) == len(set(paths)) == len(expected) and sorted(paths) == expected, "pulse changed roster")
     return {"head": head, "before": before, "tree": tree, "before_tree": old_tree, "changed": list(expected_paths)}
@@ -938,7 +965,7 @@ def pulse_admission(environment, workspace, temporary, head):
     )
     current_native = pulse_commit_observation(current, current_id[:-1].decode("ascii"))
     previous_native = pulse_commit_observation(previous, previous_id[:-1].decode("ascii"))
-    expected_paths = PULSE_PATHS if selection == "off" else SHARD_PULSE_PATHS
+    expected_paths = pulse_paths(selection)
     result = pulse_join(
         current,
         previous,
@@ -959,6 +986,7 @@ def pulse_admission(environment, workspace, temporary, head):
     return {
         "schema": {
             "off": "flitz-zip-clang-config-pulse/2",
+            "profile-plan": "flitz-zip-clang-profile-plan-pulse/1",
             "shard00": "flitz-zip-clang-shard-pulse/1",
             "bzip-recheck00": "flitz-zip-clang-bzip-recheck-pulse/1",
             "bzip-recheck01": "flitz-zip-clang-bzip-recheck-pulse/2",
