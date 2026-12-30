@@ -5,10 +5,10 @@ $script:state = [ordered]@{
     directories=0; roles=0; directoryHolds=0; roleOrdinal=0; markCalls=0
     start=[Diagnostics.Stopwatch]::StartNew()
 }
-function Gate-Time {
+function Assert-AbiStageATime {
     Need ($script:state.start.ElapsedMilliseconds -lt 120000L) 'TIME'
 }
-function Sid-Class([string]$Sid) {
+function Get-SidClass([string]$Sid) {
     if (Exact $Sid 'S-1-5-18') { return 'SYSTEM' }
     if (Exact $Sid 'S-1-5-32-544') { return 'ADMIN' }
     if (Exact $Sid 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') {
@@ -17,7 +17,7 @@ function Sid-Class([string]$Sid) {
     return 'OTHER'
 }
 function Get-StockMark([string]$Path, [bool]$Directory) {
-    Gate-Time
+    Assert-AbiStageATime
     Need ((Test-StockPath $Path) -and $script:state.markCalls -lt 1200) 'MARK_CAP'
     $script:state.markCalls++
     $item = Microsoft.PowerShell.Management\Get-Item -LiteralPath $Path -Force -ErrorAction Stop
@@ -50,7 +50,7 @@ function Get-StockMark([string]$Path, [bool]$Directory) {
         $allow = $ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed
         $inheritOnly = ($ace.AceFlags -band [Security.AccessControl.AceFlags]::InheritOnly) -ne 0
         $mask = [long]$ace.AccessMask -band 0xffffffffL
-        if (!(Test-WriteMask $mask $allow $inheritOnly (Sid-Class $ace.SecurityIdentifier.Value))) {
+        if (!(Test-WriteMask $mask $allow $inheritOnly (Get-SidClass $ace.SecurityIdentifier.Value))) {
             $rawOther++; $rawMask = $rawMask -bor ($mask -band 0x500d0156L)
         }
     }
@@ -62,22 +62,22 @@ function Get-StockMark([string]$Path, [bool]$Directory) {
         $inheritOnly = ($rule.PropagationFlags -band
             [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0
         $mask = [long]$rule.FileSystemRights -band 0xffffffffL
-        if (!(Test-WriteMask $mask $allow $inheritOnly (Sid-Class $rule.IdentityReference.Value))) {
+        if (!(Test-WriteMask $mask $allow $inheritOnly (Get-SidClass $rule.IdentityReference.Value))) {
             $projectedOther++; $projectedMask = $projectedMask -bor ($mask -band 0x500d0156L)
         }
     }
     Need ($rawOther -eq $projectedOther -and $rawMask -eq $projectedMask) 'ACL_VIEW'
-    $ownerClass = Sid-Class $owner
+    $ownerClass = Get-SidClass $owner
     $length = -1L; $modified = [long]$item.LastWriteTimeUtc.Ticks
     if (!$Directory) { $length = [long]$item.Length }
     return [ordered]@{
         path = $item.FullName; attributes = $attributes; created = [long]$item.CreationTimeUtc.Ticks
         modified = $modified; bytes = $length; owner = $owner; acl = (Hex $raw)
         ownerClass = $ownerClass; other = $rawOther; mask = $rawMask
-        fence = (($rawOther -eq 0) -and (Member-Exact $ownerClass @('SYSTEM', 'ADMIN', 'INSTALLER')))
+        fence = (($rawOther -eq 0) -and (Test-ExactMember $ownerClass @('SYSTEM', 'ADMIN', 'INSTALLER')))
     }
 }
-function Equal-Mark($A, $B) {
+function Test-EqualMark($A, $B) {
     return ((Exact $A.path $B.path) -and $A.attributes -eq $B.attributes -and
         $A.created -eq $B.created -and $A.modified -eq $B.modified -and $A.bytes -eq $B.bytes -and
         (Exact $A.owner $B.owner) -and (Exact $A.acl $B.acl) -and
@@ -97,12 +97,12 @@ function Get-StockChain([string]$Path) {
     }
     return ,$result.ToArray()
 }
-function Repeat-StockChain($Before) {
+function Assert-StockChainRepeat($Before) {
     Need ($Before.Count -ge 2 -and $Before.Count -le 17) 'CHAIN_CAP'
     $after = Get-StockChain $Before[-1].path
     Need ($after.Count -eq $Before.Count) 'CHAIN_REPEAT'
     for ($i = 0; $i -lt $after.Count; $i++) {
-        Need (Equal-Mark $Before[$i] $after[$i]) 'CHAIN_REPEAT'
+        Need (Test-EqualMark $Before[$i] $after[$i]) 'CHAIN_REPEAT'
     }
 }
 function Get-AbiHostedCapacity {
@@ -125,7 +125,7 @@ function Get-AbiHostedCapacity {
     return [ordered]@{maxCpu=$peakCpu; freeKiB=$lowestFree}
 }
 function Read-AbiStockDigest([long]$Length, [bool]$Capture) {
-    Gate-Time
+    Assert-AbiStageATime
     Need ($script:state.unknown -and $script:state.fileReserved -and $null -ne $script:state.file -and
         $script:state.hashReserved -eq 0 -and $null -eq $script:state.digestRaw -and
         $null -eq $script:state.digestGit1 -and $null -eq $script:state.digestGit256 -and
@@ -162,7 +162,7 @@ function Read-AbiStockDigest([long]$Length, [bool]$Capture) {
     [long]$left = $Length
     [long]$at = 0
     while ($left -gt 0L) {
-        Gate-Time
+        Assert-AbiStageATime
         [int]$want = [int][Math]::Min(65536L, $left)
         [int]$got = $script:state.file.Read($script:state.buffer, 0, $want)
         Need ($got -gt 0 -and $got -le $want) 'FILE_READ'
@@ -205,7 +205,7 @@ function Read-AbiStockDigest([long]$Length, [bool]$Capture) {
     return $pin
 }
 function Read-AbiFixedStock($Role) {
-    Gate-Time
+    Assert-AbiStageATime
     Need (!$script:state.unknown -and !$script:state.fileReserved -and
         $script:state.hashReserved -eq 0 -and !$script:state.peReserved -and
         $null -eq $script:state.peBody -and $null -eq $script:state.file) 'FILE_IDLE'
@@ -220,8 +220,8 @@ function Read-AbiFixedStock($Role) {
     Need ((!$known) -or ($Role.bytes -eq $before.bytes)) 'PRIOR_EXTENT'
     $capture = !(Exact $Role.peKind 'NONE')
     Need ((!$capture) -or ($known -and $before.bytes -le 12683576L)) 'PE_BODY_CAP'
-    Repeat-StockChain $chain
-    Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+    Assert-StockChainRepeat $chain
+    Need (Test-EqualMark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
     $script:state.namedBytes += $before.bytes
     $script:state.fileReserved = $true
     $script:state.unknown = $true
@@ -231,10 +231,10 @@ function Read-AbiFixedStock($Role) {
         !$script:state.file.CanWrite -and $script:state.file.CanSeek -and
         (Exact $script:state.file.Name $Role.path) -and
         $script:state.file.Length -eq $before.bytes) 'FILE_HELD'
-    Repeat-StockChain $chain
-    Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+    Assert-StockChainRepeat $chain
+    Need (Test-EqualMark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
     $first = Read-AbiStockDigest $before.bytes $capture
-    Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+    Need (Test-EqualMark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
     $second = Read-AbiStockDigest $before.bytes $false
     Need ((Exact $first.sha256 $second.sha256) -and (Exact $first.git1 $second.git1) -and
         (Exact $first.git256 $second.git256)) 'FILE_HASH_REPEAT'
@@ -243,8 +243,8 @@ function Read-AbiFixedStock($Role) {
         $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($Role.path)
         $versionMatch = Exact $version.FileVersion $Role.version
     }
-    Repeat-StockChain $chain
-    Need (Equal-Mark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
+    Assert-StockChainRepeat $chain
+    Need (Test-EqualMark $before (Get-StockMark $Role.path $false)) 'FILE_REPEAT'
     $script:state.file.Dispose()
     $script:state.file = $null
     $script:state.fileReserved = $false
@@ -264,9 +264,9 @@ function Read-AbiFixedStock($Role) {
             Need ($pinMatch) 'PRIOR_PIN'
             Need ($versionMatch) 'PRIOR_VERSION'
             Need (Exact (Hex $script:state.peBody) $first.sha256) 'PE_BODY_HASH'
-            Gate-Time
-            $pe = Read-AbiPeMetadata $script:state.peBody (Exact $Role.peKind 'DLL')
-            Gate-Time
+            Assert-AbiStageATime
+            $pe = Read-AbiPeRecord $script:state.peBody (Exact $Role.peKind 'DLL')
+            Assert-AbiStageATime
             $script:state.peParsed++
             $script:state.peBytes += $before.bytes
         } finally {
@@ -290,13 +290,13 @@ function Add-AbiPublicLine([Collections.Generic.List[string]]$lines, [string]$li
 try {
     Test-Neutral
     $e = [ordered]@{}
-    foreach ($key in (Get-AuthorityNames)) { $e.Add($key, [Environment]::GetEnvironmentVariable($key)) }
+    foreach ($key in (Get-AuthorityNameList)) { $e.Add($key, [Environment]::GetEnvironmentVariable($key)) }
     Need (Test-HostedAuthority $e) 'EVENT_AUTHORITY'
-    $roles = Get-AbiStockRoles
-    $specs = Get-AbiStockDirectories
+    $roles = Get-AbiStockRoster
+    $specs = Get-AbiStockDirectoryRoster
     $plan = Get-AbiStockPlan $roles $specs
     $script:state.phase = 'HOST'
-    Gate-Time
+    Assert-AbiStageATime
     Need ([Runtime.InteropServices.RuntimeInformation]::IsOSPlatform(
         [Runtime.InteropServices.OSPlatform]::Windows) -and
         [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq
@@ -320,7 +320,7 @@ try {
     $script:state.phase = 'DIRECTORIES'
     foreach ($spec in $specs) {
         $chain = Get-StockChain $spec.path
-        Repeat-StockChain $chain
+        Assert-StockChainRepeat $chain
         $last = $chain[-1]
         $chains.Add($chain)
         if (!$last.fence) { $script:state.directoryHolds++ }
@@ -328,7 +328,7 @@ try {
             otherAllows=$last.other; mask=('{0:x8}' -f $last.mask); strict=$last.fence; known=$true})
         $script:state.directories++
     }
-    foreach ($chain in $chains) { Repeat-StockChain $chain }
+    foreach ($chain in $chains) { Assert-StockChainRepeat $chain }
     Need ($script:state.directories -eq 6 -and $script:state.directoryHolds -eq 0) 'DIRECTORY_ACL'
     $script:state.phase = 'FILES'
     $rows = [Collections.Generic.List[object]]::new(26)
@@ -339,8 +339,8 @@ try {
         Need ((!$observation.oldPin) -or $observation.pinMatch) 'PRIOR_PIN'
         Need ($observation.versionMatch) 'PRIOR_VERSION'
     }
-    foreach ($chain in $chains) { Repeat-StockChain $chain }
-    Gate-Time
+    foreach ($chain in $chains) { Assert-StockChainRepeat $chain }
+    Assert-AbiStageATime
     Need (!$script:state.unknown -and !$script:state.fileReserved -and
         $script:state.hashReserved -eq 0 -and !$script:state.peReserved -and
         $null -eq $script:state.file -and $null -eq $script:state.digestRaw -and
@@ -389,7 +389,7 @@ try {
         }
     }
     Need ($lines.Count -ge 42 -and $digit -eq 26) 'OUTPUT_CAP'
-    Gate-Time
+    Assert-AbiStageATime
     foreach ($line in $lines) { Write-Output $line }
     Write-Output ('ZIP_NATIVE_ABI_STAGEA_OBSERVED directories=6 roles=26 prior=19 new=7 passes=52 knownFile=26' +
         ' knownHash=156 pe=5 bodyBytes=' + $script:state.bytesRead + ' namedBytes=' + $script:state.namedBytes +
@@ -416,7 +416,7 @@ try {
         'DELAY_GEOMETRY','DELAY_TERMINATOR','DELAY_DESCRIPTOR','DELAY_MODULE','DELAY_MODULE_DUPLICATE',
         'DELAY_HANDLE','DELAY_THUNK','DELAY_SYMBOL','DELAY_IAT','DELAY_AUX','TERMINAL','TIME','OUTPUT_CAP'
     )
-    if (!(Member-Exact $reason $reasons)) { $reason = 'MANAGED_UNKNOWN' }
+    if (!(Test-ExactMember $reason $reasons)) { $reason = 'MANAGED_UNKNOWN' }
     $unknown = $script:state.unknown -or $script:state.fileReserved -or
         ($script:state.hashReserved -gt 0) -or $script:state.peReserved
     Write-Output ('ZIP_NATIVE_ABI_STAGEA_HOLD phase=' + $script:state.phase + ' reason=' + $reason +

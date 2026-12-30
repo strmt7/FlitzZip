@@ -238,9 +238,9 @@ jobs:
           }
           $mode='neutral'
 
-          $rawPin=@(24228,'5c21468da0ab273b79d79fadd2bff93654cd0dd32684788ce01f60e0d928fa45','a2535c281e70c1e40bc8c7c9e982340e41335252','2a7302edd6a2871c9bfb16796952737df262e494696e4bd77c6b3c081621e836')
-          $lfPin=@(23824,'9ed731e46ff148c3e53aa92cd6d3aad98ce3a5f0435d61777a3881bbfff97740','216b0d41bb7a22142573e85042d8afcc6d1bf209','487fee1b474fc6398b7f31717fac9a5923ebae04772b250602f6a090d7efb2bf')
-          $names=@('Need','Exact','Same-Path','Member-Exact','Test-HostedAuthority','Get-AuthorityNames','Require','Sha','Path-MarkRaw','Same-Mark','Fixed-LexicalPath','Dir-Chain','Path-Mark','Repeat-Chains','Path-Equal','Require-FixedNtfs','OuterActorRead','OuterActorSame','OuterActorPin','Require-StageASourceEntry','Convert-StageACanonical','Get-StageASourceRoles','Confirm-StageAProgram')
+          $rawPin=@(24464,'c61416dddf9456815a5ac8ef8598374731d9b114e3837bc2f894370fccc4f533','264fec2f3da8fa41ebc8c4e758f9bda8d4ef575d','6ba7929b8ae7630796746f451211dc90b6bc029b32288407776da1890913b919')
+          $lfPin=@(24060,'0fb9c616e4c9768cdb0c0ef7f92d503c328e418ccf51dad25f6843d2f0457e7d','3d700885268116b5116d8477a76074f4e73c011b','5af2ed4227002450ec03cc6af019e5b6b91a8c7c5fd6a93ced472cc87d7f99a9')
+          $names=@('Need','Exact','Test-SamePath','Test-ExactMember','Test-HostedAuthority','Get-AuthorityNameList','Require','Sha','Get-RawPathMark','Test-SameMark','Get-FixedLexicalPath','Get-DirectoryChain','Get-PathMark','Assert-ChainRepeat','Test-EqualPath','Assert-FixedNtfsVolume','OuterActorRead','OuterActorSame','OuterActorPin','Assert-StageASourceEntry','Convert-StageACanonical','Get-StageASourceRoster','Confirm-StageAProgram')
           $slot=$null;$unknown=$false;$childAttempt=$false;$childReturnInvalid=$false;$closed=$false;$passes=0;$phase='AUTHORITY'
           try{
               SourceEntry $mode
@@ -473,9 +473,9 @@ jobs:
           }
           $mode='live'
 
-          $rawPin=@(24228,'5c21468da0ab273b79d79fadd2bff93654cd0dd32684788ce01f60e0d928fa45','a2535c281e70c1e40bc8c7c9e982340e41335252','2a7302edd6a2871c9bfb16796952737df262e494696e4bd77c6b3c081621e836')
-          $lfPin=@(23824,'9ed731e46ff148c3e53aa92cd6d3aad98ce3a5f0435d61777a3881bbfff97740','216b0d41bb7a22142573e85042d8afcc6d1bf209','487fee1b474fc6398b7f31717fac9a5923ebae04772b250602f6a090d7efb2bf')
-          $names=@('Need','Exact','Same-Path','Member-Exact','Test-HostedAuthority','Get-AuthorityNames','Require','Sha','Path-MarkRaw','Same-Mark','Fixed-LexicalPath','Dir-Chain','Path-Mark','Repeat-Chains','Path-Equal','Require-FixedNtfs','OuterActorRead','OuterActorSame','OuterActorPin','Require-StageASourceEntry','Convert-StageACanonical','Get-StageASourceRoles','Confirm-StageAProgram')
+          $rawPin=@(24464,'c61416dddf9456815a5ac8ef8598374731d9b114e3837bc2f894370fccc4f533','264fec2f3da8fa41ebc8c4e758f9bda8d4ef575d','6ba7929b8ae7630796746f451211dc90b6bc029b32288407776da1890913b919')
+          $lfPin=@(24060,'0fb9c616e4c9768cdb0c0ef7f92d503c328e418ccf51dad25f6843d2f0457e7d','3d700885268116b5116d8477a76074f4e73c011b','5af2ed4227002450ec03cc6af019e5b6b91a8c7c5fd6a93ced472cc87d7f99a9')
+          $names=@('Need','Exact','Test-SamePath','Test-ExactMember','Test-HostedAuthority','Get-AuthorityNameList','Require','Sha','Get-RawPathMark','Test-SameMark','Get-FixedLexicalPath','Get-DirectoryChain','Get-PathMark','Assert-ChainRepeat','Test-EqualPath','Assert-FixedNtfsVolume','OuterActorRead','OuterActorSame','OuterActorPin','Assert-StageASourceEntry','Convert-StageACanonical','Get-StageASourceRoster','Confirm-StageAProgram')
           $slot=$null;$unknown=$false;$childAttempt=$false;$childReturnInvalid=$false;$closed=$false;$passes=0;$phase='AUTHORITY'
           try{
               SourceEntry $mode

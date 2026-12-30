@@ -9,10 +9,10 @@ function Need([bool]$Ok, [string]$Reason) {
 function Exact([string]$A, [string]$B) {
     return [String]::Equals($A, $B, [StringComparison]::Ordinal)
 }
-function Same-Path([string]$A, [string]$B) {
+function Test-SamePath([string]$A, [string]$B) {
     return [String]::Equals($A, $B, [StringComparison]::OrdinalIgnoreCase)
 }
-function Member-Exact([string]$Value, [string[]]$Names) {
+function Test-ExactMember([string]$Value, [string[]]$Names) {
     foreach ($name in $Names) { if (Exact $Value $name) { return $true } }
     return $false
 }
@@ -43,7 +43,7 @@ function Test-HostedAuthority([Collections.IDictionary]$E) {
         'FLITZ_ZIP_STOCK_BEFORE', 'FLITZ_ZIP_STOCK_REQUIRED_PARENT')
     if ($null -eq $E -or $E.Count -ne $fixed.Count + $shaKeys.Count) { return $false }
     foreach ($key in $E.Keys) {
-        if ($key -isnot [string] -or !(Member-Exact $key ([string[]](@($fixed.Keys) + $shaKeys)))) {
+        if ($key -isnot [string] -or !(Test-ExactMember $key ([string[]](@($fixed.Keys) + $shaKeys)))) {
             return $false
         }
     }
@@ -61,7 +61,7 @@ function Test-HostedAuthority([Collections.IDictionary]$E) {
         (Exact $E.FLITZ_ZIP_STOCK_BEFORE $E.FLITZ_ZIP_STOCK_REQUIRED_PARENT) -and
         !(Exact $E.GITHUB_SHA $E.FLITZ_ZIP_STOCK_BEFORE))
 }
-function Get-AuthorityNames {
+function Get-AuthorityNameList {
     return [string[]]@('GITHUB_REPOSITORY', 'GITHUB_REPOSITORY_OWNER', 'GITHUB_ACTOR',
         'GITHUB_TRIGGERING_ACTOR', 'GITHUB_EVENT_NAME', 'GITHUB_REF', 'GITHUB_REF_TYPE',
         'GITHUB_RUN_ATTEMPT', 'GITHUB_SERVER_URL', 'GITHUB_API_URL', 'GITHUB_WORKFLOW_REF',
@@ -72,7 +72,7 @@ function Get-AuthorityNames {
 }
 function Require([bool]$good,[string]$reason){if(-not $good){throw $reason}}
 function Sha([byte[]]$bytes){[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()}
-function Path-MarkRaw([string]$path,[bool]$directory){
+function Get-RawPathMark([string]$path,[bool]$directory){
   $f=Get-Item -LiteralPath $path -ErrorAction Stop
   Require ($f.PSIsContainer -eq $directory -and ([long]$f.Attributes -band 0x455640L) -eq 0) 'PATH_CLASS'
   Require ([string]::Equals($f.FullName,$path,[StringComparison]::Ordinal)) 'PATH_NAME'
@@ -83,10 +83,10 @@ function Path-MarkRaw([string]$path,[bool]$directory){
   if($directory){return [pscustomobject]@{bytes=0L;created=$f.CreationTimeUtc.Ticks;write=0L;attrs=[long]$f.Attributes}}
   [pscustomobject]@{bytes=[long]$f.Length;created=$f.CreationTimeUtc.Ticks;write=$f.LastWriteTimeUtc.Ticks;attrs=[long]$f.Attributes}
 }
-function Same-Mark($a,$b){
+function Test-SameMark($a,$b){
   $a.bytes-eq$b.bytes -and $a.created-eq$b.created -and $a.write-eq$b.write -and $a.attrs-eq$b.attrs
 }
-function Fixed-LexicalPath([string]$path){
+function Get-FixedLexicalPath([string]$path){
   Require ($path.Length-ge3 -and $path.Length-le240 -and
       $path-cmatch'\A[A-Za-z]:\\(?:[A-Za-z0-9._+() -]+\\)*[A-Za-z0-9._+() -]*\z') 'PATH_LEXICAL'
   foreach($part in $path.Substring(3).Split('\')){
@@ -99,8 +99,8 @@ function Fixed-LexicalPath([string]$path){
   Require ([string]::Equals($p,$path,[StringComparison]::Ordinal)) 'PATH_LEXICAL'
   return $p
 }
-function Dir-Chain([string]$path){
-  $p=Fixed-LexicalPath $path
+function Get-DirectoryChain([string]$path){
+  $p=Get-FixedLexicalPath $path
   $names=[Collections.Generic.List[string]]::new()
   $rootFound=$false
   # Discover only lexical parent names first. No filesystem observation
@@ -112,31 +112,31 @@ function Dir-Chain([string]$path){
       Require ($p-cmatch'\A[A-Za-z]:\\\z') 'DIRECTORY_ROOT'
       $rootFound=$true;break
     }
-    $p=Fixed-LexicalPath $parent.FullName
+    $p=Get-FixedLexicalPath $parent.FullName
   }
   Require $rootFound 'DIRECTORY_CAP'
   $all=[Collections.Generic.List[object]]::new()
   for($i=$names.Count-1;$i-ge0;$i--){
     $name=$names[$i]
-    $all.Add([pscustomobject]@{path=$name;mark=(Path-MarkRaw $name $true)})
+    $all.Add([pscustomobject]@{path=$name;mark=(Get-RawPathMark $name $true)})
   }
   return ,$all.ToArray()
 }
-function Path-Mark([string]$path,[bool]$directory){
-  $p=Fixed-LexicalPath $path
+function Get-PathMark([string]$path,[bool]$directory){
+  $p=Get-FixedLexicalPath $path
   $parent=[IO.Directory]::GetParent($p)
   if($null-ne$parent){
-    $null=Dir-Chain $parent.FullName
+    $null=Get-DirectoryChain $parent.FullName
   }else{
     Require ($directory -and $p-cmatch'\A[A-Za-z]:\\\z') 'DIRECTORY_ROOT'
   }
   # The leaf is observed only after the closed root-to-parent walk.
-  return Path-MarkRaw $p $directory
+  return Get-RawPathMark $p $directory
 }
-function Repeat-Chains($chains){
+function Assert-ChainRepeat($chains){
   $previous=$null
   foreach($r in $chains){
-    $p=Fixed-LexicalPath $r.path
+    $p=Get-FixedLexicalPath $r.path
     $parent=[IO.Directory]::GetParent($p)
     if($null-eq$parent){
       Require ($p-cmatch'\A[A-Za-z]:\\\z') 'DIRECTORY_ROOT'
@@ -144,7 +144,7 @@ function Repeat-Chains($chains){
       Require ($null-ne$previous -and
           [string]::Equals($previous,$parent.FullName,[StringComparison]::Ordinal)) 'DIRECTORY_ORDER'
     }
-    Require (Same-Mark $r.mark (Path-MarkRaw $p $true)) 'DIRECTORY_REPEAT'
+    Require (Test-SameMark $r.mark (Get-RawPathMark $p $true)) 'DIRECTORY_REPEAT'
     $previous=$p
   }
 }
@@ -152,23 +152,23 @@ function Repeat-Chains($chains){
 
 # Exact tracked source-owner primitives, derived from the previously reviewed
 # original FS same-held parser source. No arbitrary path or code acquisition.
-function Path-Equal([string]$a,[string]$b){[string]::Equals($a,$b,[StringComparison]::Ordinal)}
-function Require-FixedNtfs([string]$path){
-  $p=Fixed-LexicalPath $path
+function Test-EqualPath([string]$a,[string]$b){[string]::Equals($a,$b,[StringComparison]::Ordinal)}
+function Assert-FixedNtfsVolume([string]$path){
+  $p=Get-FixedLexicalPath $path
   $volume=$p.Substring(0,3)
   $d=[IO.DriveInfo]::new($volume)
-  Require ((Path-Equal $d.Name $volume) -and $d.IsReady -and $d.DriveType-eq[IO.DriveType]::Fixed -and $d.DriveFormat-ceq'NTFS') 'LOCAL_NTFS'
+  Require ((Test-EqualPath $d.Name $volume) -and $d.IsReady -and $d.DriveType-eq[IO.DriveType]::Fixed -and $d.DriveFormat-ceq'NTFS') 'LOCAL_NTFS'
 }
 function OuterActorRead($slot,[int]$expectedSize){
   Require ($null-ne$slot.stream -and $slot.stream.Length-eq$expectedSize -and
       $expectedSize-ge1 -and $expectedSize-le65536) 'ACTOR_EXTENT'
-  Repeat-Chains $slot.parents
-  Require (Same-Mark $slot.mark (Path-Mark $slot.path $false)) 'ACTOR_MARK'
+  Assert-ChainRepeat $slot.parents
+  Require (Test-SameMark $slot.mark (Get-PathMark $slot.path $false)) 'ACTOR_MARK'
   $raw=[byte[]]::new($expectedSize)
   $slot.stream.Position=0;$slot.stream.ReadExactly($raw,0,$raw.Length)
   Require ($slot.stream.ReadByte()-eq-1 -and $slot.stream.Position-eq$expectedSize -and $slot.stream.Length-eq$expectedSize) 'ACTOR_EOF'
-  Repeat-Chains $slot.parents
-  Require (Same-Mark $slot.mark (Path-Mark $slot.path $false)) 'ACTOR_MARK'
+  Assert-ChainRepeat $slot.parents
+  Require (Test-SameMark $slot.mark (Get-PathMark $slot.path $false)) 'ACTOR_MARK'
   return ,$raw
 }
 function OuterActorSame([byte[]]$a,[byte[]]$b){
@@ -188,10 +188,10 @@ function OuterActorPin([byte[]]$raw,[int]$extent,[string]$strong,[string]$native
     Require ($n1-ceq$native -and $n256-ceq$native256) 'ACTOR_NATIVE_PIN'
   }finally{[Array]::Clear($framed,0,$framed.Length);[Array]::Clear($prefix,0,$prefix.Length)}
 }
-function Require-StageASourceEntry([string]$Mode) {
+function Assert-StageASourceEntry([string]$Mode) {
     Require ((Exact $Mode 'neutral') -or (Exact $Mode 'live')) 'MODE'
     $e = [ordered]@{}
-    foreach ($key in (Get-AuthorityNames)) { $e.Add($key, [Environment]::GetEnvironmentVariable($key)) }
+    foreach ($key in (Get-AuthorityNameList)) { $e.Add($key, [Environment]::GetEnvironmentVariable($key)) }
     Require (Test-HostedAuthority $e) 'ENTRY'
     Require ((Exact ([Environment]::GetEnvironmentVariable('GITHUB_ACTIONS')) 'true') -and
         (Exact ([Environment]::GetEnvironmentVariable('ImageOS')) 'win25-vs2026') -and
@@ -224,23 +224,23 @@ function Convert-StageACanonical([byte[]]$raw, $lfPin) {
     finally { [Array]::Clear($canonical) }
     return $lf
 }
-function Get-StageASourceRoles {
+function Get-StageASourceRoster {
     return ,@(
         [ordered]@{role='common';path='tools\ci\flitz_clean_win32_native_abi_stagea_common_r0.ps1';
-            raw=@(7694,'c1b9971ff163a10379772edf59e3ed2054fc92e2490f335d632791864a653b6d','9036523e8a71256a9b41f7e5cc0dc7323c48fd02','ada0f3efbcf0bd96f2e8281b7052bf35b9714b8024df56622ae8d3e59ad00ab4');
-            lf=@(7547,'758199954faaac660d445c95695aae1a23b2463b2c9d772ee21d7145b9dda2d4','9b8a050e88fbd05d953952b501bb91182f0665a7','d92596d13a76483921475b189075362f04dca72837f1fbf76819c860e41df4c4')},
+            raw=@(7716,'f109df11027dd08d841f2174179bfdd78898901f06e55b919b8a89318aec328b','7624f140753ce45d9f7f36061c1b74ffd329cda1','712558c0f76fe6da582865687dd495c635bde2a76e06d8ebaa989931d18a3bb1');
+            lf=@(7569,'3092fe39951874329e73bc9f7cb245e45d4a296791eeeac3a934ae269425a12d','2f7b7ece8406327289f16c452ef65e9961763c45','feb99265340ecc6266a81f029f4aa48ec638308c24e29e78b75e35bb2f2339ad')},
         [ordered]@{role='roster';path='tools\ci\flitz_clean_win32_native_abi_stagea_roster_r0.ps1';
-            raw=@(14833,'2992bf5eb6fce6262f82942b0e51d93653ce1443267a3ed5fd0d15d52e5543b3','fc2f06f8d9d52cc84ba2566c34c77d1ec6f72cb7','696452a62067d5c99080845ac030b1c02b90a01d2f52ca54b0f19c39d82fc67f');
-            lf=@(14640,'0b548e3a57f29a42982398c9e91613629750c5ae37ebd2255a2b551c1fe0e1c2','41ea7950cd8643ac8ed5f11345a9d6bc97972ea4','1e510127b9a92ad82c356fd2c43242eb89f14d81cc6c960815cef85dca1786c9')},
+            raw=@(14854,'371386d07bd4d46db5ecc38c21d5361081b0b4e0c77be742312c7e6ab50a7756','c9f697ceaef08f376bf1b7822cdac779da13f1c2','04f821cc9bb60aab09e1e52ad1279a693fa7a1b5722794375e55534aee359883');
+            lf=@(14661,'bfb95b7c7678b524595adf9c77704961f19687aa8846dc631c6d685a8b3ee3e7','d98e939a02522bcee83eb86c6760f1ef095d8c07','9d0fdddb21e35c6439790a615b468c9e246bf9a00cc8f8a2e64afcccd718fdc7')},
         [ordered]@{role='pe';path='tools\ci\flitz_clean_win32_native_abi_stagea_pe_r0.ps1';
-            raw=@(14014,'8a5c8ed2ef437c3ee8c7f4cbfc82e1898120d800065e327b9da62b40010a6b3d','5f89659910161c56d50e5d685be3a8c4600c4787','98fd9bd91fedb8b7d15cef4d40a196de55e01563ce80787f302153c6a7849c8b');
-            lf=@(13757,'bad33fdbdb568bb542e3df1cc0655feefd551378c0308b4cc60076ef4ea2f9d1','0704546abf40e9e1d0859db47a203f463b3267f0','548412614e70172f221e7aa79fa1db7658a2e86cb19395865b58414a8f5f906b')},
+            raw=@(14024,'612beb31234639d5cb2783c99c683256915ff971c0933a15e66b0e3df0e6cb22','2b467ba145fcbecf2c9e09e9867c2210218acedc','b22774f91b2b1a92f269566b5950f51b49c1c3a235e440f79c2f1138773bd1fa');
+            lf=@(13767,'63f6cd17557102e28ff0895667e416693a8893b74e766be6a8afce70bb88c5a5','035a7dd193ae7fd294a3a89b39a4ec383b0564a1','9e62843a7575790a64d98265a8fed264cf44b678df1b33f8e925fbce67c4bc9a')},
         [ordered]@{role='live';path='tools\ci\flitz_clean_win32_native_abi_stagea_live_r0.ps1';
-            raw=@(24849,'a6ac486f83800e58b7d134acb801fbccd6d7687758633cebebcd0edfb3f289c2','4729fc53fdf5e87d60a298e63b3b09113c799efa','87afca9bed431b3735682190311c2c773cf191a9dd92869404ae03021a86f1e1');
-            lf=@(24420,'3376245efd45f724d61443603773cd52ee0b6a878e05aadb086e5ca6770e0f32','ff0bc3657e256bc7ded7ed6f6b34fca7a3104d96','0aadd832c89eb7799e0916f32416ba6d84da9bae6ff4b6a47f3c58d87ea094ec')},
+            raw=@(25051,'81faaef06831007f4b44a75c7d13e7f45d7c116e6a25e7f1e0c544686613965c','50b2ab5aea6ea11f329918f7b40bdf9920357f7f','ab3ad8f0998bd363ac4d198f76135124893f6c0e65f3943dd14271d6dda27ecb');
+            lf=@(24622,'e66a17752e84c2f05d5f6fb1fd44e688503c264fd8a801407b3752769b0f891c','2cda71db27abe622d9a67b4b2bb6a135213f5f7d','4256dc1af8726d682bafd3875a0d14257548644e99457b187fc09b7b3e07fe8a')},
         [ordered]@{role='neutral';path='tools\ci\flitz_clean_win32_native_abi_stagea_neutral_r0.ps1';
-            raw=@(5299,'67b15bce021d9104ef35ae1f26b63007c6cdab0094f99dc88035914990666a80','099f34eb6bfe7dd3738d9303199990fb4eee7f55','c032383e019a006aedc5d398ff795f126e79c843800caa2eebb80312cdf49f19');
-            lf=@(5198,'2f1467dc219d5e09556da877a603f25d2d19278e3393885b68dba67df3f6b366','dd4f0aeaf6380d1ad9a2490b11f4c6c8b67fdea0','2155b7c7072043d5a88a1c24445d02da39724b09236eb1abbf0eb8f02b64003b')},
+            raw=@(5308,'82e0b100cf032edbf2464ee1b100b869e7eeae9d75dcc7eaec284bc0cae55f85','6ce59139c1a1e5e89225920a265b218197f74ae6','32190dd3683a760cfedcc2b288e765b035955fb22191703e92a4bc8a15d2839d');
+            lf=@(5207,'3cf421d678e3a4c89268fc01d41074b512191a5fbed6c8a29f2e9dd789712530','785bbb8db8a5c02b724b7d57e9fc38c7c2714ac2','6c437f35ffcfb47d98e6c1d1164413114ccc061e4524d4405bd0deea76f89098')},
         [ordered]@{role='fixtures';path='tools\ci\flitz_clean_win32_native_abi_stagea_fixtures_r0.json';
             raw=@(24866,'3a0cb442fa1d51c8c0ed7bb7f72ecaf12689c2c9b67855e43c55e21867fa6663','0af0c9351441e226d0bc069219677ab2ba20a96b','2e3a9e5fbd0ef77f1c8cfc1a51f939c94fd78be073df2dd67dc97d7cd67bfd64');
             lf=@(23934,'96c8b0616cd217a511a22493119d1c30d9ad1699bd703ad5cb6cd79866bf19a1','b6b9297ee2be094cb4cf865fad3f83ab0b667424','0dc9f32dd684e4937ed9f8d089f69718486110440f7caef230b8564950217b97')}
@@ -279,27 +279,27 @@ $readPasses = 0
 [long]$namedLf = 0
 $phase = 'AUTHORITY'
 try {
-    Require-StageASourceEntry $Mode
-    $workspace = Fixed-LexicalPath ([Environment]::GetEnvironmentVariable('GITHUB_WORKSPACE'))
+    Assert-StageASourceEntry $Mode
+    $workspace = Get-FixedLexicalPath ([Environment]::GetEnvironmentVariable('GITHUB_WORKSPACE'))
     Require ($workspace.EndsWith('\FlitzZip\FlitzZip',[StringComparison]::Ordinal)) 'WORKSPACE'
-    Require-FixedNtfs $workspace
-    $roles = Get-StageASourceRoles
+    Assert-FixedNtfsVolume $workspace
+    $roles = Get-StageASourceRoster
     Require ($roles.Count -eq 6) 'SOURCE_ROSTER'
     $phase = 'SOURCE_ACQUIRE'
     foreach ($role in $roles) {
         Require ($role.raw.Count -eq 4 -and $role.lf.Count -eq 4 -and
             $role.raw[0] -gt 0 -and $role.raw[0] -le 32768 -and $role.lf[0] -gt 0 -and
             $role.lf[0] -le $role.raw[0] -and $role.raw[0] -le (131072L-$namedRaw)) 'SOURCE_CAP'
-        $path = Fixed-LexicalPath ([IO.Path]::Combine($workspace,$role.path))
+        $path = Get-FixedLexicalPath ([IO.Path]::Combine($workspace,$role.path))
         Require ($path.StartsWith(($workspace+'\'),[StringComparison]::Ordinal) -and $seen.Add($path)) 'SOURCE_ROSTER'
-        $parents = Dir-Chain ([IO.Path]::GetDirectoryName($path))
-        $mark = Path-Mark $path $false
+        $parents = Get-DirectoryChain ([IO.Path]::GetDirectoryName($path))
+        $mark = Get-PathMark $path $false
         Require ($mark.bytes -eq $role.raw[0]) 'SOURCE_EXTENT'
         $slot = [ordered]@{role=$role.role;path=$path;parents=$parents;mark=$mark;stream=$null;
             rawPin=$role.raw;lfPin=$role.lf;raw=$null}
         $slots.Add($slot)
-        Repeat-Chains $slot.parents
-        Require (Same-Mark $slot.mark (Path-Mark $slot.path $false)) 'ACTOR_MARK'
+        Assert-ChainRepeat $slot.parents
+        Require (Test-SameMark $slot.mark (Get-PathMark $slot.path $false)) 'ACTOR_MARK'
         $namedRaw += $role.raw[0]; $namedLf += $role.lf[0]
         $unknown = $true
         $slot.stream = [IO.File]::Open($slot.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
@@ -315,7 +315,7 @@ try {
         $readPasses++; $readBytes += $role.raw[0]
         $unknown = $false
     }
-    Require ($namedRaw -eq 91555L -and $namedLf -eq 89496L -and $slots.Count -eq 6) 'SOURCE_ROSTER'
+    Require ($namedRaw -eq 91819L -and $namedLf -eq 89760L -and $slots.Count -eq 6) 'SOURCE_ROSTER'
     $phase = 'SOURCE_REPEAT'
     foreach ($slot in $slots) {
         $unknown = $true
@@ -334,11 +334,11 @@ try {
         $closed++
         $unknown = $false
     }
-    Require ($closed -eq 6 -and $readPasses -eq 18 -and $readBytes -eq 274665L -and !$unknown) 'SOURCE_TERMINAL'
+    Require ($closed -eq 6 -and $readPasses -eq 18 -and $readBytes -eq 275457L -and !$unknown) 'SOURCE_TERMINAL'
     $phase = 'SOURCE_CANONICAL'
     foreach ($slot in $slots) {
-        Repeat-Chains $slot.parents
-        Require (Same-Mark $slot.mark (Path-Mark $slot.path $false)) 'ACTOR_MARK'
+        Assert-ChainRepeat $slot.parents
+        Require (Test-SameMark $slot.mark (Get-PathMark $slot.path $false)) 'ACTOR_MARK'
         $texts.Add($slot.role,(Convert-StageACanonical $slot.raw $slot.lfPin))
         [Array]::Clear($slot.raw)
         $slot.raw = $null
@@ -348,11 +348,11 @@ try {
     $lf = [string][char]10
     $actorText = $texts.common+$texts.roster+$texts.pe+$texts.live
     $pureText = 'param([string]$FixtureText)'+$lf+$texts.common+$texts.roster+$texts.pe+$texts.neutral+
-        $lf+'Test-Neutral'+$lf+'Test-AbiRoleControls'+$lf+'Test-AbiPeContract $FixtureText'+$lf
-    $actorTokens = Confirm-StageAProgram $actorText @(60364,'bcd4dbd9eb0415612ee859be7aaa98d83523728f4e01233db010bda68b64a7d6','78750d27744ffaad6395d554b8b4801357782963','a1bfd178769b314b1a8902694f51fb357fc16f3f7cb936c0a6ec8e30b1e7dad7') @('Need','Exact','Same-Path','Member-Exact','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNames','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoles','Get-AbiStockDirectories','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunks','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeMetadata','Gate-Time','Sid-Class','Get-StockMark','Equal-Mark','Get-StockChain','Repeat-StockChain','Get-AbiHostedCapacity','Read-AbiStockDigest','Read-AbiFixedStock','Add-AbiPublicLine')
-    $pureTokens = Confirm-StageAProgram $pureText @(41237,'29ddf602ceed612bf27307922536912209ab9814d4b570075a3188ba57af8f18','fe85ed756dff6631c9f0514036b02b074f4ae479','902587233468f7cf8fedfc018868af4ed542568be1ea31b59309d85a1b56c43e') @('Need','Exact','Same-Path','Member-Exact','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNames','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoles','Get-AbiStockDirectories','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunks','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeMetadata','Copy-AbiRoleRows','Test-AbiRoleControls','Test-AbiPeContract')
-    Write-Output ('ZIP_NATIVE_ABI_STAGEA_SOURCE_READY mode='+$Mode+' roles=6 passes=18 readBytes=274665' +
-        ' knownClose=6 rawCRLF=91555 canonicalLF=89496 actorTokens='+$actorTokens+' pureTokens='+$pureTokens+
+        $lf+'Test-Neutral'+$lf+'Test-AbiRoleControlSet'+$lf+'Test-AbiPeContract $FixtureText'+$lf
+    $actorTokens = Confirm-StageAProgram $actorText @(60619,'bf4bb578cd884c9644fb8eb76929b4688841195d26ed35a9bf705b2c8da3b723','854b099334a0eb68790d052bf088ef0513c685c4','1d27667d492e737d071c0013197c24d34acc112b072364f994a6180946b500ce') @('Need','Exact','Test-SamePath','Test-ExactMember','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNameList','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoster','Get-AbiStockDirectoryRoster','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunkTable','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeRecord','Assert-AbiStageATime','Get-SidClass','Get-StockMark','Test-EqualMark','Get-StockChain','Assert-StockChainRepeat','Get-AbiHostedCapacity','Read-AbiStockDigest','Read-AbiFixedStock','Add-AbiPublicLine')
+    $pureTokens = Confirm-StageAProgram $pureText @(41301,'2a0cc63a9e822a52d79c61a81c6a2a9220070a6a3fa0b68888fdb86e2cc79d07','58f926f249a5d5b6eafdaeb8a9b6b3eb3f2cb190','2c55afbe09d4b98f17386452b7b4418cdac3ebb7a657dae657bc1572613eca5a') @('Need','Exact','Test-SamePath','Test-ExactMember','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNameList','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoster','Get-AbiStockDirectoryRoster','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunkTable','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeRecord','Copy-AbiRoleRoster','Test-AbiRoleControlSet','Test-AbiPeContract')
+    Write-Output ('ZIP_NATIVE_ABI_STAGEA_SOURCE_READY mode='+$Mode+' roles=6 passes=18 readBytes=275457' +
+        ' knownClose=6 rawCRLF=91819 canonicalLF=89760 actorTokens='+$actorTokens+' pureTokens='+$pureTokens+
         ' fileIdentity=UNASSESSED sourceOnly=YES')
     if (Exact $Mode 'neutral') {
         $phase='NEUTRAL'
@@ -393,7 +393,7 @@ try {
     if ($childAttempt) {
         $why='SOURCE_MANAGED_UNKNOWN'
         if ($childReturnInvalid) { $why='RETURN_SHAPE' }
-    } elseif (!(Member-Exact $why $reasons)) { $why='SOURCE_MANAGED_UNKNOWN' }
+    } elseif (!(Test-ExactMember $why $reasons)) { $why='SOURCE_MANAGED_UNKNOWN' }
     $unretired = $childAttempt -or $unknown -or (@($slots | Where-Object { $null-ne$_.stream }).Count -ne 0)
     $safeMode = 'UNASSESSED'
     if ((Exact $Mode 'neutral') -or (Exact $Mode 'live')) { $safeMode = $Mode }

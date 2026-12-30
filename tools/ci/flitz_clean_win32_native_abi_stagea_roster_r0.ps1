@@ -34,7 +34,7 @@ function Get-AbiExpectedPath([string]$role) {
     Need ($paths.Contains($role)) 'ROLE_ROSTER'
     return $paths[$role]
 }
-function Get-AbiStockRoles {
+function Get-AbiStockRoster {
     return ,@(
         [ordered]@{role='PWSH';path='C:\Program Files\PowerShell\7\pwsh.exe';
             bytes=301344L;sha='d654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734';git1='';
@@ -116,7 +116,7 @@ function Get-AbiStockRoles {
             git256='';version='';cap=2097152L;peKind='NONE'}
     )
 }
-function Get-AbiStockDirectories {
+function Get-AbiStockDirectoryRoster {
     return ,@(
         [ordered]@{role='VC_BIN';path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\Hostx64\x64'},
         [ordered]@{role='VC_INCLUDE';path='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\include'},
@@ -137,7 +137,7 @@ function Get-AbiStockPlan($roles, $dirs) {
     for ($i = 0; $i -lt $roles.Count; $i++) {
         $row = $roles[$i]
         Need ($row -is [Collections.IDictionary] -and $row.Count -eq $keys.Count) 'ROLE_SHAPE'
-        foreach ($key in $row.Keys) { Need ($key -is [string] -and (Member-Exact $key $keys)) 'ROLE_SHAPE' }
+        foreach ($key in $row.Keys) { Need ($key -is [string] -and (Test-ExactMember $key $keys)) 'ROLE_SHAPE' }
         foreach ($key in @('role','path','sha','git1','git256','version','peKind')) {
             Need ($row[$key] -is [string]) 'ROLE_SHAPE'
         }
@@ -151,14 +151,14 @@ function Get-AbiStockPlan($roles, $dirs) {
         Need ($row.cap -eq $expectedCap) 'ROLE_PIN'
         $expectedKind = 'NONE'
         if (Exact $row.role 'CL') { $expectedKind = 'EXE' }
-        if (Member-Exact $row.role @('C1XX','C2','C1_DLL','MSPDB')) { $expectedKind = 'DLL' }
+        if (Test-ExactMember $row.role @('C1XX','C2','C1_DLL','MSPDB')) { $expectedKind = 'DLL' }
         Need (Exact $row.peKind $expectedKind) 'ROLE_PE_KIND'
         $expectedVersion = ''
-        if (Member-Exact $row.role @('CL','C1XX','C2')) { $expectedVersion = '19.52.37032.0' }
+        if (Test-ExactMember $row.role @('CL','C1XX','C2')) { $expectedVersion = '19.52.37032.0' }
         if (Exact $row.role 'MSPDB') { $expectedVersion = '14.52.37032.0' }
         Need (Exact $row.version $expectedVersion) 'ROLE_PIN'
         [long]$charge = $row.cap
-        $expectGit = Member-Exact $row.role @('WINDOWS','FILEAPI','WINBASE','MINWINBASE','WINNT','HANDLEAPI')
+        $expectGit = Test-ExactMember $row.role @('WINDOWS','FILEAPI','WINBASE','MINWINBASE','WINNT','HANDLEAPI')
         if ($i -lt 19) {
             Need ($row.bytes -gt 0L -and $row.bytes -le $row.cap -and
                 $row.sha -cmatch '\A[0-9a-f]{64}\z') 'ROLE_PIN'

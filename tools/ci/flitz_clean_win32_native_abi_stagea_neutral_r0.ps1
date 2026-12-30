@@ -1,5 +1,5 @@
 # Exact invented-only StageA pure controls; never call actual actor or stock owner.
-function Copy-AbiRoleRows($rows) {
+function Copy-AbiRoleRoster($rows) {
     $out = [Collections.Generic.List[object]]::new($rows.Count)
     foreach ($row in $rows) {
         $copy = [ordered]@{}
@@ -8,9 +8,9 @@ function Copy-AbiRoleRows($rows) {
     }
     return ,$out.ToArray()
 }
-function Test-AbiRoleControls {
-    $roles = Get-AbiStockRoles
-    $dirs = Get-AbiStockDirectories
+function Test-AbiRoleControlSet {
+    $roles = Get-AbiStockRoster
+    $dirs = Get-AbiStockDirectoryRoster
     $plan = Get-AbiStockPlan $roles $dirs
     Need ($plan.known -eq 19L -and $plan.knownBytes -eq 52217805L -and $plan.peCount -eq 5L -and
         $plan.peBytes -eq 29957232L -and $plan.markCalls -eq 1186L -and $plan.readBytes -eq 133795738L) 'KAT_ROLE'
@@ -18,7 +18,7 @@ function Test-AbiRoleControls {
         'ROLE_PIN','ROLE_PE_KIND','ROLE_TOTAL','ROLE_ROSTER','ROLE_PATH')
     $refused = 0
     for ($i = 0; $i -lt $expected.Count; $i++) {
-        $r = Copy-AbiRoleRows $roles
+        $r = Copy-AbiRoleRoster $roles
         switch ($i) {
             0 { $r = $r[0..24] }
             1 { $r[1].path = $r[0].path }
@@ -65,7 +65,7 @@ function Test-AbiPeContract([string]$text) {
         Need (Exact (Hex $raw) $case.sha) 'KAT_PE_FIXTURE'
         $why = ''
         $got = $null
-        try { $got = Read-AbiPeMetadata $raw $case.expectedDll }
+        try { $got = Read-AbiPeRecord $raw $case.expectedDll }
         catch { $why = $_.Exception.Message }
         if (Exact $case.reason 'OBSERVED') {
             Need ((Exact $why '') -and $null -ne $got -and

@@ -131,7 +131,7 @@ function Test-AbiPeSymbol([byte[]]$raw, $image, [long]$rva, $work, [string]$reas
     }
     Need ($terminal -and $length -ge 1) $reason
 }
-function Get-AbiPeThunks([byte[]]$raw, $image, [long]$rva, $work, [string]$reason,
+function Get-AbiPeThunkTable([byte[]]$raw, $image, [long]$rva, $work, [string]$reason,
         [string]$symbolReason) {
     $span = Get-AbiPeSpan $image $rva 8L $true $reason
     [long]$named = 0
@@ -187,7 +187,7 @@ function Get-AbiPeDirect([byte[]]$raw, $image, $work) {
             $stamp -eq 0L -and $forward -eq 0L) 'IMPORT_DESCRIPTOR'
         $name = Get-AbiPeModule $raw $image $nameRva $work 'IMPORT_MODULE'
         Need ($seen.Add($name)) 'IMPORT_MODULE_DUPLICATE'
-        $thunk = Get-AbiPeThunks $raw $image $lookup $work 'IMPORT_THUNK' 'IMPORT_SYMBOL'
+        $thunk = Get-AbiPeThunkTable $raw $image $lookup $work 'IMPORT_THUNK' 'IMPORT_SYMBOL'
         if ($iatDir.rva -ne 0L) {
             Need ($iatRva -ge $iatDir.rva -and $iatRva -le ($iatDir.rva + $iatDir.size) -and
                 $thunk.bytes -le ($iatDir.rva + $iatDir.size - $iatRva)) 'IMPORT_IAT_DIRECTORY'
@@ -226,7 +226,7 @@ function Get-AbiPeDelay([byte[]]$raw, $image, $work) {
         $name = Get-AbiPeModule $raw $image $nameRva $work 'DELAY_MODULE'
         Need ($seen.Add($name)) 'DELAY_MODULE_DUPLICATE'
         $handle = Get-AbiPeSpan $image $handleRva 8L $false 'DELAY_HANDLE'
-        $thunk = Get-AbiPeThunks $raw $image $intRva $work 'DELAY_THUNK' 'DELAY_SYMBOL'
+        $thunk = Get-AbiPeThunkTable $raw $image $intRva $work 'DELAY_THUNK' 'DELAY_SYMBOL'
         $iat = Get-AbiPeSpan $image $iatRva $thunk.bytes $true 'DELAY_IAT'
         for ($j = 0L; $j -lt $thunk['count']; $j++) {
             Need (!(Test-AbiPeZero $raw ($iat.offset + 8L * $j) 8L)) 'DELAY_IAT'
@@ -243,7 +243,7 @@ function Get-AbiPeDelay([byte[]]$raw, $image, $work) {
     }
     return ,$out.ToArray()
 }
-function Read-AbiPeMetadata([byte[]]$raw, [bool]$expectDll) {
+function Read-AbiPeRecord([byte[]]$raw, [bool]$expectDll) {
     $image = Get-AbiPeGeometry $raw $expectDll
     $work = [ordered]@{symbols=0L; stringBytes=0L}
     $direct = Get-AbiPeDirect $raw $image $work

@@ -9,10 +9,10 @@ function Need([bool]$Ok, [string]$Reason) {
 function Exact([string]$A, [string]$B) {
     return [String]::Equals($A, $B, [StringComparison]::Ordinal)
 }
-function Same-Path([string]$A, [string]$B) {
+function Test-SamePath([string]$A, [string]$B) {
     return [String]::Equals($A, $B, [StringComparison]::OrdinalIgnoreCase)
 }
-function Member-Exact([string]$Value, [string[]]$Names) {
+function Test-ExactMember([string]$Value, [string[]]$Names) {
     foreach ($name in $Names) { if (Exact $Value $name) { return $true } }
     return $false
 }
@@ -58,7 +58,7 @@ function Test-HostedAuthority([Collections.IDictionary]$E) {
         'FLITZ_ZIP_STOCK_BEFORE', 'FLITZ_ZIP_STOCK_REQUIRED_PARENT')
     if ($null -eq $E -or $E.Count -ne $fixed.Count + $shaKeys.Count) { return $false }
     foreach ($key in $E.Keys) {
-        if ($key -isnot [string] -or !(Member-Exact $key ([string[]](@($fixed.Keys) + $shaKeys)))) {
+        if ($key -isnot [string] -or !(Test-ExactMember $key ([string[]](@($fixed.Keys) + $shaKeys)))) {
             return $false
         }
     }
@@ -76,7 +76,7 @@ function Test-HostedAuthority([Collections.IDictionary]$E) {
         (Exact $E.FLITZ_ZIP_STOCK_BEFORE $E.FLITZ_ZIP_STOCK_REQUIRED_PARENT) -and
         !(Exact $E.GITHUB_SHA $E.FLITZ_ZIP_STOCK_BEFORE))
 }
-function Get-AuthorityNames {
+function Get-AuthorityNameList {
     return [string[]]@('GITHUB_REPOSITORY', 'GITHUB_REPOSITORY_OWNER', 'GITHUB_ACTOR',
         'GITHUB_TRIGGERING_ACTOR', 'GITHUB_EVENT_NAME', 'GITHUB_REF', 'GITHUB_REF_TYPE',
         'GITHUB_RUN_ATTEMPT', 'GITHUB_SERVER_URL', 'GITHUB_API_URL', 'GITHUB_WORKFLOW_REF',
@@ -87,7 +87,7 @@ function Get-AuthorityNames {
 }
 function Test-WriteMask([long]$Mask, [bool]$Allow, [bool]$InheritOnly, [string]$Class) {
     return (!$Allow -or $InheritOnly -or ($Mask -band 0x500d0156L) -eq 0L -or
-        (Member-Exact $Class @('SYSTEM', 'ADMIN', 'INSTALLER')))
+        (Test-ExactMember $Class @('SYSTEM', 'ADMIN', 'INSTALLER')))
 }
 function Test-Neutral {
     $valid = [ordered]@{
@@ -106,7 +106,7 @@ function Test-Neutral {
     }
     Need (Test-HostedAuthority $valid) 'KAT_AUTH'
     $refused = 0
-    foreach ($key in (Get-AuthorityNames)) {
+    foreach ($key in (Get-AuthorityNameList)) {
         $copy = [ordered]@{}
         foreach ($k in $valid.Keys) { if (!(Exact $k $key)) { $copy.Add($k, $valid[$k]) } }
         Need (!(Test-HostedAuthority $copy)) 'KAT_AUTH'; $refused++

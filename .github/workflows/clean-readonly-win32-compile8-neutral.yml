@@ -234,8 +234,8 @@ jobs:
           }
           $roles=@(
               [ordered]@{role='actor';path='tools\ci\flitz_clean_win32_compile8_neutral_r0.ps1';
-                  raw=@(39559,'a078dbd1a27e9b8d2a6f6331a680449f6045fad7f2f2d1d9eb15131a063eef24','e03631c6de9d471cf9691fad24862edd41693cb7','8b1e982dac24bb6368c3e13fd3ed35cbf96a650f73ae355be0fd09774e911b96');
-                  lf=@(38743,'d5b2f28a7e820c6dba66bf7c6bd64d49c59903bc20ae6654468d2cf25769afe7','07bc9670bc2876f7be38bd4c4dfd415cdcd019fc','613ef2c17c4637de2f613cd4b0325c1af25dc73b68ff7b2f9913eab6299a35e3')},
+                  raw=@(40619,'c9f2731fbbb685df9d288e86409237ce90d045963872a0918a3334fcc5a8ea56','bb7b19be9621d5c19ca2fccf8ae3bd6930bad22b','ccc90572234f7fb6d952979726b95cef990ebf44a2bc1eef20ae2405c7daaf1c');
+                  lf=@(39803,'9778ee97f2ad1673d814aec5a769ba44c2ebede0a51c3cb5619f9b0bd27b9a73','0f1bb827b32c9aa7c7a15d4f450ea375589be59a','a88e333f18d4605915ad4562bc42b484576ae02dec42295a8f8cfaf6d27c078f')},
               [ordered]@{role='fixtures';path='tools\ci\flitz_clean_win32_compile8_fixtures_r0.json';
                   raw=@(178564,'3763e32f5636b65d1bf292cc250d5444e302edc43b2237fe60f1dd8d224b9cfc','266019b59259dfa9b40a1a9219aa73bfedaa43f1','43a4ac649120bb3483b49fd717cad616c532ebe75ddd0377d00c6fba4283c694');
                   lf=@(176396,'2f0bc44083a278a301d23d4d2b0e97250c2605e459f120500cb7ee139846e40b','d328df608035bca9e159125746657e3908178865','5368b319c1e89343507cd64c96c8409c8a9a79c48000e1455973ea615af84421')},
@@ -246,41 +246,41 @@ jobs:
                   raw=@(2653,'fce670a4b6633ddcce57be2011c3582702460eb7e426345e2ed0f7d4e5becfa9','5cc2cf6ca3129637274031335cc321980a44cc03','7455d3e53bc5df81f18f1974d5d315bc4f61f514bb348aab5ccd9a401a9618e1');
                   lf=@(2570,'ead2c44b3439ccedd76c23f798761fe825207c8e869bba4a3c5e7e9dbc8d0774','04080c3c3d813aff6a69834dc292d38cd81e2a6c','0bf28bf99ce6e02ef111057b4ed5e40fd1450fd5b0b990ab89ae3da8461de744')}
           )
-          $programPin=@(39205,'201f2bab50ce3eed9be4cf8ea454c057a8d9444c7ff282b686ff7f616bcd861e','dfc476cefe6fa508066820bf4c7294e945f72995','daf20050983213dbcb0dd677de61ad7e17e288057c314b08868781de0db8610e')
+          $programPin=@(40267,'c025deca89695558fd944e054552b5560d3305366af0c640533cd51f32385934','3553851f50b7499e9a55cf08a7b5d4dd5f100c4b','4bf8a3f793b0f0141f3417986a7894e21cc7ab9a2632e75ee603d6c3f0f554d0')
           $names=@(
-              'Require-ZipCompile8',
+              'Assert-ZipCompile8Condition',
               'Test-ZipCompile8LexicalPath',
-              'Test-ZipCompile8RawPropertyNames',
-              'Get-ZipCompile8ExactKeys',
+              'Test-ZipCompile8RawPropertyName',
+              'Assert-ZipCompile8ExactKeySet',
               'Get-ZipCompile8String',
               'Test-ZipCompile8JsonLiteral',
               'Get-ZipCompile8DependencyClass',
               'Assert-ZipCompile8DependencyProfile',
               'Get-ZipCompile8DependencyScalarReceipt',
-              'Read-ZipCompile8Dependencies',
+              'Read-ZipCompile8DependencyReceipt',
               'Get-ZipCompile8LE16',
               'Get-ZipCompile8LE32',
               'Get-ZipCompile8CoffHeader',
               'Get-ZipCompile8StockCharge',
-              'New-ZipCompile8StockUnion',
+              'Get-ZipCompile8EmptyStockUnion',
               'Assert-ZipCompile8LogicalStockName',
               'Add-ZipCompile8KnownFixedStock',
-              'Stop-ZipCompile8RoleChanged',
-              'Start-ZipCompile8StockReservation',
+              'Invoke-ZipCompile8RoleChangeRefusal',
+              'Invoke-ZipCompile8StockReservation',
               'Complete-ZipCompile8StockReservation',
-              'New-ZipCompile8Lifecycle',
+              'Get-ZipCompile8InitialLifecycle',
               'Step-ZipCompile8Lifecycle',
-              'Get-ZipCompile8FixtureBytes',
-              'Invoke-ZipCompile8DependencyKats',
-              'Invoke-ZipCompile8CoffKats',
+              'Get-ZipCompile8FixtureBody',
+              'Invoke-ZipCompile8DependencyKatSet',
+              'Invoke-ZipCompile8CoffKatSet',
               'Get-ZipCompile8FixtureInt64',
               'Get-ZipCompile8FixtureMaximumInt64',
               'Invoke-ZipCompile8StockCapKat',
               'Invoke-ZipCompile8StockSequenceKat',
-              'Invoke-ZipCompile8StockUnionKats',
-              'Invoke-ZipCompile8LifecycleKats',
+              'Invoke-ZipCompile8StockUnionKatSet',
+              'Invoke-ZipCompile8LifecycleKatSet',
               'Invoke-ZipCompile8Neutral',
-              'Invoke-ZipCompile8FixedIdentityKats'
+              'Invoke-ZipCompile8FixedIdentityKatSet'
           )
           $expected=@(
               'ZIP_CLEAN_WIN32_COMPILE8_PURE R0 PASS deps=5/44 coff=3/7 union=5/8 lifecycle=12 events=79 attempts=24 terminalProbes=24 stock=NO compile=NO link=NO native=NO raw=NO',
@@ -338,14 +338,14 @@ jobs:
                   $unknown=$false
               }
               Require ($slots.Count-eq4 -and $texts.Count-eq4 -and $passes-eq8 -and
-                  $bytesRead-eq227764L) 'SOURCE_ROSTER'
+                  $bytesRead-eq228824L) 'SOURCE_ROSTER'
               $phase='PARSE'
               $program='param([string]$FixtureText,[string]$LifecycleText,[string]$FixedText)'+$lf+
                   $texts.actor+$lf+
                   '$fixture=Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $FixtureText -AsHashtable -Depth 64'+$lf+
                   '$life=Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $LifecycleText -AsHashtable -Depth 64'+$lf+
                   '$fixed=Microsoft.PowerShell.Utility\ConvertFrom-Json -InputObject $FixedText -AsHashtable -Depth 64'+$lf+
-                  'Invoke-ZipCompile8Neutral $fixture $life'+$lf+'Invoke-ZipCompile8FixedIdentityKats $fixed'+$lf
+                  'Invoke-ZipCompile8Neutral $fixture $life'+$lf+'Invoke-ZipCompile8FixedIdentityKatSet $fixed'+$lf
               [byte[]]$programRaw=[Text.Encoding]::UTF8.GetBytes($program)
               Pin $programRaw $programPin
               [Array]::Clear($programRaw);$programRaw=$null
