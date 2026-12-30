@@ -30,7 +30,7 @@ jobs:
       - name: Parse exact actor and run neutral source controls
         shell: bash
         run: |
-          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==73034 and hashlib.sha256(b).hexdigest()=="50409498d0b2ee40511c0f12c0df25c45b83bdb17e605f36696e43bbe9ab39c8"; ast.parse(b)'
+          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==73034 and hashlib.sha256(b).hexdigest()=="49905ebb0c294b44a57a03fee2be18a5485dbcda46b84bd81a972a1b5841fc60"; ast.parse(b)'
           /usr/bin/python3.12 -I -B -S tools/ci/flitzzip_clean_user_root_hosted.py --neutral
 
   engineering:
@@ -109,5 +109,5 @@ jobs:
           FLITZ_OBSERVED_BEFORE: ${{ github.event.before }}
           FLITZ_OBSERVED_AFTER: ${{ github.event.after }}
         run: |
-          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==73034 and hashlib.sha256(b).hexdigest()=="50409498d0b2ee40511c0f12c0df25c45b83bdb17e605f36696e43bbe9ab39c8"; ast.parse(b)'
+          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==73034 and hashlib.sha256(b).hexdigest()=="49905ebb0c294b44a57a03fee2be18a5485dbcda46b84bd81a972a1b5841fc60"; ast.parse(b)'
           /usr/bin/python3.12 -I -B -S tools/ci/flitzzip_clean_user_root_hosted.py --engineering

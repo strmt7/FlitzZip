@@ -10,6 +10,7 @@ import shlex
 import stat
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROLE_PINS = (
     (
@@ -94,8 +95,8 @@ ROLE_PINS = (
     ),
     (
         "clean_product_user_root_win32/CMakeLists.txt",
-        13916,
-        "637658f5217c4b955368f37f7504a23e4a5c2f5fbfe1e624ce8128c858d1c8f9",
+        14252,
+        "618c55ee92f0182ce670631639bb07e4cc45b1cd0541efc48bcf292c554f300a",
     ),
     (
         "clean_product_user_root_win32/README.md",
@@ -280,9 +281,9 @@ def ordinary(mark, directory):
     return kind and not (getattr(mark, "st_file_attributes", 0) & REPARSE)
 
 
-def mark_of(info):
-    # Available named/stat/fstat marks, not a native FileID/loader assertion.
-    return (
+def mark_of(info, windows):
+    """Preserve each full view; require Windows birthtime."""
+    mark = (
         info.st_dev,
         info.st_ino,
         info.st_mode,
@@ -292,6 +293,27 @@ def mark_of(info):
         info.st_ctime_ns,
         getattr(info, "st_file_attributes", 0),
     )
+    if not windows:
+        return mark
+    birth = getattr(info, "st_birthtime_ns", None)
+    require(type(birth) is int, "WIN32_SOURCE_BIRTHTIME")
+    return (*mark, birth)
+
+
+def cross_marks_equal(held, named, windows):
+    """Compare fields with corresponding meanings across the two views."""
+    extent = 9 if windows else 8
+    require(len(held) == len(named) == extent, "WIN32_SOURCE_MARK_SHAPE")
+    if windows:
+        # Windows path stat reports birthtime in ctime; fstat reports
+        # ChangeTime. Each full ctime remains in its own view.
+        return held[:6] == named[:6] and held[7:] == named[7:]
+    return held == named
+
+
+def same_view_marks_equal(before, after):
+    """Retain every field, including ctime, within each view."""
+    return before == after
 
 
 def verify_body(body, extent, digest):
@@ -316,11 +338,15 @@ def read_fixed_role(root, role):
     named = leaf.lstat()
     extent, digest = PINS[role]
     require(ordinary(named, False) and named.st_nlink == 1 and named.st_size == extent, "WIN32_SOURCE_MARK")
+    windows = os.name == "nt"
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(leaf, flags)
     try:
         initial = os.fstat(fd)
-        require(ordinary(initial, False) and mark_of(initial) == mark_of(named), "WIN32_SOURCE_MARK")
+        require(ordinary(initial, False), "WIN32_SOURCE_MARK")
+        held_mark = mark_of(initial, windows)
+        named_mark = mark_of(named, windows)
+        require(cross_marks_equal(held_mark, named_mark, windows), "WIN32_SOURCE_MARK")
 
         def consume():
             data = bytearray()
@@ -336,8 +362,8 @@ def read_fixed_role(root, role):
         repeated = consume()
         require(
             first == repeated
-            and mark_of(os.fstat(fd)) == mark_of(initial)
-            and mark_of(leaf.lstat()) == mark_of(initial),
+            and same_view_marks_equal(held_mark, mark_of(os.fstat(fd), windows))
+            and same_view_marks_equal(named_mark, mark_of(leaf.lstat(), windows)),
             "WIN32_SOURCE_REPEAT",
         )
         return first
@@ -421,10 +447,10 @@ def cmake_inventory(raw):
         "WIN32_CMAKE_TARGET",
     )
     imports = (
-        'set(clean_win32_imports\n  "${clean_win32_sdk_um}/kernel32.lib"\n'
-        '  "${clean_win32_sdk_um}/advapi32.lib"\n  "${clean_win32_sdk_um}/ntdll.lib")'
+        'set(_clean_win32_imports\n  "${_clean_win32_sdk_um}/kernel32.lib"\n'
+        '  "${_clean_win32_sdk_um}/advapi32.lib"\n  "${_clean_win32_sdk_um}/ntdll.lib")'
     )
-    link = "target_link_libraries(FlitzZipCleanReadOnly PRIVATE ${clean_win32_imports})"
+    link = "target_link_libraries(FlitzZipCleanReadOnly PRIVATE ${_clean_win32_imports})"
     require(text.count(imports) == text.count(link) == 1, "WIN32_CMAKE_LINK")
     forbidden = (
         r"^\s*(?:add_library|add_test|enable_testing|install|add_subdirectory|find_package|"
@@ -505,7 +531,7 @@ class CleanWin32ReadOnlyGraphContract(unittest.TestCase):
 
     def test_exact_frozen_roles(self):
         self.assertEqual(len(PINS), 18)
-        self.assertEqual(sum(map(len, self.bodies.values())), 251658)
+        self.assertEqual(sum(map(len, self.bodies.values())), 251994)
         self.assertEqual(len(CONVENTIONAL), 16)
         self.assertEqual(sum(path.startswith(WINDOWS) for path in PINS), 5)
 
@@ -576,3 +602,48 @@ class CleanWin32ReadOnlyGraphContract(unittest.TestCase):
             verify_body(body[:-1], extent, digest)
         with self.assertRaisesRegex(ValueError, "WIN32_SOURCE_SHA"):
             verify_body(b"X" + body[1:], extent, digest)
+
+        old_mark = tuple(range(8))
+        named = (*old_mark, 8)
+        held = named[:6] + (64,) + named[7:]
+        self.assertTrue(cross_marks_equal(named, named, True))
+        self.assertTrue(cross_marks_equal(held, named, True))
+        for index in (0, 1, 2, 3, 4, 5, 7, 8):
+            changed = held[:index] + (held[index] + 1,) + held[index + 1 :]
+            self.assertFalse(cross_marks_equal(changed, named, True))
+        self.assertTrue(cross_marks_equal(old_mark, old_mark, False))
+        for index in range(8):
+            changed = old_mark[:index] + (old_mark[index] + 1,) + old_mark[index + 1 :]
+            self.assertFalse(cross_marks_equal(changed, old_mark, False))
+        for view in (held, named):
+            self.assertTrue(same_view_marks_equal(view, view))
+            for index in range(9):
+                changed = view[:index] + (view[index] + 1,) + view[index + 1 :]
+                self.assertFalse(same_view_marks_equal(view, changed))
+        self.assertTrue(same_view_marks_equal(old_mark, old_mark))
+        for index in range(8):
+            changed = old_mark[:index] + (old_mark[index] + 1,) + old_mark[index + 1 :]
+            self.assertFalse(same_view_marks_equal(old_mark, changed))
+        with self.assertRaisesRegex(ValueError, "WIN32_SOURCE_MARK_SHAPE"):
+            cross_marks_equal(old_mark, named, True)
+        with self.assertRaisesRegex(ValueError, "WIN32_SOURCE_MARK_SHAPE"):
+            cross_marks_equal(named, old_mark, False)
+        info = SimpleNamespace(
+            st_dev=0,
+            st_ino=1,
+            st_mode=2,
+            st_nlink=3,
+            st_size=4,
+            st_mtime_ns=5,
+            st_ctime_ns=6,
+            st_file_attributes=7,
+        )
+        self.assertEqual(mark_of(info, False), old_mark)
+        with self.assertRaisesRegex(ValueError, "WIN32_SOURCE_BIRTHTIME"):
+            mark_of(info, True)
+        for invalid in (True, "8", 8.0):
+            info.st_birthtime_ns = invalid
+            with self.assertRaisesRegex(ValueError, "WIN32_SOURCE_BIRTHTIME"):
+                mark_of(info, True)
+        info.st_birthtime_ns = 8
+        self.assertEqual(mark_of(info, True), named)

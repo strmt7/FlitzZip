@@ -5,19 +5,24 @@ if(NOT CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR OR
    NOT CMAKE_CURRENT_BINARY_DIR STREQUAL CMAKE_BINARY_DIR)
   message(FATAL_ERROR "Clean Win32 read-only project must be top level")
 endif()
-get_filename_component(clean_win32_source "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
+get_filename_component(clean_win32_source
+  "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(clean_win32_out "${CMAKE_CURRENT_BINARY_DIR}" REALPATH)
 get_filename_component(clean_win32_repo "${clean_win32_source}/.." REALPATH)
-get_filename_component(clean_win32_raw "${clean_win32_repo}/clean_product" REALPATH)
-get_filename_component(clean_win32_shared "${clean_win32_repo}/clean_product_user_root" REALPATH)
+get_filename_component(clean_win32_raw
+  "${clean_win32_repo}/clean_product" REALPATH)
+get_filename_component(clean_win32_shared
+  "${clean_win32_repo}/clean_product_user_root" REALPATH)
 cmake_path(IS_PREFIX clean_win32_repo "${clean_win32_out}" NORMALIZE below_repo)
 cmake_path(IS_PREFIX clean_win32_out "${clean_win32_repo}" NORMALIZE above_repo)
 if(below_repo OR above_repo OR
    NOT clean_win32_source STREQUAL CMAKE_CURRENT_SOURCE_DIR OR
    NOT clean_win32_out STREQUAL CMAKE_CURRENT_BINARY_DIR OR
-   NOT clean_win32_source STREQUAL "${clean_win32_repo}/clean_product_user_root_win32" OR
+   NOT clean_win32_source STREQUAL
+   "${clean_win32_repo}/clean_product_user_root_win32" OR
    NOT clean_win32_raw STREQUAL "${clean_win32_repo}/clean_product" OR
-   NOT clean_win32_shared STREQUAL "${clean_win32_repo}/clean_product_user_root")
+   NOT clean_win32_shared STREQUAL
+   "${clean_win32_repo}/clean_product_user_root")
   message(FATAL_ERROR "Use a separately admitted external build directory")
 endif()
 
@@ -27,25 +32,36 @@ endif()
 # These source guards are not a same-held file/loader identity assertion.
 foreach(injection IN ITEMS
     CMAKE_TOOLCHAIN_FILE CMAKE_PROJECT_INCLUDE CMAKE_PROJECT_INCLUDE_BEFORE
-    CMAKE_PROJECT_TOP_LEVEL_INCLUDES CMAKE_PROJECT_FlitzZipCleanReadOnly_INCLUDE CMAKE_PROJECT_FlitzZipCleanReadOnly_INCLUDE_BEFORE
-    CMAKE_USER_MAKE_RULES_OVERRIDE CMAKE_USER_MAKE_RULES_OVERRIDE_CXX CMAKE_MODULE_PATH
-    CMAKE_CXX_COMPILER_LAUNCHER CMAKE_CXX_LINKER_LAUNCHER CMAKE_CXX_COMPILER_ARG1
+    CMAKE_PROJECT_TOP_LEVEL_INCLUDES
+    CMAKE_PROJECT_FlitzZipCleanReadOnly_INCLUDE
+    CMAKE_PROJECT_FlitzZipCleanReadOnly_INCLUDE_BEFORE
+    CMAKE_USER_MAKE_RULES_OVERRIDE CMAKE_USER_MAKE_RULES_OVERRIDE_CXX
+    CMAKE_MODULE_PATH
+    CMAKE_CXX_COMPILER_LAUNCHER CMAKE_CXX_LINKER_LAUNCHER
+    CMAKE_CXX_COMPILER_ARG1
     CMAKE_SYSROOT CMAKE_SYSROOT_COMPILE CMAKE_SYSROOT_LINK
-    CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES CMAKE_CXX_STANDARD_LIBRARIES CMAKE_PREFIX_PATH
+    CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES CMAKE_CXX_STANDARD_LIBRARIES
+    CMAKE_PREFIX_PATH
     CMAKE_PROGRAM_PATH CMAKE_FIND_ROOT_PATH CMAKE_CXX_FLAGS_INIT
     CMAKE_EXE_LINKER_FLAGS_INIT CMAKE_CXX_FLAGS CMAKE_EXE_LINKER_FLAGS
-    CMAKE_STATIC_LINKER_FLAGS CMAKE_STATIC_LINKER_FLAGS_INIT CMAKE_CXX_FLAGS_RELEASE
-    CMAKE_CXX_FLAGS_RELEASE_INIT CMAKE_EXE_LINKER_FLAGS_RELEASE CMAKE_EXE_LINKER_FLAGS_RELEASE_INIT
-    CMAKE_CXX_FLAGS_DEBUG CMAKE_EXE_LINKER_FLAGS_DEBUG CMAKE_CXX_FLAGS_RELWITHDEBINFO
-    CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO CMAKE_CXX_FLAGS_MINSIZEREL CMAKE_EXE_LINKER_FLAGS_MINSIZEREL
+    CMAKE_STATIC_LINKER_FLAGS CMAKE_STATIC_LINKER_FLAGS_INIT
+    CMAKE_CXX_FLAGS_RELEASE
+    CMAKE_CXX_FLAGS_RELEASE_INIT CMAKE_EXE_LINKER_FLAGS_RELEASE
+    CMAKE_EXE_LINKER_FLAGS_RELEASE_INIT
+    CMAKE_CXX_FLAGS_DEBUG CMAKE_EXE_LINKER_FLAGS_DEBUG
+    CMAKE_CXX_FLAGS_RELWITHDEBINFO
+    CMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO CMAKE_CXX_FLAGS_MINSIZEREL
+    CMAKE_EXE_LINKER_FLAGS_MINSIZEREL
     CMAKE_MSVC_RUNTIME_LIBRARY CMAKE_CXX_STANDARD CMAKE_CXX_EXTENSIONS
     CMAKE_CXX_STANDARD_REQUIRED CMAKE_CXX_COMPILER_ID CMAKE_CXX_COMPILER_VERSION
-    CMAKE_CXX_COMPILER_WORKS CMAKE_CXX_COMPILER_FORCED CMAKE_TRY_COMPILE_TARGET_TYPE
+    CMAKE_CXX_COMPILER_WORKS CMAKE_CXX_COMPILER_FORCED
+    CMAKE_TRY_COMPILE_TARGET_TYPE
     CMAKE_SYSTEM_NAME CMAKE_SYSTEM_PROCESSOR CMAKE_SYSTEM_VERSION
     CMAKE_SYSTEM_LIBRARY_PATH CMAKE_SYSTEM_PREFIX_PATH CMAKE_INSTALL_PREFIX
     CMAKE_BUILD_WITH_INSTALL_RPATH CMAKE_INSTALL_RPATH)
   if(NOT "${${injection}}" STREQUAL "")
-    message(FATAL_ERROR "No supplied project or toolchain injection is admitted")
+    message(FATAL_ERROR
+      "No supplied project or toolchain injection is admitted")
   endif()
 endforeach()
 
@@ -65,23 +81,29 @@ if(NOT CMAKE_HOST_WIN32 OR NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Windows" OR
    NOT "${CMAKE_GENERATOR_PLATFORM}" STREQUAL "" OR
    NOT "${CMAKE_GENERATOR_TOOLSET}" STREQUAL "" OR
    NOT "${CMAKE_GENERATOR_INSTANCE}" STREQUAL "" OR
-   NOT CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_INTERPROCEDURAL_OPTIMIZATION)
-  message(FATAL_ERROR "Select the exact independent Windows AMD64 MSVC Ninja engineering route")
+   NOT CMAKE_BUILD_TYPE STREQUAL "Release" OR
+   CMAKE_INTERPROCEDURAL_OPTIMIZATION)
+  message(FATAL_ERROR
+    "Select the exact independent Windows AMD64 MSVC Ninja engineering route")
 endif()
 
 # Fixed prior stock path hypothesis only; the separately authorized launcher
 # must freshly prove exact current image, selected bodies, all header/module
 # and CRT/loader/default-library dependencies, and process ownership.
-set(clean_win32_vc "C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/14.52.37025")
-set(clean_win32_sdk "C:/Program Files (x86)/Windows Kits/10")
-set(clean_win32_vc_bin "${clean_win32_vc}/bin/Hostx64/x64")
-set(clean_win32_sdk_bin "${clean_win32_sdk}/bin/10.0.26100.0/x64")
-set(clean_win32_sdk_um "${clean_win32_sdk}/Lib/10.0.26100.0/um/x64")
-set(clean_win32_sdk_include "${clean_win32_sdk}/Include/10.0.26100.0")
+set(_clean_win32_vc
+  "C:/Program Files/Microsoft Visual Studio/18/Enterprise/VC/Tools/MSVC/\
+14.52.37025")
+set(_clean_win32_sdk "C:/Program Files (x86)/Windows Kits/10")
+set(_clean_win32_vc_bin "${_clean_win32_vc}/bin/Hostx64/x64")
+set(_clean_win32_sdk_bin "${_clean_win32_sdk}/bin/10.0.26100.0/x64")
+set(_clean_win32_sdk_um "${_clean_win32_sdk}/Lib/10.0.26100.0/um/x64")
+set(_clean_win32_sdk_include "${_clean_win32_sdk}/Include/10.0.26100.0")
 
+# Require an admitted absolute, canonical, ordinary source or tool role.
 function(clean_win32_require_ordinary path)
   if(NOT IS_ABSOLUTE "${path}")
-    message(FATAL_ERROR "Explicit absolute admitted tool or source role required")
+    message(FATAL_ERROR
+      "Explicit absolute admitted tool or source role required")
   endif()
   get_filename_component(canonical "${path}" REALPATH)
   if(NOT canonical STREQUAL path OR IS_SYMLINK "${path}" OR
@@ -89,17 +111,18 @@ function(clean_win32_require_ordinary path)
     message(FATAL_ERROR "Exact canonical ordinary tool or source role required")
   endif()
 endfunction()
+# Require the explicit external tool variable to name the fixed role.
 function(clean_win32_require_tool role expected)
   if(NOT "${${role}}" STREQUAL "${expected}")
     message(FATAL_ERROR "Explicit fixed tool path required")
   endif()
   clean_win32_require_ordinary("${${role}}")
 endfunction()
-clean_win32_require_tool(CMAKE_CXX_COMPILER "${clean_win32_vc_bin}/cl.exe")
-clean_win32_require_tool(CMAKE_LINKER "${clean_win32_vc_bin}/link.exe")
-clean_win32_require_tool(CMAKE_AR "${clean_win32_vc_bin}/lib.exe")
-clean_win32_require_tool(CMAKE_RC_COMPILER "${clean_win32_sdk_bin}/rc.exe")
-clean_win32_require_tool(CMAKE_MT "${clean_win32_sdk_bin}/mt.exe")
+clean_win32_require_tool(CMAKE_CXX_COMPILER "${_clean_win32_vc_bin}/cl.exe")
+clean_win32_require_tool(CMAKE_LINKER "${_clean_win32_vc_bin}/link.exe")
+clean_win32_require_tool(CMAKE_AR "${_clean_win32_vc_bin}/lib.exe")
+clean_win32_require_tool(CMAKE_RC_COMPILER "${_clean_win32_sdk_bin}/rc.exe")
+clean_win32_require_tool(CMAKE_MT "${_clean_win32_sdk_bin}/mt.exe")
 clean_win32_require_ordinary("${CMAKE_COMMAND}")
 clean_win32_require_ordinary("${CMAKE_MAKE_PROGRAM}")
 get_filename_component(cmake_name "${CMAKE_COMMAND}" NAME)
@@ -108,6 +131,7 @@ if(NOT cmake_name STREQUAL "cmake.exe" OR NOT ninja_name STREQUAL "ninja.exe")
   message(FATAL_ERROR "Use the separately admitted CMake and Ninja roles")
 endif()
 
+# Verify one named repository role against its fixed byte extent and SHA.
 function(clean_win32_require_exact_role relative extent digest)
   set(role_path "${clean_win32_repo}/${relative}")
   clean_win32_require_ordinary("${role_path}")
@@ -166,22 +190,23 @@ clean_win32_require_exact_role(
   "clean_product_user_root/flzip_user_root_win32_records.hpp"
   2729 "835b58dc4266151ce3806c55b6e5d9ad67772733211bbfbc2d1b275644b2f256")
 
-set(clean_win32_include_dirs
-  "${clean_win32_vc}/include"
-  "${clean_win32_sdk_include}/ucrt"
-  "${clean_win32_sdk_include}/shared"
-  "${clean_win32_sdk_include}/um")
-foreach(directory IN LISTS clean_win32_include_dirs)
+set(_clean_win32_include_dirs
+  "${_clean_win32_vc}/include"
+  "${_clean_win32_sdk_include}/ucrt"
+  "${_clean_win32_sdk_include}/shared"
+  "${_clean_win32_sdk_include}/um")
+foreach(directory IN LISTS _clean_win32_include_dirs)
   get_filename_component(canonical "${directory}" REALPATH)
-  if(NOT canonical STREQUAL directory OR IS_SYMLINK "${directory}" OR NOT IS_DIRECTORY "${directory}")
+  if(NOT canonical STREQUAL directory OR IS_SYMLINK "${directory}" OR
+     NOT IS_DIRECTORY "${directory}")
     message(FATAL_ERROR "Exact admitted include root required")
   endif()
 endforeach()
-set(clean_win32_imports
-  "${clean_win32_sdk_um}/kernel32.lib"
-  "${clean_win32_sdk_um}/advapi32.lib"
-  "${clean_win32_sdk_um}/ntdll.lib")
-foreach(library IN LISTS clean_win32_imports)
+set(_clean_win32_imports
+  "${_clean_win32_sdk_um}/kernel32.lib"
+  "${_clean_win32_sdk_um}/advapi32.lib"
+  "${_clean_win32_sdk_um}/ntdll.lib")
+foreach(library IN LISTS _clean_win32_imports)
   clean_win32_require_ordinary("${library}")
 endforeach()
 
@@ -202,13 +227,14 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows" OR
    CMAKE_CROSSCOMPILING OR CMAKE_CONFIGURATION_TYPES OR
    NOT CMAKE_BUILD_TYPE STREQUAL "Release" OR
    CMAKE_INTERPROCEDURAL_OPTIMIZATION)
-  message(FATAL_ERROR "Select the exact independently qualified AMD64 MSVC toolset")
+  message(FATAL_ERROR
+    "Select the exact independently qualified AMD64 MSVC toolset")
 endif()
-clean_win32_require_tool(CMAKE_CXX_COMPILER "${clean_win32_vc_bin}/cl.exe")
-clean_win32_require_tool(CMAKE_LINKER "${clean_win32_vc_bin}/link.exe")
-clean_win32_require_tool(CMAKE_AR "${clean_win32_vc_bin}/lib.exe")
-clean_win32_require_tool(CMAKE_RC_COMPILER "${clean_win32_sdk_bin}/rc.exe")
-clean_win32_require_tool(CMAKE_MT "${clean_win32_sdk_bin}/mt.exe")
+clean_win32_require_tool(CMAKE_CXX_COMPILER "${_clean_win32_vc_bin}/cl.exe")
+clean_win32_require_tool(CMAKE_LINKER "${_clean_win32_vc_bin}/link.exe")
+clean_win32_require_tool(CMAKE_AR "${_clean_win32_vc_bin}/lib.exe")
+clean_win32_require_tool(CMAKE_RC_COMPILER "${_clean_win32_sdk_bin}/rc.exe")
+clean_win32_require_tool(CMAKE_MT "${_clean_win32_sdk_bin}/mt.exe")
 
 # Exact eight first-party TUs; no other root graph, vendor, driver, runtime
 # source, test injection, provider, or extraction/output implementation.
@@ -238,12 +264,13 @@ target_include_directories(FlitzZipCleanReadOnly PRIVATE
   "${clean_win32_raw}"
   "${clean_win32_shared}"
   "${clean_win32_source}"
-  ${clean_win32_include_dirs})
+  ${_clean_win32_include_dirs})
 target_compile_definitions(FlitzZipCleanReadOnly PRIVATE
-  UNICODE _UNICODE _WIN32_WINNT=0x0A00 WINVER=0x0A00 NTDDI_VERSION=NTDDI_WIN11_GE)
+  UNICODE _UNICODE _WIN32_WINNT=0x0A00 WINVER=0x0A00
+  NTDDI_VERSION=NTDDI_WIN11_GE)
 target_compile_options(FlitzZipCleanReadOnly PRIVATE
   /EHsc /permissive- /W4 /WX /utf-8 /X)
-target_link_libraries(FlitzZipCleanReadOnly PRIVATE ${clean_win32_imports})
+target_link_libraries(FlitzZipCleanReadOnly PRIVATE ${_clean_win32_imports})
 # CMake/MSVC defaults and CRT .drectve may introduce additional library
 # roles. The separately authorized launcher must inspect the exact generated
 # compile/link graph and admit those roles before execution. This source

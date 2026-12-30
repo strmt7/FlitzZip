@@ -69,10 +69,10 @@ DATA = json.loads(
     [
       "clean_product_user_root/CMakeLists.txt",
       [
-        24052,
-        "db54e5a0ba5906af4f39cd53849d7173044d2825ff49417dcde123f01b375d37",
-        "d4d8227aefd5b84e1dac7e1f97deb90724accd4e",
-        "0aba6779067076100be40618b8ae0fbd97b638721a926493cd326e4816e56e49"
+        24080,
+        "d01b3bd7d069d30f134f733b416c8b25d65bdf1d60067cd1f147a281cabf18a4",
+        "e07eac272a6b5388c230016b3882e825eba8004c",
+        "e1f60172e45becd62831f872b8e6ddd00fd4ea3173ea2d1592bb422881cce84b"
       ]
     ],
     [
@@ -429,10 +429,10 @@ DATA = json.loads(
     [
       "tools/test_clean_user_root_graph_contract.py",
       [
-        33865,
-        "e6843dd357bbc6db2c1e5d219ef69de7d2622129e85b24d316a793fd13ddafc9",
-        "432f925e54d1e70781ef270ae05c21efdbc8ef29",
-        "a917c8f1eea9cc0510b7fac96287680f5fb311e63d007e7a667836433710e30a"
+        37725,
+        "61332c6c24f1c589969f2afa256ee81917bf1dcef4b6a42dba8da0b7802361a8",
+        "bee721992a87aa7f0b9eecdcde03e7acfadb8acd",
+        "a70a3125d6f5d9d5d9661d42c091759ac6cbf6fec777496b59601e478a9dae53"
       ]
     ],
     [

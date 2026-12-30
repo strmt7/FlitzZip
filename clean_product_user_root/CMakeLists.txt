@@ -13,7 +13,8 @@ get_filename_component(user_root_src "${CMAKE_CURRENT_SOURCE_DIR}" REALPATH)
 get_filename_component(user_root_out "${CMAKE_CURRENT_BINARY_DIR}" REALPATH)
 get_filename_component(user_root_repo "${user_root_src}/.." REALPATH)
 get_filename_component(user_root_raw "${user_root_repo}/clean_product" REALPATH)
-get_filename_component(user_root_create "${user_root_repo}/clean_product_create" REALPATH)
+get_filename_component(user_root_create
+  "${user_root_repo}/clean_product_create" REALPATH)
 cmake_path(IS_PREFIX user_root_repo "${user_root_out}" NORMALIZE below_repo)
 cmake_path(IS_PREFIX user_root_out "${user_root_repo}" NORMALIZE above_repo)
 if(below_repo OR above_repo OR
@@ -33,14 +34,16 @@ foreach(injection IN ITEMS
     CMAKE_PROJECT_FlitzZipCleanUserRoot_INCLUDE_BEFORE
     CMAKE_USER_MAKE_RULES_OVERRIDE CMAKE_USER_MAKE_RULES_OVERRIDE_CXX
     CMAKE_MODULE_PATH CMAKE_CXX_COMPILER_LAUNCHER CMAKE_CXX_LINKER_LAUNCHER
-    CMAKE_CXX_COMPILER_ARG1 CMAKE_SYSROOT CMAKE_SYSROOT_COMPILE CMAKE_SYSROOT_LINK
+    CMAKE_CXX_COMPILER_ARG1 CMAKE_SYSROOT CMAKE_SYSROOT_COMPILE
+    CMAKE_SYSROOT_LINK
     CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES CMAKE_CXX_STANDARD_LIBRARIES
     CMAKE_PREFIX_PATH CMAKE_PROGRAM_PATH CMAKE_FIND_ROOT_PATH
     CMAKE_CXX_FLAGS_INIT CMAKE_EXE_LINKER_FLAGS_INIT
     CMAKE_CXX_FLAGS CMAKE_EXE_LINKER_FLAGS
     CMAKE_STATIC_LINKER_FLAGS CMAKE_STATIC_LINKER_FLAGS_INIT)
   if(NOT "${${injection}}" STREQUAL "")
-    message(FATAL_ERROR "No supplied project or toolchain injection is admitted")
+    message(FATAL_ERROR
+      "No supplied project or toolchain injection is admitted")
   endif()
 endforeach()
 
@@ -330,12 +333,15 @@ target_link_libraries(flitzzip_clean_user_root_output_stage_contract PRIVATE
 add_library(flitzzip_clean_cli_raw_model STATIC
   "${user_root_raw}/flzip_raw_multi.cpp" "${user_root_raw}/flzip_raw_multi.hpp")
 target_compile_features(flitzzip_clean_cli_raw_model PUBLIC cxx_std_20)
-target_include_directories(flitzzip_clean_cli_raw_model PUBLIC "${user_root_raw}")
-add_library(flitzzip_clean_cli_dispatch STATIC flzip_clean_cli.cpp flzip_clean_cli.hpp)
+target_include_directories(flitzzip_clean_cli_raw_model PUBLIC
+  "${user_root_raw}")
+add_library(flitzzip_clean_cli_dispatch STATIC
+  flzip_clean_cli.cpp flzip_clean_cli.hpp)
 target_link_libraries(flitzzip_clean_cli_dispatch PUBLIC
   flitzzip_clean_cli_raw_model flitzzip_clean_user_root_snapshot)
 add_executable(flitzzip_clean_cli_contract flzip_clean_cli_contract.cpp)
-target_link_libraries(flitzzip_clean_cli_contract PRIVATE flitzzip_clean_cli_dispatch)
+target_link_libraries(flitzzip_clean_cli_contract PRIVATE
+  flitzzip_clean_cli_dispatch)
 
 # Composed handoff keeps the previously independent source/output boundaries.
 # Only this separately qualified invented route links the original Raw writer.
@@ -343,13 +349,17 @@ add_library(flitzzip_clean_user_root_raw_create STATIC
   "${user_root_create}/flzip_raw_create.cpp"
   "${user_root_create}/flzip_raw_create.hpp"
   "${user_root_create}/flzip_raw_create_controller.hpp")
-target_include_directories(flitzzip_clean_user_root_raw_create PUBLIC "${user_root_create}")
-target_link_libraries(flitzzip_clean_user_root_raw_create PUBLIC flitzzip_clean_cli_raw_model)
+target_include_directories(flitzzip_clean_user_root_raw_create PUBLIC
+  "${user_root_create}")
+target_link_libraries(flitzzip_clean_user_root_raw_create PUBLIC
+  flitzzip_clean_cli_raw_model)
 add_library(flitzzip_clean_user_root_join_records STATIC
   flzip_user_root_join_records.cpp flzip_user_root_join_records.hpp
   "${user_root_create}/flzip_raw_create.hpp")
-target_include_directories(flitzzip_clean_user_root_join_records PUBLIC "${user_root_create}")
-target_link_libraries(flitzzip_clean_user_root_join_records PUBLIC flitzzip_clean_user_root_native_records)
+target_include_directories(flitzzip_clean_user_root_join_records PUBLIC
+  "${user_root_create}")
+target_link_libraries(flitzzip_clean_user_root_join_records PUBLIC
+  flitzzip_clean_user_root_native_records)
 add_library(flitzzip_clean_user_root_create_handoff STATIC
   flzip_user_root_create_handoff.cpp flzip_user_root_create_handoff.hpp)
 target_link_libraries(flitzzip_clean_user_root_create_handoff PUBLIC
@@ -375,7 +385,8 @@ target_link_libraries(flitzzip_clean_user_root_archive_reader PUBLIC
   flitzzip_clean_user_root_native_records flitzzip_clean_cli_dispatch)
 add_executable(flitzzip_clean_user_root_archive_read_profile_contract
   flzip_user_root_archive_read_profile_contract.cpp)
-target_link_libraries(flitzzip_clean_user_root_archive_read_profile_contract PRIVATE
+target_link_libraries(flitzzip_clean_user_root_archive_read_profile_contract
+  PRIVATE
   flitzzip_clean_user_root_native_records flitzzip_clean_cli_dispatch)
 add_executable(flitzzip_clean_user_root_archive_reader_contract
   flzip_user_root_archive_reader_contract.cpp)

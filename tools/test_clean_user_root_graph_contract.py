@@ -10,6 +10,7 @@ import re
 import stat
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 ROLE_PINS = (
     ("clean_product/flzip_raw_multi.cpp", 15362, "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1"),
@@ -31,8 +32,8 @@ ROLE_PINS = (
     ),
     (
         "clean_product_user_root/CMakeLists.txt",
-        24052,
-        "db54e5a0ba5906af4f39cd53849d7173044d2825ff49417dcde123f01b375d37",
+        24080,
+        "d01b3bd7d069d30f134f733b416c8b25d65bdf1d60067cd1f147a281cabf18a4",
     ),
     ("clean_product_user_root/README.md", 7404, "57e60eeba7ba1ae83eed618727fb4486771214de9cd24a6242ee2404e2d82406"),
     (
@@ -544,9 +545,9 @@ def plain(mark, directory):
     return kind and not (getattr(mark, "st_file_attributes", 0) & REPARSE)
 
 
-def mark_of(info):
-    """Compare stable available identity/extent marks without access time."""
-    return (
+def mark_of(info, windows):
+    """Preserve each full view; require Windows birthtime."""
+    mark = (
         info.st_dev,
         info.st_ino,
         info.st_mode,
@@ -556,18 +557,43 @@ def mark_of(info):
         info.st_ctime_ns,
         getattr(info, "st_file_attributes", 0),
     )
+    if not windows:
+        return mark
+    birth = getattr(info, "st_birthtime_ns", None)
+    require(type(birth) is int, "SOURCE_BIRTHTIME")
+    return (*mark, birth)
 
 
-def initial_mark_refusal(role, initial_plain, held_mark=None, named_mark=None):
-    """Report only the old refusal class and low-eight mark differences."""
+def cross_marks_equal(held, named, windows):
+    """Compare fields with corresponding meanings across the two views."""
+    extent = 9 if windows else 8
+    require(len(held) == len(named) == extent, "SOURCE_MARK_SHAPE")
+    if windows:
+        # Windows path stat reports birthtime in ctime; fstat reports
+        # ChangeTime. Each full ctime remains in its own view.
+        return held[:6] == named[:6] and held[7:] == named[7:]
+    return held == named
+
+
+def same_view_marks_equal(before, after):
+    """Retain every field, including ctime, within each view."""
+    return before == after
+
+
+def initial_mark_refusal(role, initial_plain, held_mark=None, named_mark=None, windows=False):
+    """Report only the low-eight differences and separate Windows birthtime."""
     ordinal = tuple(PINS).index(role) + 1
     prefix = f"SOURCE_MARK phase=HELD_INITIAL ordinal={ordinal}"
     if not initial_plain:
-        return prefix + " plain=0 low8=UNOBSERVED"
+        suffix = " birthDelta=UNOBSERVED" if windows else ""
+        return prefix + " plain=0 low8=UNOBSERVED" + suffix
     mask = sum(
-        1 << index for index, (held, named) in enumerate(zip(held_mark, named_mark, strict=True)) if held != named
+        1 << index
+        for index, (held, named) in enumerate(zip(held_mark[:8], named_mark[:8], strict=True))
+        if held != named
     )
-    return f"{prefix} plain=1 low8={mask}"
+    suffix = f" birthDelta={int(held_mark[8] != named_mark[8])}" if windows else ""
+    return f"{prefix} plain=1 low8={mask}" + suffix
 
 
 def verify_body(body, extent, digest):
@@ -593,16 +619,17 @@ def read_fixed_role(root, role):
     named = leaf.lstat()
     extent, digest = PINS[role]
     require(plain(named, False) and named.st_nlink == 1 and named.st_size == extent, "SOURCE_MARK")
+    windows = os.name == "nt"
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
     fd = os.open(leaf, flags)
     try:
         initial = os.fstat(fd)
         if not plain(initial, False):
-            raise ValueError(initial_mark_refusal(role, False))
-        held_mark = mark_of(initial)
-        named_mark = mark_of(named)
-        if held_mark != named_mark:
-            raise ValueError(initial_mark_refusal(role, True, held_mark, named_mark))
+            raise ValueError(initial_mark_refusal(role, False, windows=windows))
+        held_mark = mark_of(initial, windows)
+        named_mark = mark_of(named, windows)
+        if not cross_marks_equal(held_mark, named_mark, windows):
+            raise ValueError(initial_mark_refusal(role, True, held_mark, named_mark, windows))
 
         def consume():
             data = bytearray()
@@ -618,8 +645,8 @@ def read_fixed_role(root, role):
         repeated = consume()
         require(
             first == repeated
-            and mark_of(os.fstat(fd)) == mark_of(initial)
-            and mark_of(leaf.lstat()) == mark_of(initial),
+            and same_view_marks_equal(held_mark, mark_of(os.fstat(fd), windows))
+            and same_view_marks_equal(named_mark, mark_of(leaf.lstat(), windows)),
             "SOURCE_REPEAT",
         )
         return first
@@ -689,7 +716,7 @@ class CleanUserRootGraphContract(unittest.TestCase):
 
     def test_exact_frozen_roles(self):
         self.assertEqual(len(PINS), 49)
-        self.assertEqual(sum(map(len, self.bodies.values())), 1256995)
+        self.assertEqual(sum(map(len, self.bodies.values())), 1257023)
         self.assertEqual(sum(path.startswith(GROUP) for path in PINS), 44)
         self.assertEqual(sum(path.endswith((".cpp", ".hpp")) for path in PINS), 47)
 
@@ -729,6 +756,64 @@ class CleanUserRootGraphContract(unittest.TestCase):
         self.assertEqual(
             initial_mark_refusal(first_role, True, baseline, baseline),
             f"{prefix} ordinal=1 plain=1 low8=0",
+        )
+
+        old_mark = tuple(range(8))
+        named = (*old_mark, 8)
+        held = named[:6] + (64,) + named[7:]
+        self.assertTrue(cross_marks_equal(named, named, True))
+        self.assertTrue(cross_marks_equal(held, named, True))
+        for index in (0, 1, 2, 3, 4, 5, 7, 8):
+            changed = held[:index] + (held[index] + 1,) + held[index + 1 :]
+            self.assertFalse(cross_marks_equal(changed, named, True))
+        self.assertTrue(cross_marks_equal(old_mark, old_mark, False))
+        for index in range(8):
+            changed = old_mark[:index] + (old_mark[index] + 1,) + old_mark[index + 1 :]
+            self.assertFalse(cross_marks_equal(changed, old_mark, False))
+        for view in (held, named):
+            self.assertTrue(same_view_marks_equal(view, view))
+            for index in range(9):
+                changed = view[:index] + (view[index] + 1,) + view[index + 1 :]
+                self.assertFalse(same_view_marks_equal(view, changed))
+        self.assertTrue(same_view_marks_equal(old_mark, old_mark))
+        for index in range(8):
+            changed = old_mark[:index] + (old_mark[index] + 1,) + old_mark[index + 1 :]
+            self.assertFalse(same_view_marks_equal(old_mark, changed))
+        with self.assertRaisesRegex(ValueError, "SOURCE_MARK_SHAPE"):
+            cross_marks_equal(old_mark, named, True)
+        with self.assertRaisesRegex(ValueError, "SOURCE_MARK_SHAPE"):
+            cross_marks_equal(named, old_mark, False)
+        info = SimpleNamespace(
+            st_dev=0,
+            st_ino=1,
+            st_mode=2,
+            st_nlink=3,
+            st_size=4,
+            st_mtime_ns=5,
+            st_ctime_ns=6,
+            st_file_attributes=7,
+        )
+        self.assertEqual(mark_of(info, False), old_mark)
+        with self.assertRaisesRegex(ValueError, "SOURCE_BIRTHTIME"):
+            mark_of(info, True)
+        for invalid in (True, "8", 8.0):
+            info.st_birthtime_ns = invalid
+            with self.assertRaisesRegex(ValueError, "SOURCE_BIRTHTIME"):
+                mark_of(info, True)
+        info.st_birthtime_ns = 8
+        self.assertEqual(mark_of(info, True), named)
+
+        self.assertEqual(
+            initial_mark_refusal(first_role, False, windows=True),
+            f"{prefix} ordinal=1 plain=0 low8=UNOBSERVED birthDelta=UNOBSERVED",
+        )
+        self.assertEqual(
+            initial_mark_refusal(first_role, True, named, named[:8] + (9,), True),
+            f"{prefix} ordinal=1 plain=1 low8=0 birthDelta=1",
+        )
+        self.assertEqual(
+            initial_mark_refusal(first_role, True, held, named[:8] + (9,), True),
+            f"{prefix} ordinal=1 plain=1 low8=64 birthDelta=1",
         )
 
     def test_directed_graph_refusal(self):
