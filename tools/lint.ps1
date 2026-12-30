@@ -176,6 +176,49 @@ function Select-FlitzZipCppLintFile {
     param([string[]]$Path)
 
     return @($Path | Where-Object {
+            # The isolated graph has a separate exact C++ roster. Foreign spellings never enter it.
+            foreach ($graphRole in @(
+                    'clean_product_user_root/flzip_clean_cli.cpp',
+                    'clean_product_user_root/flzip_clean_cli.hpp',
+                    'clean_product_user_root/flzip_clean_cli_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_native_adapter_backend.cpp',
+                    'clean_product_user_root/flzip_user_root_native_adapter_backend.hpp',
+                    'clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_native_adapter_records.cpp',
+                    'clean_product_user_root/flzip_user_root_native_adapter_records.hpp',
+                    'clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_snapshot.cpp',
+                    'clean_product_user_root/flzip_user_root_snapshot.hpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp',
+                    'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp',
+                    'clean_product_user_root/flzip_user_root_source_borrow.cpp',
+                    'clean_product_user_root/flzip_user_root_source_borrow.hpp',
+                    'clean_product_user_root/flzip_user_root_source_borrow_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_win32_records.cpp',
+                    'clean_product_user_root/flzip_user_root_win32_records.hpp',
+                    'clean_product_user_root/flzip_user_root_win32_records_contract.cpp',
+                    'clean_product_user_root/flzip_complete_archive_hash_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_output_stage.hpp',
+                    'clean_product_user_root/flzip_user_root_output_stage.cpp',
+                    'clean_product_user_root/flzip_user_root_output_stage_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_source_roster_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_create_handoff.cpp',
+                    'clean_product_user_root/flzip_user_root_create_handoff.hpp',
+                    'clean_product_user_root/flzip_user_root_create_handoff_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_join_fixture.hpp',
+                    'clean_product_user_root/flzip_user_root_join_records.cpp',
+                    'clean_product_user_root/flzip_user_root_join_records.hpp',
+                    'clean_product_user_root/flzip_user_root_join_records_contract.cpp'
+                )) {
+                if ([StringComparer]::Ordinal.Equals($_, $graphRole)) { return $true }
+            }
             # The two new adapter roles use exact ordinal Git spelling, independent of inherited lint patterns.
             foreach ($adapterRole in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
                 if ([StringComparer]::Ordinal.Equals($_, $adapterRole)) { return $true }
@@ -449,7 +492,45 @@ try {
                 "research/decimal_lane/context_rank/cr_jt_types.hpp",
                 "research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp",
                 "research/private_app_cpu/owned_clean_phrase/owned_v2_sha256.hpp",
-                "research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp")) + $changedFiles
+                "research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp",
+                "clean_product_user_root/flzip_clean_cli.cpp",
+                "clean_product_user_root/flzip_clean_cli.hpp",
+                "clean_product_user_root/flzip_clean_cli_contract.cpp",
+                "clean_product_user_root/flzip_user_root_native_adapter_backend.cpp",
+                "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+                "clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp",
+                "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
+                "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+                "clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp",
+                "clean_product_user_root/flzip_user_root_snapshot.cpp",
+                "clean_product_user_root/flzip_user_root_snapshot.hpp",
+                "clean_product_user_root/flzip_user_root_snapshot_contract.cpp",
+                "clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp",
+                "clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp",
+                "clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp",
+                "clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp",
+                "clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp",
+                "clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp",
+                "clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp",
+                "clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp",
+                "clean_product_user_root/flzip_user_root_source_borrow.cpp",
+                "clean_product_user_root/flzip_user_root_source_borrow.hpp",
+                "clean_product_user_root/flzip_user_root_source_borrow_contract.cpp",
+                "clean_product_user_root/flzip_user_root_win32_records.cpp",
+                "clean_product_user_root/flzip_user_root_win32_records.hpp",
+                "clean_product_user_root/flzip_user_root_win32_records_contract.cpp",
+                "clean_product_user_root/flzip_complete_archive_hash_contract.cpp",
+                "clean_product_user_root/flzip_user_root_output_stage.hpp",
+                "clean_product_user_root/flzip_user_root_output_stage.cpp",
+                "clean_product_user_root/flzip_user_root_output_stage_contract.cpp",
+                "clean_product_user_root/flzip_user_root_source_roster_contract.cpp",
+                "clean_product_user_root/flzip_user_root_create_handoff.cpp",
+                "clean_product_user_root/flzip_user_root_create_handoff.hpp",
+                "clean_product_user_root/flzip_user_root_create_handoff_contract.cpp",
+                "clean_product_user_root/flzip_user_root_join_fixture.hpp",
+                "clean_product_user_root/flzip_user_root_join_records.cpp",
+                "clean_product_user_root/flzip_user_root_join_records.hpp",
+                "clean_product_user_root/flzip_user_root_join_records_contract.cpp")) + $changedFiles
             Select-FlitzZipCppLintFile -Path $allCppFiles
         } else {
             Select-FlitzZipCppLintFile -Path $changedFiles

@@ -74,6 +74,17 @@ function Test-OwnedWorkflowPathFilter {
             if ($Path -cmatch '^([rR][eE][sS][eE][aA][rR][cC][hH])/') { return $true }
             continue
         }
+        # The optional graph prefix and its checker are ASCII trigger-only families.
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]/**'") {
+            if ($Path -cmatch '^[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]/') { return $true }
+            continue
+        }
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT].[pP][yY]'") {
+            if ($Path -cmatch '^[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT]\.[pP][yY]$') { return $true }
+            continue
+        }
         # The two new adapter paths have exact ASCII case-family trigger-only globs.
         if ($Workflow -ceq 'component-contracts' -and $glob -cin @(
                 "'[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[cC][oO][mM][mM][eE][rR][cC][eE]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0.[hH][pP][pP]'",
@@ -279,6 +290,124 @@ foreach ($cleanControl in @('tools/test_clean_raw_seed_contract.py', 'tools/test
         Assert-Selector (-not (Test-RequiredCommand -Plan $controlPlan -Id $id)) "Clean control-only must not admit legacy or MSI: $cleanControl/$id"
     }
 }
+# The complete user-root graph uses a separate exact source-only lane.
+$userRootPaths = @(
+    'clean_product_user_root/CMakeLists.txt',
+    'clean_product_user_root/README.md',
+    'clean_product_user_root/flzip_clean_cli.cpp',
+    'clean_product_user_root/flzip_clean_cli.hpp',
+    'clean_product_user_root/flzip_clean_cli_contract.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_backend.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_backend.hpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records.hpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_contract.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_source_borrow.cpp',
+    'clean_product_user_root/flzip_user_root_source_borrow.hpp',
+    'clean_product_user_root/flzip_user_root_source_borrow_contract.cpp',
+    'clean_product_user_root/flzip_user_root_win32_records.cpp',
+    'clean_product_user_root/flzip_user_root_win32_records.hpp',
+    'clean_product_user_root/flzip_user_root_win32_records_contract.cpp',
+    'clean_product_user_root/flzip_complete_archive_hash_contract.cpp',
+    'clean_product_user_root/flzip_user_root_output_stage.hpp',
+    'clean_product_user_root/flzip_user_root_output_stage.cpp',
+    'clean_product_user_root/flzip_user_root_output_stage_contract.cpp',
+    'clean_product_user_root/flzip_user_root_source_roster_contract.cpp',
+    'clean_product_user_root/flzip_user_root_create_handoff.cpp',
+    'clean_product_user_root/flzip_user_root_create_handoff.hpp',
+    'clean_product_user_root/flzip_user_root_create_handoff_contract.cpp',
+    'clean_product_user_root/flzip_user_root_join_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_join_records.cpp',
+    'clean_product_user_root/flzip_user_root_join_records.hpp',
+    'clean_product_user_root/flzip_user_root_join_records_contract.cpp',
+    'tools/test_clean_user_root_graph_contract.py'
+)
+foreach ($path in $userRootPaths) {
+    $plan = Get-FlitzZipVerificationPlan -ChangedPath $path
+    if (-not $plan.scope.touchesCleanUserRoot -or -not $plan.scope.touchesLintSurface -or
+        -not $plan.scope.touchesSecurityBoundary -or $plan.scope.requiresClassificationReview -or
+        $plan.scope.touchesCpp -or $plan.scope.touchesProductionSource -or
+        $plan.scope.touchesNativeBuildInputs -or $plan.scope.touchesPackaging) {
+        throw "User-root graph must remain source-only: $path"
+    }
+    $commands = @($plan.requiredLocalCommands | Where-Object {
+        [StringComparer]::Ordinal.Equals($_.id, 'clean-user-root-graph-source-contracts')
+    })
+    if ($commands.Count -ne 1 -or $commands[0].executable -cne 'py' -or
+        ($commands[0].arguments -join '|') -cne '-3|-B|-m|unittest|tools.test_clean_user_root_graph_contract') {
+        throw "Required exact graph source contract missing: $path"
+    }
+    foreach ($id in @('language-lint', 'scanner-preflight', 'security-scan',
+            'verification-selector-self-test', 'ci-tool-contracts-tests', 'lint-routing-tests')) {
+        Assert-Selector (Test-RequiredCommand -Plan $plan -Id $id) "Graph retains required contract: $path/$id"
+    }
+    foreach ($workflow in @('component-contracts', 'security', 'lint')) {
+        Assert-Selector (Test-Workflow -Plan $plan -Name $workflow) "Graph retains workflow: $path/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $path) "Graph role must trigger source contracts: $path"
+    foreach ($id in @('unit-tests', 'release-build', 'gui-smoke', 'package-smoke',
+            'installer-authoring-contracts', 'msi-version-contracts', 'short-fuzz-smoke', 'ram-benchmark-sweep')) {
+        if ($id -cin @($plan.requiredLocalCommands.id)) { throw "Legacy command $id selected: $path" }
+    }
+}
+foreach ($rawRole in @('clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi.hpp',
+        'clean_product_create/flzip_raw_create.cpp', 'clean_product_create/flzip_raw_create.hpp',
+        'clean_product_create/flzip_raw_create_controller.hpp')) {
+    $graphPlan = Get-FlitzZipVerificationPlan -ChangedPath $rawRole
+    if ('clean-user-root-graph-source-contracts' -cnotin @($graphPlan.requiredLocalCommands.id)) {
+        throw "Graph must recheck the existing exact Raw donor: $rawRole"
+    }
+}
+$ignoredGraphChar = [string][char]0x00ad
+$asciiGraphForeign = @('clean_product_user_root/foreign.hpp',
+    'Clean_Product_User_Root/flzip_clean_cli.cpp', 'clean_product_user_root/Flzip_clean_cli.cpp',
+    'clean_product_user_root/flzip_clean_cli.cpp.bak', 'Tools/test_clean_user_root_graph_contract.py',
+    'clean_product_user_root/Flzip_user_root_join_records.hpp',
+    'clean_product_user_root/flzip_user_root_create_handoff_native.cpp')
+foreach ($foreign in $asciiGraphForeign) {
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreign) "Graph alias must trigger classification HOLD: $foreign"
+}
+$graphForeign = $asciiGraphForeign + @('clean_product_user_root',
+    ('tools/test_clean_user_root_graph_contract.py'.Replace('user_', ('user_' + $ignoredGraphChar))),
+    ('clean_product_user_root/flzip_clean_cli.cpp'.Replace('clean_', ('clean_' + $ignoredGraphChar))),
+    ('clean_product_user_root/flzip_user_root_join_records.hpp'.Replace('join_', ('join_' + $ignoredGraphChar))))
+foreach ($foreign in $graphForeign) {
+    $foreignScope = Get-FlitzZipVerificationScope -ChangedPath $foreign
+    if (-not $foreignScope.requiresClassificationReview -or $foreignScope.touchesCleanUserRoot -or
+        @($foreignScope.unknownPaths | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreign) }).Count -ne 1) {
+        throw "Unknown graph role or alias admitted: $foreign"
+    }
+    foreach ($ordered in @(
+        @{ Paths = @('clean_product_user_root/flzip_clean_cli.cpp', $foreign) },
+        @{ Paths = @($foreign, 'clean_product_user_root/flzip_clean_cli.cpp') })) {
+        $blocked = $false
+        try { Get-FlitzZipVerificationPlan -ChangedPath $ordered.Paths -SuspectGlobalBug | Out-Null }
+        catch { $blocked = $true }
+        if (-not $blocked) { throw "Graph alias or unexpected role bypassed classification: $foreign" }
+    }
+}
+
+foreach ($graphRepresentation in @('clean_product_user_root/flzip_clean_cli.cpp ',
+        ' clean_product_user_root/flzip_clean_cli.cpp', 'clean_product_user_root/flzip_clean_cli.cpp/',
+        'tools/test_clean_user_root_graph_contract.py ')) {
+    $blocked = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath $graphRepresentation | Out-Null }
+    catch { $blocked = $true }
+    if (-not $blocked) { throw 'Normalized graph spelling bypassed the exact path boundary.' }
+}
+
 foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_raw_core.cpp',
         'Clean_Product/flzip_raw_cross_contract.cpp', 'clean_product/Flzip_raw_v3_fixture_restore.hpp',
         'Clean_Product/flzip_raw_multi.cpp', 'clean_product/Flzip_raw_multi_contract.cpp',

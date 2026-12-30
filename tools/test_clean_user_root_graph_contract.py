@@ -1,0 +1,672 @@
+"""Original standalone clean user-root source graph contracts.
+
+These are immutable source-byte and textual dependency witnesses, not a
+CMake configuration, native filesystem, Store, entitlement, or rights test.
+"""
+
+import hashlib
+import os
+import re
+import stat
+import unittest
+from pathlib import Path
+
+ROLE_PINS = (
+    ("clean_product/flzip_raw_multi.cpp", 15362, "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1"),
+    ("clean_product/flzip_raw_multi.hpp", 2451, "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847"),
+    (
+        "clean_product_create/flzip_raw_create.cpp",
+        2195,
+        "f758e1873c906c23d2cfef1180876f7e90e9a60ad3cde0bb3fc6eccf0e1d91cd",
+    ),
+    (
+        "clean_product_create/flzip_raw_create.hpp",
+        8078,
+        "11ad06eda9417c64e32fd64509d517d0d040e0d648f67e494786f224cf1586f3",
+    ),
+    (
+        "clean_product_create/flzip_raw_create_controller.hpp",
+        20703,
+        "951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8",
+    ),
+    (
+        "clean_product_user_root/CMakeLists.txt",
+        21946,
+        "4e702f69b037c5a18ff935e34fbbb87982cf1009ec002d40051e3cc21937b8cf",
+    ),
+    ("clean_product_user_root/README.md", 6686, "48bc910aa19ab9d7f87816be127e88fda284898ee884e0e5192e2eba662ed2a9"),
+    (
+        "clean_product_user_root/flzip_clean_cli.cpp",
+        25152,
+        "47427479eca4ca22a175e95adf0cda9f4564d1fe082e7bd6435cb0d4a21975cc",
+    ),
+    (
+        "clean_product_user_root/flzip_clean_cli.hpp",
+        9336,
+        "04388c20fd529ca2399920bba3b8d05b111477791be84de70cf57aa3e013f06c",
+    ),
+    (
+        "clean_product_user_root/flzip_clean_cli_contract.cpp",
+        114901,
+        "30cfa14fa8577d6ec5addc1b548e6f7d6fb096153b53affff5fa662a2a7a546c",
+    ),
+    (
+        "clean_product_user_root/flzip_complete_archive_hash_contract.cpp",
+        7096,
+        "1d38071c8576a37084e6ca81773e1362f7f2f967978bc1769750f53b38d7aeb2",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_create_handoff.cpp",
+        23916,
+        "ee47a2ecd486124a126f8c431541605ee2bfa9b90b0f61924455ede8dfd30bcb",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_create_handoff.hpp",
+        8899,
+        "548283c29159d051b0601e9b215847dd155a17faa60211066d5b4c4b29527343",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_create_handoff_contract.cpp",
+        62782,
+        "319fbe7fa4a8b49351ff3140ec2d7d323d8afb336aa10a4c632b555fb5dd1746",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_fixture.hpp",
+        38972,
+        "61c02b53073564f42871930a66040958a418b7a3a0713745a3d7e3f1588abd29",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_records.cpp",
+        6539,
+        "2c2b488ce2e983d5ab761163ad8957cb190d68d7654ce20f40589a2f9fa0c241",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_records.hpp",
+        3213,
+        "5bdcc69ec83fac3d4fe494ca8714d6074a980a3939b18b6ff5e21c539ca3eea6",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_records_contract.cpp",
+        13636,
+        "b0f2d03432b4efa54c8d8ab63cc95c70b20991dfdf671f5f0a981ac0f27bcb5b",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.cpp",
+        43833,
+        "74db91f437239376c2d80e1d5ed1fb171e1b20a85e2f07fe1e6468f584988ed4",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        12929,
+        "cf0f060cb3fb89b6a3aa975fc5b2bc18061efc19870f5fddff443c27dd7b07e4",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp",
+        43845,
+        "897e4b7a8c68af78036198d3226dabbbba95130e0623f5fdc71531b6b68838d5",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
+        25599,
+        "5acad18505f31ecec90955118ebee667dc6dc0e77961a991ffa464e1c2682890",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        9420,
+        "abbbcf29808afd34a5ab6e388191fc1221bacd0dedac38893b2527b160eed830",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp",
+        49106,
+        "c277af37c3cc67f4ec02f0a3d37e169bdf5ac1de2767ac8f91bd1a5692665b97",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_output_stage.cpp",
+        27304,
+        "977cdeb7b11c6b6d23e9805ba0d1b8ca5a523af273b5d9a7a0b0e1ae0c15d033",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_output_stage.hpp",
+        10758,
+        "57ac8c0754c25b6302f667da6d238146283beb64f0c9aca9e4fe7d438d212e29",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_output_stage_contract.cpp",
+        45577,
+        "aaf7abbfe59d1ef35f39b781814128d0e02557e9b2c8d1283d807ccdcf60480d",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot.cpp",
+        28728,
+        "63230eb8f6223002d2e48d86dca84ecfbe85f7a07d09a72f26a644303dd4ece7",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot.hpp",
+        13828,
+        "a9977ff4505a6632fa66ac8469ef5c17a3d31b6c94b0956180c129dfaed6d540",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_contract.cpp",
+        26208,
+        "66a5fec8f23a64fdca6dcc56f327ba35b088de350da7918a8dc7a9466185b013",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp",
+        31855,
+        "933e2e5c5cb0362c6b5f19c6413305f991b5be4567d749502b8d53f35f55abd9",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp",
+        569,
+        "867aa3f9b66e285088bfa4a31567755de782bf7fb66ba834db5152df3e4fb0b1",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp",
+        123531,
+        "66c11c8e2887787ec34055ef07f51fdf0e4313add426f8166636dc8e381d347d",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp",
+        647,
+        "19d4bba7384613dddf278573f880d20f555ef425c666b48f29be9486b47954f2",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp",
+        49568,
+        "7a07616654f6e61881610c6622080e2c1d0ae31bc58b64e7ad83f32571aa7dea",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp",
+        618,
+        "3f46ef3cab0baae36f224f6af69f5bd07fc3933d49e200504f0e467c35daa62c",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp",
+        25065,
+        "34c34f6165e422a910fcb8858facc470787d7c0a906785676fd954b4cf95a670",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp",
+        654,
+        "f0e34fb66da30f97e4188138f97a638ddc7d1dac1337d0fdd7feaa1dd5e97e1f",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_borrow.cpp",
+        18032,
+        "93ed5c1520fa8fe997090c3feee29c43ebfffc306ec861fca5a55869020a29ad",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_borrow.hpp",
+        4822,
+        "1e4174d449f897646e233c757c165b3038b0acc3235e4c1dcfbbf675afe311aa",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_borrow_contract.cpp",
+        30675,
+        "ce5a14a49ce111471a6cabf8febe4b7cae581041c2feb390ce0cea2accf0c9d3",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_roster_contract.cpp",
+        94510,
+        "c532a10d0d0f2d04a78e77df321c463e59b6ad2dd240fa92f6a4550206c3edd9",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records.cpp",
+        10183,
+        "c7a62acc3e56c93c0f5fd0a21b4f0e5fe546374b17f11a36586e92fd153fbfc1",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records.hpp",
+        2301,
+        "e6773a6a90d89c3820882831e5506deb075793a76f8c27c44ef824b00812d768",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records_contract.cpp",
+        27641,
+        "cb617a0b12244ef259fb250919d935c6073f25de720ce4f832dc7374cece6dab",
+    ),
+)
+
+QUOTE_EDGES = (
+    ("clean_product/flzip_raw_multi.cpp", ("clean_product/flzip_raw_multi.hpp",)),
+    ("clean_product/flzip_raw_multi.hpp", ()),
+    ("clean_product_create/flzip_raw_create.cpp", ("clean_product_create/flzip_raw_create_controller.hpp",)),
+    ("clean_product_create/flzip_raw_create.hpp", ("clean_product/flzip_raw_multi.hpp",)),
+    ("clean_product_create/flzip_raw_create_controller.hpp", ("clean_product_create/flzip_raw_create.hpp",)),
+    ("clean_product_user_root/flzip_clean_cli.cpp", ("clean_product_user_root/flzip_clean_cli.hpp",)),
+    ("clean_product_user_root/flzip_clean_cli.hpp", ("clean_product_user_root/flzip_user_root_snapshot.hpp",)),
+    ("clean_product_user_root/flzip_clean_cli_contract.cpp", ("clean_product_user_root/flzip_clean_cli.hpp",)),
+    (
+        "clean_product_user_root/flzip_complete_archive_hash_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_native_adapter_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_create_handoff.cpp",
+        ("clean_product_user_root/flzip_user_root_create_handoff.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_create_handoff.hpp",
+        (
+            "clean_product_user_root/flzip_user_root_join_records.hpp",
+            "clean_product_user_root/flzip_user_root_source_borrow.hpp",
+            "clean_product_user_root/flzip_user_root_output_stage.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_create_handoff_contract.cpp",
+        (
+            "clean_product_user_root/flzip_user_root_create_handoff.hpp",
+            "clean_product_user_root/flzip_user_root_join_fixture.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_fixture.hpp",
+        ("clean_product_user_root/flzip_user_root_join_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_records.cpp",
+        ("clean_product_user_root/flzip_user_root_join_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_records.hpp",
+        (
+            "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+            "clean_product_create/flzip_raw_create.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_join_records_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_join_fixture.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.cpp",
+        ("clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        ("clean_product_user_root/flzip_user_root_native_adapter_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
+        ("clean_product_user_root/flzip_user_root_native_adapter_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        ("clean_product_user_root/flzip_user_root_win32_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_native_adapter_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_output_stage.cpp",
+        ("clean_product_user_root/flzip_user_root_output_stage.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_output_stage.hpp",
+        (
+            "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+            "clean_product_create/flzip_raw_create.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_output_stage_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_output_stage.hpp",),
+    ),
+    ("clean_product_user_root/flzip_user_root_snapshot.cpp", ("clean_product_user_root/flzip_user_root_snapshot.hpp",)),
+    ("clean_product_user_root/flzip_user_root_snapshot.hpp", ("clean_product/flzip_raw_multi.hpp",)),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_contract.cpp",
+        (
+            "clean_product_user_root/flzip_user_root_snapshot.hpp",
+            "clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp",
+            "clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp",
+            "clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp",
+            "clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp",
+        ("clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp",
+        ("clean_product_user_root/flzip_user_root_snapshot.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp",
+        ("clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp",
+        ("clean_product_user_root/flzip_user_root_snapshot.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp",
+        ("clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp",
+        ("clean_product_user_root/flzip_user_root_snapshot.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp",
+        ("clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp",
+        ("clean_product_user_root/flzip_user_root_snapshot.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_borrow.cpp",
+        ("clean_product_user_root/flzip_user_root_source_borrow.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_borrow.hpp",
+        (
+            "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+            "clean_product_create/flzip_raw_create.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_borrow_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_source_borrow.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_source_roster_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_snapshot.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records.cpp",
+        ("clean_product_user_root/flzip_user_root_win32_records.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records.hpp",
+        ("clean_product_user_root/flzip_user_root_snapshot.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_win32_records.hpp",),
+    ),
+)
+
+STATIC = (
+    "flitzzip_clean_user_root_snapshot",
+    "flitzzip_clean_user_root_win32_records",
+    "flitzzip_clean_user_root_native_records",
+    "flitzzip_clean_user_root_session",
+    "flitzzip_clean_user_root_source_borrow",
+    "flitzzip_clean_user_root_output_stage",
+    "flitzzip_clean_cli_raw_model",
+    "flitzzip_clean_cli_dispatch",
+    "flitzzip_clean_user_root_raw_create",
+    "flitzzip_clean_user_root_join_records",
+    "flitzzip_clean_user_root_create_handoff",
+)
+CONTRACTS = (
+    "flitzzip_clean_user_root_snapshot_contract",
+    "flitzzip_clean_user_root_win32_records_contract",
+    "flitzzip_clean_user_root_native_records_contract",
+    "flitzzip_clean_user_root_session_contract",
+    "flitzzip_clean_user_root_source_borrow_contract",
+    "flitzzip_clean_user_root_archive_hash_contract",
+    "flitzzip_clean_user_root_source_roster_contract",
+    "flitzzip_clean_user_root_output_stage_contract",
+    "flitzzip_clean_cli_contract",
+    "flitzzip_clean_user_root_join_records_contract",
+    "flitzzip_clean_user_root_create_handoff_contract",
+)
+LINKS = (
+    ("flitzzip_clean_user_root_win32_records", "PUBLIC", "flitzzip_clean_user_root_snapshot"),
+    ("flitzzip_clean_user_root_native_records", "PUBLIC", "flitzzip_clean_user_root_win32_records"),
+    ("flitzzip_clean_user_root_session", "PUBLIC", "flitzzip_clean_user_root_native_records"),
+    ("flitzzip_clean_user_root_source_borrow", "PUBLIC", "flitzzip_clean_user_root_session"),
+    ("flitzzip_clean_user_root_output_stage", "PUBLIC", "flitzzip_clean_user_root_native_records"),
+    ("flitzzip_clean_user_root_snapshot_contract", "PRIVATE", "flitzzip_clean_user_root_snapshot"),
+    ("flitzzip_clean_user_root_win32_records_contract", "PRIVATE", "flitzzip_clean_user_root_win32_records"),
+    ("flitzzip_clean_user_root_native_records_contract", "PRIVATE", "flitzzip_clean_user_root_native_records"),
+    ("flitzzip_clean_user_root_session_contract", "PRIVATE", "flitzzip_clean_user_root_session"),
+    ("flitzzip_clean_user_root_source_borrow_contract", "PRIVATE", "flitzzip_clean_user_root_source_borrow"),
+    ("flitzzip_clean_user_root_archive_hash_contract", "PRIVATE", "flitzzip_clean_user_root_native_records"),
+    ("flitzzip_clean_user_root_source_roster_contract", "PRIVATE", "flitzzip_clean_user_root_snapshot"),
+    ("flitzzip_clean_user_root_output_stage_contract", "PRIVATE", "flitzzip_clean_user_root_output_stage"),
+    ("flitzzip_clean_cli_dispatch", "PUBLIC", "flitzzip_clean_cli_raw_model", "flitzzip_clean_user_root_snapshot"),
+    ("flitzzip_clean_cli_contract", "PRIVATE", "flitzzip_clean_cli_dispatch"),
+    ("flitzzip_clean_user_root_raw_create", "PUBLIC", "flitzzip_clean_cli_raw_model"),
+    ("flitzzip_clean_user_root_join_records", "PUBLIC", "flitzzip_clean_user_root_native_records"),
+    (
+        "flitzzip_clean_user_root_create_handoff",
+        "PUBLIC",
+        "flitzzip_clean_user_root_source_borrow",
+        "flitzzip_clean_user_root_output_stage",
+        "flitzzip_clean_user_root_join_records",
+        "flitzzip_clean_user_root_raw_create",
+    ),
+    ("flitzzip_clean_user_root_join_records_contract", "PRIVATE", "flitzzip_clean_user_root_join_records"),
+    ("flitzzip_clean_user_root_create_handoff_contract", "PRIVATE", "flitzzip_clean_user_root_create_handoff"),
+)
+CTEST = (
+    ("clean_user_root_snapshot_contract", "flitzzip_clean_user_root_snapshot_contract"),
+    ("clean_user_root_win32_records_contract", "flitzzip_clean_user_root_win32_records_contract"),
+    ("clean_user_root_native_records_contract", "flitzzip_clean_user_root_native_records_contract"),
+    ("clean_user_root_session_contract", "flitzzip_clean_user_root_session_contract"),
+    ("clean_user_root_source_borrow_contract", "flitzzip_clean_user_root_source_borrow_contract"),
+    ("clean_user_root_archive_hash_contract", "flitzzip_clean_user_root_archive_hash_contract"),
+    ("clean_user_root_source_roster_contract", "flitzzip_clean_user_root_source_roster_contract"),
+    ("clean_user_root_output_stage_contract", "flitzzip_clean_user_root_output_stage_contract"),
+    ("clean_cli_contract", "flitzzip_clean_cli_contract"),
+    ("clean_user_root_join_records_contract", "flitzzip_clean_user_root_join_records_contract"),
+    ("clean_user_root_create_handoff_contract", "flitzzip_clean_user_root_create_handoff_contract"),
+)
+GROUP = "clean_product_user_root/"
+CONFIG = GROUP + "CMakeLists.txt"
+PINS = {path: (size, digest) for path, size, digest in ROLE_PINS}
+REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def require(condition, reason):
+    """Refuse an unknown source state rather than treating it as success."""
+    if not condition:
+        raise ValueError(reason)
+
+
+def plain(mark, directory):
+    """A bounded path-shape observation, not native FileID authority."""
+    kind = stat.S_ISDIR(mark.st_mode) if directory else stat.S_ISREG(mark.st_mode)
+    return kind and not (getattr(mark, "st_file_attributes", 0) & REPARSE)
+
+
+def mark_of(info):
+    """Compare stable available identity/extent marks without access time."""
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_nlink,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+        getattr(info, "st_file_attributes", 0),
+    )
+
+
+def verify_body(body, extent, digest):
+    """Validate the exact frozen LF body, not a normalized substitute."""
+    require(type(body) is bytes and len(body) == extent, "SOURCE_EXTENT")
+    require(b"\r" not in body and body.endswith(b"\n"), "SOURCE_EOL")
+    require(hashlib.sha256(body).hexdigest() == digest, "SOURCE_SHA")
+    return body
+
+
+def read_fixed_role(root, role):
+    """Read only one exact role; same-handle repeat and EOF, no write."""
+    require(role in PINS and root.is_absolute(), "SOURCE_ROLE")
+    require(root.resolve(strict=True) == root and plain(root.lstat(), True), "SOURCE_ROOT")
+    parts = role.split("/")
+    require(all(p not in ("", ".", "..") for p in parts), "SOURCE_ROLE")
+    parent = root
+    for part in parts[:-1]:
+        parent = parent / part
+        require(plain(parent.lstat(), True), "SOURCE_CHAIN")
+    leaf = parent / parts[-1]
+    require(leaf.resolve(strict=True) == leaf, "SOURCE_CHAIN")
+    named = leaf.lstat()
+    extent, digest = PINS[role]
+    require(plain(named, False) and named.st_nlink == 1 and named.st_size == extent, "SOURCE_MARK")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(leaf, flags)
+    try:
+        initial = os.fstat(fd)
+        require(plain(initial, False) and mark_of(initial) == mark_of(named), "SOURCE_MARK")
+
+        def consume():
+            data = bytearray()
+            while len(data) < extent:
+                chunk = os.read(fd, min(extent - len(data), 65536))
+                require(bool(chunk), "SOURCE_EOF")
+                data.extend(chunk)
+            require(os.read(fd, 1) == b"", "SOURCE_EOF")
+            return verify_body(bytes(data), extent, digest)
+
+        first = consume()
+        require(os.lseek(fd, 0, os.SEEK_SET) == 0, "SOURCE_SEEK")
+        repeated = consume()
+        require(
+            first == repeated
+            and mark_of(os.fstat(fd)) == mark_of(initial)
+            and mark_of(leaf.lstat()) == mark_of(initial),
+            "SOURCE_REPEAT",
+        )
+        return first
+    finally:
+        os.close(fd)
+
+
+def quoted_edges(bodies):
+    """Return exact known textual quotes; no includes are executed."""
+    sources = {path for path in bodies if path.endswith((".cpp", ".hpp"))}
+    bases = {path.rsplit("/", 1)[-1]: path for path in sources}
+    require(len(bases) == len(sources) == 43, "GRAPH_ROSTER")
+    result = {}
+    for path in sorted(sources):
+        includes = re.findall(rb'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', bodies[path], flags=re.MULTILINE)
+        names = [name.decode("ascii") for name in includes]
+        require(all(name in bases for name in names), "GRAPH_QUOTE")
+        result[path] = tuple(bases[name] for name in names)
+    return result
+
+
+def tu_closure(edges):
+    """Close the fixed quote graph over the 26 translation units."""
+    result = {}
+    for path in sorted(edges):
+        if not path.endswith(".cpp"):
+            continue
+        seen = set()
+        todo = [path]
+        while todo:
+            current = todo.pop()
+            if current in seen:
+                continue
+            require(current in edges, "GRAPH_QUOTE")
+            seen.add(current)
+            todo.extend(edges[current])
+        result[path] = frozenset(seen)
+    return result
+
+
+def cmake_inventory(raw):
+    """Recognize only this fixed graph's simple textual declarations."""
+    text = raw.decode("ascii")
+    libraries = tuple(re.findall(r"^add_library\(([^ \n]+) STATIC\b", text, re.MULTILINE))
+    contracts = tuple(re.findall(r"^add_executable\(([^ \n]+)", text, re.MULTILINE))
+    links = tuple(tuple(body.split()) for body in re.findall(r"^target_link_libraries\(([^)]+)\)", text, re.MULTILINE))
+    tests = tuple(re.findall(r"^add_test\(NAME ([^ \n]+)\s+COMMAND ([^ )\n]+)\)", text, re.MULTILINE))
+    require((libraries, contracts, links, tests) == (STATIC, CONTRACTS, LINKS, CTEST), "GRAPH_CMAKE")
+    guard = "if(NOT FLITZZIP_BUILD_CLEAN_USER_ROOT_SESSION)"
+    off = text.index(guard)
+    project = text.index("project(FlitzZipCleanUserRoot LANGUAGES NONE)", off)
+    ret = text.index("return()", project)
+    enable = text.index("enable_language(CXX)", ret)
+    require(off < project < ret < enable, "GRAPH_OFF")
+    require(text.count("project(FlitzZipCleanUserRoot LANGUAGES NONE)") == 2, "GRAPH_OFF")
+    require("add_subdirectory(" not in text and "FetchContent" not in text, "GRAPH_SCOPE")
+    return libraries, contracts, links, tests
+
+
+class CleanUserRootGraphContract(unittest.TestCase):
+    """Fixed source roles and neutral graph invariants only."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).absolute().parent.parent
+        cls.bodies = {path: read_fixed_role(root, path) for path in PINS}
+
+    def test_exact_frozen_roles(self):
+        self.assertEqual(len(PINS), 45)
+        self.assertEqual(sum(map(len, self.bodies.values())), 1149669)
+        self.assertEqual(sum(path.startswith(GROUP) for path in PINS), 40)
+        self.assertEqual(sum(path.endswith((".cpp", ".hpp")) for path in PINS), 43)
+
+    def test_closed_quote_graph(self):
+        edges = quoted_edges(self.bodies)
+        self.assertEqual(edges, dict(QUOTE_EDGES))
+        self.assertEqual(sum(map(len, edges.values())), 52)
+        closures = tu_closure(edges)
+        self.assertEqual(len(closures), 26)
+        self.assertEqual(len(set().union(*closures.values())), 43)
+
+    def test_optional_target_graph(self):
+        self.assertEqual(cmake_inventory(self.bodies[CONFIG]), (STATIC, CONTRACTS, LINKS, CTEST))
+
+    def test_directed_source_refusal(self):
+        extent, digest = PINS[CONFIG]
+        original = self.bodies[CONFIG]
+        with self.assertRaisesRegex(ValueError, "SOURCE_EXTENT"):
+            verify_body(original[:-1], extent, digest)
+        with self.assertRaisesRegex(ValueError, "SOURCE_SHA"):
+            verify_body(b"X" + original[1:], extent, digest)
+
+    def test_directed_graph_refusal(self):
+        old = b"flitzzip_clean_user_root_source_borrow PUBLIC\n  flitzzip_clean_user_root_session"
+        new = b"flitzzip_clean_user_root_source_borrow PUBLIC\n  flitzzip_clean_cli_dispatch"
+        original = self.bodies[CONFIG]
+        self.assertEqual(original.count(old), 1)
+        with self.assertRaisesRegex(ValueError, "GRAPH_CMAKE"):
+            cmake_inventory(original.replace(old, new))
+        changed = dict(self.bodies)
+        path = GROUP + "flzip_user_root_source_borrow.hpp"
+        needle = b'#include "flzip_raw_create.hpp"'
+        self.assertEqual(changed[path].count(needle), 1)
+        changed[path] = changed[path].replace(needle, b'#include "foreign.hpp"')
+        with self.assertRaisesRegex(ValueError, "GRAPH_QUOTE"):
+            quoted_edges(changed)
+
+        output_link = b"flitzzip_clean_user_root_output_stage PUBLIC\n  flitzzip_clean_user_root_native_records"
+        wrong_link = b"flitzzip_clean_user_root_output_stage PUBLIC\n  flitzzip_clean_cli_raw_model"
+        self.assertEqual(original.count(output_link), 1)
+        with self.assertRaisesRegex(ValueError, "GRAPH_CMAKE"):
+            cmake_inventory(original.replace(output_link, wrong_link))
+        changed = dict(self.bodies)
+        output_header = GROUP + "flzip_user_root_output_stage.hpp"
+        self.assertEqual(changed[output_header].count(needle), 1)
+        changed[output_header] = changed[output_header].replace(needle, b'#include "foreign.hpp"')
+        with self.assertRaisesRegex(ValueError, "GRAPH_QUOTE"):
+            quoted_edges(changed)
+
+        handoff_link = b"flitzzip_clean_user_root_create_handoff PUBLIC\n  flitzzip_clean_user_root_source_borrow"
+        wrong_handoff = b"flitzzip_clean_user_root_create_handoff PUBLIC\n  flitzzip_clean_cli_dispatch"
+        self.assertEqual(original.count(handoff_link), 1)
+        with self.assertRaisesRegex(ValueError, "GRAPH_CMAKE"):
+            cmake_inventory(original.replace(handoff_link, wrong_handoff))
+        changed = dict(self.bodies)
+        join_fixture = GROUP + "flzip_user_root_join_fixture.hpp"
+        join_needle = b'#include "flzip_user_root_join_records.hpp"'
+        self.assertEqual(changed[join_fixture].count(join_needle), 1)
+        changed[join_fixture] = changed[join_fixture].replace(join_needle, b'#include "foreign.hpp"')
+        with self.assertRaisesRegex(ValueError, "GRAPH_QUOTE"):
+            quoted_edges(changed)

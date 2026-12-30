@@ -75,6 +75,68 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         throw "Clean source admitted legacy installer work: $cleanPath"
     }
 }
+# User-root graph requires the exact source contract, never a product command.
+foreach ($graphPath in @(
+        'clean_product_user_root/CMakeLists.txt',
+        'clean_product_user_root/README.md',
+        'clean_product_user_root/flzip_clean_cli.cpp',
+        'clean_product_user_root/flzip_clean_cli.hpp',
+        'clean_product_user_root/flzip_clean_cli_contract.cpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_backend.cpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_backend.hpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_records.cpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_records.hpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot.hpp',
+        'clean_product_user_root/flzip_user_root_snapshot_contract.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp',
+        'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp',
+        'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp',
+        'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp',
+        'clean_product_user_root/flzip_user_root_source_borrow.cpp',
+        'clean_product_user_root/flzip_user_root_source_borrow.hpp',
+        'clean_product_user_root/flzip_user_root_source_borrow_contract.cpp',
+        'clean_product_user_root/flzip_user_root_win32_records.cpp',
+        'clean_product_user_root/flzip_user_root_win32_records.hpp',
+        'clean_product_user_root/flzip_user_root_win32_records_contract.cpp',
+        'clean_product_user_root/flzip_complete_archive_hash_contract.cpp',
+        'clean_product_user_root/flzip_user_root_output_stage.hpp',
+        'clean_product_user_root/flzip_user_root_output_stage.cpp',
+        'clean_product_user_root/flzip_user_root_output_stage_contract.cpp',
+        'clean_product_user_root/flzip_user_root_source_roster_contract.cpp',
+        'clean_product_user_root/flzip_user_root_create_handoff.cpp',
+        'clean_product_user_root/flzip_user_root_create_handoff.hpp',
+        'clean_product_user_root/flzip_user_root_create_handoff_contract.cpp',
+        'clean_product_user_root/flzip_user_root_join_fixture.hpp',
+        'clean_product_user_root/flzip_user_root_join_records.cpp',
+        'clean_product_user_root/flzip_user_root_join_records.hpp',
+        'clean_product_user_root/flzip_user_root_join_records_contract.cpp',
+        'tools/test_clean_user_root_graph_contract.py'
+    )) {
+    Assert-CiContractPlan -Path $graphPath -Required @('clean-user-root-graph-source-contracts')
+    $graphJson = @(& $runner -ChangedPath $graphPath -PlanOnly) -join [Environment]::NewLine
+    $graphCommands = @(ConvertFrom-Json -InputObject $graphJson)
+    $exactGraph = @($graphCommands | Where-Object {
+        [StringComparer]::Ordinal.Equals($_.id, 'clean-user-root-graph-source-contracts')
+    })
+    if ($exactGraph.Count -ne 1 -or $exactGraph[0].executable -cne 'py' -or
+        ($exactGraph[0].arguments -join '|') -cne '-3|-B|-m|unittest|tools.test_clean_user_root_graph_contract' -or
+        'installer-authoring-contracts' -cin @($graphCommands.id) -or
+        'msi-version-contracts' -cin @($graphCommands.id)) {
+        throw "Graph source contract or independent installer boundary changed: $graphPath"
+    }
+}
+foreach ($rawRole in @('clean_product/flzip_raw_multi.cpp', 'clean_product/flzip_raw_multi.hpp',
+        'clean_product_create/flzip_raw_create.cpp', 'clean_product_create/flzip_raw_create.hpp',
+        'clean_product_create/flzip_raw_create_controller.hpp')) {
+    Assert-CiContractPlan -Path $rawRole -Required @('clean-user-root-graph-source-contracts')
+}
 foreach ($sharedPath in @('research/common_cpu_block/block_codec_v1.cpp',
         'research/common_cpu_block/CMakeLists.txt', 'research/common_cpu_block/README.md',
         'research/common_cpu_block/owned_paid_record_lane_v1.cpp',
@@ -248,7 +310,8 @@ foreach ($command in $declared) {
     }
 }
 foreach ($id in @('rocm-toolchain-tests', 'hip-architecture-tests', 'process-environment-tests',
-        'cmake-toolchain-tests', 'installer-authoring-contracts', 'crawl4ai-source-contracts')) {
+        'cmake-toolchain-tests', 'installer-authoring-contracts', 'crawl4ai-source-contracts',
+        'clean-user-root-graph-source-contracts')) {
     if ($id -cnotin $fullIds) { throw 'Full component roster omitted an independent contract.' }
 }
 foreach ($command in $full) {

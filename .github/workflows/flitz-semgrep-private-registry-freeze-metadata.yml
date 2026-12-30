@@ -1,4 +1,4 @@
-name: "FlitzZip private registry freeze metadata only"
+name: "FlitzZip private registry pre-network diagnostic only"
 
 "on":
   push:
@@ -14,8 +14,9 @@ concurrency:
 
 jobs:
   registry-metadata:
-    name: "Protected fixed private registry metadata only"
+    name: "Protected fixed private registry pre-network diagnostic"
     if: >-
+      false &&
       github.event_name == 'push' &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
@@ -31,15 +32,16 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == 'a146aac7f2c333e6f3cbb4cde368d115078a532d' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
       github.event.before != github.event.after &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Observe exact two private registry pack shapes and hashes only
+      - name: Observe closed pre-network prerequisite stage and refusal only
         if: >-
+          false &&
           github.event_name == 'push' &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
@@ -55,7 +57,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'a146aac7f2c333e6f3cbb4cde368d115078a532d' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.before != github.event.after &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1124,16 +1126,78 @@ jobs:
                 return "REGISTRY_TRANSPORT_UNKNOWN"
 
 
+            REGISTRY_PREFLIGHT_STAGES = ('PRIOR_IDENTITY', 'PRIMARY_STOCK_SOURCES', 'UNICODE_STOCK', 'FIXED_IMPORTS', 'FIXED_CODEC_AND_ROSTER', 'GATE_NAMESPACE', 'FREEZE_NAMESPACE', 'PROJECTOR_NAMESPACE', 'HTTP_FRAGMENT_PROOF', 'DIRECT_ROLE_PROOF', 'STOCK_CLOSURE', 'REPEAT_ROLE_PROOF', 'INERT_GATE_CONSTRUCTOR', 'PREFLIGHT_READY')
+            REGISTRY_PREFLIGHT_NETWORK_REASONS = ('HTTP_STOCK', 'HTTP_SOURCE', 'NETWORK_RETIRED', 'NETWORK_AUTHORITY', 'NETWORK_UNKNOWN', 'NETWORK_ROLE')
+            REGISTRY_PREFLIGHT_BUILTINS = (ImportError, ModuleNotFoundError, AttributeError, NameError, TypeError, ValueError, KeyError, RuntimeError, OSError, UnicodeDecodeError, UnicodeEncodeError, SyntaxError, MemoryError, NotImplementedError, RecursionError, OverflowError, AssertionError,)
+            REGISTRY_PREFLIGHT_BUILTIN_LABELS = ('IMPORTERROR', 'MODULENOTFOUNDERROR', 'ATTRIBUTEERROR', 'NAMEERROR', 'TYPEERROR', 'VALUEERROR', 'KEYERROR', 'RUNTIMEERROR', 'OSERROR', 'UNICODEDECODEERROR', 'UNICODEENCODEERROR', 'SYNTAXERROR', 'MEMORYERROR', 'NOTIMPLEMENTEDERROR', 'RECURSIONERROR', 'OVERFLOWERROR', 'ASSERTIONERROR')
+
+            REGISTRY_PREFLIGHT_STAGE = 0
+            REGISTRY_PREFLIGHT_GATE_CLASS = None
+            REGISTRY_PREFLIGHT_DIAGNOSTIC = None
+
+
+            def registry_preflight_gate_class(cls):
+                # The source namespace and exact class identity are bound by the caller.
+                if type(cls) is not type:
+                    return False
+                raw = cls.__dict__
+                return (len(raw) <= 16 and all(type(key) is str for key in raw)
+                        and type(cls.__name__) is str and cls.__name__ == "NetworkHold"
+                        and type(raw.get("__module__")) is str and raw["__module__"] == "<flitz-registry-gate>"
+                        and len(cls.__bases__) == 1 and cls.__bases__[0] is ValueError
+                        and all(key not in raw for key in ("__getattribute__", "__getattr__", "args")))
+
+
+            def registry_preflight_projection(stage, error, gate_class, ready=False):
+                if (type(stage) is not int or not 0 <= stage < len(REGISTRY_PREFLIGHT_STAGES)
+                        or type(ready) is not bool):
+                    return {"stage": -1, "family": "OTHER", "reason": "UNKNOWN"}
+                if ready:
+                    if stage == len(REGISTRY_PREFLIGHT_STAGES) - 1 and error is None:
+                        return {"stage": stage, "family": "NONE", "reason": "READY"}
+                    return {"stage": -1, "family": "OTHER", "reason": "UNKNOWN"}
+                if stage == len(REGISTRY_PREFLIGHT_STAGES) - 1:
+                    return {"stage": -1, "family": "OTHER", "reason": "UNKNOWN"}
+                cls = type(error)
+                if cls is Hold:
+                    args = BaseException.args.__get__(error, cls)
+                    if (type(args) is tuple and len(args) == 1 and type(args[0]) is str and args[0] in REFUSALS
+                            and args[0] != "REGISTRY_PREFLIGHT_DIAGNOSTIC"):
+                        return {"stage": stage, "family": "OUTER_HOLD", "reason": args[0]}
+                    return {"stage": stage, "family": "OTHER", "reason": "UNKNOWN"}
+                if cls is gate_class and registry_preflight_gate_class(gate_class):
+                    args = BaseException.args.__get__(error, cls)
+                    if (type(args) is tuple and len(args) == 1 and type(args[0]) is str
+                            and ((stage == 8 and args[0] in REGISTRY_PREFLIGHT_NETWORK_REASONS[:2])
+                                 or (stage == 12 and args[0] in REGISTRY_PREFLIGHT_NETWORK_REASONS[2:]))):
+                        return {"stage": stage, "family": "NETWORK_HOLD", "reason": args[0]}
+                    return {"stage": stage, "family": "OTHER", "reason": "UNKNOWN"}
+                for kind, label in zip(REGISTRY_PREFLIGHT_BUILTINS, REGISTRY_PREFLIGHT_BUILTIN_LABELS, strict=True):
+                    if cls is kind:
+                        return {"stage": stage, "family": "BUILTIN", "reason": label}
+                return {"stage": stage, "family": "OTHER", "reason": "UNKNOWN"}
+
+
+            def registry_preflight_terminal(stage, error, gate_class, ready=False):
+                global REGISTRY_PREFLIGHT_DIAGNOSTIC
+                need(REGISTRY_PREFLIGHT_DIAGNOSTIC is None and REGISTRY_ATTEMPTED is False, "REGISTRY_SOURCE")
+                REGISTRY_PREFLIGHT_DIAGNOSTIC = registry_preflight_projection(stage, error, gate_class, ready)
+                raise Hold("REGISTRY_PREFLIGHT_DIAGNOSTIC")
+
+
             def registry_body(prior, prior_total, ca, ca_mark, ca_sha, prior_context, existing_bindings, threading_module, typing_module):
-                global REGISTRY_ACTIVE, REGISTRY_ATTEMPTED
+                global REGISTRY_ACTIVE, REGISTRY_PREFLIGHT_STAGE, REGISTRY_PREFLIGHT_GATE_CLASS
+                REGISTRY_PREFLIGHT_STAGE = 0
                 need(REGISTRY_ACTIVE is None and REGISTRY_ATTEMPTED is False
                      and len(prior) == 93 and prior_total == 25236954
                      and content_identity(prior) == REGISTRY_PRIOR_CONTENT, "REGISTRY_STOCK")
                 # Obtain exact primary Python role bytes before allowing any new import.
+                REGISTRY_PREFLIGHT_STAGE = 1
                 pinned = exact_registry_sources(REGISTRY_STOCK_SOURCE_PINS | REGISTRY_ADD_SOURCE_PINS)
                 # Prior T3 actual measured this one builtin in the identical CP binary.
                 # The current registry prior93 already includes that exact protected CP.
                 # Do not admit a newly observed native file or an alternate loader.
+                REGISTRY_PREFLIGHT_STAGE = 2
                 frozen = sys.modules.get("_frozen_importlib")
                 registry_unicode_spec(frozen)
                 need(EXECUTABLE in prior, "REGISTRY_CODEC_STOCK")
@@ -1144,10 +1208,12 @@ jobs:
                 prior_unicode = None
                 if "unicodedata" in pre_modules:
                     prior_unicode = registry_unicode_binding(frozen, pre_modules["unicodedata"])
+                REGISTRY_PREFLIGHT_STAGE = 3
                 import ipaddress
                 import encodings.idna
                 import stringprep
 
+                REGISTRY_PREFLIGHT_STAGE = 4
                 # Exact fixed hostname codec under the original no-network audit.
                 need(type(prior_context) is ssl.SSLContext and "semgrep.dev".encode("idna") == b"semgrep.dev"
                      and b"semgrep.dev".decode("idna") == "semgrep.dev"
@@ -1170,7 +1236,11 @@ jobs:
                     need(type(module) is types.ModuleType and sys.modules.get(module.__name__) is module
                          and module.__spec__ is not None and module.__spec__.origin == location,
                          "REGISTRY_STOCK")
+                REGISTRY_PREFLIGHT_STAGE = 5
                 gate_scope = private_namespace(REGISTRY_GATE_RAW, REGISTRY_GATE_PIN, "<flitz-registry-gate>")
+                REGISTRY_PREFLIGHT_GATE_CLASS = gate_scope["NetworkHold"]
+                need(registry_preflight_gate_class(REGISTRY_PREFLIGHT_GATE_CLASS), "REGISTRY_SOURCE")
+                REGISTRY_PREFLIGHT_STAGE = 6
                 freeze_scope = private_namespace(REGISTRY_FREEZE_RAW, REGISTRY_FREEZE_PIN, "<flitz-registry-freeze>")
                 capture_hold = freeze_scope["CaptureHold"]
                 acquire = freeze_scope["acquire"]
@@ -1179,15 +1249,19 @@ jobs:
                      and acquire.__name__ == "acquire" and acquire.__code__.co_name == "acquire"
                      and acquire.__code__.co_filename == "<flitz-registry-freeze>", "REGISTRY_SOURCE")
                 acquire_code = acquire.__code__
+                REGISTRY_PREFLIGHT_STAGE = 7
                 projector = private_namespace(REGISTRY_PROJECTION_RAW, REGISTRY_PROJECTION_PIN, "<flitz-registry-projector>")
+                REGISTRY_PREFLIGHT_STAGE = 8
                 fragments = gate_scope["http_stock_methods"](
                     http.client, pinned["/usr/lib/python3.14/http/client.py"][2],
                 )
+                REGISTRY_PREFLIGHT_STAGE = 9
                 direct_rows = direct_python_roles(ipaddress)
                 need(len(fragments) == 33 and len(direct_rows) == 21, "REGISTRY_BINDING")
                 need(set(pre_modules) <= set(sys.modules) and all(sys.modules[k] is v for k, v in pre_modules.items())
                      and set(sys.modules) - set(pre_modules) <= allowed_modules
                      and registry_unicode_repeat(frozen, unicode_binding), "REGISTRY_CODEC_STOCK")
+                REGISTRY_PREFLIGHT_STAGE = 10
                 stock, total = stock_closure()
                 additions = set(stock) - set(prior)
                 need(all(stock.get(path) == row for path, row in prior.items())
@@ -1219,89 +1293,17 @@ jobs:
                     return (registry_unicode_repeat(frozen, unicode_binding)
                             and all(a is b for a, b in zip(existing_bindings, capture_bindings(threading_module, typing_module), strict=True)))
 
+                REGISTRY_PREFLIGHT_STAGE = 11
                 need(repeat_roles(), "REGISTRY_BINDING")
+                REGISTRY_PREFLIGHT_STAGE = 12
                 admission = {"profile": "OWN_DEV_PRIVATE_FREEZE_ONLY", "stock": True, "rightsScope": True,
                              "watchdog": True, "clock": True, "noCredential": True, "noRedirect": True, "noProxy": True}
                 gate = gate_scope["Gate"](
                     admission, {"socket": socket, "ssl": ssl, "http": http.client, "ipaddress": ipaddress}, repeat_roles,
                 )
                 REGISTRY_ACTIVE = gate
-
-                def tls_factory():
-                    # Fresh explicit context per exact path, no default CA or SSL factory.
-                    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-                    context.check_hostname = True
-                    context.verify_mode = ssl.CERT_REQUIRED
-                    context.minimum_version = ssl.TLSVersion.TLSv1_2
-                    context.load_verify_locations(cadata=ca.decode("ascii", "strict"))
-                    need(context.cert_store_stats() == {"x509": 112, "x509_ca": 112, "crl": 0}
-                         and context.keylog_filename is None, "REGISTRY_TLS")
-                    return gate.ready_context(context)
-
-                operation_entered = False
-                operation_returned = False
-                operation_reason = "NOT_ENTERED"
-
-                def operation():
-                    nonlocal operation_entered, operation_returned, operation_reason
-                    need(operation_entered is False and operation_returned is False
-                         and freeze_scope.get("CaptureHold") is capture_hold
-                         and freeze_scope.get("acquire") is acquire
-                         and acquire.__globals__ is freeze_scope and acquire.__code__ is acquire_code
-                         and registry_capture_class(capture_hold), "REGISTRY_SOURCE")
-                    operation_entered = True
-                    operation_reason = "UNKNOWN"
-                    try:
-                        result = acquire(
-                            factory=gate.factory, tls_factory=tls_factory, clock=time.monotonic,
-                            admission={"profile": "OWN_DEV_PRIVATE_FREEZE_ONLY", "stock": True, "clock": True,
-                                       "externalWatchdog": True, "rightsScope": True, "noCredential": True,
-                                       "noRedirect": True, "noProxy": True},
-                        )
-                    except BaseException as error:
-                        if (freeze_scope.get("CaptureHold") is capture_hold and freeze_scope.get("acquire") is acquire
-                                and acquire.__globals__ is freeze_scope and acquire.__code__ is acquire_code):
-                            operation_reason = registry_capture_reason(error, capture_hold)
-                        raise
-                    operation_returned = True
-                    return result
-
-                # No later call is authorized, even if an exception interrupts transport.
-                REGISTRY_ATTEMPTED = True
-                try:
-                    captured, gate_receipt = gate.collect(operation, operation.__code__)
-                except BaseException:
-                    reason = "REGISTRY_TRANSPORT_UNKNOWN"
-                    if type(gate.phase) is str and gate.phase == "UNKNOWN":
-                        reason = registry_transport_hold_reason(operation_entered, operation_returned, operation_reason)
-                    raise Hold(reason) from None
-                need(gate.phase == "RETIRED" and gate.operation_result is captured
-                     and freeze_scope["SLOT"]["phase"] == "CAPTURED" and repeat_roles(), "REGISTRY_TRANSPORT")
-                fd_roster({0, 1, 2})
-                repeated, repeated_total = stock_closure()
-                need(repeated == stock and repeated_total == total and repeat_roles()
-                     and exact_registry_sources(REGISTRY_STOCK_SOURCE_PINS | REGISTRY_ADD_SOURCE_PINS) == pinned
-                     and stable_path(CA, 4 * 1024**2, collect=True) == (ca_mark, ca_sha, ca)
-                     and stable_path(pathlib.Path(EXECUTABLE), 64 * 1024**2)[:2] == (cp_mark, cp_sha)
-                     and registry_unicode_repeat(frozen, unicode_binding)
-                     and time.monotonic() < DEADLINE, "REGISTRY_REPEAT")
-                need((len(REGISTRY_GATE_RAW), hashlib.sha256(REGISTRY_GATE_RAW).hexdigest()) == REGISTRY_GATE_PIN
-                     and (len(REGISTRY_FREEZE_RAW), hashlib.sha256(REGISTRY_FREEZE_RAW).hexdigest()) == REGISTRY_FREEZE_PIN
-                     and (len(REGISTRY_PROJECTION_RAW), hashlib.sha256(REGISTRY_PROJECTION_RAW).hexdigest()) == REGISTRY_PROJECTION_PIN,
-                     "REGISTRY_SOURCE")
-                try:
-                    packs = projector["public_packs"](captured, freeze_scope)
-                    projector["checked_packs"](packs)
-                except BaseException:
-                    raise Hold("REGISTRY_SHAPE") from None
-                fd_roster({0, 1, 2})
-                need(repeat_roles() and not AUDIT_STICKY, "REGISTRY_REPEAT")
-                return {"packMetadata": packs, "registryGate": gate_receipt, "registryStockRoles": len(stock),
-                        "registryStockBytes": total, "registryStockContentSHA256": content_identity(stock),
-                        "registryAddedRoles": len(additions), "registryHttpMethods": len(fragments),
-                        "registryDirectRoles": len(direct_rows), "registryCodecVerified": True,
-                        "registryUnicodeBuiltin": True, "rules": "UNASSESSED", "rights": "UNASSESSED", "rawRuleOutput": False,
-                        "rawRulePersistence": False, "scanner": False, "redistribution": False}
+                REGISTRY_PREFLIGHT_STAGE = 13
+                registry_preflight_terminal(REGISTRY_PREFLIGHT_STAGE, None, REGISTRY_PREFLIGHT_GATE_CLASS, True)
 
 
             BASELINE_ROLE_PINS = (
@@ -1493,38 +1495,14 @@ jobs:
                 content = {path: (row[0][6], row[1]) for path, row in first.items()}
                 content_raw = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii") + b"\n"
                 PHASE = "registry"
-                registry = registry_body(first, total, ca, ca_mark, ca_sha, context, bindings, threading, typing)
-                result = {
-                    "state": "PRIVATE_REGISTRY_SHAPE_METADATA_ONLY",
-                    **registry,
-                    "capture_baseline_roles": baseline_roles,
-                    "capture_baseline_bytes": baseline_bytes,
-                    "capture_baseline_content_sha256": baseline_content_sha,
-                    "capture_added_roles": len(first) - baseline_roles,
-                    "capture_roles": roles,
-                    "capture_bindings": len(bindings),
-                    "capture_constructor_closed": True,
-                    "capture_tls_verified": True,
-                    "stock_roles": len(first),
-                    "stock_bytes": total,
-                    "stock_sha256": hashlib.sha256(canonical).hexdigest(),
-                    "stock_content_sha256": hashlib.sha256(content_raw).hexdigest(),
-                    "python": "3.14.4",
-                    "python_bytes": exe_mark[6],
-                    "python_sha256": exe_sha,
-                    "tags": receipt["tags"],
-                    "tag_sha256": receipt["tag_sha256"],
-                    "ca_bytes": len(ca),
-                    "ca_sha256": ca_sha,
-                    "ca_count": counts,
-                    "openssl": ssl.OPENSSL_VERSION,
-                    "source_and_stock_repeat": True,
-                    "known_local_close": True,
-                    "network_attempted": REGISTRY_ATTEMPTED,
-                    "supplier_execution": False,
-                    "successor": False,
-                }
-                print("FLITZ_PRIVATE_REGISTRY " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True), flush=True)
+                try:
+                    registry_body(first, total, ca, ca_mark, ca_sha, context, bindings, threading, typing)
+                except BaseException as error:
+                    if REGISTRY_PREFLIGHT_DIAGNOSTIC is not None:
+                        raise
+                    registry_preflight_terminal(REGISTRY_PREFLIGHT_STAGE, error, REGISTRY_PREFLIGHT_GATE_CLASS)
+                # A return is not admitted from the diagnostic path.
+                raise Hold("REGISTRY_SOURCE")
 
 
             REFUSALS = frozenset({
@@ -1586,7 +1564,7 @@ jobs:
                 "REGISTRY_TRANSPORT_HEADERS", "REGISTRY_TRANSPORT_OWNER", "REGISTRY_TRANSPORT_READ",
                 "REGISTRY_TRANSPORT_RECEIPT", "REGISTRY_TRANSPORT_STATUS", "REGISTRY_TRANSPORT_UNKNOWN",
                 "REGISTRY_TRANSPORT_NOT_ENTERED", "REGISTRY_TRANSPORT_GATE_TERMINAL_UNKNOWN",
-                "REGISTRY_REPEAT", "REGISTRY_SHAPE",
+                "REGISTRY_REPEAT", "REGISTRY_SHAPE", "REGISTRY_PREFLIGHT_DIAGNOSTIC",
             })
             DEADLINE = time.monotonic() + 120.0
             try:
@@ -1604,6 +1582,8 @@ jobs:
                 }
                 if reason == "CAPTURE_BASELINE_DIAGNOSTIC" and type(BASELINE_DIAGNOSTIC) is dict:
                     row["baseline"] = BASELINE_DIAGNOSTIC
+                if reason == "REGISTRY_PREFLIGHT_DIAGNOSTIC" and type(REGISTRY_PREFLIGHT_DIAGNOSTIC) is dict:
+                    row["preflight"] = REGISTRY_PREFLIGHT_DIAGNOSTIC
                 print("FLITZ_PRIVATE_REGISTRY " + json.dumps(row, sort_keys=True, separators=(",", ":")), flush=True)
                 raise SystemExit(78)
           FLITZ_REGISTRY_PARENT_SOURCE: |2
@@ -1628,7 +1608,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (103972, "e99798584222a1359862fe0faa7be9a5b260d71694e05351ead7e8c3ac7f4deb")
+            SOURCE_PIN = (103497, "257b73f3b9f3f6f91b2092501837c47b33cfc0736e2f29416a1fc13c7d727c8c")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-private-registry-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2068,6 +2048,7 @@ jobs:
                 "CA_STORE",
                 "CAPTURE_BASELINE",
                 "CAPTURE_BASELINE_DIAGNOSTIC",
+                "REGISTRY_PREFLIGHT_DIAGNOSTIC",
                 "CAPTURE_BINDING",
                 "CAPTURE_OWNER",
                 "CAPTURE_ROLE",
@@ -2213,11 +2194,39 @@ jobs:
                 return row
 
 
+            REGISTRY_PREFLIGHT_STAGES = ('PRIOR_IDENTITY', 'PRIMARY_STOCK_SOURCES', 'UNICODE_STOCK', 'FIXED_IMPORTS', 'FIXED_CODEC_AND_ROSTER', 'GATE_NAMESPACE', 'FREEZE_NAMESPACE', 'PROJECTOR_NAMESPACE', 'HTTP_FRAGMENT_PROOF', 'DIRECT_ROLE_PROOF', 'STOCK_CLOSURE', 'REPEAT_ROLE_PROOF', 'INERT_GATE_CONSTRUCTOR', 'PREFLIGHT_READY')
+            REGISTRY_PREFLIGHT_NETWORK_REASONS = ('HTTP_STOCK', 'HTTP_SOURCE', 'NETWORK_RETIRED', 'NETWORK_AUTHORITY', 'NETWORK_UNKNOWN', 'NETWORK_ROLE')
+            REGISTRY_PREFLIGHT_BUILTIN_LABELS = ('IMPORTERROR', 'MODULENOTFOUNDERROR', 'ATTRIBUTEERROR', 'NAMEERROR', 'TYPEERROR', 'VALUEERROR', 'KEYERROR', 'RUNTIMEERROR', 'OSERROR', 'UNICODEDECODEERROR', 'UNICODEENCODEERROR', 'SYNTAXERROR', 'MEMORYERROR', 'NOTIMPLEMENTEDERROR', 'RECURSIONERROR', 'OVERFLOWERROR', 'ASSERTIONERROR')
+
+            def checked_preflight(row):
+                exact(row, {"stage", "family", "reason"})
+                stage, family, reason = row["stage"], row["family"], row["reason"]
+                need(type(stage) is int and -1 <= stage < len(REGISTRY_PREFLIGHT_STAGES)
+                     and type(family) is str and type(reason) is str)
+                if family == "NONE":
+                    need(stage == len(REGISTRY_PREFLIGHT_STAGES) - 1 and reason == "READY")
+                elif family == "OTHER":
+                    need(stage < len(REGISTRY_PREFLIGHT_STAGES) - 1 and reason == "UNKNOWN")
+                elif family == "OUTER_HOLD":
+                    need(0 <= stage < len(REGISTRY_PREFLIGHT_STAGES) - 1
+                         and reason in HOLD_REASONS
+                         and reason not in ("UNEXPECTED", "STOCK_BOOTSTRAP", "REGISTRY_PREFLIGHT_DIAGNOSTIC"))
+                elif family == "NETWORK_HOLD":
+                    need((stage == 8 and reason in REGISTRY_PREFLIGHT_NETWORK_REASONS[:2])
+                         or (stage == 12 and reason in REGISTRY_PREFLIGHT_NETWORK_REASONS[2:]))
+                elif family == "BUILTIN":
+                    need(0 <= stage < len(REGISTRY_PREFLIGHT_STAGES) - 1
+                         and reason in REGISTRY_PREFLIGHT_BUILTIN_LABELS)
+                else:
+                    need(False)
+                return row
+
+
             def child_projection(stdout, stderr, direct_result):
                 need(
                     direct_result["created"] is True and direct_result["retired"] is True and direct_result["dualEOF"] is True
                     and direct_result["inputComplete"] is True and direct_result["knownClose"] is True
-                    and direct_result["cause"] == "NATURAL" and direct_result["rc"] in (0, 78)
+                    and direct_result["cause"] == "NATURAL" and direct_result["rc"] == 78
                     and direct_result["stdoutBytes"] == len(stdout) and direct_result["stderrBytes"] == len(stderr) == 0
                     and 0 < len(stdout) <= OUT_CAP and stdout.count(b"\n") == 1 and stdout.endswith(b"\n")
                     and stdout.startswith(PREFIX)
@@ -2226,85 +2235,20 @@ jobs:
                 need(type(row) is dict)
                 need(type(row.get("network_attempted")) is bool and row.get("supplier_execution") is False
                      and row.get("successor") is False)
-                if direct_result["rc"] == 78:
-                    diagnostic = row.get("reason") == "CAPTURE_BASELINE_DIAGNOSTIC"
-                    exact(row, HOLD_FIELDS | {"baseline"} if diagnostic else HOLD_FIELDS)
-                    need(
-                        row["state"] == "HOLD" and row["phase"] in HOLD_PHASES and row["reason"] in HOLD_REASONS
-                        and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 256
-                        and (row["network_attempted"] is False or row["phase"] == "registry")
-                    )
-                    if diagnostic:
-                        need(row["phase"] == "stock-closure" and row["network_attempted"] is False)
-                        checked_baseline(row["baseline"], row["ordinal"])
-                        need(not all(row["baseline"]["checks"].values()))
-                    return row
-                exact(row, CHILD_FIELDS)
+                baseline = row.get("reason") == "CAPTURE_BASELINE_DIAGNOSTIC"
+                preflight = row.get("reason") == "REGISTRY_PREFLIGHT_DIAGNOSTIC"
+                exact(row, HOLD_FIELDS | {"baseline"} if baseline else HOLD_FIELDS | {"preflight"} if preflight else HOLD_FIELDS)
                 need(
-                    row["state"] == "PRIVATE_REGISTRY_SHAPE_METADATA_ONLY" and row["python"] == "3.14.4"
-                    and row["network_attempted"] is True
-                    and (row["python_bytes"], row["python_sha256"]) == PYTHON_PIN
-                    and row["source_and_stock_repeat"] is True and row["known_local_close"] is True
-                    and type(row["stock_roles"]) is int and row["stock_roles"] == 93
-                    and type(row["stock_bytes"]) is int and row["stock_bytes"] == 25236954
-                    and row["stock_content_sha256"] == "c8b67321dc030e3ed6846e2f67f81bc4e877a806dc627ca65ff55710c338d972"
-                    and type(row["tags"]) is int and row["tags"] in {31 * minor + 17 for minor in range(34, 56)}
-                    and type(row["ca_bytes"]) is int and 0 < row["ca_bytes"] <= 4 * MIB
-                    and all(type(row[key]) is str and HEX.fullmatch(row[key]) for key in
-                            ("stock_sha256", "stock_content_sha256", "python_sha256", "tag_sha256", "ca_sha256"))
-                    and type(row["openssl"]) is str and re.fullmatch(r"[A-Za-z0-9 ._+()-]{1,128}", row["openssl"])
+                    row["state"] == "HOLD" and row["phase"] in HOLD_PHASES and row["reason"] in HOLD_REASONS
+                    and type(row["ordinal"]) is int and -1 <= row["ordinal"] < 256 and row["network_attempted"] is False
                 )
-                counts = row["ca_count"]
-                exact(counts, {"x509", "x509_ca", "crl"})
-                need(all(type(value) is int and 0 <= value <= 4096 for value in counts.values()))
-                need(counts == {"x509": 112, "x509_ca": 112, "crl": 0})
-                need(
-                    type(row["capture_baseline_roles"]) is int and row["capture_baseline_roles"] == 92
-                    and type(row["capture_baseline_bytes"]) is int and row["capture_baseline_bytes"] == 25101676
-                    and row["capture_baseline_content_sha256"] == "9afc528988e837bcc8cf567bc13936dc68811fb28a10e98f2584711a0d472560"
-                    and type(row["capture_added_roles"]) is int and 0 <= row["capture_added_roles"] <= 164
-                    and row["stock_roles"] == 92 + row["capture_added_roles"]
-                    and row["stock_bytes"] >= 25101676
-                    and row["ca_bytes"] == 167431
-                    and row["ca_sha256"] == "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698"
-                    and row["openssl"] == "OpenSSL 3.5.5 27 Jan 2026"
-                    and type(row["capture_bindings"]) is int and row["capture_bindings"] == 18
-                    and row["capture_constructor_closed"] is True and row["capture_tls_verified"] is True
-                )
-                names = ("http.client", "socket", "ssl", "time", "threading", "typing",
-                         "hashlib", "_ssl", "_socket", "_thread", "_hashlib")
-                roles = row["capture_roles"]
-                need(type(roles) is list and len(roles) == len(names))
-                for role, name in zip(roles, names, strict=True):
-                    exact(role, {"role", "origin", "bytes", "sha256"})
-                    need(role["role"] == name and role["origin"] in ("FILE", "BUILTIN", "FROZEN"))
-                    if role["origin"] == "FILE":
-                        need(type(role["bytes"]) is int and 0 < role["bytes"] <= 64 * MIB
-                             and type(role["sha256"]) is str and HEX.fullmatch(role["sha256"]) is not None)
-                    else:
-                        need(role["bytes"] is None and role["sha256"] is None)
-                need(type(row["registryAddedRoles"]) is int and 0 <= row["registryAddedRoles"] <= 3
-                     and type(row["registryStockRoles"]) is int and row["registryStockRoles"] == 93 + row["registryAddedRoles"]
-                     and type(row["registryStockBytes"]) is int
-                     and type(row["registryStockContentSHA256"]) is str
-                     and HEX.fullmatch(row["registryStockContentSHA256"]) is not None
-                     and type(row["registryHttpMethods"]) is int and row["registryHttpMethods"] == 33
-                     and type(row["registryDirectRoles"]) is int and row["registryDirectRoles"] == 21
-                     and row["registryCodecVerified"] is True and row["registryUnicodeBuiltin"] is True
-                     and row["rules"] == row["rights"] == "UNASSESSED"
-                     and row["rawRuleOutput"] is row["rawRulePersistence"] is row["scanner"] is row["redistribution"] is False)
-                added_extents = (81162, 13248, 12917)
-                possible = {25236954 + sum(extent for i, extent in enumerate(added_extents) if mask & (1 << i))
-                            for mask in range(8) if mask.bit_count() == row["registryAddedRoles"]}
-                need(row["registryStockBytes"] in possible)
-                gate = row["registryGate"]
-                expected_gate = {"paths": 2, "dnsCalls": 2, "connects": 2, "sends": 2,
-                                 "knownLocalPythonClose": True, "noFallback": True, "rawAddressesOutput": False,
-                                 "rawHeadersOutput": False, "credentials": False, "redirects": False,
-                                 "proxy": False, "osAuditExhaustiveness": False}
-                exact(gate, expected_gate)
-                need(all(type(gate[key]) is type(value) and gate[key] == value for key, value in expected_gate.items()))
-                checked_packs(row["packMetadata"])
+                if baseline:
+                    need(row["phase"] == "stock-closure")
+                    checked_baseline(row["baseline"], row["ordinal"])
+                    need(not all(row["baseline"]["checks"].values()))
+                if preflight:
+                    need(row["phase"] == "registry")
+                    checked_preflight(row["preflight"])
                 return row
 
 
@@ -2337,7 +2281,7 @@ jobs:
                     need(stock_repeat)
                     phase = "child-receipt"
                     projection = child_projection(stdout, stderr, transport)
-                    phase = "complete" if projection["state"] == "PRIVATE_REGISTRY_SHAPE_METADATA_ONLY" else "child-hold"
+                    phase = "child-hold"
                 except CloseHold:
                     known_close = False
                 except (Hold, OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError):
@@ -2353,27 +2297,17 @@ jobs:
                         known_close = set(enumerate_fds(4)) == {0, 1, 2} and known_close
                     except (Hold, OSError):
                         known_close = False
-                ok = (
-                    phase == "complete" and projection is not None and projection["state"] == "PRIVATE_REGISTRY_SHAPE_METADATA_ONLY"
-                    and source_repeat and stock_repeat and known_close and transport is not None and transport["knownClose"] is True
-                )
-                if not ok and projection is not None and projection["state"] != "HOLD":
-                    projection = {"state": "HOLD", "reason": "PARENT_HOLD", "successor": False}
                 receipt = {
-                    "state": "PRIVATE_REGISTRY_SHAPE_METADATA_ONLY" if ok else "HOLD", "phase": phase, "direct": transport,
+                    "state": "HOLD", "phase": phase, "direct": transport,
                     "sourceRepeat": source_repeat, "stockRepeat": stock_repeat, "knownLocalClose": known_close,
                     "stockScope": "PROTECTED_PARENT_CP_BINARY_ONLY_CHILD_FULL_STOCK_SEPARATE",
                     "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER", "inheritedClasses": inherited, "child": projection,
-                    "network": "TWO_FIXED_HTTPS" if ok else (
-                        "ATTEMPTED_SCOPE" if projection is not None and projection.get("network_attempted") is True
-                        else "NOT_ENTERED" if projection is not None and projection.get("network_attempted") is False
-                        else "UNKNOWN"
-                    ),
+                    "network": "NOT_ENTERED" if projection is not None and projection["network_attempted"] is False else "UNKNOWN",
                     "supplierExecute": "NO", "rights": "UNASSESSED", "rawRuleOutput": "NO", "rawRulePersistence": "NO",
                     "scanner": "NO", "loaderAuthority": "UNASSESSED", "successor": "NO",
                 }
                 print("FLITZ_PRIVATE_REGISTRY_WATCHDOG_R0 " + json.dumps(receipt, sort_keys=True, separators=(",", ":")))
-                return 0 if ok else 78
+                return 78
 
 
             if __name__ == "__main__":
@@ -2395,7 +2329,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-registry-freeze-metadata.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == a146aac7f2c333e6f3cbb4cde368d115078a532d && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
+          "$EXPECTED_PARENT" == 0000000000000000000000000000000000000000 && "$EXPECTED_PARENT" != "$EXPECTED_MAIN" &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -2443,8 +2377,8 @@ jobs:
           parent="$FLITZ_REGISTRY_PARENT_SOURCE"
           readonly child parent
           source_digests(){
-          piece_digest "$child" 103972 e99798584222a1359862fe0faa7be9a5b260d71694e05351ead7e8c3ac7f4deb
-          piece_digest "$parent" 33524 329b7e685cd530fd62216c04249aa6b42c2d9d98351cecebc8d40381f9c8e5e3
+          piece_digest "$child" 103497 257b73f3b9f3f6f91b2092501837c47b33cfc0736e2f29416a1fc13c7d727c8c
+          piece_digest "$parent" 30189 e5cd0921852cc0deda58717571b83380041a93a2af42943ef4552366c413dfca
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-private-registry-XXXXXXXX") || hold private-stage
@@ -2461,9 +2395,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 103972 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 103497 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == e99798584222a1359862fe0faa7be9a5b260d71694e05351ead7e8c3ac7f4deb ]] || hold private-source
+          [[ "$digest" == 257b73f3b9f3f6f91b2092501837c47b33cfc0736e2f29416a1fc13c7d727c8c ]] || hold private-source
           }
           stage_source
           rc=0
@@ -2471,5 +2405,6 @@ jobs:
           source_digests
           stage_source
           shell_maps
-          [[ "$rc" == 0 ]] || hold direct
-          printf '%s\n' 'FLITZ_PRIVATE_REGISTRY_OUTER OBSERVATION_COMPLETE network=TWO_FIXED_HTTPS supplierExecute=NO rawRuleOutput=NO successor=NO'
+          [[ "$rc" == 78 ]] || hold direct
+          printf '%s\n' 'FLITZ_PRIVATE_REGISTRY_OUTER PRENETWORK_DIAGNOSTIC_HOLD supplierExecute=NO rawRuleOutput=NO successor=NO'
+          exit 78

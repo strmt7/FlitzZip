@@ -47,7 +47,8 @@ $expected = @('CMakeLists.txt', 'cmake/WriteRuntimeIdentity.cmake',
     'tests/cmake/test_zstd_legacy_patch.cmake', 'tools/fixture.cmake',
     'tests/fixture/CMakeLists.txt', 'clean_product/CMakeLists.txt', 'clean_product_create/CMakeLists.txt',
     'research/clean_archive_compression/CMakeLists.txt',
-    'research/clean_raw_fill/CMakeLists.txt', 'research/clean_archive_transactions/CMakeLists.txt')
+    'research/clean_raw_fill/CMakeLists.txt', 'research/clean_archive_transactions/CMakeLists.txt',
+    'clean_product_user_root/CMakeLists.txt')
 $excluded = @('third_party/vendor/CMakeLists.txt', 'third_party/vendor/file.cmake', 'docs/guide.md')
 $selected = @(Get-LintTargetFile -ChangedPath ($expected + $excluded) `
     -AllPathspec $allPathspec -FilePattern $filePattern)
@@ -59,6 +60,7 @@ $newPath = 'tests/cmake/not-yet-tracked.cmake'
 $all = @(Get-LintTargetFile -ChangedPath @($newPath, $excluded[1]) `
     -AllPathspec $allPathspec -FilePattern $filePattern -ForceAll)
 if ($all -notcontains $newPath -or $all -notcontains 'CMakeLists.txt' -or
+    $all -notcontains 'clean_product_user_root/CMakeLists.txt' -or
     $all -contains $excluded[1] -or $all.Count -ne @($all | Sort-Object -Unique).Count) {
     throw 'Expanded CMake routing lost a new file, included upstream code or duplicated targets.'
 }
@@ -170,10 +172,57 @@ $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.
     'research/clean_archive_transactions/flzip_fill_transactions.hpp',
     'research/clean_archive_transactions/flzip_fill_transactions.cpp',
     'research/clean_archive_transactions/flzip_fill_transactions_contract.cpp') + $sharedCpp
+$userRootCpp = @(
+    'clean_product_user_root/flzip_clean_cli.cpp',
+    'clean_product_user_root/flzip_clean_cli.hpp',
+    'clean_product_user_root/flzip_clean_cli_contract.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_backend.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_backend.hpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records.hpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_contract.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_source_borrow.cpp',
+    'clean_product_user_root/flzip_user_root_source_borrow.hpp',
+    'clean_product_user_root/flzip_user_root_source_borrow_contract.cpp',
+    'clean_product_user_root/flzip_user_root_win32_records.cpp',
+    'clean_product_user_root/flzip_user_root_win32_records.hpp',
+    'clean_product_user_root/flzip_user_root_win32_records_contract.cpp',
+    'clean_product_user_root/flzip_complete_archive_hash_contract.cpp',
+    'clean_product_user_root/flzip_user_root_output_stage.hpp',
+    'clean_product_user_root/flzip_user_root_output_stage.cpp',
+    'clean_product_user_root/flzip_user_root_output_stage_contract.cpp',
+    'clean_product_user_root/flzip_user_root_source_roster_contract.cpp',
+    'clean_product_user_root/flzip_user_root_create_handoff.cpp',
+    'clean_product_user_root/flzip_user_root_create_handoff.hpp',
+    'clean_product_user_root/flzip_user_root_create_handoff_contract.cpp',
+    'clean_product_user_root/flzip_user_root_join_fixture.hpp',
+    'clean_product_user_root/flzip_user_root_join_records.cpp',
+    'clean_product_user_root/flzip_user_root_join_records.hpp',
+    'clean_product_user_root/flzip_user_root_join_records_contract.cpp'
+)
+$cppExpected += $userRootCpp
 $ignoredLintChar = [string][char]0x00ad
 $adapterLintAliases = @(
     'include/flitz/commerce/store_entitlement_adapter_r0.hpp'.Replace('entitlement_', ('entitlement_' + $ignoredLintChar)),
     'tests/store_entitlement_adapter_r0_tests.cpp'.Replace('entitlement_', ('entitlement_' + $ignoredLintChar)))
+$graphLintForeign = @('clean_product_user_root/foreign.hpp', 'Clean_Product_User_Root/flzip_clean_cli.cpp',
+    'clean_product_user_root/Flzip_clean_cli.cpp', 'clean_product_user_root/flzip_clean_cli.cpp.bak',
+    'clean_product_user_root/Flzip_user_root_join_records.hpp',
+    'clean_product_user_root/flzip_user_root_create_handoff_native.cpp',
+    ('clean_product_user_root/flzip_clean_cli.cpp'.Replace('clean_', ('clean_' + $ignoredLintChar))),
+    ('clean_product_user_root/flzip_user_root_join_records.hpp'.Replace('join_', ('join_' + $ignoredLintChar))))
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
     'Include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/Store_entitlement_adapter_r0_tests.cpp',
@@ -211,7 +260,7 @@ $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party
     'research/common_cpu_block/owned_paid_record_lane_v1.cpp.bak',
     'research/common_cpu_block/owned_paid_record_lane_v1_backup.cpp',
     'research/common_cpu_block/Test_owned_paid_record_lane_v1.cpp',
-    'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp.bak') + $adapterLintAliases))
+    'research/common_cpu_block/test_owned_paid_record_lane_v1.cpp.bak') + $adapterLintAliases + $graphLintForeign))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
 }
@@ -224,6 +273,18 @@ foreach ($foreignAdapterLint in (@('Include/flitz/commerce/store_entitlement_ada
         'tests/Store_entitlement_adapter_r0_tests.cpp') + $adapterLintAliases)) {
     if (@($cppSelected | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreignAdapterLint) }).Count) {
         throw 'The new adapter lint roles may not include a foreign alias.'
+    }
+}
+
+foreach ($graphRole in $userRootCpp) {
+    if (@($cppSelected | Where-Object { [StringComparer]::Ordinal.Equals($_, $graphRole) }).Count -ne 1) {
+        throw "Graph lint role lost exact spelling: $graphRole"
+    }
+}
+foreach ($foreignRole in $graphLintForeign) {
+    if (@(Select-FlitzZipCppLintFile -Path @($foreignRole)).Count -ne 0 -or
+        @($cppSelected | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreignRole) }).Count -ne 0) {
+        throw "Graph lint admitted foreign role: $foreignRole"
     }
 }
 
@@ -285,6 +346,12 @@ $cleanCpp = @('clean_product/flzip_raw_core.hpp', 'clean_product/flzip_raw_core.
     'research/clean_archive_transactions/flzip_fill_transactions.cpp',
     'research/clean_archive_transactions/flzip_fill_transactions_contract.cpp')
 $allOwnedCpp = @(Select-FlitzZipCppLintFile -Path @(Get-TrackedLintFile -Pathspec $cppSpecs))
+foreach ($graphRole in $userRootCpp) {
+    if (@($cppSpecs | Where-Object { [StringComparer]::Ordinal.Equals($_, $graphRole) }).Count -ne 1 -or
+        @($allOwnedCpp | Where-Object { [StringComparer]::Ordinal.Equals($_, $graphRole) }).Count -ne 1) {
+        throw "All-mode graph role missing: $graphRole"
+    }
+}
 foreach ($cleanPath in ($cleanCpp + $sharedCpp + @('include/flitz/commerce/store_entitlement_adapter_r0.hpp'))) {
     if ($cleanPath -cnotin $cppSpecs -or $cleanPath -cnotin $allOwnedCpp) {
         throw "All-mode C++ lint omitted qualified clean source: $cleanPath"

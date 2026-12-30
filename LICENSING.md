@@ -2440,3 +2440,106 @@ format behavior or third-party expression, and establishes no exclusive
 title, separate proprietary shipping entitlement, scanner disposition,
 complete native or sanitizer qualification, timeout resolution, package,
 signing, Store approval, release or fee-free deployment.
+
+### Original optional clean user-root, CLI and handoff engineering graph
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following separately isolated source roles is designated under
+the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that
+he holds the applicable rights. The exact new source roster is:
+
+- `.github/workflows/flitzzip-clean-user-root-hosted-engineering.yml`.
+- `clean_product_user_root/CMakeLists.txt`.
+- `clean_product_user_root/README.md`.
+- `clean_product_user_root/flzip_clean_cli.cpp`.
+- `clean_product_user_root/flzip_clean_cli.hpp`.
+- `clean_product_user_root/flzip_clean_cli_contract.cpp`.
+- `clean_product_user_root/flzip_complete_archive_hash_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_create_handoff.cpp`.
+- `clean_product_user_root/flzip_user_root_create_handoff.hpp`.
+- `clean_product_user_root/flzip_user_root_create_handoff_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_join_fixture.hpp`.
+- `clean_product_user_root/flzip_user_root_join_records.cpp`.
+- `clean_product_user_root/flzip_user_root_join_records.hpp`.
+- `clean_product_user_root/flzip_user_root_join_records_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_backend.cpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_backend.hpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_records.cpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_records.hpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_output_stage.cpp`.
+- `clean_product_user_root/flzip_user_root_output_stage.hpp`.
+- `clean_product_user_root/flzip_user_root_output_stage_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot.hpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp`.
+- `clean_product_user_root/flzip_user_root_source_borrow.cpp`.
+- `clean_product_user_root/flzip_user_root_source_borrow.hpp`.
+- `clean_product_user_root/flzip_user_root_source_borrow_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_source_roster_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_win32_records.cpp`.
+- `clean_product_user_root/flzip_user_root_win32_records.hpp`.
+- `clean_product_user_root/flzip_user_root_win32_records_contract.cpp`.
+- `tools/ci/flitzzip_clean_user_root_hosted.py`.
+- `tools/test_clean_user_root_graph_contract.py`.
+
+The same limited designation applies only to newly authored original
+expression in the narrow graph source-routing additions to these existing
+files, and not to their earlier bodies:
+
+- `.gitattributes`.
+- `.github/workflows/component-contracts.yml`.
+- `tools/flitzzip_verification.psm1`.
+- `tools/lint.ps1`.
+- `tools/test_ci_tool_contracts.ps1`.
+- `tools/test_lint_routing.ps1`.
+- `tools/test_verification_selector.ps1`.
+
+The five existing Raw archive source and header roles used by this optional
+graph retain their earlier source lineage, attribution and grants. This
+designation does not claim ownership of archive formats, SHA-256, ABI facts,
+operating-system interfaces, upstream code, external libraries, stock tools,
+or other third-party expression. Earlier attribution, independent grants,
+historical licences and third-party notices and terms remain unchanged.
+Where AGPL applies to a covered modified or combined work, that work as a
+whole remains governed by the applicable AGPL terms without any fee,
+separate agreement or restriction on exercise of those rights.
+
+The graph is default-off, separately configured, and has no legacy or
+default product dispatch link. Its reviewed neutral contracts concern
+invented source, owner records, bounded raw creation, source borrowing,
+output admission and handoff; they do not prove actual Windows handles,
+user output, native publication, stock tool rights or effective runtime
+authority. The engineering workflow is dormant for build execution until
+a separately reviewed event. This designation and development evidence
+establish no exclusive title, separate proprietary shipping entitlement,
+package, signing, Store approval, release or fee-free deployment.
+
+### Original Semgrep closed pre-network prerequisite diagnostic
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the closed pre-network stage and exception-class diagnostic of
+`.github/workflows/flitz-semgrep-private-registry-freeze-metadata.yml` is
+designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that he holds the applicable rights. Earlier source lineage, attribution,
+independently applicable grants and third-party notices and terms remain
+unchanged. Where AGPL applies to a covered modified or combined work, that
+work as a whole, including these changes, remains governed by applicable AGPL
+terms; this designation imposes no fee or restriction on exercise of those
+rights and establishes no separate proprietary shipping entitlement. The
+dormant diagnostic unconditionally stops before registry transport admission,
+reports only closed stage and refusal classes, and authorizes no network
+action, credential acquisition, supplier execution, rule-body output or
+persistence, scanner, dependency change, legal title, Store approval, release
+or fee-free deployment. Independent publisher, tool, registry, rule and
+service terms remain applicable; no upstream rights or separate service
+license is granted.

@@ -1,0 +1,109 @@
+name: FlitzZip clean user-root hosted engineering graph
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/flitzzip-clean-user-root-hosted-engineering.yml'
+      - 'tools/ci/flitzzip_clean_user_root_hosted.py'
+
+permissions: {}
+concurrency:
+  group: flitzzip-clean-user-root-hosted-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  source-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact source actor
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /tools/ci/flitzzip_clean_user_root_hosted.py
+      - name: Parse exact actor and run neutral source controls
+        shell: bash
+        run: |
+          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==70123 and hashlib.sha256(b).hexdigest()=="842dcf7c4415a5fedc5268e459d6efd68ee2a4cec6274ec8c903b945f514b4c1"; ast.parse(b)'
+          /usr/bin/python3.12 -I -B -S tools/ci/flitzzip_clean_user_root_hosted.py --neutral
+
+  engineering:
+    needs: source-contract
+    if: ${{ false && github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' && github.ref == 'refs/heads/main' && github.event.before == '0000000000000000000000000000000000000000' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact independent graph source roles
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /.gitattributes
+            /tools/ci/flitzzip_clean_user_root_hosted.py
+            /clean_product/flzip_raw_multi.cpp
+            /clean_product/flzip_raw_multi.hpp
+            /clean_product_create/flzip_raw_create.cpp
+            /clean_product_create/flzip_raw_create.hpp
+            /clean_product_create/flzip_raw_create_controller.hpp
+            /clean_product_user_root/CMakeLists.txt
+            /clean_product_user_root/README.md
+            /clean_product_user_root/flzip_clean_cli.cpp
+            /clean_product_user_root/flzip_clean_cli.hpp
+            /clean_product_user_root/flzip_clean_cli_contract.cpp
+            /clean_product_user_root/flzip_complete_archive_hash_contract.cpp
+            /clean_product_user_root/flzip_user_root_create_handoff.cpp
+            /clean_product_user_root/flzip_user_root_create_handoff.hpp
+            /clean_product_user_root/flzip_user_root_create_handoff_contract.cpp
+            /clean_product_user_root/flzip_user_root_join_fixture.hpp
+            /clean_product_user_root/flzip_user_root_join_records.cpp
+            /clean_product_user_root/flzip_user_root_join_records.hpp
+            /clean_product_user_root/flzip_user_root_join_records_contract.cpp
+            /clean_product_user_root/flzip_user_root_native_adapter_backend.cpp
+            /clean_product_user_root/flzip_user_root_native_adapter_backend.hpp
+            /clean_product_user_root/flzip_user_root_native_adapter_backend_contract.cpp
+            /clean_product_user_root/flzip_user_root_native_adapter_records.cpp
+            /clean_product_user_root/flzip_user_root_native_adapter_records.hpp
+            /clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp
+            /clean_product_user_root/flzip_user_root_output_stage.cpp
+            /clean_product_user_root/flzip_user_root_output_stage.hpp
+            /clean_product_user_root/flzip_user_root_output_stage_contract.cpp
+            /clean_product_user_root/flzip_user_root_snapshot.cpp
+            /clean_product_user_root/flzip_user_root_snapshot.hpp
+            /clean_product_user_root/flzip_user_root_snapshot_contract.cpp
+            /clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.cpp
+            /clean_product_user_root/flzip_user_root_snapshot_lexical_fixture.hpp
+            /clean_product_user_root/flzip_user_root_snapshot_plan_fixture.cpp
+            /clean_product_user_root/flzip_user_root_snapshot_plan_fixture.hpp
+            /clean_product_user_root/flzip_user_root_snapshot_positive_fixture.cpp
+            /clean_product_user_root/flzip_user_root_snapshot_positive_fixture.hpp
+            /clean_product_user_root/flzip_user_root_snapshot_trace_fixture.cpp
+            /clean_product_user_root/flzip_user_root_snapshot_trace_fixture.hpp
+            /clean_product_user_root/flzip_user_root_source_borrow.cpp
+            /clean_product_user_root/flzip_user_root_source_borrow.hpp
+            /clean_product_user_root/flzip_user_root_source_borrow_contract.cpp
+            /clean_product_user_root/flzip_user_root_source_roster_contract.cpp
+            /clean_product_user_root/flzip_user_root_win32_records.cpp
+            /clean_product_user_root/flzip_user_root_win32_records.hpp
+            /clean_product_user_root/flzip_user_root_win32_records_contract.cpp
+            /tools/test_clean_user_root_graph_contract.py
+      - name: Qualify existing engineering toolchain and exact graph
+        if: ${{ false && github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' && github.ref == 'refs/heads/main' && github.event.before == '0000000000000000000000000000000000000000' }}
+        shell: bash
+        env:
+          FLITZ_EXPECTED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_OBSERVED_BEFORE: ${{ github.event.before }}
+          FLITZ_OBSERVED_AFTER: ${{ github.event.after }}
+        run: |
+          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==70123 and hashlib.sha256(b).hexdigest()=="842dcf7c4415a5fedc5268e459d6efd68ee2a4cec6274ec8c903b945f514b4c1"; ast.parse(b)'
+          /usr/bin/python3.12 -I -B -S tools/ci/flitzzip_clean_user_root_hosted.py --engineering
