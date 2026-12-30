@@ -556,6 +556,7 @@ jobs:
   runtime_predicate_diagnostic:
     name: Observe fixed StageA managed runtime path predicate only
     if: >-
+      false &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
       github.event_name == 'push' &&
@@ -569,7 +570,7 @@ jobs:
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == '3717213cfdfe0d92aaaa40e2423ed408c979f601' &&
+      github.event.before == '0000000000000000000000000000000000000000' &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
       github.workflow_sha == github.sha &&
@@ -582,6 +583,7 @@ jobs:
       - name: Observe two fixed managed scalar relations without stock access
         id: runtime_predicate
         if: >-
+          false &&
           success() &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
@@ -596,7 +598,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '3717213cfdfe0d92aaaa40e2423ed408c979f601' &&
+          github.event.before == '0000000000000000000000000000000000000000' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -611,7 +613,7 @@ jobs:
           FLITZ_ABI_HOST_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ABI_HOST_AFTER: ${{ github.event.after }}
           FLITZ_ABI_HOST_BEFORE: ${{ github.event.before }}
-          FLITZ_ABI_HOST_REQUIRED_PARENT: '3717213cfdfe0d92aaaa40e2423ed408c979f601'
+          FLITZ_ABI_HOST_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
         run: |
           # Fixed managed scalar observation only. The original StageA job remains dormant.
           Set-StrictMode -Version Latest
