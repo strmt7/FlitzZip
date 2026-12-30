@@ -3232,7 +3232,7 @@ jobs:
           (( (8#$mode & 8#7022) == 0 )) || hold predecessor-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold predecessor-source
           [[ "$actual" == "$digest" ]] || hold predecessor-source
-          path="$GITHUB_WORKSPACE/tools/semgrep_findings.py"; extent=10691; digest=343b5c2e8eaadeb3418ca5e2aa1ee90546af8654457017f79315606397fc2a4d
+          path="$GITHUB_WORKSPACE/tools/semgrep_findings.py"; extent=14208; digest=d2b9bf4f33d06746ed4908b98e5266563f0bf935274c77455fb70c8c223f1dc3
           [[ -f "$path" && ! -L "$path" &&
              "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold predecessor-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold predecessor-source
@@ -3240,7 +3240,23 @@ jobs:
           (( (8#$mode & 8#7022) == 0 )) || hold predecessor-source
           read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold predecessor-source
           [[ "$actual" == "$digest" ]] || hold predecessor-source
-          path="$GITHUB_WORKSPACE/tools/test_semgrep_findings.py"; extent=13564; digest=599d1c6198effa25220e7eb68a73c487ab86f90188a8ae96eb6ab7013df98f07
+          path="$GITHUB_WORKSPACE/tools/test_semgrep_findings.py"; extent=13661; digest=8d41e5a4fc57a730db47cae68e07e3b32d16a8ee319bda6094c9fd9445a144d8
+          [[ -f "$path" && ! -L "$path" &&
+             "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold predecessor-source
+          read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold predecessor-source
+          [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
+          (( (8#$mode & 8#7022) == 0 )) || hold predecessor-source
+          read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold predecessor-source
+          [[ "$actual" == "$digest" ]] || hold predecessor-source
+          path="$GITHUB_WORKSPACE/tools/semgrep_local_exact_review.py"; extent=33445; digest=66199975f9820be67d880554a7f124f92e080c05362e634d934d7c00772ed80f
+          [[ -f "$path" && ! -L "$path" &&
+             "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold predecessor-source
+          read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold predecessor-source
+          [[ "$owner" == "$UID" && "$links" == 1 && "$actual" == "$extent" && "$mode" =~ ^[0-7]{3,4}$ ]] &&
+          (( (8#$mode & 8#7022) == 0 )) || hold predecessor-source
+          read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold predecessor-source
+          [[ "$actual" == "$digest" ]] || hold predecessor-source
+          path="$GITHUB_WORKSPACE/tools/test_semgrep_local_exact_review.py"; extent=51406; digest=a4f3a2fe339c5fe288c5763ff99a8ec3ee45757d1df4e641d514b6f3b03844b4
           [[ -f "$path" && ! -L "$path" &&
              "$(/usr/bin/gnurealpath -- "$path")" == "$path" ]] || hold predecessor-source
           read -r owner mode links actual < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$path") || hold predecessor-source

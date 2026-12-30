@@ -1,0 +1,84 @@
+# Exact local Semgrep review: native Git object addressing
+
+Review provenance: FlitzZip analyzed commit `85abc07261283b70ca3ffe606e427fdae9bc7eb8`, Semgrep OSS 1.185.0, CI job 163295771901, exact sanitized locator receipt SHA256 `b503604cd8daf49271c256f9c50cab94888f4943e89bc75fff864d2e1f46bebc`. The actual scan reported ten identical-rule matches; each locator is reviewed separately below. The local SHA256 identifiers are **not GitHub alert numbers**. Four earlier numbered reviews are listed only as historical coordinate associations, not as current authorization; the remaining six have no verified GitHub alert number. The original reports and SARIF upload remain unchanged, and no alert is dismissed or hidden. A future gate must independently join current same-run scanner reports and the exact reviewed raw source, checkout, callers, scanner configuration, gate and evidence context; stale or different rows must fail. This review concerns the exact use at the named source locators, not all SHA1 uses, other findings, rule-pack identity, or repository security.
+
+### Local locator 0ee6a18db5c2280a1a260fc8a758ae9ea1d3c0ed0a501edc36a155450eb69c15
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitz_clean_shipping_closure.py:1395:9-1395:58`
+- Reviewed raw source SHA256: `43e3be509377ae6d4eae8771a81733b1a5bd17cb47238ad01eb39a02b843cb57`; native Git object: `6dadc080ce771d9ac8bf2a1a04ac02836e94fee8`.
+- Historical numbered review: None verified; local scan locator only.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. _source_pin uses length+raw SHA256+Git native SHA1+GitSHA256; single validated body comparison L1581–1588 requires all four and primitive byte/extent/LF scope, not security SHA1. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator b44fd64552364a1a66a7d59f8e51241e980c8a85c4058e95e6322f71e239a8bd
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitz_store_preflight.py:449:38-449:73`
+- Reviewed raw source SHA256: `b763f8a4ce3315ced518fc7458a0b319e3888300f0df81e446bde9e6b1b9f576`; native Git object: `88c0c099a2c8497b61ae584aa687af17291a3e9b`.
+- Historical numbered review: Existing historical ledger reference 18973; not a new dashboard observation.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. blob_pins constructs Git object frame and returns raw SHA256/native SHA1/GitSHA256; current shared role check L471 requires all three and independently tracked mode/extent. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator fa6d135e3c7f267332658a682503d29c298e394c6db47a588dcbedbece65839a
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitzzip_clean_user_root_hosted.py:946:38-946:80`
+- Reviewed raw source SHA256: `835b087f5d351e42ecee49a5550714b0a5965976a60880345072fcaf490fc924`; native Git object: `018627438db505dd6afb8b0c5b02137c938f167d`.
+- Historical numbered review: None verified; local scan locator only.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. blob_pins computes length/raw SHA256/native SHA1/GitSHA256 on privately held source. Exact expected full pin check L1064 and held file mark/EOF lifecycle; SHA1 only native address. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator 644920a6cb17a8ae14ac37541817000e9f8c1e64d2dbfd07d533be59c2f0ab3b
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitzzip_lean_real_workload_fixture.py:80:35-80:85`
+- Reviewed raw source SHA256: `83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055`; native Git object: `876d4332a429d3efd8720cc22f4c08c6eaddd001`.
+- Historical numbered review: None verified; local scan locator only.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. fourpins computes raw SHA256/native Git SHA1/GitSHA256 together; exact source/output role matching uses full tuple. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator c6af7867ac061926e51bb9c05f427d4380ded774ef1f6a1cc0d098d7ff888125
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitzzip_lean_real_workload_fixture.py:145:10-145:76`
+- Reviewed raw source SHA256: `83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055`; native Git object: `876d4332a429d3efd8720cc22f4c08c6eaddd001`.
+- Historical numbered review: None verified; local scan locator only.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. Streaming owner computes raw SHA256 plus framed GitSHA1 and GitSHA256 simultaneously; all bounded bytes and exact EOF/identity; SHA1 native address only. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator 740ba958e2c0ffdbe377b99eb1d90458e7b9b02ddf35a0c1806a7e8643569c66
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/test_flitz_clean_shipping_closure.py:2167:14-2167:55`
+- Reviewed raw source SHA256: `7c4e2a1a452882c3e039e7a86f6a5052f9ee27473cf1dd6caa5c37f9203cb465`; native Git object: `c56dabb722598f5cde2c3c2e7278b6d51c70e999`.
+- Historical numbered review: None verified; local scan locator only.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. source_pin generates synthetic same-schema test rows incl strong(raw), git1, strong(blob), not trust derived from SHA1. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator d85e21d213c357a41bcd066154ea4c86b383afcdde75dcf4d377a68fc77a0c32
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/test_flitz_store_preflight_hosted.py:335:9-335:51`
+- Reviewed raw source SHA256: `ea46ce9ab849a324eeff77a7024d8683105296d7bfe28e8e5762d12621f203ba`; native Git object: `63be01226bd2a347ad216468df2669da86817a36`.
+- Historical numbered review: None verified; local scan locator only.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. shipping_replace builds synthetic fixture full fourpin from held body and strong SHA256; tests selection/refusal, not cryptographic security. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator f20efc15589537a5a657c6be66a007d8d39f62dca3ef3d02c97c6d2ef4d310a3
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/flitz_semgrep_private_wheel_body_parent.py:491:12-491:103`
+- Reviewed raw source SHA256: `3bf3f40f4e55a1447afba0cfa34ef08438b8ffc417f869386a89c0f42b58ed66`; native Git object: `b6ca3620828c32781fbe7218186eda7aab51a389`.
+- Historical numbered review: Existing historical ledger reference 18983; not a new dashboard observation.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. native_blob L490–491 computes Git SHA1 native addressing only; tracked child/parent role inventory independently exact size+SHA256 pin, named/held body and current caller/loader relation; L547/568 native equality is additional. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator 4898234abe5292116477604ee6cfc52441e9c8c9ecbb6c723e3b89d34d92a070
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/lz4_git_source_receipt.py:175:12-175:85`
+- Reviewed raw source SHA256: `77b018c2f0dc24bba8a1c5713522544f0f8f7ac78e2f8f79f5b9fb535eee69ff`; native Git object: `f1d1e3650b6ba24c2cf023f4c97c8414cf91bade`.
+- Historical numbered review: Existing historical ledger reference 18976; not a new dashboard observation.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. native(kind,raw) explicitly nonsecurity Git object addressing. commit_check pins exact raw commit SHA256 and Git tree; reconstruct pins root strong SHA256 and produces canonical SHA256 tree ledger; selected bodies independently exact raw size/SHA256 then native address. No reliance on SHA1 for authorization. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+### Local locator 36660a73226a17f143a009af23d6a1af55fbb980b7ff8862cc379ceda2e760d2
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/test_lz4_git_source_receipt.py:21:12-23:6`
+- Reviewed raw source SHA256: `5096c6e4889b80cc99cb4b8348c11b02321ed4c366e915a3c86f31d0b35dc0d6`; native Git object: `6014a1d8f03dbebc844ef72d92ed7220ebf04fdc`.
+- Historical numbered review: Existing historical ledger reference 18977; not a new dashboard observation.
+- Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. object_id constructs synthetic Git commit/tree/blob object identifiers for exact fixtures. Test evidence only, not a crypto security boundary. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+

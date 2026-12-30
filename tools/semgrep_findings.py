@@ -6,9 +6,12 @@ import argparse
 import hashlib
 import json
 import re
+import subprocess
 from collections import Counter
 from pathlib import Path
 
+from tools import semgrep_local_exact_review as local_review
+from tools.executable_path import executable_path
 from tools.scanner_hosted_review import (
     CURRENT_POLICY,
     committed_review_blob,
@@ -128,6 +131,7 @@ def admit_scan(
     scanner_exit: int,
     *,
     emit_locators: bool = False,
+    local_review_receipt: list[str] | None = None,
 ) -> list[int]:
     results = report.get("results")
     runs = sarif.get("runs")
@@ -162,6 +166,8 @@ def admit_scan(
         raise ValueError("Semgrep scanner exit does not match its complete findings")
     if type(emit_locators) is not bool:
         raise ValueError("Semgrep finding locator emission flag is invalid")
+    if local_review_receipt is not None and (type(local_review_receipt) is not list or local_review_receipt):
+        raise ValueError("Semgrep local review receipt slot is invalid")
     if emit_locators:
         print(
             "FLITZ_SEMGREP_FINDING_LOCATORS_R1 " + finding_locator_receipt(repository, commit, version, sarif_keys),
@@ -186,8 +192,61 @@ def admit_scan(
             cache[name] = committed_review_blob(root, commit, name)
         return cache[name]
 
+    local_admitted = {}
+    if local_review_receipt is not None:
+        if repository != local_review.REPOSITORY:
+            raise ValueError("Semgrep local review repository does not match")
+        # This is the current checkout and same-run scan, never the older
+        # reviewed observation commit. Local policy does not alter scanner output.
+        git = executable_path("git")
+        options = {"cwd": root, "capture_output": True, "timeout": 15}
+
+        def current_head():
+            raw = subprocess.run([git, "rev-parse", "--verify", "HEAD"], check=True, **options).stdout
+            if raw != commit.encode("ascii") + b"\n":
+                raise ValueError("Semgrep local review checkout differs from the analyzed commit")
+
+        current_head()
+        local_raw = blob(local_review.POLICY_PATH)
+        if (
+            source_digest(root, local_review.POLICY_PATH)
+            != hashlib.sha256(local_raw.replace(b"\r\n", b"\n")).hexdigest()
+        ):
+            raise ValueError("Semgrep local review policy differs from the analyzed commit")
+        decisions = local_review.read_local_policy(local_raw)
+        if version != local_review.VERSION and any(key[0] == local_review.RULE for key in sarif_keys):
+            raise ValueError("Semgrep local review scanner version differs")
+
+        def committed_record(name):
+            # Immutable current Git tree address, not SHA1 as a security hash.
+            local_review.review_path(name)
+            entry = subprocess.run([git, "ls-tree", "-l", "-z", commit, "--", name], check=True, **options).stdout
+            metadata, separator, filename = entry.partition(b"\t")
+            fields = metadata.split()
+            if (
+                not separator
+                or filename != name.encode("utf-8") + b"\0"
+                or len(fields) != 4
+                or fields[0] not in (b"100644", b"100755")
+                or fields[1] != b"blob"
+                or re.fullmatch(rb"[0-9a-f]{40}", fields[2]) is None
+                or not fields[3].isdigit()
+            ):
+                raise ValueError("Semgrep local review committed source metadata differs")
+            raw = blob(name)
+            if int(fields[3]) != len(raw) or len(raw) > local_review.MAX_FILE:
+                raise ValueError("Semgrep local review committed source extent differs")
+            return fields[0].decode("ascii"), fields[2].decode("ascii"), raw
+
+        local_admitted = local_review.compare_local_scope(
+            decisions, sarif_keys, rows, committed_record, lambda name: source_digest(root, name), commit
+        )
+        current_head()
+
     admitted = []
     for rule, path, start_line, start_column, end_line, end_column in sarif_keys:
+        if (rule, path, start_line, start_column, end_line, end_column) in local_admitted:
+            continue
         matching = [
             row
             for row in rows
@@ -207,6 +266,8 @@ def admit_scan(
         ):
             raise ValueError(f"Semgrep review has stale source or scanner context: {row['alert']}")
         admitted.append(int(row["alert"]))
+    if local_review_receipt is not None:
+        local_review_receipt.extend(sorted(local_admitted.values()))
     return sorted(admitted)
 
 
@@ -223,8 +284,21 @@ def main() -> int:
     parser.add_argument("--repository", required=True)
     args = parser.parse_args()
     report, sarif = read_report(args.json_report), read_report(args.sarif_report)
-    admitted = admit_scan(args.root, args.commit, args.repository, report, sarif, args.scanner_exit, emit_locators=True)
-    print(json.dumps({"scanner": "Semgrep OSS", "findings": len(report["results"]), "reviewed_alerts": admitted}))
+    local_receipt = [] if args.repository == local_review.REPOSITORY else None
+    admitted = admit_scan(
+        args.root,
+        args.commit,
+        args.repository,
+        report,
+        sarif,
+        args.scanner_exit,
+        emit_locators=True,
+        local_review_receipt=local_receipt,
+    )
+    receipt = {"scanner": "Semgrep OSS", "findings": len(report["results"]), "reviewed_alerts": admitted}
+    if local_receipt is not None:
+        receipt["reviewed_local_scan_locators"] = local_receipt
+    print(json.dumps(receipt))
     return 0
 
 

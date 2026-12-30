@@ -15,6 +15,7 @@ from pathlib import Path
 
 from tools import scanner_hosted_review as review
 from tools.semgrep_findings import admit_scan, finding_locator_receipt
+from tools.test_semgrep_local_exact_review import LocalExactReviewTests as LocalExactReviewTests
 
 
 class SemgrepFindingGateTests(unittest.TestCase):
