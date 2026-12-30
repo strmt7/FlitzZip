@@ -227,8 +227,8 @@ function Convert-StageACanonical([byte[]]$raw, $lfPin) {
 function Get-StageASourceRoster {
     return ,@(
         [ordered]@{role='common';path='tools\ci\flitz_clean_win32_native_abi_stagea_common_r0.ps1';
-            raw=@(7716,'f109df11027dd08d841f2174179bfdd78898901f06e55b919b8a89318aec328b','7624f140753ce45d9f7f36061c1b74ffd329cda1','712558c0f76fe6da582865687dd495c635bde2a76e06d8ebaa989931d18a3bb1');
-            lf=@(7569,'3092fe39951874329e73bc9f7cb245e45d4a296791eeeac3a934ae269425a12d','2f7b7ece8406327289f16c452ef65e9961763c45','feb99265340ecc6266a81f029f4aa48ec638308c24e29e78b75e35bb2f2339ad')},
+            raw=@(8141,'742962fcde54d2aa3cdf1d87070e812804418a8ebfcd4f33d115033cadeda03b','a0a39283e2062f159d0ab9f32d4a75b31c3462e9','0ebe6a43d440e58525142e0d77e96856900c211c80dcd1dbf8c11b801f2f1541');
+            lf=@(7988,'9630215a9b46094bd8b18367c6c3bb6515ff49d2997eb7c199b081e5b1114d31','f233a5344f220532139dbd779bd8b56cf7decc6e','98cbe2eaa033d57ebc1fb7eadd9a862cf17c63fb1cde15266ee8af2fb011c57c')},
         [ordered]@{role='roster';path='tools\ci\flitz_clean_win32_native_abi_stagea_roster_r0.ps1';
             raw=@(14854,'371386d07bd4d46db5ecc38c21d5361081b0b4e0c77be742312c7e6ab50a7756','c9f697ceaef08f376bf1b7822cdac779da13f1c2','04f821cc9bb60aab09e1e52ad1279a693fa7a1b5722794375e55534aee359883');
             lf=@(14661,'bfb95b7c7678b524595adf9c77704961f19687aa8846dc631c6d685a8b3ee3e7','d98e939a02522bcee83eb86c6760f1ef095d8c07','9d0fdddb21e35c6439790a615b468c9e246bf9a00cc8f8a2e64afcccd718fdc7')},
@@ -236,11 +236,11 @@ function Get-StageASourceRoster {
             raw=@(14024,'612beb31234639d5cb2783c99c683256915ff971c0933a15e66b0e3df0e6cb22','2b467ba145fcbecf2c9e09e9867c2210218acedc','b22774f91b2b1a92f269566b5950f51b49c1c3a235e440f79c2f1138773bd1fa');
             lf=@(13767,'63f6cd17557102e28ff0895667e416693a8893b74e766be6a8afce70bb88c5a5','035a7dd193ae7fd294a3a89b39a4ec383b0564a1','9e62843a7575790a64d98265a8fed264cf44b678df1b33f8e925fbce67c4bc9a')},
         [ordered]@{role='live';path='tools\ci\flitz_clean_win32_native_abi_stagea_live_r0.ps1';
-            raw=@(25051,'81faaef06831007f4b44a75c7d13e7f45d7c116e6a25e7f1e0c544686613965c','50b2ab5aea6ea11f329918f7b40bdf9920357f7f','ab3ad8f0998bd363ac4d198f76135124893f6c0e65f3943dd14271d6dda27ecb');
-            lf=@(24622,'e66a17752e84c2f05d5f6fb1fd44e688503c264fd8a801407b3752769b0f891c','2cda71db27abe622d9a67b4b2bb6a135213f5f7d','4256dc1af8726d682bafd3875a0d14257548644e99457b187fc09b7b3e07fe8a')},
+            raw=@(24945,'2fff3528fdceae2c28320881ddbf1c8b320019a78dc54a4ffe09043adf5047ea','c9615770d6dba2022f0b3249eaa669156ba64a1b','31103eabc7385b91d5b8053788604cf09921afef8ee95bdf520dea2044e37c67');
+            lf=@(24518,'5fe0cab4d30dd8c0dd5c48bc25616497aa0862208d96ebfba73d9f0a56c3636f','5ef375356e9fa8f747639b9e48881f3c342cc59a','5951a22c0e42e54c321f350424bc73988d3e76077cdaf257f0fc2309731a5f0e')},
         [ordered]@{role='neutral';path='tools\ci\flitz_clean_win32_native_abi_stagea_neutral_r0.ps1';
-            raw=@(5308,'82e0b100cf032edbf2464ee1b100b869e7eeae9d75dcc7eaec284bc0cae55f85','6ce59139c1a1e5e89225920a265b218197f74ae6','32190dd3683a760cfedcc2b288e765b035955fb22191703e92a4bc8a15d2839d');
-            lf=@(5207,'3cf421d678e3a4c89268fc01d41074b512191a5fbed6c8a29f2e9dd789712530','785bbb8db8a5c02b724b7d57e9fc38c7c2714ac2','6c437f35ffcfb47d98e6c1d1164413114ccc061e4524d4405bd0deea76f89098')},
+            raw=@(9431,'0ef10d8e70044f476573e6d51f9c033f35e93ebbc0a0f49fb9947fa6881b7f1c','84447c8efe328b21ba1fdbbcec316333e00f1ac0','3cdcef20ed713ecc60d27a2cc8556d279bc5dd9e3bf034b22a7318febe62e09b');
+            lf=@(9271,'7c987255a3bbea6f4f54b7b9c080863d5917c2e317fdebe68b9153b009382870','d6450ae643416e3bf3fd44c0916b19710f8de93d','b86be073e7e2497a9a5b30f64e8e11020ba3ced84e0398085e0f0ff0da380d9b')},
         [ordered]@{role='fixtures';path='tools\ci\flitz_clean_win32_native_abi_stagea_fixtures_r0.json';
             raw=@(24866,'3a0cb442fa1d51c8c0ed7bb7f72ecaf12689c2c9b67855e43c55e21867fa6663','0af0c9351441e226d0bc069219677ab2ba20a96b','2e3a9e5fbd0ef77f1c8cfc1a51f939c94fd78be073df2dd67dc97d7cd67bfd64');
             lf=@(23934,'96c8b0616cd217a511a22493119d1c30d9ad1699bd703ad5cb6cd79866bf19a1','b6b9297ee2be094cb4cf865fad3f83ab0b667424','0dc9f32dd684e4937ed9f8d089f69718486110440f7caef230b8564950217b97')}
@@ -315,7 +315,7 @@ try {
         $readPasses++; $readBytes += $role.raw[0]
         $unknown = $false
     }
-    Require ($namedRaw -eq 91819L -and $namedLf -eq 89760L -and $slots.Count -eq 6) 'SOURCE_ROSTER'
+    Require ($namedRaw -eq 96261L -and $namedLf -eq 94139L -and $slots.Count -eq 6) 'SOURCE_ROSTER'
     $phase = 'SOURCE_REPEAT'
     foreach ($slot in $slots) {
         $unknown = $true
@@ -334,7 +334,7 @@ try {
         $closed++
         $unknown = $false
     }
-    Require ($closed -eq 6 -and $readPasses -eq 18 -and $readBytes -eq 275457L -and !$unknown) 'SOURCE_TERMINAL'
+    Require ($closed -eq 6 -and $readPasses -eq 18 -and $readBytes -eq 288783L -and !$unknown) 'SOURCE_TERMINAL'
     $phase = 'SOURCE_CANONICAL'
     foreach ($slot in $slots) {
         Assert-ChainRepeat $slot.parents
@@ -348,11 +348,12 @@ try {
     $lf = [string][char]10
     $actorText = $texts.common+$texts.roster+$texts.pe+$texts.live
     $pureText = 'param([string]$FixtureText)'+$lf+$texts.common+$texts.roster+$texts.pe+$texts.neutral+
-        $lf+'Test-Neutral'+$lf+'Test-AbiRoleControlSet'+$lf+'Test-AbiPeContract $FixtureText'+$lf
-    $actorTokens = Confirm-StageAProgram $actorText @(60619,'bf4bb578cd884c9644fb8eb76929b4688841195d26ed35a9bf705b2c8da3b723','854b099334a0eb68790d052bf088ef0513c685c4','1d27667d492e737d071c0013197c24d34acc112b072364f994a6180946b500ce') @('Need','Exact','Test-SamePath','Test-ExactMember','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNameList','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoster','Get-AbiStockDirectoryRoster','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunkTable','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeRecord','Assert-AbiStageATime','Get-SidClass','Get-StockMark','Test-EqualMark','Get-StockChain','Assert-StockChainRepeat','Get-AbiHostedCapacity','Read-AbiStockDigest','Read-AbiFixedStock','Add-AbiPublicLine')
-    $pureTokens = Confirm-StageAProgram $pureText @(41301,'2a0cc63a9e822a52d79c61a81c6a2a9220070a6a3fa0b68888fdb86e2cc79d07','58f926f249a5d5b6eafdaeb8a9b6b3eb3f2cb190','2c55afbe09d4b98f17386452b7b4418cdac3ebb7a657dae657bc1572613eca5a') @('Need','Exact','Test-SamePath','Test-ExactMember','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNameList','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoster','Get-AbiStockDirectoryRoster','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunkTable','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeRecord','Copy-AbiRoleRoster','Test-AbiRoleControlSet','Test-AbiPeContract')
-    Write-Output ('ZIP_NATIVE_ABI_STAGEA_SOURCE_READY mode='+$Mode+' roles=6 passes=18 readBytes=275457' +
-        ' knownClose=6 rawCRLF=91819 canonicalLF=89760 actorTokens='+$actorTokens+' pureTokens='+$pureTokens+
+        $lf+'Test-Neutral'+$lf+'Test-AbiRoleControlSet'+$lf+'Test-AbiPeContract $FixtureText'+$lf+
+        'Test-AbiRuntimeProfileControl'+$lf
+    $actorTokens = Confirm-StageAProgram $actorText @(60934,'3c4411926a1b5567f5f6c5f904971186f58d3be30f1520f262a3fdf1872a57d4','7cb1cb9d6ebbc6651a12b5c6424c02529d9c9633','697529cce3fe5328a72d5aa42ebd6e2abe07bb484d27c7dbb5fc9c1745755abe') @('Need','Exact','Test-AbiRuntimeProfile','Test-SamePath','Test-ExactMember','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNameList','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoster','Get-AbiStockDirectoryRoster','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunkTable','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeRecord','Assert-AbiStageATime','Get-SidClass','Get-StockMark','Test-EqualMark','Get-StockChain','Assert-StockChainRepeat','Get-AbiHostedCapacity','Read-AbiStockDigest','Read-AbiFixedStock','Add-AbiPublicLine')
+    $pureTokens = Confirm-StageAProgram $pureText @(45814,'4069156d41f0bd044bd1a421455c69023bdb754febb72c23cc8c518be6ecf44d','7564f91a5b2b9424326c50a57ee75087334694f1','a734c616765eb68c1f517e1fb3176f013a228c99e30c8d343d5f2740d6e4090f') @('Need','Exact','Test-AbiRuntimeProfile','Test-SamePath','Test-ExactMember','Hex','Test-StockPath','Test-HostedAuthority','Get-AuthorityNameList','Test-WriteMask','Test-Neutral','Get-AbiExpectedPath','Get-AbiStockRoster','Get-AbiStockDirectoryRoster','Get-AbiStockPlan','Test-AbiPeZero','Get-AbiPeSpan','Get-AbiPeGeometry','Get-AbiPeModule','Test-AbiPeSymbol','Get-AbiPeThunkTable','Get-AbiPeDirect','Get-AbiPeDelay','Read-AbiPeRecord','Copy-AbiRoleRoster','Test-AbiRoleControlSet','Test-AbiPeContract','Test-AbiRuntimeProfileControl')
+    Write-Output ('ZIP_NATIVE_ABI_STAGEA_SOURCE_READY mode='+$Mode+' roles=6 passes=18 readBytes=288783' +
+        ' knownClose=6 rawCRLF=96261 canonicalLF=94139 actorTokens='+$actorTokens+' pureTokens='+$pureTokens+
         ' fileIdentity=UNASSESSED sourceOnly=YES')
     if (Exact $Mode 'neutral') {
         $phase='NEUTRAL'
@@ -363,7 +364,8 @@ try {
         [string[]]$expected = @(
             'ZIP_NATIVE_ABI_STAGEA_AUTHORITY_NEUTRAL authority=1 refused=50 path=3/10 masks=120 actualFile=0 compiler=0',
             'ZIP_NATIVE_ABI_STAGEA_ROLE_NEUTRAL positive=1 refused=11 stock=NO compile=NO',
-            'ZIP_NATIVE_ABI_STAGEA_PE_NEUTRAL positive=4 refused=52 invented=YES stock=NO loader=NO compile=NO')
+            'ZIP_NATIVE_ABI_STAGEA_PE_NEUTRAL positive=4 refused=52 invented=YES stock=NO loader=NO compile=NO',
+            'ZIP_NATIVE_ABI_STAGEA_RUNTIME_PROFILE_NEUTRAL positive=2 refused=20 exactOnly=YES stock=NO compile=NO loader=NO raw=NO')
         Require ($result.Count -eq $expected.Count) 'NEUTRAL_RESULT'
         for($i=0;$i-lt$expected.Count;$i++){
             Require ($result[$i] -is [string] -and (Exact $result[$i] $expected[$i])) 'NEUTRAL_RESULT'

@@ -9,6 +9,12 @@ function Need([bool]$Ok, [string]$Reason) {
 function Exact([string]$A, [string]$B) {
     return [String]::Equals($A, $B, [StringComparison]::Ordinal)
 }
+function Test-AbiRuntimeProfile([object]$ProcessPath, [object]$SmaLocation) {
+    if ($ProcessPath -isnot [string] -or $SmaLocation -isnot [string]) { return $false }
+    return (((Exact $ProcessPath 'C:\Program Files\PowerShell\7\pwsh.exe') -or
+        (Exact $ProcessPath 'C:\Program Files\PowerShell\7\pwsh.EXE')) -and
+        (Exact $SmaLocation 'C:\Program Files\PowerShell\7\System.Management.Automation.dll'))
+}
 function Test-SamePath([string]$A, [string]$B) {
     return [String]::Equals($A, $B, [StringComparison]::OrdinalIgnoreCase)
 }

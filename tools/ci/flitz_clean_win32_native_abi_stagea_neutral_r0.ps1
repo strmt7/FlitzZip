@@ -99,3 +99,62 @@ function Test-AbiPeContract([string]$text) {
     [Array]::Clear($base)
     Write-Output 'ZIP_NATIVE_ABI_STAGEA_PE_NEUTRAL positive=4 refused=52 invented=YES stock=NO loader=NO compile=NO'
 }
+
+function Test-AbiRuntimeProfileControl {
+    $cases = @(
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$true},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.EXE';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$true},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.Exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.eXe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\PWSH.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:\program files\PowerShell\7\pwsh.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\6\pwsh.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:/Program Files/PowerShell/7/pwsh.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='\\?\C:\Program Files\PowerShell\7\pwsh.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe ';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process=('C:\Program Files\PowerShell\7\pwsh.exe'+[char]0);
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process=$null;
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process=123;
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.DLL'; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.EXE';
+            sma='C:\Program Files\PowerShell\6\System.Management.Automation.dll'; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe';
+            sma=$null; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.EXE';
+            sma=''; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe';
+            sma=123; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe';
+            sma='C:\Program Files\PowerShell\7\System.Management.Automation.dll '; expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe';
+            sma=('C:\Program Files\PowerShell\7\System.Management.Automation.dll'+[char]0); expected=$false},
+        [ordered]@{process='C:\Program Files\PowerShell\7\pwsh.exe';
+            sma=('C:\Program Files\PowerShell\7\System.Management.Aut'+[char]0x03bf+'mation.dll'); expected=$false}
+    )
+    Need ($cases.Count -eq 22) 'KAT_RUNTIME_PROFILE'
+    $positive = 0
+    $refused = 0
+    foreach ($case in $cases) {
+        $got = Test-AbiRuntimeProfile $case.process $case.sma
+        Need ($got -is [bool] -and $got -eq $case.expected) 'KAT_RUNTIME_PROFILE'
+        if ($got) { $positive++ } else { $refused++ }
+    }
+    Need ($positive -eq 2 -and $refused -eq 20) 'KAT_RUNTIME_PROFILE'
+    Write-Output 'ZIP_NATIVE_ABI_STAGEA_RUNTIME_PROFILE_NEUTRAL positive=2 refused=20 exactOnly=YES stock=NO compile=NO loader=NO raw=NO'
+}

@@ -306,11 +306,9 @@ try {
         [Environment]::OSVersion.Version.Build -eq 26100 -and
         (Exact $PSVersionTable.PSEdition 'Core') -and
         (Exact ($PSVersionTable.PSVersion.ToString()) '7.6.11')) 'HOST_PROFILE'
-    $ps = 'C:\Program Files\PowerShell\7'
-    $smaPath = $ps + '\System.Management.Automation.dll'
     $loadedSma = [System.Management.Automation.PSObject].Assembly.Location
-    Need ((Exact ([Environment]::ProcessPath) ($ps + '\pwsh.exe')) -and
-        (Exact $loadedSma $smaPath)) 'HOST_RUNTIME'
+    $processPath = [Environment]::ProcessPath
+    Need (Test-AbiRuntimeProfile $processPath $loadedSma) 'HOST_RUNTIME'
     $capacity = Get-AbiHostedCapacity
     $drive = [IO.DriveInfo]::new('C')
     Need ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
