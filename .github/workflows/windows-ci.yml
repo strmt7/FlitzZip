@@ -63,6 +63,9 @@ on:
       - tools/benchmark_statistics.ps1
       - tools/benchmark_corpus.ps1
       - tools/format_matrix_smoke.ps1
+      - tools/ci/flitzzip_lean_real_workload_hosted.ps1
+      - tools/ci/flitzzip_lean_real_workload_fixture.py
+      - tools/ci/flitzzip_lean_real_workload_manifest.json
       - '!src/gpu/*.hip.cpp'
   pull_request:
     paths: *native-inputs
@@ -184,6 +187,13 @@ jobs:
           !(matrix.coverage && steps.native_plan.outputs.native_coverage == 'true')
         shell: pwsh
         run: tools/format_matrix_smoke.ps1 -Configuration $env:FLITZZIP_CONFIGURATION
+      - name: Verify six private real-file CPU roundtrips
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          !matrix.coverage && steps.native_plan.outputs.native_build == 'true' &&
+          steps.native_plan.outputs.lean_workload == 'true'
+        shell: pwsh
+        run: tools/ci/flitzzip_lean_real_workload_hosted.ps1
       - name: Measure native CPU coverage
         id: native_coverage
         if: matrix.coverage && steps.native_plan.outputs.native_coverage == 'true'

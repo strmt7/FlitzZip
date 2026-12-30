@@ -29,9 +29,10 @@ if ($RunTests.IsPresent) {
 }
 $summary = [ordered]@{ native_build = $plan.build; native_tests = $plan.testMode -ne 'none'
     native_coverage = $plan.coverage
-    native_test_mode = $plan.testMode; format_matrix = $plan.formatMatrix; policy_scan = $plan.securityPolicy; gpu_execution_qualified = $false }
+    native_test_mode = $plan.testMode; format_matrix = $plan.formatMatrix; policy_scan = $plan.securityPolicy
+    lean_workload = $plan.leanWorkload; gpu_execution_qualified = $false }
 if ($GitHubOutput) {
-    foreach ($name in @('native_build', 'native_tests', 'native_coverage', 'format_matrix', 'policy_scan')) {
+    foreach ($name in @('native_build', 'native_tests', 'native_coverage', 'format_matrix', 'policy_scan', 'lean_workload')) {
         [IO.File]::AppendAllText($GitHubOutput, "$name=$($summary[$name].ToString().ToLowerInvariant())`n")
     }
 }

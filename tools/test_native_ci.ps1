@@ -218,6 +218,39 @@ foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercia
     $compiled = $legalPath -cin @('LICENSE', 'LICENSES/AGPL-3.0-historical-root.txt')
     Assert-NativeCi ($legalSelection.windows -eq $compiled -and -not $legalSelection.rocm) "legal path native build scope differs: $legalPath"
 }
+# Fixed real-workload source inputs select a Release CPU producer only.
+$leanInput = @('tools/ci/flitzzip_lean_real_workload_hosted.ps1',
+    'tools/ci/flitzzip_lean_real_workload_fixture.py', 'tools/ci/flitzzip_lean_real_workload_manifest.json')
+foreach ($path in $leanInput) {
+    $selected = Get-FlitzZipHostedWorkflowSelection -Paths @($path)
+    Assert-NativeCi ($selected.windows -and -not $selected.rocm -and
+        (Test-NativeCiWorkflowPath windows-ci $path) -and -not (Test-NativeCiWorkflowPath rocm-qualification $path)) `
+        "real workload input retains exact CPU trigger: $path"
+    $release = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration Release
+    Assert-NativeCi ($release.build -and $release.leanWorkload -and -not $release.coverage -and
+        $release.testMode -eq 'none' -and -not $release.formatMatrix -and -not $release.gpuExecutionQualified) `
+        "real workload uses its one Release CPU producer: $path"
+    foreach ($configuration in @('Debug', 'RelWithDebInfo')) {
+        $other = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration $configuration
+        Assert-NativeCi (-not $other.build -and -not $other.leanWorkload -and -not $other.coverage) `
+            "real workload does not create another configuration: $path"
+    }
+}
+foreach ($path in @('Tools/ci/flitzzip_lean_real_workload_hosted.ps1',
+        'tools/ci/flitzzip_lean_real_workload_hosted.ps1.bak',
+        'tools/ci/flitzzip_lean_real_workload_other.py',
+        ('tools/ci/flitzzip_lean_real_workload_hosted' + [char]0x00AD + '.ps1'))) {
+    $near = Get-FlitzZipHostedWorkflowSelection -Paths @($path)
+    Assert-NativeCi (-not $near.windows -and -not $near.rocm -and
+        -not (Test-NativeCiWorkflowPath windows-ci $path)) "no neighbouring workload route: $path"
+}
+Assert-NativeCi ((Get-FlitzZipHostedNativePlan -Paths @('src/zip/zip_adapter.cpp') -Configuration Release).leanWorkload) `
+    'affected actual format matrix retains CPU real-workload verification'
+Assert-NativeCi (-not (Get-FlitzZipHostedNativePlan -Paths @('src/zip/zip_adapter.cpp') -Configuration Debug).leanWorkload) `
+    'Debug product tests retain their existing coverage without duplicate workload'
+$leanProfile = & py -3 -B (Join-Path $PSScriptRoot 'ci/flitzzip_lean_real_workload_fixture.py') host-profile-test
+Assert-NativeCi ($LASTEXITCODE -eq 0 -and $leanProfile -ceq
+    'ZIP_LEAN_HOSTED_PROFILE_R1 cases=17 pass=1 refused=16 native=NO') 'fixed host path and authority controls remain pure'
 $missingInputs = @()
 foreach ($workflow in @('windows-ci', 'rocm-qualification')) {
     $notTriggered = @($tracked | Where-Object { -not (Test-NativeCiWorkflowPath $workflow $_) })
@@ -384,7 +417,7 @@ $rejected = $false
 try { Get-FlitzZipNativeCiEvent -EventName push -PushBase $base -DispatchBase $base | Out-Null } catch { $rejected = $true }
 Assert-NativeCi $rejected 'manual comparison metadata cannot replace a push event base'
 $workflow = Get-Content -LiteralPath (Join-Path $root '.github/workflows/windows-ci.yml') -Raw
-foreach ($output in @('native_build', 'native_tests', 'native_coverage', 'format_matrix', 'policy_scan')) {
+foreach ($output in @('native_build', 'native_tests', 'native_coverage', 'format_matrix', 'policy_scan', 'lean_workload')) {
     Assert-NativeCi ($workflow.Contains("steps.native_plan.outputs.$output == 'true'")) "actual workflow honors $output admission"
 }
 Assert-NativeCi ($workflow.Contains('fetch-depth: 0')) 'the event base must be available'
@@ -417,7 +450,7 @@ try {
     $metadata = (& $entry -ChangedPath 'tests/cpp/test_dictionary_block.cpp' -GitHubOutput $outputPath | ConvertFrom-Json)
     Assert-NativeCi ($metadata.native_test_mode -eq 'component' -and -not $metadata.gpu_execution_qualified) 'real entry emits explicit CPU-only component metadata'
     $outputs = @(Get-Content -LiteralPath $outputPath)
-    Assert-NativeCi (($outputs -join '|') -eq 'native_build=true|native_tests=true|native_coverage=false|format_matrix=false|policy_scan=false') 'actual GitHub output values are fixed booleans'
+    Assert-NativeCi (($outputs -join '|') -eq 'native_build=true|native_tests=true|native_coverage=false|format_matrix=false|policy_scan=false|lean_workload=false') 'actual GitHub output values are fixed booleans'
 } finally {
     if (Test-Path -LiteralPath $outputPath) { Remove-Item -LiteralPath $outputPath }
     Remove-Item -LiteralPath $fixtureRoot

@@ -9,6 +9,23 @@ function Test-FlitzZipNativeCoverageInput {
         '^tools/(bench|benchmark_statistics|benchmark_corpus|format_matrix_smoke)\.ps1$')
 }
 
+# Purpose: Select only the three owned private real-workload test inputs.
+# Inputs: Exact normalized paths; case aliases and neighbouring files select no work.
+# Outputs: True for the fixed source/manifest/controller roles only.
+function Test-FlitzZipLeanWorkloadInput {
+    param([string[]]$Paths)
+    $owned = @(
+        'tools/ci/flitzzip_lean_real_workload_hosted.ps1',
+        'tools/ci/flitzzip_lean_real_workload_fixture.py',
+        'tools/ci/flitzzip_lean_real_workload_manifest.json')
+    foreach ($path in $Paths) {
+        foreach ($candidate in $owned) {
+            if ([StringComparer]::Ordinal.Equals($candidate, $path)) { return $true }
+        }
+    }
+    return $false
+}
+
 # Purpose: Route hosted compilation to actual CPU and HIP source boundaries.
 # Inputs: Paths are normalized changes; Full explicitly admits both compile qualifications.
 # Outputs: Returns CPU/HIP workflow admission without substituting CPU tests for device compilation.
@@ -18,7 +35,7 @@ function Get-FlitzZipHostedWorkflowSelection {
     $cpu = Get-FlitzZipVerificationScope -ChangedPath $cpuPaths
     $windows = $Full.IsPresent -or $cpu.touchesCpp -or $cpu.touchesProductionSource -or
         $cpu.touchesGui -or $cpu.touchesPackaging -or $cpu.touchesNativeBuildInputs -or
-        (Test-FlitzZipNativeCoverageInput -Paths $Paths)
+        (Test-FlitzZipNativeCoverageInput -Paths $Paths) -or (Test-FlitzZipLeanWorkloadInput -Paths $Paths)
     $rocm = $Full.IsPresent -or (Test-FlitzZipAnyPath -Path $Paths -Pattern @(
         '^\.github/workflows/rocm-qualification\.yml$', '^CMakeLists\.txt$', '^cmake/',
         '^src/gpu/', '^src/core/[^/]+\.hpp$', '^third_party/', '^tests/(cpp|cmake|zstd)/',
@@ -38,7 +55,9 @@ function Get-FlitzZipHostedNativePlan {
     $plan = Get-FlitzZipVerificationPlan -ChangedPath $Paths -SuspectGlobalBug:$Full -Checkpoint intermediate
     # Collector dependencies exercise measurement/upload; local planning remains offline.
     $coverageChanged = Test-FlitzZipNativeCoverageInput -Paths $Paths
+    $leanInput = Test-FlitzZipLeanWorkloadInput -Paths $Paths
     $build = ($coverageChanged -and $Configuration -eq 'Debug') -or
+        ($leanInput -and $Configuration -ceq 'Release') -or
         @($plan.requiredLocalCommands | Where-Object id -eq 'release-build').Count -gt 0
     $unit = @($plan.requiredLocalCommands | Where-Object id -eq 'unit-tests')
     $mode = 'none'
@@ -61,11 +80,13 @@ function Get-FlitzZipHostedNativePlan {
     if (($mode -ne 'none' -or $formatMatrix) -and -not $build) {
         throw 'Hosted native consumers require their build producer.'
     }
+    $leanWorkload = $Configuration -ceq 'Release' -and ($leanInput -or $formatMatrix)
     return [pscustomobject]@{
         build = $build
         coverage = $build -and $Configuration -eq 'Debug'
         testMode = $mode; testCommand = $command
         formatMatrix = $formatMatrix
+        leanWorkload = $leanWorkload
         securityPolicy = @($plan.requiredLocalCommands | Where-Object id -eq 'security-scan').Count -gt 0
         configuration = $Configuration
         gpuExecutionQualified = $false

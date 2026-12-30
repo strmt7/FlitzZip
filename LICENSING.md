@@ -2943,3 +2943,41 @@ There is no claim of exclusive legal title, redistribution rights, current
 security coverage, product release, Store approval, Smart App Control
 acceptance, signing or fee-free deployment. Independent runtime, provider,
 tool, publisher and service terms and admission remain applicable.
+
+### Original private real-file workload generation and verification
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the fixed original fixture-generation, readback and hosted
+workload controls in the following source roles is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights:
+
+- `tools/ci/flitzzip_lean_real_workload_fixture.py`.
+- `tools/ci/flitzzip_lean_real_workload_hosted.ps1`.
+- `tools/ci/flitzzip_lean_real_workload_manifest.json`, solely its original
+  copyrightable selection and expression.
+- The separately new workload routing and source-control changes in
+  `tools/native_ci.ps1`, `tools/ci_native_plan.ps1`,
+  `tools/test_native_ci.ps1` and `.github/workflows/windows-ci.yml`.
+
+This scope does not designate factual sizes, digests, paths, measurements
+or the bodies and prior rights of the exact first-party source donors.
+Earlier source lineage, attribution, independently applicable grants,
+historic licences and third-party notices and terms remain unchanged.
+Where AGPL applies to a covered modified or combined work, that work as
+a whole, including these changes, remains governed by applicable AGPL
+terms without an additional fee, agreement or restriction on exercise
+of those rights.
+
+The fixed engineering workloads preserve ordinary basic compression,
+verification, extraction, recovery and existing-data access without a
+Store feature lock. Their private generated trees and exact donor
+readback do not establish native product execution or a performance
+ranking. The separately gated hosted CPU roundtrip uses the maintained
+build receipt and closed original test data only. It authorizes no user
+file, GPU, package, signing, Store submission or retail release. No
+ownership or new licence is asserted for Windows, SDK or compiler
+interfaces, Python, PowerShell, Git, runner or external tooling,
+services, their implementations or terms. No exclusive legal title,
+separate proprietary shipping entitlement, supplier redistribution
+rights or fee-free deployment is established by this designation.
