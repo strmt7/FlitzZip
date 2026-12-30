@@ -22,7 +22,6 @@ jobs:
   compile8_neutral:
     name: Verify fixed pure compile evidence only; never compile
     if: >-
-      false &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
       github.event_name == 'push' &&
@@ -36,7 +35,7 @@ jobs:
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == '5312f7d22e60fb9d14ede230aa391d7c1b015e18' &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
       github.workflow_sha == github.sha &&
@@ -48,7 +47,6 @@ jobs:
       - name: Check out exact current event source
         id: checkout_compile8
         if: >-
-          false &&
           success() &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
@@ -63,7 +61,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == '5312f7d22e60fb9d14ede230aa391d7c1b015e18' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -82,7 +80,6 @@ jobs:
       - name: Verify exact source and invented compile8 controls only
         id: neutral_compile8
         if: >-
-          false &&
           success() &&
           steps.checkout_compile8.outcome == 'success' &&
           github.repository == 'strmt7/FlitzZip' &&
@@ -98,7 +95,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == '5312f7d22e60fb9d14ede230aa391d7c1b015e18' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -113,7 +110,7 @@ jobs:
           FLITZ_ZIP_COMPILE8_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_COMPILE8_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_COMPILE8_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_COMPILE8_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ZIP_COMPILE8_REQUIRED_PARENT: '5312f7d22e60fb9d14ede230aa391d7c1b015e18'
           FLITZ_ZIP_COMPILE8_NEUTRAL_SUCCESS: 'not-applicable'
         run: |
           # Exact checkout source gate only; original first-party pure compile evidence, never compile.
