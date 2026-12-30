@@ -75,6 +75,23 @@ foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_ra
         throw "Clean source admitted legacy installer work: $cleanPath"
     }
 }
+# Windows PowerShell may emit a parsed JSON array as one pipeline object.
+# Assign first, then enumerate the value exactly as Assert-CiContractPlan does.
+# These two fixed data-only controls exercise the exact ordinal descriptor
+# predicate on both one-element and two-element arrays in the actual runtime.
+foreach ($jsonShape in @(
+        @{ Json = '[{"id":"clean-user-root-graph-source-contracts"}]'; Count = 1 },
+        @{ Json = '[{"id":"unrelated"},{"id":"clean-user-root-graph-source-contracts"}]'; Count = 2 })) {
+    $shapeParsed = ConvertFrom-Json -InputObject $jsonShape.Json
+    $shapeCommands = @($shapeParsed)
+    $shapeExact = @($shapeCommands | Where-Object {
+        [StringComparer]::Ordinal.Equals($_.id, 'clean-user-root-graph-source-contracts')
+    })
+    if ($shapeCommands.Count -ne $jsonShape.Count -or $shapeExact.Count -ne 1 -or
+        @($shapeCommands | Where-Object { $_ -is [array] -or $_.id -isnot [string] }).Count -ne 0) {
+        throw 'Fixed graph JSON descriptor array shape changed.'
+    }
+}
 # User-root graph requires the exact source contract, never a product command.
 foreach ($graphPath in @(
         'clean_product_user_root/CMakeLists.txt',
@@ -121,7 +138,8 @@ foreach ($graphPath in @(
     )) {
     Assert-CiContractPlan -Path $graphPath -Required @('clean-user-root-graph-source-contracts')
     $graphJson = @(& $runner -ChangedPath $graphPath -PlanOnly) -join [Environment]::NewLine
-    $graphCommands = @(ConvertFrom-Json -InputObject $graphJson)
+    $graphParsed = ConvertFrom-Json -InputObject $graphJson
+    $graphCommands = @($graphParsed)
     $exactGraph = @($graphCommands | Where-Object {
         [StringComparer]::Ordinal.Equals($_.id, 'clean-user-root-graph-source-contracts')
     })
@@ -129,6 +147,14 @@ foreach ($graphPath in @(
         ($exactGraph[0].arguments -join '|') -cne '-3|-B|-m|unittest|tools.test_clean_user_root_graph_contract' -or
         'installer-authoring-contracts' -cin @($graphCommands.id) -or
         'msi-version-contracts' -cin @($graphCommands.id)) {
+        $graphExactExecutable = $exactGraph.Count -eq 1 -and $exactGraph[0].executable -ceq 'py'
+        $graphExactArguments = $exactGraph.Count -eq 1 -and
+            ($exactGraph[0].arguments -join '|') -ceq '-3|-B|-m|unittest|tools.test_clean_user_root_graph_contract'
+        $graphInstallerAuthoring = 'installer-authoring-contracts' -cin @($graphCommands.id)
+        $graphMsiVersion = 'msi-version-contracts' -cin @($graphCommands.id)
+        Write-Output ("GRAPH_ROUTE_TYPED_REFUSAL commands=$($graphCommands.Count) exact=$($exactGraph.Count) " +
+            "executable=$graphExactExecutable arguments=$graphExactArguments " +
+            "authoring=$graphInstallerAuthoring msiVersion=$graphMsiVersion")
         throw "Graph source contract or independent installer boundary changed: $graphPath"
     }
 }
