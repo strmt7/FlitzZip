@@ -2,6 +2,8 @@
 
 Review provenance: FlitzZip analyzed commit `85abc07261283b70ca3ffe606e427fdae9bc7eb8`, Semgrep OSS 1.185.0, CI job 163295771901, exact sanitized locator receipt SHA256 `b503604cd8daf49271c256f9c50cab94888f4943e89bc75fff864d2e1f46bebc`. The actual scan reported ten identical-rule matches; each locator is reviewed separately below. The local SHA256 identifiers are **not GitHub alert numbers**. Four earlier numbered reviews are listed only as historical coordinate associations, not as current authorization; the remaining six have no verified GitHub alert number. The original reports and SARIF upload remain unchanged, and no alert is dismissed or hidden. A future gate must independently join current same-run scanner reports and the exact reviewed raw source, checkout, callers, scanner configuration, gate and evidence context; stale or different rows must fail. This review concerns the exact use at the named source locators, not all SHA1 uses, other findings, rule-pack identity, or repository security.
 
+## Individual locator reviews
+
 ### Local locator 0ee6a18db5c2280a1a260fc8a758ae9ea1d3c0ed0a501edc36a155450eb69c15
 
 - Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
@@ -81,4 +83,3 @@ Review provenance: FlitzZip analyzed commit `85abc07261283b70ca3ffe606e427fdae9b
 - Reviewed raw source SHA256: `5096c6e4889b80cc99cb4b8348c11b02321ed4c366e915a3c86f31d0b35dc0d6`; native Git object: `6014a1d8f03dbebc844ef72d92ed7220ebf04fdc`.
 - Historical numbered review: Existing historical ledger reference 18977; not a new dashboard observation.
 - Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. object_id constructs synthetic Git commit/tree/blob object identifiers for exact fixtures. Test evidence only, not a crypto security boundary. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
-
