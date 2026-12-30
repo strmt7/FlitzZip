@@ -432,6 +432,50 @@ def hosted_profile(run_id, attempt, actions, repo, owner, actor, trigger, event,
     )
 
 
+def hosted_stage():
+    # Separate exact Windows hosted carrier; the existing private fixture modes remain unchanged.
+    need(WINDOWS and Path(__file__).name == "flitzzip_lean_t2_workload_fixture.py", "HOST_STAGE_SCOPE")
+    need(sys.flags.isolated == 1 and sys.dont_write_bytecode, "SOURCE_SCOPE")
+    keys = (
+        "GITHUB_RUN_ID",
+        "GITHUB_RUN_ATTEMPT",
+        "GITHUB_ACTIONS",
+        "GITHUB_REPOSITORY",
+        "GITHUB_REPOSITORY_OWNER",
+        "GITHUB_ACTOR",
+        "GITHUB_TRIGGERING_ACTOR",
+        "GITHUB_EVENT_NAME",
+        "GITHUB_REF",
+        "GITHUB_WORKSPACE",
+        "RUNNER_TEMP",
+    )
+    values = tuple(os.environ.get(key) for key in keys)
+    need(hosted_profile(*values), "HOSTED_PROFILE")
+    need(str(BASE) == HOST_CHECKOUT + "\\tools\\ci", "HOST_STAGE_SCOPE")
+    expected = os.environ.get("FLITZZIP_T2_FIXTURE_SHA")
+    need(type(expected) is str and re.fullmatch(r"[0-9a-f]{64}", expected) is not None, "HOST_STAGE_PIN")
+    source = BASE / "flitzzip_lean_t2_workload_fixture.py"
+    first, mark, body = read_file(source, RECEIPT_CAP, retain=True)
+    need(first == {"bytes": len(body), "sha256": expected} and len(body) > 0, "HOST_STAGE_PIN")
+    arena = Path(HOST_TEMP + "\\flitzzip-lean-t2-" + values[0] + "-1")
+    budget = capacity()
+    mkdir_new(arena)
+    write_file(arena / STAGED_NAME, body, RECEIPT_CAP)
+    names_exact(arena, (STAGED_NAME,))
+    repeated, current_mark, _ = read_file(source, RECEIPT_CAP, expected=body)
+    certain(current_mark == mark, "HOST_STAGE_REPEAT")
+    need(repeated == first, "HOST_STAGE_REPEAT")
+    need(
+        COUNTS == {"directoriesCreated": 1, "writesClosed": 1, "readsClosed": 3, "scansClosed": 1},
+        "HOST_STAGE_DENOMINATOR",
+    )
+    print(
+        json.dumps(
+            {"state": "ZIP_T2_HOSTED_STAGE_READY", "source": first, "budget": budget, "owner": COUNTS}, sort_keys=True
+        )
+    )
+
+
 def scope():
     need(Path(__file__).name == STAGED_NAME and sys.flags.isolated == 1 and sys.dont_write_bytecode, "SOURCE_SCOPE")
     if WINDOWS:
@@ -696,6 +740,9 @@ def main():
     args = sys.argv[1:]
     if args == ["profile-test"]:
         pure_test()
+        return
+    if args == ["hosted-stage"]:
+        hosted_stage()
         return
     scope()
     if args == ["generate"]:

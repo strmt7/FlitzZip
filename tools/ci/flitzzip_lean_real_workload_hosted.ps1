@@ -1,6 +1,6 @@
 # Original private Release CPU workload consumer. Fresh R1 source continuity.
 # Existing hosted build receipt and original fixtures only; no package or timing.
-param([ValidateSet('Run', 'PreBuild', 'ProfileTest')][string]$Mode = 'Run')
+param([ValidateSet('Run', 'PreBuild', 'ProfileTest', 'T2', 'T2ProfileTest')][string]$Mode = 'Run')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $script:state = [ordered]@{
@@ -11,8 +11,14 @@ $script:state = [ordered]@{
     children = [Collections.Generic.List[object]]::new(45)
     childLimit = 120000L; pathRole = 'NONE'; pathOrdinal = 0; leafClass = 'NOT_OBSERVED'
     sourceClass = 'NOT_OBSERVED'
+    stageLimit = 600000L; attemptLimit = 45; t2Phase = 0
 }
 $script:fixtureStrong = '83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055'
+$script:t2Enabled = $false
+$script:t2Parent = '0000000000000000000000000000000000000000'
+$script:t2Strong = '5d2a9ca6d63a3d9120b5f3e4f082190d39db5c3a2ed8650a4e14237eee9c995b'
+$script:t2Wire = '4a5a2bbfa59803af44fe153d014ffa9bc0ca8d12f6a5b0ae76eee4e2bcc0282e'
+$script:t2Sizes = @(0, 1, 7, 31, 63, 255, 512, 1024, 2048, 4096)
 
 function Test-LeanExact($Left, $Right) {
     return ($Left -is [string] -and $Right -is [string] -and [StringComparer]::Ordinal.Equals($Left, $Right))
@@ -26,7 +32,7 @@ function Assert-LeanCondition([bool]$Condition, [string]$Reason) {
 }
 
 function Assert-LeanDeadline($Watch) {
-    Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt 600000L -and
+    Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit -and
         $Watch.ElapsedMilliseconds -lt $script:state.childLimit) 'DEADLINE'
 }
 
@@ -280,7 +286,7 @@ function Test-LeanAuthorityControl {
 }
 
 function Invoke-LeanChild([string]$Program, [string[]]$Argument, [int]$OutputCap) {
-    Assert-LeanCondition (!$script:state.unknown -and $script:state.attempts -lt 45 -and
+    Assert-LeanCondition (!$script:state.unknown -and $script:state.attempts -lt $script:state.attemptLimit -and
         $Argument.Count -gt 0 -and $Argument.Count -le 24 -and
         $OutputCap -in @(131072, 6291456)) 'CHILD_PRECHECK'
     $slot = [ordered]@{
@@ -401,7 +407,30 @@ function Invoke-LeanChild([string]$Program, [string[]]$Argument, [int]$OutputCap
     if ($slot.code -eq 79) {
         $script:state.unknown = $true
         $script:state.reason = 'CHILD_UNKNOWN'
-    } elseif ($slot.code -eq 78 -and (Test-LeanExact $Program $script:python) -and $slot.capture[1].used -le 128) {
+    } elseif ($slot.code -eq 78 -and (Test-LeanExact $Mode 'T2') -and
+        (Test-LeanExact $Program $script:python) -and $slot.capture[1].used -le 128) {
+        $text = [Text.UTF8Encoding]::new($false, $true).GetString(
+            $slot.capture[1].buffer, 0, $slot.capture[1].used)
+        $allowed = @(
+            'ALLOCATION_UNIT', 'ARCHIVE_DENOMINATOR', 'ARCHIVE_EMPTY', 'ARCHIVE_PRE_POST',
+            'ARGS', 'CANONICAL_FILE', 'CANONICAL_PATH', 'CHARGE_CONTROL',
+            'CLOUD_SCOPE', 'DIRECTORY_ROSTER', 'EXTRACT_DENOMINATOR', 'FILE_ADMISSION',
+            'FILE_BODY', 'FILE_EXTENT', 'FIXED_VOLUME', 'FORMULA_SIZE',
+            'FORMULA_WIRE', 'GENERATE_DENOMINATOR', 'HOSTED_PROFILE', 'HOSTED_ROOT',
+            'HOST_CONTROL', 'HOST_STAGE_DENOMINATOR', 'HOST_STAGE_PIN', 'HOST_STAGE_REPEAT',
+            'HOST_STAGE_SCOPE', 'JSON_DUPLICATE', 'PLAIN_DIRECTORY', 'PRIVATE_FREE_RESERVE',
+            'RECEIPT_SHA', 'RETAIN_CAP', 'ROSTER_SHAPE', 'SOURCE_FINAL',
+            'SOURCE_PRE_POST', 'SOURCE_SCOPE', 'STAGE_RECEIPT', 'TREE_WIRE',
+            'VERIFY_DENOMINATOR', 'VOLUME_GEOMETRY', 'WINDOWS_VOLUME', 'WRITE_CAP',
+            'WRITE_CLOSE_CONTROL', 'WRITE_READBACK'
+        )
+        if ($text -cmatch '\AZIP_T2 HOLD ([A-Z_]{1,48})\r?\n\z') {
+            foreach ($candidate in $allowed) {
+                if (Test-LeanExact $candidate $Matches[1]) { $script:state.reason = $candidate }
+            }
+        }
+    } elseif ($slot.code -eq 78 -and !(Test-LeanExact $Mode 'T2') -and
+        (Test-LeanExact $Program $script:python) -and $slot.capture[1].used -le 128) {
         $text = [Text.UTF8Encoding]::new($false, $true).GetString(
             $slot.capture[1].buffer, 0, $slot.capture[1].used)
         $allowed = @(
@@ -520,8 +549,885 @@ function Invoke-LeanProduct([string[]]$Argument) {
     Complete-LeanChild $slot
 }
 
+
+# Second-tier private fixture/metadata consumer. Default-off; old T1 owner graph is reused.
+function Get-LeanT2GuardReason($Enabled, $FixedParent, $EventParent, $EventName, $RefName, $Attempt,
+    $Configuration, $Checkout, $Authority, $BuildReceipt, $TierOne) {
+    if ($Enabled -isnot [bool] -or !$Enabled) { return 'GUARD_DISABLED' }
+    if ($FixedParent -isnot [string] -or $FixedParent -cnotmatch '\A[0-9a-f]{40}\z' -or
+        (Test-LeanExact $FixedParent '0000000000000000000000000000000000000000')) { return 'GUARD_PARENT' }
+    if (!(Test-LeanExact $FixedParent $EventParent)) { return 'GUARD_EVENT_PARENT' }
+    if (!(Test-LeanExact $EventName 'push') -or !(Test-LeanExact $RefName 'refs/heads/main') -or
+        !(Test-LeanExact $Attempt '1') -or !(Test-LeanExact $Configuration 'Release')) { return 'GUARD_CONTEXT' }
+    if (!(Test-LeanExact $Checkout 'success') -or !(Test-LeanExact $Authority 'success') -or
+        !(Test-LeanExact $BuildReceipt 'success') -or !(Test-LeanExact $TierOne 'success')) { return 'GUARD_OUTCOME' }
+    return 'ACCEPT'
+}
+
+function Test-LeanT2Integer($Raw) {
+    return ($null -ne $Raw -and ($Raw -is [byte] -or $Raw -is [sbyte] -or $Raw -is [int16] -or
+        $Raw -is [uint16] -or $Raw -is [int] -or $Raw -is [uint32] -or $Raw -is [long] -or $Raw -is [uint64]))
+}
+
+function Assert-LeanT2Count($Value, [long]$Expected) {
+    Assert-LeanCondition ((Test-LeanT2Integer $Value) -and [decimal]$Value -eq $Expected) 'T2_COUNT'
+}
+
+function Assert-LeanT2KeySet($Value, [string[]]$Keys) {
+    Assert-LeanCondition ($Value -is [Collections.IDictionary] -and $Value.Count -eq $Keys.Count) 'T2_KEYS'
+    $remaining = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($expected in $Keys) { Assert-LeanCondition ($remaining.Add($expected)) 'T2_KEYS' }
+    foreach ($key in $Value.Keys) {
+        Assert-LeanCondition ($key -is [string] -and $remaining.Remove($key)) 'T2_KEYS'
+    }
+    Assert-LeanCondition ($remaining.Count -eq 0) 'T2_KEYS'
+}
+
+function Assert-LeanT2Capacity {
+    $script:state.reason = 'T2_MEMORY_SHAPE'
+    $osRow = @(Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop)
+    Assert-LeanCondition ($osRow.Count -eq 1 -and $null -ne $osRow[0]) 'T2_MEMORY_SHAPE'
+    $free = $osRow[0].FreePhysicalMemory
+    Assert-LeanCondition ((Test-LeanT2Integer $free) -and [decimal]$free -ge 4194304 -and
+        [decimal]$free -le [long]::MaxValue) 'T2_MEMORY_CAPACITY'
+    $drive = [IO.DriveInfo]::new('D:\')
+    Assert-LeanCondition ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
+        (Test-LeanExact $drive.DriveFormat 'NTFS') -and $drive.AvailableFreeSpace -ge 2147483648L) 'T2_DISK_CAPACITY'
+}
+
+function Enter-LeanT2Phase([string]$Name) {
+    $phases = @('BUILD_RECEIPT_PRE', 'HOSTED_STAGE', 'GENERATE', 'SOURCE_VERIFY', 'COMPRESS', 'ARCHIVE_CHECK',
+        'INSPECT_FULL', 'VERIFY', 'EXTRACT', 'EXTRACT_VERIFY', 'BUILD_RECEIPT_POST')
+    $limits = @(120000L, 30000L, 900000L, 600000L, 900000L, 600000L, 300000L, 900000L, 900000L,
+        1500000L, 120000L)
+    $ordinal = $script:state.t2Phase
+    Assert-LeanCondition ($ordinal -ge 0 -and $ordinal -lt $phases.Count -and
+        (Test-LeanExact $Name $phases[$ordinal]) -and $script:state.attempts -eq $ordinal -and
+        $script:state.knownClose -eq $ordinal -and !$script:state.unknown) 'T2_PHASE'
+    $script:state.phase = $Name
+    $script:state.childLimit = $limits[$ordinal]
+    $script:state.t2Phase++
+    Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit) 'DEADLINE'
+    Assert-LeanT2Capacity
+    Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit) 'DEADLINE'
+}
+
+function Assert-LeanT2Budget($Budget) {
+    Assert-LeanT2KeySet $Budget @('allocationUnit', 'conservativeCharge', 'freeBefore', 'requiredReserve')
+    $unit = $Budget.allocationUnit
+    Assert-LeanCondition ((Test-LeanT2Integer $unit) -and [decimal]$unit -ge 512 -and
+        [decimal]$unit -le 2097152) 'T2_BUDGET'
+    $n = [long]$unit
+    Assert-LeanCondition (($n -band ($n - 1L)) -eq 0) 'T2_BUDGET'
+    $cost = 0L
+    foreach ($size in $script:t2Sizes) {
+        $units = [long][Math]::Ceiling($size / $n)
+        if ($units -lt 1L) { $units = 1L }
+        $cost += $units * $n
+    }
+    $charge = 2L * (10000L * $cost + 1104L * $n) + 134217728L + 16777216L
+    Assert-LeanT2Count $Budget.conservativeCharge $charge
+    Assert-LeanT2Count $Budget.requiredReserve 2147483648L
+    Assert-LeanCondition ((Test-LeanT2Integer $Budget.freeBefore) -and
+        [decimal]$Budget.freeBefore -ge ($charge + 2147483648L) -and
+        [decimal]$Budget.freeBefore -le [long]::MaxValue) 'T2_BUDGET'
+}
+
+function Assert-LeanT2Owner($Owner, [long]$Dirs, [long]$Writes, [long]$Reads, [long]$Scans) {
+    Assert-LeanT2KeySet $Owner @('directoriesCreated', 'writesClosed', 'readsClosed', 'scansClosed')
+    Assert-LeanT2Count $Owner.directoriesCreated $Dirs
+    Assert-LeanT2Count $Owner.writesClosed $Writes
+    Assert-LeanT2Count $Owner.readsClosed $Reads
+    Assert-LeanT2Count $Owner.scansClosed $Scans
+}
+
+function Assert-LeanT2Source($Source) {
+    Assert-LeanT2KeySet $Source @('files', 'directories', 'bytes', 'wireBytes', 'wireSha256', 'sameViewMarkSha256')
+    Assert-LeanT2Count $Source.files 100000L
+    Assert-LeanT2Count $Source.directories 1100L
+    Assert-LeanT2Count $Source.bytes 80370000L
+    Assert-LeanT2Count $Source.wireBytes 8861700L
+    Assert-LeanCondition ((Test-LeanExact $Source.wireSha256 $script:t2Wire) -and
+        $Source.sameViewMarkSha256 -is [string] -and $Source.sameViewMarkSha256 -cmatch '\A[0-9a-f]{64}\z') 'T2_SOURCE'
+}
+
+function Assert-LeanT2SourceRepeat($Value, $Source, [string]$ExpectedMode) {
+    Assert-LeanCondition ((Test-LeanExact $Value.state $ExpectedMode) -and
+        (Test-LeanExact $Value.stage 'case-tiny-varied-100k')) 'T2_STAGE'
+    Assert-LeanT2Source $Value.source
+    Assert-LeanCondition (Test-LeanExact $Value.source.sameViewMarkSha256 $Source.sameViewMarkSha256) 'T2_SOURCE_REPEAT'
+}
+
+function Assert-LeanT2Archive($Archive) {
+    Assert-LeanT2KeySet $Archive @('bytes', 'sha256')
+    Assert-LeanCondition ((Test-LeanT2Integer $Archive.bytes) -and [decimal]$Archive.bytes -gt 0 -and
+        [decimal]$Archive.bytes -le 134217728L -and $Archive.sha256 -is [string] -and
+        $Archive.sha256 -cmatch '\A[0-9a-f]{64}\z') 'T2_ARCHIVE'
+}
+
+function Get-LeanT2RowResult([string]$Reason, [int]$Slot = -1, [string]$Kind = '', [int]$Extent = 0) {
+    return [pscustomobject]@{ reason = $Reason; slot = $Slot; kind = $Kind; bytes = $Extent }
+}
+
+function Get-LeanT2Row($Line) {
+    if ($Line -isnot [string] -or $Line.Length -lt 1 -or $Line.Length -gt 128 -or
+        $Line -cmatch '[^\x09\x20-\x7e]') { return (Get-LeanT2RowResult 'ROW_SHAPE') }
+    $fields = $Line.Split([char]9)
+    if ($fields.Length -ne 3) { return (Get-LeanT2RowResult 'ROW_SHAPE') }
+    $kind = $fields[0]
+    if (!(Test-LeanExact $kind 'directory') -and !(Test-LeanExact $kind 'file')) {
+        return (Get-LeanT2RowResult 'ROW_KIND')
+    }
+    if ($fields[1] -cnotmatch '\A(?:0|[1-9][0-9]{0,3})\z') { return (Get-LeanT2RowResult 'ROW_SIZE') }
+    $path = $fields[2]
+    $slot = -1
+    $size = 0
+    if (Test-LeanExact $kind 'directory') {
+        if (Test-LeanExact $path 'source') { $slot = 0 }
+        elseif ($path -cmatch '\Asource/g([0-9]{3})\z') {
+            $g = [int]$Matches[1]
+            if ($g -ge 100) { return (Get-LeanT2RowResult 'ROW_RANGE') }
+            $slot = 1 + $g
+        } elseif ($path -cmatch '\Asource/g([0-9]{3})/s([0-9]{2})\z') {
+            $g = [int]$Matches[1]; $s = [int]$Matches[2]
+            if ($g -ge 100 -or $s -ge 10) { return (Get-LeanT2RowResult 'ROW_RANGE') }
+            $slot = 101 + 10 * $g + $s
+        } else { return (Get-LeanT2RowResult 'ROW_PATH') }
+    } else {
+        if ($path -cmatch '\Asource/g([0-9]{3})/s([0-9]{2})/f([0-9]{3})\.bin\z') {
+            $g = [int]$Matches[1]; $s = [int]$Matches[2]; $f = [int]$Matches[3]
+        } else { return (Get-LeanT2RowResult 'ROW_PATH') }
+        if ($g -ge 100 -or $s -ge 10 -or $f -ge 100) { return (Get-LeanT2RowResult 'ROW_RANGE') }
+        $slot = 1101 + 1000 * $g + 100 * $s + $f
+        $size = $script:t2Sizes[$f % 10]
+    }
+    if (!(Test-LeanExact $fields[1] ($size.ToString([Globalization.CultureInfo]::InvariantCulture)))) {
+        return (Get-LeanT2RowResult 'ROW_SIZE_MISMATCH')
+    }
+    return (Get-LeanT2RowResult 'OK' $slot $kind $size)
+}
+
+function Get-LeanT2Summary([long]$ArchiveBytes, [string]$Digest) {
+    return ('format=flzip metadata=validated payload=unchecked entries=101101 archive_bytes=' +
+        $ArchiveBytes.ToString([Globalization.CultureInfo]::InvariantCulture) +
+        ' declared_output_bytes=80370000 source_sha256=' + $Digest)
+}
+
+function Get-LeanT2InspectionReason($Body, $ArchiveBytes, $Digest) {
+    if ($Body -isnot [byte[]] -or $Body.Length -le 0 -or $Body.Length -gt 6291456 -or
+        !(Test-LeanT2Integer $ArchiveBytes) -or [decimal]$ArchiveBytes -le 0 -or
+        [decimal]$ArchiveBytes -gt 134217728L -or $Digest -isnot [string] -or $Digest -cnotmatch '\A[0-9a-f]{64}\z') {
+        return 'CAPTURE_SHAPE'
+    }
+    try { $message = [Text.UTF8Encoding]::new($false, $true).GetString($Body) }
+    catch { return 'ASCII_SHAPE' }
+    if ($message -cmatch '[^\x09\x0a\x0d\x20-\x7e]') { return 'ASCII_SHAPE' }
+    if (!$message.EndsWith([string][char]10, [StringComparison]::Ordinal)) { return 'FINAL_NEWLINE' }
+    $normal = $message.Replace("`r`n", "`n")
+    if ($normal.Contains([char]13)) { return 'NEWLINE_CLASS' }
+    $lineCount = $normal.Length - $normal.Replace("`n", '').Length
+    $removed = $message.Length - $normal.Length
+    if ($removed -ne 0 -and $removed -ne $lineCount) { return 'NEWLINE_CLASS' }
+    if ($lineCount -ne 101102) { return 'ROW_COUNT' }
+    $lines = $normal.Split([char]10)
+    if ($lines.Length -ne 101103 -or $lines[$lines.Length - 1].Length -ne 0) { return 'ROW_COUNT' }
+    if (!(Test-LeanExact $lines[0] (Get-LeanT2Summary $ArchiveBytes $Digest))) { return 'SUMMARY' }
+    $seen = [bool[]]::new(101101)
+    $files = 0; $dirs = 0; $bytes = 0L
+    for ($i = 1; $i -le 101101; $i++) {
+        $row = Get-LeanT2Row $lines[$i]
+        if (!(Test-LeanExact $row.reason 'OK')) { return $row.reason }
+        if ($seen[$row.slot]) { return 'DUPLICATE_MEMBER' }
+        $seen[$row.slot] = $true
+        if (Test-LeanExact $row.kind 'directory') { $dirs++ } else { $files++; $bytes += $row.bytes }
+    }
+    if ($files -ne 100000 -or $dirs -ne 1101 -or $bytes -ne 80370000L) { return 'ROW_TOTAL' }
+    foreach ($bit in $seen) { if (!$bit) { return 'MISSING_MEMBER' } }
+    return 'ACCEPT'
+}
+
+function Get-LeanT2FixtureListing([long]$ArchiveBytes, [string]$Digest) {
+    $sb = [Text.StringBuilder]::new(3380618, 3481720)
+    $null = $sb.Append((Get-LeanT2Summary $ArchiveBytes $Digest) + "`n")
+    $null = $sb.Append("directory`t0`tsource`n")
+    $invariant = [Globalization.CultureInfo]::InvariantCulture
+    for ($g = 0; $g -lt 100; $g++) {
+        $group = 'source/g' + $g.ToString('D3', $invariant)
+        $null = $sb.Append("directory`t0`t$group`n")
+        for ($s = 0; $s -lt 10; $s++) {
+            $shard = $group + '/s' + $s.ToString('D2', $invariant)
+            $null = $sb.Append("directory`t0`t$shard`n")
+            for ($f = 0; $f -lt 100; $f++) {
+                $size = $script:t2Sizes[$f % 10].ToString($invariant)
+                $leaf = $shard + '/f' + $f.ToString('D3', $invariant) + '.bin'
+                $null = $sb.Append("file`t$size`t$leaf`n")
+            }
+        }
+    }
+    return $sb.ToString()
+}
+
+function Test-LeanT2Control {
+    $script:state.reason = 'T2_CONTROL'
+    $guardFixture = @'
+[
+  {
+    "expected": "ACCEPT",
+    "name": "EXACT",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_DISABLED",
+    "name": "FALSE",
+    "values": [
+      false,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_DISABLED",
+    "name": "NUMERIC_ENABLE",
+    "values": [
+      1,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_PARENT",
+    "name": "ZERO_PARENT",
+    "values": [
+      true,
+      "0000000000000000000000000000000000000000",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_PARENT",
+    "name": "UPPER_PARENT",
+    "values": [
+      true,
+      "ABCDEF0123456789ABCDEF0123456789ABCDEF01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_EVENT_PARENT",
+    "name": "WRONG_PARENT",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "ffffffffffffffffffffffffffffffffffffffff",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_EVENT_PARENT",
+    "name": "NULL_ACTUAL",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      null,
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_EVENT_PARENT",
+    "name": "NUMERIC_ACTUAL",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      1,
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_CONTEXT",
+    "name": "WRONG_EVENT",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "pull_request",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_CONTEXT",
+    "name": "WRONG_REF",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/other",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_CONTEXT",
+    "name": "ATTEMPT_TWO",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "2",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_CONTEXT",
+    "name": "DEBUG",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Debug",
+      "success",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_OUTCOME",
+    "name": "CHECKOUT_FAILURE",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "failure",
+      "success",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_OUTCOME",
+    "name": "AUTHORITY_SKIP",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "skipped",
+      "success",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_OUTCOME",
+    "name": "BUILD_CANCEL",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "cancelled",
+      "success"
+    ]
+  },
+  {
+    "expected": "GUARD_OUTCOME",
+    "name": "T1_CASE_ALIAS",
+    "values": [
+      true,
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "abcdef0123456789abcdef0123456789abcdef01",
+      "push",
+      "refs/heads/main",
+      "1",
+      "Release",
+      "success",
+      "success",
+      "success",
+      "Success"
+    ]
+  }
+]
+'@ | ConvertFrom-Json -NoEnumerate
+    $fixture = @'
+{
+  "rows": [
+    {
+      "expectedReason": "OK",
+      "row": "directory\t0\tsource",
+      "slot": 0
+    },
+    {
+      "expectedReason": "OK",
+      "row": "directory\t0\tsource/g000",
+      "slot": 1
+    },
+    {
+      "expectedReason": "OK",
+      "row": "directory\t0\tsource/g099",
+      "slot": 100
+    },
+    {
+      "expectedReason": "OK",
+      "row": "directory\t0\tsource/g000/s00",
+      "slot": 101
+    },
+    {
+      "expectedReason": "OK",
+      "row": "directory\t0\tsource/g099/s09",
+      "slot": 1100
+    },
+    {
+      "expectedReason": "OK",
+      "row": "file\t0\tsource/g000/s00/f000.bin",
+      "slot": 1101
+    },
+    {
+      "expectedReason": "OK",
+      "row": "file\t1\tsource/g000/s00/f001.bin",
+      "slot": 1102
+    },
+    {
+      "expectedReason": "OK",
+      "row": "file\t4096\tsource/g099/s09/f099.bin",
+      "slot": 101100
+    },
+    {
+      "expectedReason": "ROW_KIND",
+      "row": "FILE\t0\tsource/g000/s00/f000.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_SIZE",
+      "row": "file\t00\tsource/g000/s00/f000.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_SIZE",
+      "row": "file\t-1\tsource/g000/s00/f000.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_SIZE",
+      "row": "file\t10000\tsource/g000/s00/f000.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_SIZE_MISMATCH",
+      "row": "file\t1\tsource/g000/s00/f000.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_SIZE_MISMATCH",
+      "row": "directory\t1\tsource",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_PATH",
+      "row": "file\t0\tSource/g000/s00/f000.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_PATH",
+      "row": "file\t0\tsource\\g000/s00/f000.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_RANGE",
+      "row": "directory\t0\tsource/g100",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_RANGE",
+      "row": "directory\t0\tsource/g000/s10",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_RANGE",
+      "row": "file\t0\tsource/g000/s00/f100.bin",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_PATH",
+      "row": "directory\t0\tsource/",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_SHAPE",
+      "row": "file\t0\tsource/g000/s00/f000.bin\textra",
+      "slot": null
+    },
+    {
+      "expectedReason": "ROW_SHAPE",
+      "row": "file\t0\tsource/g000/s00/f000.bi\u0000",
+      "slot": null
+    }
+  ],
+  "full": [
+    {
+      "expectedReason": "ACCEPT",
+      "name": "FULL_LF",
+      "rawBytes": 3380618,
+      "sha256": "ca3e6101202adc7009740b12330d1ed1be8ae805ef42e677bc1dc675aa3b418a"
+    },
+    {
+      "expectedReason": "ACCEPT",
+      "name": "FULL_CRLF",
+      "rawBytes": 3481720,
+      "sha256": "7b0e84042bdc6674d0978d235fb14de7e890d3c0b8f5792b59495ae50265f540"
+    },
+    {
+      "expectedReason": "DUPLICATE_MEMBER",
+      "name": "DUP_FINAL",
+      "rawBytes": 3380602,
+      "sha256": "c22e54cbf6cbe97b87b4312f6d1e871b73c1dad5317c0c4846853bfde55ce801"
+    },
+    {
+      "expectedReason": "ROW_COUNT",
+      "name": "DROP_FINAL",
+      "rawBytes": 3380583,
+      "sha256": "7c6161936afbf35d481566476cbfe0908d1b3414b135ea68ce2aa1573989c35b"
+    },
+    {
+      "expectedReason": "ROW_COUNT",
+      "name": "EXTRA_FINAL",
+      "rawBytes": 3380637,
+      "sha256": "4280c035fa061a76f4d93e47da75ed3b6a11d05441db38c9f7ba93e0fe1fad62"
+    },
+    {
+      "expectedReason": "NEWLINE_CLASS",
+      "name": "MIXED_NEWLINE",
+      "rawBytes": 3380619,
+      "sha256": "0b7cd279c119a22660426be9508b00ab9e0505a3896189acca709ee966c25f2f"
+    },
+    {
+      "expectedReason": "FINAL_NEWLINE",
+      "name": "TRUNCATE_FINAL_NEWLINE",
+      "rawBytes": 3380617,
+      "sha256": "35ce9d9d7d1131a2e5118f42a0492eb72e40e95146e5a2011e63e130645aa992"
+    },
+    {
+      "expectedReason": "SUMMARY",
+      "name": "SUMMARY_SHA",
+      "rawBytes": 3380618,
+      "sha256": "0218f8c973d81d3104778fbaa24674376ab7333d44bab1bbe3dc94d576c86203"
+    },
+    {
+      "expectedReason": "SUMMARY",
+      "name": "SUMMARY_COUNT",
+      "rawBytes": 3380618,
+      "sha256": "df3f04b5e4ee8151b524c3c8aa4ce9778cf047b69929e7f4d1ba619e3baf1d3d"
+    },
+    {
+      "expectedReason": "SUMMARY",
+      "name": "SUMMARY_EXTENT",
+      "rawBytes": 3380618,
+      "sha256": "44603bb77e777c18fabb7f820148267c1ab910e3f87cfcd83a8a6d905c3e3da9"
+    },
+    {
+      "expectedReason": "ROW_SIZE_MISMATCH",
+      "name": "BODY_FIRST_SIZE",
+      "rawBytes": 3380618,
+      "sha256": "79df22a5fb6ee27831a52075ffce4c5a811d9b7ac9e94d64e98c935cfd951952"
+    },
+    {
+      "expectedReason": "ROW_PATH",
+      "name": "BODY_FIRST_CASE",
+      "rawBytes": 3380618,
+      "sha256": "0696d2f2949655e70fdbe83021f30dc5a5acf5d14880ec5e6c982b8f8a94fbdb"
+    },
+    {
+      "expectedReason": "ASCII_SHAPE",
+      "name": "BODY_NUL",
+      "rawBytes": 3380618,
+      "sha256": "3e940431288ef6b6cac78a8eaf62612a76f94cb4cba826eb83cf6b15d7c4cef3"
+    },
+    {
+      "expectedReason": "ROW_SHAPE",
+      "name": "BODY_EMPTY",
+      "rawBytes": 3380600,
+      "sha256": "9de2cda1be3e8a064e7d2749ce11244c345c37f18596b4844e101742e81d0db7"
+    }
+  ],
+  "fakeArchive": {
+    "bytes": 134217728,
+    "label": "invented pure summary only, no archive body or external data",
+    "sha256": "52858cdf499605f836b4f6fb43adc28b7238264098c5044353f53438d5bb3fec"
+  }
+}
+'@ | ConvertFrom-Json -NoEnumerate
+    $guardPass = 0; $guardRefuse = 0
+    foreach ($item in $guardFixture) {
+        $v = $item.values
+        $actual = Get-LeanT2GuardReason $v[0] $v[1] $v[2] $v[3] $v[4] $v[5] $v[6] $v[7] $v[8] $v[9] $v[10]
+        Assert-LeanCondition (Test-LeanExact $actual $item.expected) 'T2_GUARD_CONTROL'
+        if (Test-LeanExact $actual 'ACCEPT') { $guardPass++ } else { $guardRefuse++ }
+    }
+    $rowPass = 0; $rowRefuse = 0
+    foreach ($item in $fixture.rows) {
+        $actual = Get-LeanT2Row $item.row
+        Assert-LeanCondition (Test-LeanExact $actual.reason $item.expectedReason) 'T2_ROW_CONTROL'
+        if (Test-LeanExact $actual.reason 'OK') {
+            Assert-LeanCondition ($actual.slot -eq $item.slot) 'T2_ROW_CONTROL'
+            $rowPass++
+        } else {
+            Assert-LeanCondition ($null -eq $item.slot -and $actual.slot -eq -1) 'T2_ROW_CONTROL'
+            $rowRefuse++
+        }
+    }
+    $whole = Get-LeanT2FixtureListing $fixture.fakeArchive.bytes $fixture.fakeArchive.sha256
+    $rootRow = "directory`t0`tsource`n"
+    $firstFile = "file`t0`tsource/g000/s00/f000.bin`n"
+    $lastFile = "file`t4096`tsource/g099/s09/f099.bin`n"
+    $lf = $whole.IndexOf([char]10)
+    $firstEnd = $whole.IndexOf($firstFile, [StringComparison]::Ordinal) + $firstFile.Length - 2
+    Assert-LeanCondition ($lf -eq 198 -and $firstEnd -eq 300 -and
+        $whole.EndsWith($lastFile, [StringComparison]::Ordinal)) 'T2_CONTROL_WIRE'
+    $fullPass = 0; $fullRefuse = 0
+    foreach ($item in $fixture.full) {
+        $variant = $null
+        switch -CaseSensitive ($item.name) {
+            'FULL_LF' { $variant = $whole }
+            'FULL_CRLF' { $variant = $whole.Replace("`n", "`r`n") }
+            'DUP_FINAL' { $variant = $whole.Substring(0, $whole.Length - $lastFile.Length) + $rootRow }
+            'DROP_FINAL' { $variant = $whole.Substring(0, $whole.Length - $lastFile.Length) }
+            'EXTRA_FINAL' { $variant = $whole + $rootRow }
+            'MIXED_NEWLINE' { $variant = $whole.Insert($lf, "`r") }
+            'TRUNCATE_FINAL_NEWLINE' { $variant = $whole.Substring(0, $whole.Length - 1) }
+            'SUMMARY_SHA' { $variant = $whole.Replace($fixture.fakeArchive.sha256,
+                    ('0' + $fixture.fakeArchive.sha256.Substring(1))) }
+            'SUMMARY_COUNT' { $variant = $whole.Replace('entries=101101', 'entries=101100') }
+            'SUMMARY_EXTENT' { $variant = $whole.Replace('archive_bytes=134217728', 'archive_bytes=134217727') }
+            'BODY_FIRST_SIZE' { $variant = $whole.Replace($firstFile, "file`t1`tsource/g000/s00/f000.bin`n") }
+            'BODY_FIRST_CASE' { $variant = $whole.Replace($firstFile, "file`t0`tSource/g000/s00/f000.bin`n") }
+            'BODY_NUL' { $variant = $whole.Substring(0, $firstEnd) + [char]0 + $whole.Substring($firstEnd + 1) }
+            'BODY_EMPTY' { $variant = $whole.Replace($rootRow, "`n") }
+            default { Assert-LeanCondition $false 'T2_CONTROL_NAME' }
+        }
+        $body = [Text.UTF8Encoding]::new($false, $true).GetBytes($variant)
+        $observed = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($body)).ToLowerInvariant()
+        Assert-LeanCondition ($body.Length -eq $item.rawBytes -and
+            (Test-LeanExact $observed $item.sha256)) 'T2_CONTROL_PIN'
+        $actual = Get-LeanT2InspectionReason $body $fixture.fakeArchive.bytes $fixture.fakeArchive.sha256
+        Assert-LeanCondition (Test-LeanExact $actual $item.expectedReason) 'T2_FULL_CONTROL'
+        if (Test-LeanExact $actual 'ACCEPT') { $fullPass++ } else { $fullRefuse++ }
+        $variant = $null; $body = $null
+    }
+    Assert-LeanCondition ($guardPass -eq 1 -and $guardRefuse -eq 15 -and $rowPass -eq 8 -and $rowRefuse -eq 14 -and
+        $fullPass -eq 2 -and $fullRefuse -eq 12) 'T2_CONTROL_DENOMINATOR'
+    Write-Output ('ZIP_T2_NATIVE_PURE_R0 PASS guard=16 positive=1 refusal=15 rows=22 positive=8 refusal=14 ' +
+        'full=14 positive=2 refusal=12 entries=101101 stock=NO native=NO raw=NO')
+}
+
+function Invoke-LeanT2Native($StockBefore, $GitBefore) {
+    $script:state.phase = 'T2_ENTRY'
+    $script:cli = $script:checkout + '\build\Release\flitzzip_cli.exe'
+    $tracked = $script:checkout + '\tools\ci\flitzzip_lean_t2_workload_fixture.py'
+    $fixture = $script:arena + '\workload_fixture_t2.py'
+    $base = @('-I', '-B', $fixture)
+    $dir = $script:arena + '\case-tiny-varied-100k'
+    $source = $dir + '\source'; $archive = $dir + '\archive.flzip'; $extract = $dir + '\extract'
+
+    Enter-LeanT2Phase 'BUILD_RECEIPT_PRE'
+    $build = Get-LeanBuildReceipt
+    Enter-LeanT2Phase 'HOSTED_STAGE'
+    $staged = Invoke-LeanReceipt -Argument @('-I', '-B', $tracked, 'hosted-stage')
+    Assert-LeanT2KeySet $staged @('state', 'source', 'budget', 'owner')
+    Assert-LeanCondition (Test-LeanExact $staged.state 'ZIP_T2_HOSTED_STAGE_READY') 'T2_STAGED'
+    Assert-LeanT2KeySet $staged.source @('bytes', 'sha256')
+    Assert-LeanT2Count $staged.source.bytes 26973L
+    Assert-LeanCondition (Test-LeanExact $staged.source.sha256 $script:t2Strong) 'T2_STAGED_PIN'
+    Assert-LeanT2Budget $staged.budget
+    Assert-LeanT2Owner $staged.owner 1 1 3 1
+
+    Enter-LeanT2Phase 'GENERATE'
+    $generated = Invoke-LeanReceipt -Argument ($base + 'generate')
+    Assert-LeanT2KeySet $generated @('state', 'stage', 'receiptSha256', 'source', 'budget', 'owner')
+    Assert-LeanCondition ((Test-LeanExact $generated.state 'ZIP_T2_GENERATED') -and
+        (Test-LeanExact $generated.stage 'case-tiny-varied-100k') -and
+        $generated.receiptSha256 -is [string] -and $generated.receiptSha256 -cmatch '\A[0-9a-f]{64}\z') 'T2_GENERATED'
+    Assert-LeanT2Source $generated.source
+    Assert-LeanT2Budget $generated.budget
+    Assert-LeanT2Owner $generated.owner 1102 100001 200001 1104
+    $receipt = $generated.receiptSha256
+
+    Enter-LeanT2Phase 'SOURCE_VERIFY'
+    $before = Invoke-LeanReceipt -Argument ($base + @('verify-source', $receipt))
+    Assert-LeanT2KeySet $before @('state', 'stage', 'source', 'budget', 'owner')
+    Assert-LeanT2SourceRepeat $before $generated.source 'verify-source'
+    Assert-LeanT2Budget $before.budget
+    Assert-LeanT2Owner $before.owner 0 0 100001 1103
+
+    Enter-LeanT2Phase 'COMPRESS'
+    Invoke-LeanProduct @('compress', '--format', 'flzip', '--force-cpu', '--compression-level', '5',
+        '--workers', '2', '--inflight', '2', '--verify-after-write', '--output', $archive, '--', $source)
+    Enter-LeanT2Phase 'ARCHIVE_CHECK'
+    $checked = Invoke-LeanReceipt -Argument ($base + @('check-archive', $receipt))
+    Assert-LeanT2KeySet $checked @('state', 'stage', 'source', 'archive', 'budget', 'owner')
+    Assert-LeanT2SourceRepeat $checked $generated.source 'check-archive'
+    Assert-LeanT2Archive $checked.archive
+    Assert-LeanT2Budget $checked.budget
+    Assert-LeanT2Owner $checked.owner 0 0 100002 1103
+    $digest = $checked.archive.sha256
+
+    Enter-LeanT2Phase 'INSPECT_FULL'
+    $slot = Invoke-LeanChild -Program $script:cli -Argument @('inspect', '--expect-sha256', $digest, '--', $archive) `
+        -OutputCap 6291456
+    Assert-LeanCondition ($slot.capture[1].used -eq 0 -and $slot.capture[0].used -gt 0 -and
+        $slot.capture[0].used -le 3481720) 'T2_INSPECT_CAPTURE'
+    $body = [byte[]]::new($slot.capture[0].used)
+    [Array]::Copy($slot.capture[0].buffer, $body, $body.Length)
+    $script:state.reason = 'T2_INSPECT'
+    $result = Get-LeanT2InspectionReason $body $checked.archive.bytes $digest
+    Assert-LeanCondition (Test-LeanExact $result 'ACCEPT') ('T2_INSPECT_' + $result)
+    [Array]::Clear($body)
+    Complete-LeanChild $slot
+    Write-Output ('ZIP_T2_INSPECT_R0 PASS entries=101101 files=100000 dirs=1101 logicalBytes=80370000 ' +
+        'metadata=VALIDATED payload=UNCHECKED raw=NO')
+
+    Enter-LeanT2Phase 'VERIFY'
+    Invoke-LeanProduct @('verify', '--force-cpu', '--workers', '2', '--inflight', '2',
+        '--sha256', '--expect-sha256', $digest, '--', $archive)
+    Enter-LeanT2Phase 'EXTRACT'
+    Invoke-LeanProduct @('extract', '--force-cpu', '--workers', '2', '--inflight', '2',
+        '--validate-before-publish', '--expect-sha256', $digest, '--output', $extract, '--', $archive)
+    Enter-LeanT2Phase 'EXTRACT_VERIFY'
+    $after = Invoke-LeanReceipt -Argument ($base + @('verify-extract', $receipt, $digest))
+    Assert-LeanT2KeySet $after @('state', 'stage', 'source', 'archive', 'extract', 'owner')
+    Assert-LeanT2SourceRepeat $after $generated.source 'verify-extract'
+    Assert-LeanT2Source $after.extract
+    Assert-LeanT2Archive $after.archive
+    Assert-LeanCondition ((Test-LeanExact $after.archive.sha256 $digest) -and
+        $after.archive.bytes -eq $checked.archive.bytes) 'T2_ARCHIVE_REPEAT'
+    Assert-LeanT2Owner $after.owner 0 0 300003 3308
+
+    Enter-LeanT2Phase 'BUILD_RECEIPT_POST'
+    $finalBuild = Get-LeanBuildReceipt
+    $stockAfter = Get-LeanPythonStock
+    $gitAfter = Get-LeanGitStock
+    Assert-LeanCondition ((Test-LeanStockRepeat $StockBefore $stockAfter) -and
+        (Test-LeanStockRepeat $GitBefore $gitAfter 5) -and
+        (Test-LeanExact $finalBuild.receipt $build.receipt) -and
+        (Test-LeanExact $finalBuild.inputs $build.inputs) -and
+        (Test-LeanExact $finalBuild.executable $build.executable) -and
+        $script:state.t2Phase -eq 11 -and $script:state.attempts -eq 11 -and $script:state.knownClose -eq 11 -and
+        !$script:state.unknown -and $script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit) 'T2_TERMINAL'
+    $script:state.completed = 1
+    Write-Output (('ZIP_T2_NATIVE_R0 PASS files=100000 dirs=1100 bytes=80370000 archiveBytes={0} ' +
+            'entries=101101 inspect=YES verify=YES extract=YES children=11 knownClose=11 cpu=FORCED gpu=NO ' +
+            'timing=NO package=NO upload=NO user=NO physicalIdentity=UNASSESSED raw=NO') -f $checked.archive.bytes)
+}
+
 try {
     if (Test-LeanExact $Mode 'ProfileTest') { Test-LeanAuthorityControl; exit 0 }
+    if (Test-LeanExact $Mode 'T2ProfileTest') { Test-LeanT2Control; exit 0 }
+    if ([StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2') -or
+        [StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2ProfileTest')) {
+        Assert-LeanCondition (Test-LeanExact $Mode 'T2') 'T2_MODE'
+        $reason = Get-LeanT2GuardReason $script:t2Enabled $script:t2Parent $env:FLITZZIP_LEAN_T2_PARENT `
+            $env:GITHUB_EVENT_NAME $env:GITHUB_REF $env:GITHUB_RUN_ATTEMPT $env:FLITZZIP_CONFIGURATION `
+            $env:FLITZZIP_LEAN_T2_CHECKOUT $env:FLITZZIP_LEAN_AUTHORITY $env:FLITZZIP_LEAN_T2_BUILD_RECEIPT `
+            $env:FLITZZIP_LEAN_T1
+        Assert-LeanCondition (Test-LeanExact $reason 'ACCEPT') $reason
+        $script:state.stageLimit = 7200000L
+        $script:state.attemptLimit = 11
+    }
     Assert-LeanCondition ((Test-LeanExact $env:GITHUB_ACTIONS 'true') -and
         (Test-LeanExact $env:GITHUB_REPOSITORY 'strmt7/FlitzZip') -and
         (Test-LeanExact $env:GITHUB_REPOSITORY_OWNER 'strmt7') -and (Test-LeanExact $env:GITHUB_ACTOR 'strmt7') -and
@@ -540,6 +1446,9 @@ try {
     Assert-LeanCondition ($drive.IsReady -and $drive.DriveType -eq [IO.DriveType]::Fixed -and
         (Test-LeanExact $drive.DriveFormat 'NTFS') -and $drive.AvailableFreeSpace -ge 3221225472L) 'CAPACITY'
     $script:arena = $env:RUNNER_TEMP + '\flitzzip-lean-' + $env:GITHUB_RUN_ID + '-1'
+    if (Test-LeanExact $Mode 'T2') {
+        $script:arena = $env:RUNNER_TEMP + '\flitzzip-lean-t2-' + $env:GITHUB_RUN_ID + '-1'
+    }
     if (Test-LeanExact $Mode 'PreBuild') {
         Write-LeanDefaultPythonObservation
         Write-LeanDefaultGitObservation
@@ -587,6 +1496,12 @@ try {
         GITHUB_REF = 'refs/heads/main'; GITHUB_RUN_ATTEMPT = '1'; GITHUB_RUN_ID = $env:GITHUB_RUN_ID
         GITHUB_WORKSPACE = $script:checkout; RUNNER_TEMP = 'D:\a\_temp'
         FLITZZIP_LEAN_FIXTURE_SHA = $script:fixtureStrong
+    }
+    if (Test-LeanExact $Mode 'T2') {
+        $null = $script:childEnvironment.Remove('FLITZZIP_LEAN_FIXTURE_SHA')
+        $null = $script:childEnvironment.Add('FLITZZIP_T2_FIXTURE_SHA', $script:t2Strong)
+        Invoke-LeanT2Native $stockBefore $gitBefore
+        exit 0
     }
     $script:state.phase = 'STAGE'
     $trackedFixture = $script:checkout + '\tools\ci\flitzzip_lean_real_workload_fixture.py'
@@ -691,6 +1606,14 @@ try {
             $script:state.pathOrdinal, $script:state.leafClass, $script:state.sourceClass)
     }
     $code = if ($script:state.unknown) { 79 } else { 78 }
+    if ([StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2') -or
+        [StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2ProfileTest')) {
+        Write-Output (('ZIP_T2_NATIVE_R0 {0} phase={1} reason={2} attempts={3} knownClose={4} ' +
+                'completed={5} lastKnownExit={6} lastOutBytes={7} lastErrBytes={8} retain=YES gpu=NO package=NO raw=NO') -f
+            $status, $script:state.phase, $script:state.reason, $script:state.attempts, $script:state.knownClose,
+            $script:state.completed, $script:state.lastExit, $script:state.lastOut, $script:state.lastError)
+        exit $code
+    }
     Write-Output (("{0} phase={1} reason={2} ordinal={3} attempts={4} knownClose={5} completed={6} " +
         'lastKnownExit={7} lastOutBytes={8} lastErrBytes={9} retain=YES gpu=NO package=NO raw=NO') -f
         ('ZIP_LEAN_WORKLOAD_R1 ' + $status), $script:state.phase, $script:state.reason, $script:state.ordinal,
