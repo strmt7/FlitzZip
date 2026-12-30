@@ -55,6 +55,108 @@ function Invoke-LintCommand {
     }
 }
 
+# Purpose: Bound exact clang-format argv below the Windows CreateProcessW limit.
+# Inputs: One resolved executable path and the complete ordered, unique file selection.
+# Outputs: All planned nonempty batches, preserving every file and the two check flags.
+function Get-FlitzZipCppFormatBatches {
+    param(
+        [Parameter(Mandatory = $true)][string]$ExecutablePath,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Files
+    )
+
+    $maxUnits = 24000
+    $maxFiles = 128
+    $flags = @('--dry-run', '--Werror')
+    if ([string]::IsNullOrWhiteSpace($ExecutablePath) -or $ExecutablePath -match '[\x00-\x1f\x7f"]') {
+        throw 'Clang-format executable command-line identity is invalid.'
+    }
+    # Count UTF-16 code units conservatively, including worst-case quoting,
+    # backslash duplication, delimiters, executable and terminating NUL.
+    [long]$baseUnits = 1 + (2 * [long]$ExecutablePath.Length + 3)
+    foreach ($flag in $flags) {
+        $baseUnits += 2 * [long]$flag.Length + 3
+    }
+    if ($baseUnits -gt $maxUnits) { throw 'Clang-format executable and flags exceed the argument budget.' }
+
+    $seen = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $pending = [System.Collections.Generic.List[string]]::new()
+    $batches = [System.Collections.Generic.List[object]]::new()
+    [long]$units = $baseUnits
+    foreach ($pathItem in @($Files)) {
+        if ([string]::IsNullOrWhiteSpace($pathItem) -or $pathItem -match '[\x00-\x1f\x7f"]' -or
+            $pathItem.StartsWith('-', [StringComparison]::Ordinal) -or
+            $pathItem.StartsWith('@', [StringComparison]::Ordinal) -or -not $seen.Add($pathItem)) {
+            throw 'Clang-format requires nonempty unique file arguments, not options, response files or control text.'
+        }
+        [long]$cost = 2 * [long]$pathItem.Length + 3
+        if ($baseUnits + $cost -gt $maxUnits) {
+            throw 'One clang-format file argument exceeds the command-line budget.'
+        }
+        if ($pending.Count -eq $maxFiles -or $units + $cost -gt $maxUnits) {
+            $batches.Add([pscustomobject]@{
+                Arguments = [string[]]($flags + $pending.ToArray())
+                Units = $units
+            })
+            $pending.Clear()
+            $units = $baseUnits
+        }
+        $pending.Add($pathItem)
+        $units += $cost
+    }
+    if ($pending.Count -gt 0) {
+        $batches.Add([pscustomobject]@{
+            Arguments = [string[]]($flags + $pending.ToArray())
+            Units = $units
+        })
+    }
+    return @($batches.ToArray())
+}
+
+# Purpose: Run the complete clang-format dry-run selection with bounded direct native argv.
+# Inputs: Existing linter lookup, complete ordered file selection and original step label.
+# Outputs: All known 0/1 batches are checked; any finding or unexpected failure fails the step.
+function Invoke-FlitzZipCppFormatBatches {
+    param(
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [Parameter(Mandatory = $true)][string[]]$Files,
+        [Parameter(Mandatory = $true)][string]$Label
+    )
+
+    $commands = @(Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop)
+    if ($commands.Count -ne 1) { throw 'Clang-format executable resolution is not unique.' }
+    $resolved = $commands[0].Path
+    if ([string]::IsNullOrWhiteSpace($resolved) -or -not [IO.Path]::IsPathRooted($resolved) -or
+        ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and
+            [IO.Path]::GetExtension($resolved) -ine '.exe')) {
+        throw 'Clang-format requires a resolved native executable, not a command interpreter.'
+    }
+    # Fully preflight every argument before the first child. A known formatter
+    # status 1 reports findings but must not prevent the remaining files being
+    # checked. An unexpected exit or launch exception permits no successor.
+    $batches = @(Get-FlitzZipCppFormatBatches -ExecutablePath $resolved -Files $Files)
+    if ($batches.Count -eq 0) { throw 'Clang-format received no owned file batch.' }
+    $PSNativeCommandUseErrorActionPreference = $false
+    $failed = 0
+    $number = 0
+    Write-Output "lint step=$Label"
+    foreach ($batch in $batches) {
+        ++$number
+        $argv = $batch.Arguments
+        Write-Output "lint batch=$number/$($batches.Count) files=$($argv.Count - 2) units=$($batch.Units)"
+        & $resolved @argv
+        $status = $LASTEXITCODE
+        if ($status -isnot [int] -or $status -notin @(0, 1)) {
+            throw "$Label failed with unexpected exit code $status."
+        }
+        if ($status -eq 1) {
+            ++$failed
+        }
+    }
+    if ($failed -gt 0) {
+        throw "$Label failed with exit code 1 in $failed of $($batches.Count) batches."
+    }
+}
+
 # Purpose: Return tracked files matching one or more git pathspecs.
 # Inputs: `Pathspec` is passed directly to `git ls-files`.
 # Outputs: Returns repository-relative file paths using slash separators.
@@ -552,7 +654,8 @@ try {
             Select-FlitzZipCppLintFile -Path $changedFiles
         }
         if ($cppFiles.Count -gt 0) {
-            Invoke-LintCommand -FilePath (Resolve-LintToolPath -Name "clang-format" -VenvPath $LintVenvPath) -Arguments (@("--dry-run", "--Werror") + $cppFiles) -Label "cpp-clang-format-$CppMode"
+            Invoke-FlitzZipCppFormatBatches -FilePath (Resolve-LintToolPath -Name "clang-format" -VenvPath $LintVenvPath) `
+                -Files $cppFiles -Label "cpp-clang-format-$CppMode"
         } else {
             Write-Output "lint step=cpp-clang-format-$CppMode skipped=no-owned-cpp-files"
         }

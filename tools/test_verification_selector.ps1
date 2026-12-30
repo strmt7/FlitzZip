@@ -96,10 +96,12 @@ function Test-OwnedWorkflowPathFilter {
             if ($Path -cmatch '^[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[wW][iI][nN]32_[rR][eE][aA][dD][oO][nN][lL][yY]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT]\.[pP][yY]$') { return $true }
             continue
         }
-        # The two new adapter paths have exact ASCII case-family trigger-only globs.
+        # The exact adapter and product-operation paths have ASCII case-family trigger-only globs.
         if ($Workflow -ceq 'component-contracts' -and $glob -cin @(
                 "'[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[cC][oO][mM][mM][eE][rR][cC][eE]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0.[hH][pP][pP]'",
-                "'[tT][eE][sS][tT][sS]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0_[tT][eE][sS][tT][sS].[cC][pP][pP]'")) {
+                "'[tT][eE][sS][tT][sS]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0_[tT][eE][sS][tT][sS].[cC][pP][pP]'",
+                "'[tT][eE][sS][tT][sS]/[sS][tT][oO][rR][eE]_[pP][rR][oO][dD][uU][cC][tT]_[oO][pP][eE][rR][aA][tT][iI][oO][nN]_[pP][oO][lL][iI][cC][yY]_[rR]0_[tT][eE][sS][tT][sS].[cC][pP][pP]'",
+                "'[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[cC][oO][mM][mM][eE][rR][cC][eE]/[sS][tT][oO][rR][eE]_[pP][rR][oO][dD][uU][cC][tT]_[oO][pP][eE][rR][aA][tT][iI][oO][nN]_[pP][oO][lL][iI][cC][yY]_[rR]0.[hH][pP][pP]'")) {
             $shape = $glob.Substring(1, $glob.Length - 2).Replace('.', '\.')
             if ($Path -cmatch ('^' + $shape + '$')) { return $true }
             continue
