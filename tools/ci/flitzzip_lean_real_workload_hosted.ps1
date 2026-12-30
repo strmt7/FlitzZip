@@ -285,6 +285,701 @@ function Test-LeanAuthorityControl {
     Write-Output 'ZIP_LEAN_FIXED_GIT_PURE_R1D PASS sourceClass=7 gitVersion=8 gitRepeat=3 stock=NO native=NO raw=NO'
 }
 
+# The Windows HasExited property may observe an exit code before the process handle is signaled.
+# Keep the already-owned process and both drained captures until the bounded signal observation succeeds.
+function Read-LeanChildSignal($Slot) {
+    Assert-LeanCondition ($Slot.capture.Count -eq 2 -and $Slot.capture[0].eof -is [bool] -and
+        $Slot.capture[0].eof -and $Slot.capture[1].eof -is [bool] -and $Slot.capture[1].eof) 'CHILD_WAIT_STREAM'
+    Assert-LeanCondition ($script:state.unknown -is [bool] -and $script:state.unknown -and
+        $null -ne $Slot.process) 'CHILD_WAIT_OWNER'
+    Assert-LeanDeadline $Slot.watch
+    $script:state.reason = 'CHILD_WAIT'
+    $Slot.signaled = $Slot.process.WaitForExit(0)
+    Assert-LeanDeadline $Slot.watch
+    Assert-LeanCondition ($Slot.signaled -is [bool]) 'CHILD_WAIT_TYPE'
+    return $Slot.signaled
+}
+
+function Read-LeanChildExitCode($Slot) {
+    Assert-LeanCondition ($Slot.signaled -is [bool] -and $Slot.signaled) 'CHILD_WAIT'
+    Assert-LeanCondition ($Slot.capture.Count -eq 2 -and $Slot.capture[0].eof -is [bool] -and
+        $Slot.capture[0].eof -and $Slot.capture[1].eof -is [bool] -and $Slot.capture[1].eof) 'CHILD_WAIT_STREAM'
+    Assert-LeanCondition ($script:state.unknown -is [bool] -and $script:state.unknown -and
+        $null -ne $Slot.process) 'CHILD_WAIT_OWNER'
+    Assert-LeanDeadline $Slot.watch
+    $script:state.reason = 'CHILD_EXIT_CODE'
+    $Slot.code = $Slot.process.get_ExitCode()
+    Assert-LeanDeadline $Slot.watch
+    Assert-LeanCondition ($Slot.code -is [int]) 'CHILD_EXIT_CODE_TYPE'
+    $Slot.exitKnown = $true
+}
+
+# These members are installed only on a private synthetic object in ProfileTest.
+function Get-LeanWaitFixture($Row, $Watch, $Stage) {
+    $observations = [Collections.Generic.List[object]]::new(3)
+    $exitObservation = 'NONE'
+    foreach ($value in $Row.observations) {
+        if ($value -is [string] -and $value.StartsWith('exit:', [StringComparison]::Ordinal)) {
+            Assert-LeanCondition (Test-LeanExact $exitObservation 'NONE') 'CHILD_WAIT_CONTROL'
+            $exitObservation = $value
+        } else {
+            if ($value -is [long]) { $value = [int]$value }
+            $observations.Add($value)
+        }
+    }
+    $fake = [pscustomobject]@{
+        observations = $observations; exitObservation = $exitObservation
+        waits = 0; exitGets = 0; watch = $Watch; stage = $Stage; deadline = $Row.deadline
+    }
+    Add-Member -InputObject $fake -MemberType ScriptMethod -Name WaitForExit -Value {
+        param($Milliseconds)
+        if ($Milliseconds -isnot [int] -or $Milliseconds -ne 0) { throw 'FAKE_WAIT_ARGUMENT' }
+        $this.waits++
+        if ($this.waits -gt $this.observations.Count) { throw 'FAKE_WAIT_ROSTER' }
+        $observed = $this.observations[$this.waits - 1]
+        if ($observed -is [string] -and [StringComparer]::Ordinal.Equals($observed, 'wait:throw')) {
+            throw 'FAKE_WAIT_THROW'
+        }
+        if ([StringComparer]::Ordinal.Equals($this.deadline, 'child equal after wait')) {
+            $this.watch.ElapsedMilliseconds = 10L
+        }
+        if ([StringComparer]::Ordinal.Equals($this.deadline, 'stage equal after wait')) {
+            $this.stage.ElapsedMilliseconds = 20L
+        }
+        if ($observed -is [array]) { return ,$observed }
+        return $observed
+    }
+    Add-Member -InputObject $fake -MemberType ScriptMethod -Name get_ExitCode -Value {
+        $this.exitGets++
+        if ([StringComparer]::Ordinal.Equals($this.deadline, 'child equal after exit getter')) {
+            $this.watch.ElapsedMilliseconds = 10L
+        }
+        if ([StringComparer]::Ordinal.Equals($this.deadline, 'stage equal after exit getter')) {
+            $this.stage.ElapsedMilliseconds = 20L
+        }
+        switch -CaseSensitive ($this.exitObservation) {
+            'exit:throw' { throw 'FAKE_EXIT_THROW' }
+            'exit:null' { return $null }
+            'exit:int32:0' { return [int]0 }
+            'exit:int32:78' { return [int]78 }
+            'exit:int32:79' { return [int]79 }
+            'exit:int32:259' { return [int]259 }
+            'exit:int64:0' { return [long]0 }
+            'exit:bool:true' { return $true }
+            'exit:string:0' { return '0' }
+            default { throw 'FAKE_EXIT_ROSTER' }
+        }
+    }
+    return $fake
+}
+
+function Test-LeanWaitValue($Actual, $Expected, [string]$Role) {
+    if (Test-LeanExact $Expected 'unset') {
+        if (Test-LeanExact $Role 'signal') { return ($Actual -is [bool] -and !$Actual) }
+        return ($Actual -is [int] -and $Actual -eq -1)
+    }
+    if (Test-LeanExact $Expected 'int64:0') { return ($Actual -is [long] -and $Actual -eq 0L) }
+    if (Test-LeanExact $Expected 'string:0') { return (Test-LeanExact $Actual '0') }
+    if ($null -eq $Expected) { return ($null -eq $Actual) }
+    if ($Expected -is [bool]) { return ($Actual -is [bool] -and $Actual -eq $Expected) }
+    if ($Expected -is [int] -or $Expected -is [long]) { return ($Actual -is [int] -and $Actual -eq $Expected) }
+    if ($Expected -is [array]) {
+        return ($Actual -is [array] -and $Actual.Count -eq 2 -and $Expected.Count -eq 2 -and
+            $Actual[0] -is [bool] -and $Actual[1] -is [bool] -and
+            $Actual[0] -eq $Expected[0] -and $Actual[1] -eq $Expected[1])
+    }
+    return (Test-LeanExact $Actual $Expected)
+}
+
+function Invoke-LeanWaitFixtureClock($Fake) {
+    switch -CaseSensitive ($Fake.deadline) {
+        'stage equal before first' { $Fake.stage.ElapsedMilliseconds = 20L }
+        'child equal before first' { $Fake.watch.ElapsedMilliseconds = 10L }
+        'child equal before third' {
+            if ($Fake.waits -eq 2) { $Fake.watch.ElapsedMilliseconds = 10L }
+        }
+        'stage equal before second' {
+            if ($Fake.waits -eq 1) { $Fake.stage.ElapsedMilliseconds = 20L }
+        }
+    }
+}
+
+function Test-LeanChildWaitControl {
+    $fixture = @'
+[
+  {
+    "code": 0,
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": true,
+    "expected": "KNOWN_CODE",
+    "name": "W01_IMMEDIATE_TRUE",
+    "observations": [
+      true,
+      "exit:int32:0"
+    ],
+    "purpose": "True signal then exact Int32 0, no close in helper",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": 0,
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": true,
+    "expected": "KNOWN_CODE",
+    "name": "W02_FALSE_TRUE",
+    "observations": [
+      false,
+      true,
+      "exit:int32:0"
+    ],
+    "purpose": "Pending same process then true, no exit getter on pending",
+    "signaled": true,
+    "waitCalls": 2
+  },
+  {
+    "code": "unset",
+    "deadline": "child equal before third",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W03_FALSE_FALSE_PRE_CHILD_DEADLINE",
+    "observations": [
+      false,
+      false
+    ],
+    "purpose": "No third wait or exit getter after exact original bound",
+    "signaled": false,
+    "waitCalls": 2
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      false,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_STREAM",
+    "name": "W04_STDOUT_NOT_EOF",
+    "observations": [],
+    "purpose": "",
+    "signaled": "unset",
+    "waitCalls": 0
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      false
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_STREAM",
+    "name": "W05_STDERR_NOT_EOF",
+    "observations": [],
+    "purpose": "",
+    "signaled": "unset",
+    "waitCalls": 0
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      "true",
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_STREAM",
+    "name": "W06_WRONG_EOF_TYPE",
+    "observations": [],
+    "purpose": "",
+    "signaled": "unset",
+    "waitCalls": 0
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_OWNER",
+    "name": "W07_NULL_OWNED_PROCESS",
+    "observations": [],
+    "purpose": "",
+    "signaled": "unset",
+    "waitCalls": 0
+  },
+  {
+    "code": "unset",
+    "deadline": "stage equal before first",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W08_PRE_STAGE_DEADLINE",
+    "observations": [],
+    "purpose": "",
+    "signaled": "unset",
+    "waitCalls": 0
+  },
+  {
+    "code": "unset",
+    "deadline": "child equal before first",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W09_PRE_CHILD_DEADLINE",
+    "observations": [],
+    "purpose": "",
+    "signaled": "unset",
+    "waitCalls": 0
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT",
+    "name": "W10_WAIT_THROW",
+    "observations": [
+      "wait:throw"
+    ],
+    "purpose": "",
+    "signaled": "unset",
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_TYPE",
+    "name": "W11_WAIT_NULL",
+    "observations": [
+      null
+    ],
+    "purpose": "",
+    "signaled": null,
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_TYPE",
+    "name": "W12_WAIT_INT",
+    "observations": [
+      1
+    ],
+    "purpose": "",
+    "signaled": 1,
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_TYPE",
+    "name": "W13_WAIT_STRING",
+    "observations": [
+      "True"
+    ],
+    "purpose": "",
+    "signaled": "True",
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT_TYPE",
+    "name": "W14_WAIT_ARRAY",
+    "observations": [
+      [
+        true,
+        false
+      ]
+    ],
+    "purpose": "",
+    "signaled": [
+      true,
+      false
+    ],
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "child equal after wait",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W15_POST_TRUE_CHILD_DEADLINE",
+    "observations": [
+      true
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "stage equal after wait",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W16_POST_FALSE_STAGE_DEADLINE",
+    "observations": [
+      false
+    ],
+    "purpose": "",
+    "signaled": false,
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "CHILD_WAIT",
+    "name": "W17_EXIT_WITHOUT_TRUE",
+    "observations": [
+      "exit:no-signal"
+    ],
+    "purpose": "",
+    "signaled": false,
+    "waitCalls": 0
+  },
+  {
+    "code": "unset",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": false,
+    "expected": "CHILD_EXIT_CODE",
+    "name": "W18_EXIT_THROW",
+    "observations": [
+      true,
+      "exit:throw"
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": null,
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": false,
+    "expected": "CHILD_EXIT_CODE_TYPE",
+    "name": "W19_EXIT_NULL",
+    "observations": [
+      true,
+      "exit:null"
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": "int64:0",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": false,
+    "expected": "CHILD_EXIT_CODE_TYPE",
+    "name": "W20_EXIT_INT64",
+    "observations": [
+      true,
+      "exit:int64:0"
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": true,
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": false,
+    "expected": "CHILD_EXIT_CODE_TYPE",
+    "name": "W21_EXIT_BOOL",
+    "observations": [
+      true,
+      "exit:bool:true"
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": "string:0",
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": false,
+    "expected": "CHILD_EXIT_CODE_TYPE",
+    "name": "W22_EXIT_STRING",
+    "observations": [
+      true,
+      "exit:string:0"
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": 0,
+    "deadline": "child equal after exit getter",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W23_EXIT_POST_CHILD_DEADLINE",
+    "observations": [
+      true,
+      "exit:int32:0"
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": 78,
+    "deadline": "stage equal after exit getter",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W24_EXIT_POST_STAGE_DEADLINE",
+    "observations": [
+      true,
+      "exit:int32:78"
+    ],
+    "purpose": "",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": 78,
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": true,
+    "expected": "KNOWN_CODE",
+    "name": "W25_KNOWN_EXIT_78",
+    "observations": [
+      true,
+      "exit:int32:78"
+    ],
+    "purpose": "Existing outer 78 behavior unchanged",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": 79,
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": true,
+    "expected": "KNOWN_CODE",
+    "name": "W26_KNOWN_EXIT_79",
+    "observations": [
+      true,
+      "exit:int32:79"
+    ],
+    "purpose": "Existing outer 79 sticky unknown after known process close unchanged",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": 259,
+    "deadline": "none",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 1,
+    "exitKnown": true,
+    "expected": "KNOWN_CODE",
+    "name": "W27_KNOWN_EXIT_259",
+    "observations": [
+      true,
+      "exit:int32:259"
+    ],
+    "purpose": "Actual terminal signal required, valid Int32 including 259",
+    "signaled": true,
+    "waitCalls": 1
+  },
+  {
+    "code": "unset",
+    "deadline": "stage equal before second",
+    "eof": [
+      true,
+      true
+    ],
+    "exitGets": 0,
+    "exitKnown": false,
+    "expected": "DEADLINE",
+    "name": "W28_POST_FALSE_THEN_PRE_STAGE",
+    "observations": [
+      false
+    ],
+    "purpose": "",
+    "signaled": false,
+    "waitCalls": 1
+  }
+]
+'@
+    # The JSON fixture includes exactly one trailing LF in the frozen bytes.
+    $normal = $fixture.Replace([string][char]13 + [char]10, [string][char]10)
+    Assert-LeanCondition (!$normal.Contains([char]13) -and ((Test-LeanExact $fixture $normal) -or
+        (Test-LeanExact $fixture ($normal.Replace([string][char]10, [string][char]13 + [char]10))))) 'CHILD_WAIT_FIXTURE'
+    $fixtureBytes = [Text.UTF8Encoding]::new($false, $true).GetBytes($normal + [char]10)
+    Assert-LeanCondition ($fixtureBytes.Length -eq 9380 -and
+        (Test-LeanExact ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($fixtureBytes)).ToLowerInvariant()) `
+            '4d0b17b4d62d327e5665f342659fe439dd9b7672dd82e9e3732b30bd77b375c7')) 'CHILD_WAIT_FIXTURE'
+    $controls = ConvertFrom-Json -InputObject $normal -AsHashtable -Depth 8
+    Assert-LeanCondition ($controls.Count -eq 28) 'CHILD_WAIT_CONTROL'
+    $original = $script:state
+    $known = 0; $refused = 0
+    try {
+        foreach ($row in $controls) {
+            $watch = [pscustomobject]@{ ElapsedMilliseconds = 0L }
+            $stage = [pscustomobject]@{ ElapsedMilliseconds = 0L }
+            $script:state = [ordered]@{
+                elapsed = $stage; stageLimit = 20L; childLimit = 10L
+                unknown = $true; reason = 'CHILD_WAIT_CONTROL'
+            }
+            $fake = Get-LeanWaitFixture $row $watch $stage
+            $slot = [ordered]@{
+                process = $fake; watch = $watch
+                capture = @([ordered]@{ eof = $row.eof[0] }, [ordered]@{ eof = $row.eof[1] })
+                signaled = $false; code = -1; exitKnown = $false
+            }
+            if (Test-LeanExact $row.name 'W07_NULL_OWNED_PROCESS') { $slot.process = $null }
+            $observed = 'CHILD_WAIT_CONTROL'
+            try {
+                if (!(Test-LeanExact $row.name 'W17_EXIT_WITHOUT_TRUE')) {
+                    while ($true) {
+                        Invoke-LeanWaitFixtureClock $fake
+                        Assert-LeanCondition ($fake.waits -le 3) 'CHILD_WAIT_CONTROL'
+                        if (Read-LeanChildSignal $slot) { break }
+                    }
+                }
+                Read-LeanChildExitCode $slot
+                $observed = 'KNOWN_CODE'
+            } catch {
+                $observed = $script:state.reason
+            }
+            Assert-LeanCondition ((Test-LeanExact $observed $row.expected) -and $fake.waits -eq $row.waitCalls -and
+                $fake.exitGets -eq $row.exitGets -and $slot.exitKnown -is [bool] -and
+                $slot.exitKnown -eq $row.exitKnown -and $script:state.unknown -and
+                (Test-LeanWaitValue $slot.signaled $row.signaled 'signal') -and
+                (Test-LeanWaitValue $slot.code $row.code 'code')) ('CHILD_WAIT_CONTROL_' + $row.name)
+            if (Test-LeanExact $observed 'KNOWN_CODE') { $known++ } else { $refused++ }
+        }
+    } catch {
+        $original.reason = $script:state.reason
+        throw
+    } finally {
+        # The installed object and clocks are synthetic only, with no child or native owner.
+        $script:state = $original
+    }
+    Assert-LeanCondition ($known -eq 5 -and $refused -eq 23) 'CHILD_WAIT_CONTROL_DENOMINATOR'
+    Write-Output 'ZIP_LEAN_CHILD_WAIT_PURE_R0 PASS cases=28 knownCode=5 refused=23 actualProcess=NO native=NO raw=NO'
+}
+
 function Invoke-LeanChild([string]$Program, [string[]]$Argument, [int]$OutputCap) {
     Assert-LeanCondition (!$script:state.unknown -and $script:state.attempts -lt $script:state.attemptLimit -and
         $Argument.Count -gt 0 -and $Argument.Count -le 24 -and
@@ -374,17 +1069,13 @@ function Invoke-LeanChild([string]$Program, [string[]]$Argument, [int]$OutputCap
             Assert-LeanDeadline $slot.watch
         }
         Assert-LeanDeadline $slot.watch
-        if ($slot.capture[0].eof -and $slot.capture[1].eof -and $proc.HasExited) { break }
+        if ($slot.capture[0].eof -and $slot.capture[1].eof) {
+            if (Read-LeanChildSignal $slot) { break }
+        }
         [Threading.Thread]::Sleep(10)
     }
     Assert-LeanDeadline $slot.watch
-    $script:state.reason = 'CHILD_WAIT'
-    $slot.signaled = $proc.WaitForExit(0)
-    Assert-LeanDeadline $slot.watch
-    Assert-LeanCondition ($slot.signaled -and $slot.capture[0].eof -and $slot.capture[1].eof) 'CHILD_WAIT'
-    $slot.code = $proc.ExitCode
-    $slot.exitKnown = $true
-    Assert-LeanDeadline $slot.watch
+    Read-LeanChildExitCode $slot
     $script:state.reason = 'CHILD_RETIRE'
     foreach ($cell in $slot.capture) {
         Assert-LeanDeadline $slot.watch
@@ -1415,7 +2106,7 @@ function Invoke-LeanT2Native($StockBefore, $GitBefore) {
 }
 
 try {
-    if (Test-LeanExact $Mode 'ProfileTest') { Test-LeanAuthorityControl; exit 0 }
+    if (Test-LeanExact $Mode 'ProfileTest') { Test-LeanAuthorityControl; Test-LeanChildWaitControl; exit 0 }
     if (Test-LeanExact $Mode 'T2ProfileTest') { Test-LeanT2Control; exit 0 }
     if ([StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2') -or
         [StringComparer]::OrdinalIgnoreCase.Equals($Mode, 'T2ProfileTest')) {
