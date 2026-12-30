@@ -219,7 +219,7 @@ function Get-TypedGateReturn {
             Require (Same $body[0] ('ZIP_CLEAN_WIN32_COMPILE8_PURE R0 PASS deps=5/44 coff=3/7 union=5/8 lifecycle=12 events=7'+
                 '9 attempts=24 terminalProbes=24 stock=NO compile=NO link=NO native=NO raw=NO')) 'RETURN'
             Require (Same $body[1] ('ZIP_CLEAN_WIN32_COMPILE8_FIXED_IDENTITY R0d PASS controls=5 sticky=3 known=2 newComplete'+
-                '=6144 postUnknown=3 stock=NO compile=NO link=NO native=NO raw=NO')) 'RETURN'
+                '=6144 postUnknown=3 stock=NO compile=NO link=NO raw=NO')) 'RETURN'
             Require (Same $body[2] ('ZIP_CLEAN_WIN32_COMPILE8_TYPED_RETURN R0 PASS cases=19 accepted=3 refused=16 success=9 k'+
                 'nown=1 unknown=1 stock=NO compile=NO native=NO raw=NO')) 'RETURN'
             $neutralPattern=('\AZIP_CLEAN_WIN32_COMPILE8_NEUTRAL_SOURCE PASS roles=4 namedCRLF=228824 passes=12 knownC'+
@@ -280,7 +280,7 @@ function Invoke-OuterReturnTransportTest {
         ('ZIP_CLEAN_WIN32_COMPILE8_PURE R0 PASS deps=5/44 coff=3/7 union=5/8 lifecycle=12 events=7'+
             '9 attempts=24 terminalProbes=24 stock=NO compile=NO link=NO native=NO raw=NO'),
         ('ZIP_CLEAN_WIN32_COMPILE8_FIXED_IDENTITY R0d PASS controls=5 sticky=3 known=2 newComplete'+
-            '=6144 postUnknown=3 stock=NO compile=NO link=NO native=NO raw=NO'),
+            '=6144 postUnknown=3 stock=NO compile=NO link=NO raw=NO'),
         ('ZIP_CLEAN_WIN32_COMPILE8_TYPED_RETURN R0 PASS cases=19 accepted=3 refused=16 success=9 k'+
             'nown=1 unknown=1 stock=NO compile=NO native=NO raw=NO'),
         ('ZIP_CLEAN_WIN32_COMPILE8_NEUTRAL_SOURCE PASS roles=4 namedCRLF=228824 passes=12 knownClo'+
