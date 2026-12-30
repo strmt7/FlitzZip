@@ -38,7 +38,7 @@ jobs:
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == 'b1adfb9c6199a54f78fa18abfc62b530cbd43d22' &&
+      github.event.before == '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f' &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
       github.workflow_sha == github.sha &&
@@ -64,7 +64,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == 'b1adfb9c6199a54f78fa18abfc62b530cbd43d22' &&
+          github.event.before == '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -98,7 +98,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == 'b1adfb9c6199a54f78fa18abfc62b530cbd43d22' &&
+          github.event.before == '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -113,7 +113,7 @@ jobs:
           FLITZ_ZIP_COMPILE8_LIVE_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_COMPILE8_LIVE_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_COMPILE8_LIVE_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: 'b1adfb9c6199a54f78fa18abfc62b530cbd43d22'
+          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f'
           FLITZ_ZIP_COMPILE8_LIVE_NEUTRAL_SUCCESS: 'not-applicable'
           FLITZ_ZIP_COMPILE8_LIVE_SOURCE_SUCCESS: 'not-applicable'
         run: |
@@ -403,7 +403,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == 'b1adfb9c6199a54f78fa18abfc62b530cbd43d22' &&
+          github.event.before == '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -418,7 +418,7 @@ jobs:
           FLITZ_ZIP_COMPILE8_LIVE_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_COMPILE8_LIVE_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_COMPILE8_LIVE_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: 'b1adfb9c6199a54f78fa18abfc62b530cbd43d22'
+          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f'
           FLITZ_ZIP_COMPILE8_LIVE_NEUTRAL_SUCCESS: ${{ steps.neutral_compile8_live.outcome }}
           FLITZ_ZIP_COMPILE8_LIVE_SOURCE_SUCCESS: 'not-applicable'
         run: |
@@ -692,7 +692,6 @@ jobs:
       - name: Direct compile8 engineering only after separate source and stock receipt
         id: compile8_live
         if: >-
-          false &&
           success() &&
           steps.checkout_compile8_live.outcome == 'success' &&
           steps.neutral_compile8_live.outcome == 'success' &&
@@ -710,7 +709,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -725,7 +724,7 @@ jobs:
           FLITZ_ZIP_COMPILE8_LIVE_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_COMPILE8_LIVE_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_COMPILE8_LIVE_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ZIP_COMPILE8_LIVE_REQUIRED_PARENT: '37c9fa0f6947a010b6d4d7cedd8779d545cbdf5f'
           FLITZ_ZIP_COMPILE8_LIVE_NEUTRAL_SUCCESS: ${{ steps.neutral_compile8_live.outcome }}
           FLITZ_ZIP_COMPILE8_LIVE_SOURCE_SUCCESS: ${{ steps.inspect_compile8_live_source.outcome }}
         run: |
