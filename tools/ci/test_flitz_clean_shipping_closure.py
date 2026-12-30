@@ -1,4 +1,5 @@
 """Frozen invented controls for the common clean-shipping relations."""
+
 import copy
 import hashlib
 import json
@@ -6,7 +7,8 @@ import unittest
 
 import flitz_clean_shipping_closure as gate
 
-FIXTURES = json.loads(r'''{
+FIXTURES = json.loads(
+    r"""{
   "FlitzZip": {
     "profile": {
       "external_rights": "UNASSESSED",
@@ -463,42 +465,42 @@ FIXTURES = json.loads(r'''{
       "LICENSES/Flitz-Noncommercial-1.0.txt": "// invented fixture role LICENSES/Flitz-Noncommercial-1.0.txt\n",
       "LICENSING.md": "// invented fixture role LICENSING.md\n",
       "clean_product/CMakeLists.txt": "// invented fixture role clean_product/CMakeLists.txt\n",
-      "clean_product/flzip_raw_core.cpp": "// invented fixture role clean_product/flzip_raw_core.cpp\n'''
-    r'''#include \"flzip_raw_core.hpp\"\n#include <algorithm>\n#include <functional>\n#include <new>\n'''
-    r'''#include <string_view>\n#include <utility>\n",
-      "clean_product/flzip_raw_core.hpp": "// invented fixture role clean_product/flzip_raw_core.hpp\n'''
-    r'''#include <cstddef>\n#include <cstdint>\n#include <span>\n#include <vector>\n",
-      "clean_product/flzip_raw_extract.cpp": "// invented fixture role clean_product/flzip_raw_extract.cp'''
-    r'''p\n#include \"flzip_raw_extract_controller.hpp\"\n",
-      "clean_product/flzip_raw_extract.hpp": "// invented fixture role clean_product/flzip_raw_extract.hp'''
-    r'''p\n#include \"flzip_raw_multi.hpp\"\n#include <array>\n#include <cstddef>\n#include <cstdint>\n'''
-    r'''#include <span>\n#include <string_view>\n",
-      "clean_product/flzip_raw_extract_controller.hpp": "// invented fixture role '''
-    r'''clean_product/flzip_raw_extract_controller.hpp\n#include \"flzip_raw_extract.hpp\"\n#include '''
-    r'''<algorithm>\n#include <type_traits>\n#include <vector>\n",
-      "clean_product/flzip_raw_multi.cpp": "// invented fixture role clean_product/flzip_raw_multi.cpp\n'''
-    r'''#include \"flzip_raw_multi.hpp\"\n#include <algorithm>\n#include <functional>\n#include <new>\n'''
-    r'''#include <stdexcept>\n#include <utility>\n",
-      "clean_product/flzip_raw_multi.hpp": "// invented fixture role clean_product/flzip_raw_multi.hpp\n'''
-    r'''#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <span>\n#include <string_view>\n'''
-    r'''#include <vector>\n",
+      "clean_product/flzip_raw_core.cpp": "// invented fixture role clean_product/flzip_raw_core.cpp\n"""
+    r"""#include \"flzip_raw_core.hpp\"\n#include <algorithm>\n#include <functional>\n#include <new>\n"""
+    r"""#include <string_view>\n#include <utility>\n",
+      "clean_product/flzip_raw_core.hpp": "// invented fixture role clean_product/flzip_raw_core.hpp\n"""
+    r"""#include <cstddef>\n#include <cstdint>\n#include <span>\n#include <vector>\n",
+      "clean_product/flzip_raw_extract.cpp": "// invented fixture role clean_product/flzip_raw_extract.cp"""
+    r"""p\n#include \"flzip_raw_extract_controller.hpp\"\n",
+      "clean_product/flzip_raw_extract.hpp": "// invented fixture role clean_product/flzip_raw_extract.hp"""
+    r"""p\n#include \"flzip_raw_multi.hpp\"\n#include <array>\n#include <cstddef>\n#include <cstdint>\n"""
+    r"""#include <span>\n#include <string_view>\n",
+      "clean_product/flzip_raw_extract_controller.hpp": "// invented fixture role """
+    r"""clean_product/flzip_raw_extract_controller.hpp\n#include \"flzip_raw_extract.hpp\"\n#include """
+    r"""<algorithm>\n#include <type_traits>\n#include <vector>\n",
+      "clean_product/flzip_raw_multi.cpp": "// invented fixture role clean_product/flzip_raw_multi.cpp\n"""
+    r"""#include \"flzip_raw_multi.hpp\"\n#include <algorithm>\n#include <functional>\n#include <new>\n"""
+    r"""#include <stdexcept>\n#include <utility>\n",
+      "clean_product/flzip_raw_multi.hpp": "// invented fixture role clean_product/flzip_raw_multi.hpp\n"""
+    r"""#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <span>\n#include <string_view>\n"""
+    r"""#include <vector>\n",
       "clean_product_create/CMakeLists.txt": "// invented fixture role clean_product_create/CMakeLists.txt\n",
-      "clean_product_create/flzip_raw_create.cpp": "// invented fixture role '''
-    r'''clean_product_create/flzip_raw_create.cpp\n#include \"flzip_raw_create_controller.hpp\"\n",
-      "clean_product_create/flzip_raw_create.hpp": "// invented fixture role '''
-    r'''clean_product_create/flzip_raw_create.hpp\n#include \"flzip_raw_multi.hpp\"\n#include <array>\n'''
-    r'''#include <cstddef>\n#include <cstdint>\n#include <span>\n#include <string_view>\n#include <vector>\n",
-      "clean_product_create/flzip_raw_create_controller.hpp": "// invented fixture role '''
-    r'''clean_product_create/flzip_raw_create_controller.hpp\n#include \"flzip_raw_create.hpp\"\n#include '''
-    r'''<algorithm>\n#include <type_traits>\n#include <new>\n#include <stdexcept>\n#include <utility>\n",
+      "clean_product_create/flzip_raw_create.cpp": "// invented fixture role """
+    r"""clean_product_create/flzip_raw_create.cpp\n#include \"flzip_raw_create_controller.hpp\"\n",
+      "clean_product_create/flzip_raw_create.hpp": "// invented fixture role """
+    r"""clean_product_create/flzip_raw_create.hpp\n#include \"flzip_raw_multi.hpp\"\n#include <array>\n"""
+    r"""#include <cstddef>\n#include <cstdint>\n#include <span>\n#include <string_view>\n#include <vector>\n",
+      "clean_product_create/flzip_raw_create_controller.hpp": "// invented fixture role """
+    r"""clean_product_create/flzip_raw_create_controller.hpp\n#include \"flzip_raw_create.hpp\"\n#include """
+    r"""<algorithm>\n#include <type_traits>\n#include <new>\n#include <stdexcept>\n#include <utility>\n",
       "docs/third-party.md": "// invented fixture role docs/third-party.md\n",
       "resources/licenses/license-notices.json": "// invented fixture role resources/licenses/license-notices.json\n",
-      "resources/licenses/store-candidate-license-notices.json": "// invented fixture role '''
-    r'''resources/licenses/store-candidate-license-notices.json\n",
-      "resources/store/original-store-candidate-payload-plan.json": "// invented fixture role '''
-    r'''resources/store/original-store-candidate-payload-plan.json\n",
-      "resources/store/original-store-classic-candidate-payload-plan.json": "// invented fixture role '''
-    r'''resources/store/original-store-classic-candidate-payload-plan.json\n",
+      "resources/licenses/store-candidate-license-notices.json": "// invented fixture role """
+    r"""resources/licenses/store-candidate-license-notices.json\n",
+      "resources/store/original-store-candidate-payload-plan.json": "// invented fixture role """
+    r"""resources/store/original-store-candidate-payload-plan.json\n",
+      "resources/store/original-store-classic-candidate-payload-plan.json": "// invented fixture role """
+    r"""resources/store/original-store-classic-candidate-payload-plan.json\n",
       "tools/ci/flitz_license_provenance.py": "// invented fixture role tools/ci/flitz_license_provenance.py\n"
     },
     "sha": "57c7a40d78e37fa0ccc32c5cd1a3347f3c427438c0ed778269c26d6483efda00"
@@ -807,25 +809,25 @@ FIXTURES = json.loads(r'''{
       "LICENSES/Flitz-Noncommercial-1.0.txt": "// invented fixture role LICENSES/Flitz-Noncommercial-1.0.txt\n",
       "LICENSING.md": "// invented fixture role LICENSING.md\n",
       "clean_product/CMakeLists.txt": "// invented fixture role clean_product/CMakeLists.txt\n",
-      "clean_product/windows_file_cli.cpp": "// invented fixture role clean_product/windows_file_cli.cpp'''
-    r'''\n#include \"clean_file_core.hpp\"\n#include \"clean_generation_recovery.hpp\"\n#include '''
-    r'''<windows.h>\n#include <aclapi.h>\n#include <algorithm>\n#include <array>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <cstdio>\n#include <cstring>\n#include <iterator>\n#include <limits>\n'''
-    r'''#include <stdexcept>\n#include <string>\n#include <string_view>\n#include <utility>\n#include <vector>\n",
+      "clean_product/windows_file_cli.cpp": "// invented fixture role clean_product/windows_file_cli.cpp"""
+    r"""\n#include \"clean_file_core.hpp\"\n#include \"clean_generation_recovery.hpp\"\n#include """
+    r"""<windows.h>\n#include <aclapi.h>\n#include <algorithm>\n#include <array>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <cstdio>\n#include <cstring>\n#include <iterator>\n#include <limits>\n"""
+    r"""#include <stdexcept>\n#include <string>\n#include <string_view>\n#include <utility>\n#include <vector>\n",
       "docs/DEPENDENCY_AUDIT.md": "// invented fixture role docs/DEPENDENCY_AUDIT.md\n",
       "src/clean_file_core.cpp": "// invented fixture role src/clean_file_core.cpp\n#include \"clean_file_core.hpp\"\n",
-      "src/clean_file_core.hpp": "// invented fixture role src/clean_file_core.hpp\n#include '''
-    r'''\"clean_generation.hpp\"\n#include <cstddef>\n#include <cstdint>\n",
-      "src/clean_generation.hpp": "// invented fixture role src/clean_generation.hpp\n#include '''
-    r'''\"framed_prefix_block_research.hpp\"\n#include <algorithm>\n#include <array>\n#include <bit>\n'''
-    r'''#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n#include <stdexcept>\n'''
-    r'''#include <utility>\n#include <vector>\n",
-      "src/clean_generation_recovery.hpp": "// invented fixture role src/clean_generation_recovery.hpp\n'''
-    r'''#include \"clean_generation.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <optional>\n#include <stdexcept>\n",
-      "src/framed_prefix_block_research.hpp": "// invented fixture role src/framed_prefix_block_research.'''
-    r'''hpp\n#include <algorithm>\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include '''
-    r'''<optional>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n",
+      "src/clean_file_core.hpp": "// invented fixture role src/clean_file_core.hpp\n#include """
+    r"""\"clean_generation.hpp\"\n#include <cstddef>\n#include <cstdint>\n",
+      "src/clean_generation.hpp": "// invented fixture role src/clean_generation.hpp\n#include """
+    r"""\"framed_prefix_block_research.hpp\"\n#include <algorithm>\n#include <array>\n#include <bit>\n"""
+    r"""#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n#include <stdexcept>\n"""
+    r"""#include <utility>\n#include <vector>\n",
+      "src/clean_generation_recovery.hpp": "// invented fixture role src/clean_generation_recovery.hpp\n"""
+    r"""#include \"clean_generation.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <optional>\n#include <stdexcept>\n",
+      "src/framed_prefix_block_research.hpp": "// invented fixture role src/framed_prefix_block_research."""
+    r"""hpp\n#include <algorithm>\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include """
+    r"""<optional>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n",
       "tools/ci/flitz_license_provenance.py": "// invented fixture role tools/ci/flitz_license_provenance.py\n"
     },
     "sha": "bd9e8631e94abbd22c9bd4a0dd4098d7af362f097da96535fc887214b81c9fb9"
@@ -1991,160 +1993,162 @@ FIXTURES = json.loads(r'''{
       "LICENSING.md": "// invented fixture role LICENSING.md\n",
       "RELEASE-DEPENDENCIES.md": "// invented fixture role RELEASE-DEPENDENCIES.md\n",
       "research/common_cpu_block/CMakeLists.txt": "// invented fixture role research/common_cpu_block/CMakeLists.txt\n",
-      "research/common_cpu_block/block_codec_v1.cpp": "// invented fixture role '''
-    r'''research/common_cpu_block/block_codec_v1.cpp\n#include \"block_codec_v1_wire.hpp\"\n#include '''
-    r'''\"block_codec_v1_fast_nomatch.hpp\"\n#include \"cr_joint_schedule_frame.hpp\"\n#include '''
-    r'''\"cr_joint_schedule_frame_oracle.hpp\"\n#include \"cr_joint_literal_frame.hpp\"\n#include '''
-    r'''\"cr_joint_literal_frame_oracle.hpp\"\n#include \"cr_joint_tail_frame.hpp\"\n#include '''
-    r'''\"cr_joint_tail_frame_oracle.hpp\"\n#include \"cr_joint_residual_frame.hpp\"\n#include '''
-    r'''\"cr_joint_residual_frame_oracle.hpp\"\n#include <algorithm>\n#include <atomic>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <new>\n#include <optional>\n#include <utility>\n#include <variant>\n'''
-    r'''#include <vector>\n",
-      "research/common_cpu_block/block_codec_v1.hpp": "// invented fixture role '''
-    r'''research/common_cpu_block/block_codec_v1.hpp\n#include <array>\n#include <atomic>\n#include '''
-    r'''<cstddef>\n#include <cstdint>\n#include <span>\n",
-      "research/common_cpu_block/block_codec_v1_fast_nomatch.hpp": "// invented fixture role '''
-    r'''research/common_cpu_block/block_codec_v1_fast_nomatch.hpp\n#include \"block_codec_v1.hpp\"\n",
-      "research/common_cpu_block/block_codec_v1_wire.hpp": "// invented fixture role '''
-    r'''research/common_cpu_block/block_codec_v1_wire.hpp\n#include \"block_codec_v1.hpp\"\n#include '''
-    r'''\"owned_v2_sha256.hpp\"\n#include \"owned_wire_primitives.hpp\"\n#include <algorithm>\n#include '''
-    r'''<array>\n#include <functional>\n#include <memory>\n#include <optional>\n",
-      "research/decimal_lane/adaptive_context/adaptive_context_frame.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/adaptive_context/adaptive_context_frame.hpp\n#include '''
-    r'''\"adaptive_context_reference.hpp\"\n#include \"phrase_dependency_profile.hpp\"\n#include '''
-    r'''<algorithm>\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include '''
-    r'''<span>\n#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp\n#include '''
-    r'''\"adaptive_context_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <memory>\n#include <optional>\n#include <span>\n#include <stdexcept>\n'''
-    r'''#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/adaptive_context/adaptive_context_reference.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/adaptive_context/adaptive_context_reference.hpp\n#include <algorithm>\n'''
-    r'''#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n#include <memory>\n'''
-    r'''#include <optional>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp\n#if '''
-    r'''defined(FLITZ_RAM_CLEAN_PHRASE_PROFILE)\n#if FLITZ_RAM_CLEAN_PHRASE_PROFILE != 1\n#error '''
-    r'''\"fixture\"\n#endif\n#include \"../../private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp'''
-    r'''\"\n#include \"../../private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp\"\n#else\n#include '''
-    r'''\"self_phrase_lanes_reference.hpp\"\n#endif\n",
-      "research/decimal_lane/context_rank/context_rank_frame.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/context_rank_frame.hpp\n#include \"adaptive_context_frame.hpp\"\n'''
-    r'''#include \"context_rank_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <optional>\n#include <span>\n#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/context_rank_frame_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/context_rank_frame_oracle.hpp\n#include '''
-    r'''\"context_rank_frame.hpp\"\n#include \"context_rank_oracle.hpp\"\n#include '''
-    r'''\"adaptive_context_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <optional>\n#include <span>\n#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/context_rank_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/context_rank_oracle.hpp\n#include \"context_rank_reference.hpp\"\n'''
-    r'''#include <algorithm>\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include '''
-    r'''<stdexcept>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/context_rank_reference.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/context_rank_reference.hpp\n#include <algorithm>\n#include '''
-    r'''<array>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n#include <span>\n#include '''
-    r'''<stdexcept>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_jl_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_jl_oracle.hpp\n#include \"cr_jl_types.hpp\"\n#include '''
-    r'''<algorithm>\n#include <functional>\n#include <memory>\n#include <new>\n#include <utility>\n",
-      "research/decimal_lane/context_rank/cr_jl_reference.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_jl_reference.hpp\n#include \"cr_jl_types.hpp\"\n#include '''
-    r'''<algorithm>\n#include <functional>\n#include <limits>\n#include <memory>\n#include <new>\n#include <utility>\n",
-      "research/decimal_lane/context_rank/cr_jl_types.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_jl_types.hpp\n#include <array>\n#include <cstddef>\n#include '''
-    r'''<cstdint>\n#include <optional>\n#include <span>\n#include <stdexcept>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_literal_frame.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_literal_frame.hpp\n#include '''
-    r'''\"cr_joint_schedule_frame.hpp\"\n#include \"cr_jl_reference.hpp\"\n#include <algorithm>\n#include '''
-    r'''<array>\n#include <atomic>\n#include <cstddef>\n#include <cstdint>\n#include <memory>\n#include '''
-    r'''<optional>\n#include <span>\n#include <type_traits>\n#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_literal_frame_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_literal_frame_oracle.hpp\n#include '''
-    r'''\"cr_joint_literal_frame.hpp\"\n#include \"cr_joint_schedule_frame_oracle.hpp\"\n#include '''
-    r'''\"cr_jl_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <memory>\n#include <optional>\n#include <span>\n#include <utility>\n'''
-    r'''#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_residual_frame.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_residual_frame.hpp\n#include '''
-    r'''\"cr_joint_residual_reference.hpp\"\n#include \"cr_joint_tail_frame.hpp\"\n#include <algorithm>\n'''
-    r'''#include <array>\n#include <atomic>\n#include <cstddef>\n#include <cstdint>\n#include <new>\n'''
-    r'''#include <optional>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <variant>\n",
-      "research/decimal_lane/context_rank/cr_joint_residual_frame_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_residual_frame_oracle.hpp\n#include '''
-    r'''\"cr_joint_residual_frame.hpp\"\n#include \"cr_joint_residual_oracle.hpp\"\n#include '''
-    r'''\"cr_joint_tail_frame_oracle.hpp\"\n#include <string_view>\n",
-      "research/decimal_lane/context_rank/cr_joint_residual_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_residual_oracle.hpp\n#include '''
-    r'''\"cr_joint_residual_reference.hpp\"\n#include \"cr_joint_schedule_oracle.hpp\"\n#include '''
-    r'''<algorithm>\n#include <array>\n#include <atomic>\n#include <cstddef>\n#include <cstdint>\n#include '''
-    r'''<memory>\n#include <span>\n#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_residual_reference.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_residual_reference.hpp\n#include '''
-    r'''\"cr_joint_schedule_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n'''
-    r'''#include <bit>\n#include <cstddef>\n#include <cstdint>\n#include <memory>\n#include <span>\n#include '''
-    r'''<utility>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_schedule_frame.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_schedule_frame.hpp\n#include \"context_rank_frame.hpp\"\n'''
-    r'''#include \"cr_joint_schedule_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include '''
-    r'''<atomic>\n#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n#include '''
-    r'''<utility>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_schedule_frame_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_schedule_frame_oracle.hpp\n#include '''
-    r'''\"cr_joint_schedule_frame.hpp\"\n#include \"cr_joint_schedule_oracle.hpp\"\n#include '''
-    r'''\"context_rank_frame_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n'''
-    r'''#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n#include <utility>\n'''
-    r'''#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_schedule_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_schedule_oracle.hpp\n#include '''
-    r'''\"cr_joint_schedule_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n'''
-    r'''#include <cstddef>\n#include <cstdint>\n#include <memory>\n#include <span>\n#include <utility>\n'''
-    r'''#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_schedule_reference.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_schedule_reference.hpp\n#include '''
-    r'''\"../adaptive_context/adaptive_context_reference.hpp\"\n#include <algorithm>\n#include <array>\n'''
-    r'''#include <atomic>\n#include <bit>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n'''
-    r'''#include <memory>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n",
-      "research/decimal_lane/context_rank/cr_joint_tail_frame.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_tail_frame.hpp\n#include \"cr_joint_literal_frame.hpp\"\n'''
-    r'''#include \"cr_jt_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n'''
-    r'''#include <cstddef>\n#include <cstdint>\n#include <new>\n#include <optional>\n#include <span>\n'''
-    r'''#include <stdexcept>\n#include <utility>\n",
-      "research/decimal_lane/context_rank/cr_joint_tail_frame_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_joint_tail_frame_oracle.hpp\n#include '''
-    r'''\"cr_joint_tail_frame.hpp\"\n#include \"cr_joint_literal_frame_oracle.hpp\"\n#include '''
-    r'''\"cr_jt_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n#include <cstddef>\n'''
-    r'''#include <cstdint>\n#include <new>\n#include <optional>\n#include <span>\n#include <utility>\n",
-      "research/decimal_lane/context_rank/cr_jt_oracle.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_jt_oracle.hpp\n#include \"cr_jt_types.hpp\"\n#include '''
-    r'''\"cr_jl_oracle.hpp\"\n#include <algorithm>\n#include <memory>\n#include <new>\n#include <utility>\n",
-      "research/decimal_lane/context_rank/cr_jt_reference.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_jt_reference.hpp\n#include \"cr_jt_types.hpp\"\n#include '''
-    r'''\"cr_jl_reference.hpp\"\n#include <algorithm>\n#include <memory>\n#include <new>\n#include <utility>\n",
-      "research/decimal_lane/context_rank/cr_jt_types.hpp": "// invented fixture role '''
-    r'''research/decimal_lane/context_rank/cr_jt_types.hpp\n#include <array>\n#include <cstddef>\n#include '''
-    r'''<cstdint>\n#include <optional>\n#include <span>\n#include <stdexcept>\n#include <vector>\n",
-      "research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp": "// invented fixture '''
-    r'''role research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp\n#include <algorithm>\n'''
-    r'''#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n#include <span>\n'''
-    r'''#include <stdexcept>\n#include <utility>\n#include <vector>\n",
-      "research/private_app_cpu/owned_clean_phrase/owned_v2_sha256.hpp": "// invented fixture role '''
-    r'''research/private_app_cpu/owned_clean_phrase/owned_v2_sha256.hpp\n#include <algorithm>\n#include '''
-    r'''<array>\n#include <bit>\n#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n",
-      "research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp": "// invented fixture role '''
-    r'''research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp\n#include <array>\n#include '''
-    r'''<cstddef>\n#include <cstdint>\n#include <span>\n#include <stdexcept>\n#include <vector>\n",
+      "research/common_cpu_block/block_codec_v1.cpp": "// invented fixture role """
+    r"""research/common_cpu_block/block_codec_v1.cpp\n#include \"block_codec_v1_wire.hpp\"\n#include """
+    r"""\"block_codec_v1_fast_nomatch.hpp\"\n#include \"cr_joint_schedule_frame.hpp\"\n#include """
+    r"""\"cr_joint_schedule_frame_oracle.hpp\"\n#include \"cr_joint_literal_frame.hpp\"\n#include """
+    r"""\"cr_joint_literal_frame_oracle.hpp\"\n#include \"cr_joint_tail_frame.hpp\"\n#include """
+    r"""\"cr_joint_tail_frame_oracle.hpp\"\n#include \"cr_joint_residual_frame.hpp\"\n#include """
+    r"""\"cr_joint_residual_frame_oracle.hpp\"\n#include <algorithm>\n#include <atomic>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <new>\n#include <optional>\n#include <utility>\n#include <variant>\n"""
+    r"""#include <vector>\n",
+      "research/common_cpu_block/block_codec_v1.hpp": "// invented fixture role """
+    r"""research/common_cpu_block/block_codec_v1.hpp\n#include <array>\n#include <atomic>\n#include """
+    r"""<cstddef>\n#include <cstdint>\n#include <span>\n",
+      "research/common_cpu_block/block_codec_v1_fast_nomatch.hpp": "// invented fixture role """
+    r"""research/common_cpu_block/block_codec_v1_fast_nomatch.hpp\n#include \"block_codec_v1.hpp\"\n",
+      "research/common_cpu_block/block_codec_v1_wire.hpp": "// invented fixture role """
+    r"""research/common_cpu_block/block_codec_v1_wire.hpp\n#include \"block_codec_v1.hpp\"\n#include """
+    r"""\"owned_v2_sha256.hpp\"\n#include \"owned_wire_primitives.hpp\"\n#include <algorithm>\n#include """
+    r"""<array>\n#include <functional>\n#include <memory>\n#include <optional>\n",
+      "research/decimal_lane/adaptive_context/adaptive_context_frame.hpp": "// invented fixture role """
+    r"""research/decimal_lane/adaptive_context/adaptive_context_frame.hpp\n#include """
+    r"""\"adaptive_context_reference.hpp\"\n#include \"phrase_dependency_profile.hpp\"\n#include """
+    r"""<algorithm>\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include """
+    r"""<span>\n#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp\n#include """
+    r"""\"adaptive_context_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <memory>\n#include <optional>\n#include <span>\n#include <stdexcept>\n"""
+    r"""#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/adaptive_context/adaptive_context_reference.hpp": "// invented fixture role """
+    r"""research/decimal_lane/adaptive_context/adaptive_context_reference.hpp\n#include <algorithm>\n"""
+    r"""#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n#include <memory>\n"""
+    r"""#include <optional>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp": "// invented fixture role """
+    r"""research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp\n#if """
+    r"""defined(FLITZ_RAM_CLEAN_PHRASE_PROFILE)\n#if FLITZ_RAM_CLEAN_PHRASE_PROFILE != 1\n#error """
+    r"""\"fixture\"\n#endif\n#include \"../../private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp"""
+    r"""\"\n#include \"../../private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp\"\n#else\n#include """
+    r"""\"self_phrase_lanes_reference.hpp\"\n#endif\n",
+      "research/decimal_lane/context_rank/context_rank_frame.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/context_rank_frame.hpp\n#include \"adaptive_context_frame.hpp\"\n"""
+    r"""#include \"context_rank_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <optional>\n#include <span>\n#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/context_rank_frame_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/context_rank_frame_oracle.hpp\n#include """
+    r"""\"context_rank_frame.hpp\"\n#include \"context_rank_oracle.hpp\"\n#include """
+    r"""\"adaptive_context_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <optional>\n#include <span>\n#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/context_rank_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/context_rank_oracle.hpp\n#include \"context_rank_reference.hpp\"\n"""
+    r"""#include <algorithm>\n#include <array>\n#include <cstddef>\n#include <cstdint>\n#include """
+    r"""<stdexcept>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/context_rank_reference.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/context_rank_reference.hpp\n#include <algorithm>\n#include """
+    r"""<array>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n#include <span>\n#include """
+    r"""<stdexcept>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_jl_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_jl_oracle.hpp\n#include \"cr_jl_types.hpp\"\n#include """
+    r"""<algorithm>\n#include <functional>\n#include <memory>\n#include <new>\n#include <utility>\n",
+      "research/decimal_lane/context_rank/cr_jl_reference.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_jl_reference.hpp\n#include \"cr_jl_types.hpp\"\n#include """
+    r"""<algorithm>\n#include <functional>\n#include <limits>\n#include <memory>\n#include <new>\n#include <utility>\n",
+      "research/decimal_lane/context_rank/cr_jl_types.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_jl_types.hpp\n#include <array>\n#include <cstddef>\n#include """
+    r"""<cstdint>\n#include <optional>\n#include <span>\n#include <stdexcept>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_literal_frame.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_literal_frame.hpp\n#include """
+    r"""\"cr_joint_schedule_frame.hpp\"\n#include \"cr_jl_reference.hpp\"\n#include <algorithm>\n#include """
+    r"""<array>\n#include <atomic>\n#include <cstddef>\n#include <cstdint>\n#include <memory>\n#include """
+    r"""<optional>\n#include <span>\n#include <type_traits>\n#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_literal_frame_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_literal_frame_oracle.hpp\n#include """
+    r"""\"cr_joint_literal_frame.hpp\"\n#include \"cr_joint_schedule_frame_oracle.hpp\"\n#include """
+    r"""\"cr_jl_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <memory>\n#include <optional>\n#include <span>\n#include <utility>\n"""
+    r"""#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_residual_frame.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_residual_frame.hpp\n#include """
+    r"""\"cr_joint_residual_reference.hpp\"\n#include \"cr_joint_tail_frame.hpp\"\n#include <algorithm>\n"""
+    r"""#include <array>\n#include <atomic>\n#include <cstddef>\n#include <cstdint>\n#include <new>\n"""
+    r"""#include <optional>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <variant>\n",
+      "research/decimal_lane/context_rank/cr_joint_residual_frame_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_residual_frame_oracle.hpp\n#include """
+    r"""\"cr_joint_residual_frame.hpp\"\n#include \"cr_joint_residual_oracle.hpp\"\n#include """
+    r"""\"cr_joint_tail_frame_oracle.hpp\"\n#include <string_view>\n",
+      "research/decimal_lane/context_rank/cr_joint_residual_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_residual_oracle.hpp\n#include """
+    r"""\"cr_joint_residual_reference.hpp\"\n#include \"cr_joint_schedule_oracle.hpp\"\n#include """
+    r"""<algorithm>\n#include <array>\n#include <atomic>\n#include <cstddef>\n#include <cstdint>\n#include """
+    r"""<memory>\n#include <span>\n#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_residual_reference.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_residual_reference.hpp\n#include """
+    r"""\"cr_joint_schedule_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n"""
+    r"""#include <bit>\n#include <cstddef>\n#include <cstdint>\n#include <memory>\n#include <span>\n#include """
+    r"""<utility>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_schedule_frame.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_schedule_frame.hpp\n#include \"context_rank_frame.hpp\"\n"""
+    r"""#include \"cr_joint_schedule_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include """
+    r"""<atomic>\n#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n#include """
+    r"""<utility>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_schedule_frame_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_schedule_frame_oracle.hpp\n#include """
+    r"""\"cr_joint_schedule_frame.hpp\"\n#include \"cr_joint_schedule_oracle.hpp\"\n#include """
+    r"""\"context_rank_frame_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n"""
+    r"""#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n#include <utility>\n"""
+    r"""#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_schedule_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_schedule_oracle.hpp\n#include """
+    r"""\"cr_joint_schedule_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n"""
+    r"""#include <cstddef>\n#include <cstdint>\n#include <memory>\n#include <span>\n#include <utility>\n"""
+    r"""#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_schedule_reference.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_schedule_reference.hpp\n#include """
+    r"""\"../adaptive_context/adaptive_context_reference.hpp\"\n#include <algorithm>\n#include <array>\n"""
+    r"""#include <atomic>\n#include <bit>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n"""
+    r"""#include <memory>\n#include <span>\n#include <stdexcept>\n#include <utility>\n#include <vector>\n",
+      "research/decimal_lane/context_rank/cr_joint_tail_frame.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_tail_frame.hpp\n#include \"cr_joint_literal_frame.hpp\"\n"""
+    r"""#include \"cr_jt_reference.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n"""
+    r"""#include <cstddef>\n#include <cstdint>\n#include <new>\n#include <optional>\n#include <span>\n"""
+    r"""#include <stdexcept>\n#include <utility>\n",
+      "research/decimal_lane/context_rank/cr_joint_tail_frame_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_joint_tail_frame_oracle.hpp\n#include """
+    r"""\"cr_joint_tail_frame.hpp\"\n#include \"cr_joint_literal_frame_oracle.hpp\"\n#include """
+    r"""\"cr_jt_oracle.hpp\"\n#include <algorithm>\n#include <array>\n#include <atomic>\n#include <cstddef>\n"""
+    r"""#include <cstdint>\n#include <new>\n#include <optional>\n#include <span>\n#include <utility>\n",
+      "research/decimal_lane/context_rank/cr_jt_oracle.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_jt_oracle.hpp\n#include \"cr_jt_types.hpp\"\n#include """
+    r"""\"cr_jl_oracle.hpp\"\n#include <algorithm>\n#include <memory>\n#include <new>\n#include <utility>\n",
+      "research/decimal_lane/context_rank/cr_jt_reference.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_jt_reference.hpp\n#include \"cr_jt_types.hpp\"\n#include """
+    r"""\"cr_jl_reference.hpp\"\n#include <algorithm>\n#include <memory>\n#include <new>\n#include <utility>\n",
+      "research/decimal_lane/context_rank/cr_jt_types.hpp": "// invented fixture role """
+    r"""research/decimal_lane/context_rank/cr_jt_types.hpp\n#include <array>\n#include <cstddef>\n#include """
+    r"""<cstdint>\n#include <optional>\n#include <span>\n#include <stdexcept>\n#include <vector>\n",
+      "research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp": "// invented fixture """
+    r"""role research/private_app_cpu/owned_clean_phrase/owned_phrase_primitives.hpp\n#include <algorithm>\n"""
+    r"""#include <array>\n#include <cstddef>\n#include <cstdint>\n#include <limits>\n#include <span>\n"""
+    r"""#include <stdexcept>\n#include <utility>\n#include <vector>\n",
+      "research/private_app_cpu/owned_clean_phrase/owned_v2_sha256.hpp": "// invented fixture role """
+    r"""research/private_app_cpu/owned_clean_phrase/owned_v2_sha256.hpp\n#include <algorithm>\n#include """
+    r"""<array>\n#include <bit>\n#include <cstddef>\n#include <cstdint>\n#include <optional>\n#include <span>\n",
+      "research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp": "// invented fixture role """
+    r"""research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp\n#include <array>\n#include """
+    r"""<cstddef>\n#include <cstdint>\n#include <span>\n#include <stdexcept>\n#include <vector>\n",
       "tools/ci/flitz_license_provenance.py": "// invented fixture role tools/ci/flitz_license_provenance.py\n"
     },
     "sha": "25844344a4e25b8611d618ba37ee8817850e37c6a4e94f21f77667c9a02c4c99"
   }
-}''')
+}"""
+)
 
 
 def enc(value):
-    return (json.dumps(value, ensure_ascii=True, sort_keys=True,
-                       separators=(",", ":"), allow_nan=False) + "\n").encode("ascii")
+    return (json.dumps(value, ensure_ascii=True, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode(
+        "ascii"
+    )
 
 
 def strong(raw):
@@ -2157,9 +2161,12 @@ def pin(raw):
 
 def source_pin(raw):
     blob = b"blob " + str(len(raw)).encode() + b"\0" + raw
-    return dict(bytes=len(raw), sha256=strong(raw),
-                git1=hashlib.sha1(blob, usedforsecurity=False).hexdigest(),
-                git256=strong(blob))
+    return dict(
+        bytes=len(raw),
+        sha256=strong(raw),
+        git1=hashlib.sha1(blob, usedforsecurity=False).hexdigest(),
+        git256=strong(blob),
+    )
 
 
 def fixture(product):
@@ -2181,12 +2188,24 @@ def build(p):
         deps = enc({"invented": target["source_deps"]})
         held["object:" + tid] = obj
         held["dep:" + tid] = deps
-        rows.append({"target": tid, "tu": target["tu"], "dependencies": target["source_deps"],
-                     "defines": target["defines"], "options": target["options"],
-                     "tool": "invented-compiler", "object": pin(obj), "dep_report": pin(deps)})
-    c = {"schema": "flitz-clean-compile-relation/1", "profile": strong(enc(p)),
-         "tools": [{"id": "invented-compiler", "class": "BUILD_ONLY", "evidence": pin(tool)}],
-         "rows": rows}
+        rows.append(
+            {
+                "target": tid,
+                "tu": target["tu"],
+                "dependencies": target["source_deps"],
+                "defines": target["defines"],
+                "options": target["options"],
+                "tool": "invented-compiler",
+                "object": pin(obj),
+                "dep_report": pin(deps),
+            }
+        )
+    c = {
+        "schema": "flitz-clean-compile-relation/1",
+        "profile": strong(enc(p)),
+        "tools": [{"id": "invented-compiler", "class": "BUILD_ONLY", "evidence": pin(tool)}],
+        "rows": rows,
+    }
     return c, held
 
 
@@ -2213,12 +2232,25 @@ def linked(p, c):
         inputs = ["OBJECT:" + tid + ":" + objects[tid][1]]
         inputs += ["TARGET:" + t + ":" + artifacts[t][1] for t in target["links"]]
         inputs += ["SDK_IMPORT:" + x + ":" + sdk[x][1] for x in target["system_links"]]
-        rows.append({"target": tid, "inputs": inputs,
-                     "normal_imports": [x.lower() + ".dll" for x in target["system_links"]],
-                     "delay_imports": [], "artifact": artifacts[tid], "native_report": pin(report)})
-    link = {"schema": "flitz-clean-link-relation/1", "profile": strong(enc(p)),
-            "compile": strong(enc(c)), "rows": rows, "runtime_members": [], "tool_shipped": [],
-            "sdk_bindings": [{"id": s, "class": "SDK_IMPORT_BINDING", "evidence": sdk[s]} for s in ids]}
+        rows.append(
+            {
+                "target": tid,
+                "inputs": inputs,
+                "normal_imports": [x.lower() + ".dll" for x in target["system_links"]],
+                "delay_imports": [],
+                "artifact": artifacts[tid],
+                "native_report": pin(report),
+            }
+        )
+    link = {
+        "schema": "flitz-clean-link-relation/1",
+        "profile": strong(enc(p)),
+        "compile": strong(enc(c)),
+        "rows": rows,
+        "runtime_members": [],
+        "tool_shipped": [],
+        "sdk_bindings": [{"id": s, "class": "SDK_IMPORT_BINDING", "evidence": sdk[s]} for s in ids],
+    }
     return link, held
 
 
@@ -2226,15 +2258,20 @@ def notice(p, link):
     body = b"invented notice text, no legal grant"
     t = sorted("TARGET:" + x["id"] for x in p["targets"])
     sdk = sorted({"SDK_IMPORT:" + s for x in p["targets"] for s in x["system_links"]})
-    plan = {"schema": "flitz-clean-notice-plan/2", "profile": strong(enc(p)),
-            "link": strong(enc(link)), "components": sorted(t + sdk),
-            "sdk_notice_status": [{"component": key, "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"}
-                                  for key in sdk],
-            "required": [{"path": "notices/invented.txt", "components": t, "pin": pin(body)}],
-            "rights": dict.fromkeys(("title", "retail_terms", "runtime", "fees", "signing", "store"),
-                                    "UNASSESSED")}
-    observed = {"schema": "flitz-clean-notice-relation/1", "plan": strong(enc(plan)),
-                "rows": [{"path": "notices/invented.txt", "pin": pin(body)}]}
+    plan = {
+        "schema": "flitz-clean-notice-plan/2",
+        "profile": strong(enc(p)),
+        "link": strong(enc(link)),
+        "components": sorted(t + sdk),
+        "sdk_notice_status": [{"component": key, "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"} for key in sdk],
+        "required": [{"path": "notices/invented.txt", "components": t, "pin": pin(body)}],
+        "rights": dict.fromkeys(("title", "retail_terms", "runtime", "fees", "signing", "store"), "UNASSESSED"),
+    }
+    observed = {
+        "schema": "flitz-clean-notice-relation/1",
+        "plan": strong(enc(plan)),
+        "rows": [{"path": "notices/invented.txt", "pin": pin(body)}],
+    }
     return plan, observed, {"notices/invented.txt": body}
 
 
@@ -2287,9 +2324,11 @@ class ShippingClosureControls(unittest.TestCase):
         self.assert_hold("JSON_CANONICAL", gate.observe_source, spaced, strong(spaced), source)
         deep = b"[" * 21 + b"0" + b"]" * 21
         self.assert_hold("JSON_DEPTH", gate.observe_source, deep, strong(deep), source)
+
         class NoRead(bytes):
             def __len__(self):
                 raise AssertionError("non-builtin raw was touched")
+
         self.assert_hold("DOCUMENT_BYTES", gate.observe_source, NoRead(raw), strong(raw), source)
         self.assert_hold("HELD_ROSTER", self.source, p, type("NoDict", (dict,), {})(source))
         changed = dict(source)
@@ -2353,21 +2392,19 @@ class ShippingClosureControls(unittest.TestCase):
         for product in FIXTURES:
             with self.subTest(product=product):
                 p, source, c, ch, link, lh = self.chain(product)
-                self.state(gate.observe_compile(*self.args(p, source, c, ch)),
-                           "COMPILE_RELATION_ONLY")
-                self.state(gate.observe_link(*self.args(p, source, c, ch, link, lh)),
-                           "LINK_RELATION_ONLY")
+                self.state(gate.observe_compile(*self.args(p, source, c, ch)), "COMPILE_RELATION_ONLY")
+                self.state(gate.observe_link(*self.args(p, source, c, ch, link, lh)), "LINK_RELATION_ONLY")
 
     def test_compile_refusals(self):
         p, source, c, ch, _, _ = self.chain("FlitzRAM")
         for field, value, reason in (
-                ("defines", [], "COMPILE_PROFILE"),
-                ("defines", ["FLITZ_RAM_CLEAN_PHRASE_PROFILE=0"], "COMPILE_PROFILE"),
-                ("options", [], "COMPILE_PROFILE"),
-                ("dependencies", c["rows"][0]["dependencies"] + ["third_party/old.hpp"],
-                 "COMPILE_DEPENDENCIES"),
-                ("tool", "unknown", "COMPILE_TOOL"),
-                ("tu", "tests/unrelated.cpp", "COMPILE_ROSTER")):
+            ("defines", [], "COMPILE_PROFILE"),
+            ("defines", ["FLITZ_RAM_CLEAN_PHRASE_PROFILE=0"], "COMPILE_PROFILE"),
+            ("options", [], "COMPILE_PROFILE"),
+            ("dependencies", c["rows"][0]["dependencies"] + ["third_party/old.hpp"], "COMPILE_DEPENDENCIES"),
+            ("tool", "unknown", "COMPILE_TOOL"),
+            ("tu", "tests/unrelated.cpp", "COMPILE_ROSTER"),
+        ):
             q = copy.deepcopy(c)
             q["rows"][0][field] = value
             self.assert_hold(reason, gate.observe_compile, *self.args(p, source, q, ch))
@@ -2413,16 +2450,20 @@ class ShippingClosureControls(unittest.TestCase):
     def test_artifact_exclusion(self):
         p, source, c, ch, link, lh = self.chain("FlitzZip")
         args = self.args(p, source, c, ch, link, lh)
-        a = {"schema": "flitz-clean-artifact-relation/1", "profile": strong(enc(p)),
-             "link": strong(enc(link)), "payload": []}
-        self.state(gate.observe_artifact(*args, enc(a), strong(enc(a)), {}),
-                   "EMPTY_PAYLOAD_RELATION_ONLY")
+        a = {
+            "schema": "flitz-clean-artifact-relation/1",
+            "profile": strong(enc(p)),
+            "link": strong(enc(link)),
+            "payload": [],
+        }
+        self.state(gate.observe_artifact(*args, enc(a), strong(enc(a)), {}), "EMPTY_PAYLOAD_RELATION_ONLY")
         for path, kind, reason in (
-                ("tools/format.exe", "PRODUCT", "PAYLOAD_FORBIDDEN"),
-                ("bin/tests/fixture.exe", "PRODUCT", "PAYLOAD_FORBIDDEN"),
-                ("third_party/vendor.dll", "PRODUCT", "PAYLOAD_FORBIDDEN"),
-                ("licenses/AGPL-3.0.txt", "NOTICE", "PAYLOAD_FORBIDDEN"),
-                ("bin/FlitzZip.exe", "PRODUCT", "NO_SHIPPING_TARGET")):
+            ("tools/format.exe", "PRODUCT", "PAYLOAD_FORBIDDEN"),
+            ("bin/tests/fixture.exe", "PRODUCT", "PAYLOAD_FORBIDDEN"),
+            ("third_party/vendor.dll", "PRODUCT", "PAYLOAD_FORBIDDEN"),
+            ("licenses/AGPL-3.0.txt", "NOTICE", "PAYLOAD_FORBIDDEN"),
+            ("bin/FlitzZip.exe", "PRODUCT", "NO_SHIPPING_TARGET"),
+        ):
             q = copy.deepcopy(a)
             q["payload"] = [{"path": path, "kind": kind, "pin": pin(b"invented")}]
             self.assert_hold(reason, gate.observe_artifact, *args, enc(q), strong(enc(q)), {})
@@ -2438,8 +2479,9 @@ class ShippingClosureControls(unittest.TestCase):
             self.assertEqual(actual["sdk_notice_status"], [])
             q = copy.deepcopy(plan)
             q["sdk_notice_status"] = [{"component": "SDK_IMPORT:Unknown", "status": "APPROVED"}]
-            self.assert_hold("SDK_NOTICE_STATUS", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                             ob, strong(ob), held)
+            self.assert_hold(
+                "SDK_NOTICE_STATUS", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held
+            )
         p, source, c, ch, link, lh = self.chain("FlitzFS")
         args = self.args(p, source, c, ch, link, lh)
         plan, got, held = notice(p, link)
@@ -2447,52 +2489,51 @@ class ShippingClosureControls(unittest.TestCase):
         ob = enc(got)
         actual = gate.observe_notice(*args, pr, strong(pr), ob, strong(ob), held)
         self.state(actual, "NOTICE_RELATION_ONLY")
-        expected = [{"component": "SDK_IMPORT:Advapi32", "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"},
-                    {"component": "SDK_IMPORT:Kernel32", "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"}]
+        expected = [
+            {"component": "SDK_IMPORT:Advapi32", "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"},
+            {"component": "SDK_IMPORT:Kernel32", "status": "SDK_IMPORT_BINDING_ONLY_UNASSESSED"},
+        ]
         self.assertEqual(actual["sdk_notice_status"], expected)
-        for status in ([], expected[:1], expected[::-1],
-                       expected + [{"component": "SDK_IMPORT:Unknown", "status": "APPROVED"}],
-                       [{"component": expected[0]["component"], "status": "APPROVED"}, expected[1]]):
+        for status in (
+            [],
+            expected[:1],
+            expected[::-1],
+            expected + [{"component": "SDK_IMPORT:Unknown", "status": "APPROVED"}],
+            [{"component": expected[0]["component"], "status": "APPROVED"}, expected[1]],
+        ):
             q = copy.deepcopy(plan)
             q["sdk_notice_status"] = status
-            self.assert_hold("SDK_NOTICE_STATUS", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                             ob, strong(ob), held)
+            self.assert_hold(
+                "SDK_NOTICE_STATUS", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held
+            )
         q = copy.deepcopy(plan)
         q["schema"] = "flitz-clean-notice-plan/1"
-        self.assert_hold("NOTICE_CONTEXT", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                         ob, strong(ob), held)
+        self.assert_hold("NOTICE_CONTEXT", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held)
         q = copy.deepcopy(plan)
         q.pop("sdk_notice_status")
-        self.assert_hold("NOTICE_PLAN", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                         ob, strong(ob), held)
+        self.assert_hold("NOTICE_PLAN", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held)
         q = copy.deepcopy(got)
         q["rows"] = []
-        self.assert_hold("NOTICE_ROSTER", gate.observe_notice, *args, pr, strong(pr),
-                         enc(q), strong(enc(q)), held)
+        self.assert_hold("NOTICE_ROSTER", gate.observe_notice, *args, pr, strong(pr), enc(q), strong(enc(q)), held)
         q = copy.deepcopy(got)
         q["rows"].append(copy.deepcopy(q["rows"][0]))
-        self.assert_hold("NOTICE_ROSTER", gate.observe_notice, *args, pr, strong(pr),
-                         enc(q), strong(enc(q)), held)
+        self.assert_hold("NOTICE_ROSTER", gate.observe_notice, *args, pr, strong(pr), enc(q), strong(enc(q)), held)
         q = dict(held)
         k = next(iter(q))
         q[k] = b"x" + q[k][1:]
         self.assert_hold("BODY_PIN", gate.observe_notice, *args, pr, strong(pr), ob, strong(ob), q)
         q = copy.deepcopy(plan)
         q["required"] = []
-        self.assert_hold("NOTICE_OMISSION", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                         ob, strong(ob), held)
+        self.assert_hold("NOTICE_OMISSION", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held)
         q = copy.deepcopy(plan)
         q["components"].append("TOOL:invented-compiler")
-        self.assert_hold("NOTICE_COMPONENTS", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                         ob, strong(ob), held)
+        self.assert_hold("NOTICE_COMPONENTS", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held)
         q = copy.deepcopy(plan)
         q["required"][0]["path"] = "notices/AGPL-3.0.txt"
-        self.assert_hold("NOTICE_PATH", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                         ob, strong(ob), held)
+        self.assert_hold("NOTICE_PATH", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held)
         q = copy.deepcopy(plan)
         q["rights"]["title"] = "APPROVED"
-        self.assert_hold("RIGHTS_UNASSESSED", gate.observe_notice, *args, enc(q), strong(enc(q)),
-                         ob, strong(ob), held)
+        self.assert_hold("RIGHTS_UNASSESSED", gate.observe_notice, *args, enc(q), strong(enc(q)), ob, strong(ob), held)
 
 
 if __name__ == "__main__":

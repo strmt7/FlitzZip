@@ -166,9 +166,9 @@ jobs:
           "tools/ci/test_flitz_store_audit_security.py":[30658,
           "196f2bcb61007fb63f9a04c54adfc8e1dde917d68d267e63d8941c92f213d9b7","8ede2af85f4684ecff7c334ed63edb793ea0845d",
           "3ee5e6acb208aa7c3898e43b8dc7c7e894b1c2bd621b31825940e87a143dadf5"],
-          "tools/ci/test_flitz_store_preflight_hosted.py":[25189,
-          "48169dbb7eb448fb6bb72a7df43a8bbf3a4a8cb559635abddf5caa6e75a32b72","ab1a89202a53a080e54b0b59bce39a7396012adf",
-          "de1e297a0d47a93e79477215999e62fd34c34f51b96304dd614c5ff20cd6abf4"],
+          "tools/ci/test_flitz_store_preflight_hosted.py":[25333,
+          "ea46ce9ab849a324eeff77a7024d8683105296d7bfe28e8e5762d12621f203ba","63be01226bd2a347ad216468df2669da86817a36",
+          "2e1294221e68ba5ab07da5dcb770bac487c7748a33d54af2de05c8b9a57e00e9"],
           "tools/ci/test_flitz_store_preflight_native_route.py":[12737,
           "8b8627e8b405df406fe3b94e99f49ea9c6180203fa0d3005fea5b5e8848846e5","b00f2ab376e62289d79b4a138723dc5fd1183b45",
           "ad4e2bf873e87617db3c4c1953265b66aaed7c9bb6731991c7451d59b7f0e0fb"],
@@ -199,9 +199,9 @@ jobs:
           "tools/ci/flitz_clean_shipping_closure.py":[59968,
           "43e3be509377ae6d4eae8771a81733b1a5bd17cb47238ad01eb39a02b843cb57","6dadc080ce771d9ac8bf2a1a04ac02836e94fee8",
           "b86e6bda921a0b337ae671ca1b6c6a0ca7e4ab2c8a65ad504cf394e070d91731"],
-          "tools/ci/test_flitz_clean_shipping_closure.py":[108201,
-          "fbf1fc74d3da1d227b2c7d3c57a8f6b4fd0ed0df1b55b6ab7ad11305bf352ecd","1a4cda5fe566aed46407849162f5a1e9c397975b",
-          "9be184a9a6a8e80cd5c1423ef9ae31dd09cb0fc905ccbc5e973f80dd240469ff"],
+          "tools/ci/test_flitz_clean_shipping_closure.py":[108216,
+          "7c4e2a1a452882c3e039e7a86f6a5052f9ee27473cf1dd6caa5c37f9203cb465","c56dabb722598f5cde2c3c2e7278b6d51c70e999",
+          "1fbac205ecadd2e7e08a331ab664e28dffe19015aa363209aeb7a4ff84c2b4dc"],
           }
           ACTOR="tools/ci/flitz_store_preflight_hosted.py"
           NAME="flitz_store_preflight_hosted"

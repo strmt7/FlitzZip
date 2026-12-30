@@ -315,19 +315,13 @@ class HostedPureTests(unittest.TestCase):
         self.assertTrue(g.sticky)
 
 
-
 def shipping_packet(repo="FlitzZip"):
     fixed = SHIPPING_FIXTURES[repo]
     profile = fixed["profile"]
     held = {path: value.encode("utf-8") for path, value in fixed["held"].items()}
-    review = {
-        row["path"]: [row["bytes"], row["sha256"], row["git1"], row["git256"]]
-        for row in profile["roles"]
-    }
+    review = {row["path"]: [row["bytes"], row["sha256"], row["git1"], row["git256"]] for row in profile["roles"]}
     fmt = profile["format"]
-    native = {
-        path: ("100644", pin[2 if fmt == "sha1" else 3], pin[0]) for path, pin in review.items()
-    }
+    native = {path: ("100644", pin[2 if fmt == "sha1" else 3], pin[0]) for path, pin in review.items()}
     return [profile["repo"], fmt, profile["head"], profile["tree"], native, review, held]
 
 
@@ -336,8 +330,10 @@ def shipping_replace(packet, path, body, reviewed=False):
     # are external fixed metadata, never this test-only replacement helper.
     frame = b"blob " + str(len(body)).encode("ascii") + b"\0" + body
     pin = [
-        len(body), hashlib.sha256(body).hexdigest(),
-        hashlib.sha1(frame, usedforsecurity=False).hexdigest(), hashlib.sha256(frame).hexdigest(),
+        len(body),
+        hashlib.sha256(body).hexdigest(),
+        hashlib.sha1(frame, usedforsecurity=False).hexdigest(),
+        hashlib.sha256(frame).hexdigest(),
     ]
     packet[6][path] = body
     if reviewed:
@@ -383,7 +379,7 @@ class ShippingProfilePureTests(unittest.TestCase):
             with self.assertRaises(actor.Hold):
                 self.generate(packet)
             packet = shipping_packet()
-            packet[index]["unknown/path"] = b"extra" if index == 6 else [1, "a"*64, "b"*40, "c"*64]
+            packet[index]["unknown/path"] = b"extra" if index == 6 else [1, "a" * 64, "b" * 40, "c" * 64]
             with self.assertRaises(actor.Hold):
                 self.generate(packet)
 
@@ -476,10 +472,17 @@ class ShippingProfilePureTests(unittest.TestCase):
     def test_shipping_closed_summary(self):
         packet = shipping_packet()
         raw, result = self.generate(packet)
-        self.assertEqual(set(result), {
-            "shippingState", "shippingProfileSHA256", "shippingRoles", "shippingBytes",
-            "shippingRelease", "shippingTitle",
-        })
+        self.assertEqual(
+            set(result),
+            {
+                "shippingState",
+                "shippingProfileSHA256",
+                "shippingRoles",
+                "shippingBytes",
+                "shippingRelease",
+                "shippingTitle",
+            },
+        )
         self.assertEqual(result["shippingRelease"], "HOLD")
         self.assertEqual(result["shippingTitle"], "UNASSESSED")
         self.assertEqual(result["shippingProfileSHA256"], hashlib.sha256(raw).hexdigest())
@@ -582,8 +585,12 @@ class ShippingProfilePureTests(unittest.TestCase):
         owner.fence.reserve_open("a", Path("/private-fixed/a"))
         owner.fence.fail()
         for attempt in (
-            lambda: owner.acquire("sha1"), owner.repeat, owner.close_known,
-            lambda: owner._acquire("sha1"), owner._repeat, owner._close_known,
+            lambda: owner.acquire("sha1"),
+            owner.repeat,
+            owner.close_known,
+            lambda: owner._acquire("sha1"),
+            owner._repeat,
+            owner._close_known,
         ):
             with self.assertRaises(actor.Hold):
                 attempt()
