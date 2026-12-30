@@ -232,10 +232,10 @@ SHIPPING_REVIEWED = json.loads(r"""{
       "243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a"
     ],
     "LICENSING.md": [
-      276009,
-      "69dc7bb899dad0466c83c1f240828fc323439ae9b8421a2056b839522073e637",
-      "be58feee702b687990dcb065da5f48276c5dbcba",
-      "b4cd686ff8cccb3931c446f23123a4d50498c7ba9d9683a771ae54ca23b662c4"
+      277500,
+      "24d7494809e497eeb7a1844416924ad3705c2ee99cee3bea1c1387ccb97f05d1",
+      "941ca397b11d379abee89838d5cf4174457c10ce",
+      "32db25c5e231b6845c38525faac414de01fdbcf07c1337953585401daf721104"
     ],
     "clean_product/CMakeLists.txt": [
       5179,
