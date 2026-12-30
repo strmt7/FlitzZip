@@ -1,0 +1,329 @@
+{
+  "schema": "flitz-local-source-component-delta-inventory/1",
+  "scope": "Additive exact current local vendored Lhasa source inventory and dated source-regression provenance only. Reconstructs both earlier immutable source inventories without changing them, no package, released binary, product deployment, title, scanner disposition or redistribution claim.",
+  "component": {
+    "name": "FlitzZip local Lhasa source",
+    "upstreamVersion": "0.6.0",
+    "path": "third_party/lhasa",
+    "checkedCommit": "c6fd0a942b908c705c7f698bc9ed681772fdf618",
+    "checkedRepositoryTree": "9e45c2004d643e23f0a2949b627f2674f0ade115",
+    "expectedGitTree": "8587ce30aa64b2f24e2027b1bf33c309ebdcb992",
+    "files": 46,
+    "bytes": 259552,
+    "unchangedRows": 43,
+    "identityMethod": "SHA-256 of exact UTF-8 compact JSON array of rows in ascending relative-path order followed by one LF; row fields emitted path, mode, bytes, sha256, expectedGitBlob in that order.",
+    "rowsSha256": "e41f25b15a0ad0a5fb022fe401d436729960555264c6d3376e6686d80fa246a1"
+  },
+  "prior": {
+    "path": "third_party/upstream/lhasa/0.6.0/flitz-local-source-component-current.json",
+    "checkedCommit": "767801955482290c7e45890b13d7801df26ffc0b",
+    "tree": "41866bd550c2211bff51d5a9bf98b6aba297a2b8",
+    "files": 46,
+    "bytes": 247694,
+    "rowsSha256": "61c4c6d99e200faecc256cccd6c2122885fcd41a1308ceaf2fca9c1ae3c3f36c",
+    "whole": {
+      "bytes": 7445,
+      "sha256": "c45f96415b4175d5f93cc147409bfad8d59860a66fe30a34a98a5afc9ad6a0a2",
+      "expectedGitBlob": "eb6eaddd0ba1d8ef8f11d846ab7984c434b7f345",
+      "git256": "8323a12d550ee459fc081ea2f881ee2f9ecf2b1c858e4c53feb95d46414dcc83"
+    },
+    "originalInventory": {
+      "path": "third_party/upstream/lhasa/0.6.0/flitz-local-source-component.json",
+      "bytes": 16819,
+      "sha256": "3b59e4100c44e32ea33b6592bed370adef70fdd170f1947e9f82cdfa160d2aa1",
+      "expectedGitBlob": "fd9e6c406140ae9570fda41609b290e97e899526",
+      "git256": "b2229bceecfa97c7e104bde7f95be9e2e9f127dc64ceb86084b0162d55cc6f67"
+    },
+    "historicalVex": {
+      "path": "third_party/upstream/lhasa/0.6.0/flitz-local-source.openvex.json",
+      "bytes": 1682,
+      "sha256": "c8bf1a69ee53217f0d0d9e96c1dd7a897bd93bf3cbe44767aa32dcc017cf590c",
+      "expectedGitBlob": "dd8f1470d9e18743bc37ebe4c90d959616389ee4",
+      "git256": "d30de0ff8aee8e9d727a520c2989b991f356ef05e8a774c61bdfa02fc89e57b0"
+    }
+  },
+  "delta": [
+    {
+      "path": "README.FLITZZIP.md",
+      "prior": {
+        "path": "README.FLITZZIP.md",
+        "mode": "100644",
+        "bytes": 4848,
+        "sha256": "1e810ed19d7e4d87e872a29d19c550554e0b344a2a3b186e05c2aeb26359be10",
+        "expectedGitBlob": "df40dc2121d758e8c8ecd73f4fbb41a8f8ecf210"
+      },
+      "current": {
+        "path": "README.FLITZZIP.md",
+        "mode": "100644",
+        "bytes": 13355,
+        "sha256": "94121eb87cbc3579cd27db88f736116cfd7d2277a5b26717d86ba1ddeec72266",
+        "expectedGitBlob": "ef7bec18ac586b5e3205b7fa7b13f33b52248de1"
+      }
+    },
+    {
+      "path": "lib/lh_new_decoder_template.h",
+      "prior": {
+        "path": "lib/lh_new_decoder_template.h",
+        "mode": "100644",
+        "bytes": 13089,
+        "sha256": "9070d44e1e6514c6887fb9aacc267fface427b370aabac8267e08fe3765c3f9b",
+        "expectedGitBlob": "9c6ef6f49d6c5a1a425e19361f6ee1ef72311314"
+      },
+      "current": {
+        "path": "lib/lh_new_decoder_template.h",
+        "mode": "100644",
+        "bytes": 14322,
+        "sha256": "95939ff8070144e03984d1eb1375642c2700080fc9ad45bd8d3fb52de6cd2d27",
+        "expectedGitBlob": "7d5b99b7f3753f0ddc4f86dd869c4cc4de9c30c0"
+      }
+    },
+    {
+      "path": "lib/pm2_decoder.c",
+      "prior": {
+        "path": "lib/pm2_decoder.c",
+        "mode": "100644",
+        "bytes": 14315,
+        "sha256": "355a55d9969bf9974627bd38cfe599953328a6aa8d4474a18d7a8d094a35468f",
+        "expectedGitBlob": "b32109faa1540201153eebf47d5e5c9728198997"
+      },
+      "current": {
+        "path": "lib/pm2_decoder.c",
+        "mode": "100644",
+        "bytes": 16433,
+        "sha256": "945f9e97d32b9094149e5121d6d298ab42f2053312025ff94337384bf0cb01e3",
+        "expectedGitBlob": "3429ea9f2f3b47e2fa23a64571b718dd42305100"
+      }
+    }
+  ],
+  "reconstruction": "Reconstruct the exact46 prior rows from the exact earlier source inventory and earlier delta. Retain all43 unchanged rows; replace exactly the three listed prior rows. Sort ascending path and preserve the original five fields/order. Verify complete row count and total extent, row SHA-256 and exact Git subtree. Reverse this delta to reconstruct the exact46 prior rows and earlier tree. Earlier manifests, archive, historical VEX and terms remain unchanged.",
+  "verification": {
+    "currentSourceBodies": "All46 current blobs were repeated from the exact checked tree and verified by extent, independent SHA-256 and native Git content-object SHA-1; all43 unchanged rows independently equal their earlier complete identities.",
+    "progressCve": {
+      "id": "CVE-2026-146834",
+      "upstreamAdvisory": "https://osv.dev/vulnerability/CVE-2026-146834",
+      "upstreamIssue": "https://github.com/fragglet/lhasa/pull/73",
+      "upstreamStatus": "Upstream v0.5.0–0.6.0 affected. Latest observed upstream signed v0.6.0 at 75ed83559f23e9538e0045c62f53f77ab03d03d6; PR73 open, unmerged at observation. No upstream fixed release claimed.",
+      "localDecoder": {
+        "path": "lib/lha_decoder.c",
+        "mode": "100644",
+        "bytes": 9196,
+        "sha256": "b4d6529e07e408ff167ca9a6c15e95196553d15cf0db2a5bae982954b4dd531e",
+        "expectedGitBlob": "91d0444c367290fc53d665cffc6da7c2210f73b9"
+      },
+      "localPrivateHeader": {
+        "path": "lib/lha_decoder.h",
+        "mode": "100644",
+        "bytes": 3218,
+        "sha256": "b47c9efa430967c96bb0f1869f73e468ff3829bbe2fa4fd11569ecdbb94f7eb2",
+        "expectedGitBlob": "81fa932db8ab14edcb7210d27e37d337252da507"
+      },
+      "datedPortableProof": {
+        "checkedCommit": "2b8e8442a9549369c02964303ba0f77c48856fbe",
+        "declaredLengthCases": 16,
+        "maintainedTest": {
+          "expectedGitBlob": "162b30a1e3ebf44c0804918a6654fe6ea5d3892c",
+          "path": "tests/cpp/test_lha_progress.cpp"
+        },
+        "naturalStatusZero": true,
+        "outputBytes": 342,
+        "outputSha256": "d0e85510b02cc20b0be2468fa687666a80f2fdea8de9f93c07aa541c1cf3b599",
+        "profiles": [
+          "ordinary",
+          "address-and-undefined-behavior-sanitized"
+        ],
+        "quotedEdges": 35,
+        "scope": "Exact selected local progress, actual raw reads/resume reporting and remaining-length guard; ordinary vendor C warnings observed, strict first-party C++; no whole current product build or leakage test.",
+        "selectedDependencyRoles": 24,
+        "sourceAndDependencyRepeat": true,
+        "sourceRoles": 25,
+        "sourceTree": "41866bd550c2211bff51d5a9bf98b6aba297a2b8",
+        "tests": 3,
+        "translationUnits": 15
+      },
+      "currentSourceAndMaintainedTestNativeRepeat": true,
+      "currentDeclaredLengthGeometry": {
+        "cases": [
+          [
+            0,
+            2048,
+            0
+          ],
+          [
+            1,
+            2048,
+            1
+          ],
+          [
+            2047,
+            2048,
+            1
+          ],
+          [
+            2048,
+            2048,
+            1
+          ],
+          [
+            2049,
+            2048,
+            2
+          ],
+          [
+            268435455,
+            2048,
+            131072
+          ],
+          [
+            268435456,
+            2048,
+            131072
+          ],
+          [
+            268435457,
+            4096,
+            65537
+          ],
+          [
+            536870911,
+            4096,
+            131072
+          ],
+          [
+            536870912,
+            4096,
+            131072
+          ],
+          [
+            536870913,
+            8192,
+            65537
+          ],
+          [
+            281474976710655,
+            2147483648,
+            131072
+          ],
+          [
+            281474976710656,
+            2147483648,
+            131072
+          ],
+          [
+            281474976710657,
+            4294967296,
+            65537
+          ],
+          [
+            9223372036854775808,
+            70368744177664,
+            131072
+          ],
+          [
+            18446744073709551615,
+            140737488355328,
+            131072
+          ]
+        ],
+        "maximumPrivateWidth": 140737488355328,
+        "maximumProgressBlocks": 131072,
+        "scope": "Independent arithmetic geometry only; initial callback is separate from completed blocks. No new decoder execution or large input."
+      },
+      "maintainedBoundary": {
+        "cMake": {
+          "bytes": 77713,
+          "sha256": "1e1e53a09fdd45bba50ee2ac513ca583f966dab985e690ae1d4232173d4b09a3",
+          "expectedGitBlob": "48ce79328c8f8dd500a89b395bf6a63cc1af19be",
+          "git256": "17d26a2a4d6c03682534d0b5cd295985f89272aeeee2b05cd32cbc7b0c4e8db0"
+        },
+        "adapter": {
+          "bytes": 23944,
+          "sha256": "83a2feb1d3df1d69e141989f1cfca154523ed3a78839caf6aa19602f73932e77",
+          "expectedGitBlob": "6111d8cfb0a5d6cf3676d8e63bae1596d6fc0e01",
+          "git256": "bd4d97d463ed2a2faba2443ca13e2c675d94b9336ce81be255e30542ab6f3e30"
+        },
+        "reader": {
+          "bytes": 6330,
+          "sha256": "0020d1467e849961b9cceff7683004d806dae6558bb8f98b8d7af8daa88eec8a",
+          "expectedGitBlob": "80c85fb1cd5e90d3fa99a9215e1efdf4f0af75cb",
+          "git256": "f37ebcf27819cd27e8d3b2598b17c265ece0a5716cbaa6a1831ad8eb03429927"
+        },
+        "directProgressTest": {
+          "bytes": 5685,
+          "sha256": "cb3ad9de174d708465fa748d7faaf746e3fd2ac958e1968172c12e5d36023dc6",
+          "expectedGitBlob": "162b30a1e3ebf44c0804918a6654fe6ea5d3892c",
+          "git256": "141103528bfa2f9bdfb5b383dfddf1aaee1e2f6e29b222cbff354df4fb2d6234"
+        },
+        "scope": "Normal flitzzip_core links static Lhasa20 C translation units. Current first-party check_lha_payload performs its own synchronous checkpoint; lha_reader_read internally opens decoder with NULL monitor callback/context; lha_reader_check is called with nullptr monitor callback/context. Direct library caller may explicitly monitor. Current local implementation retains nonzero private uint64 width, quotient/remainder ceiling, bounded131072 blocks plus initial, explicit sentinel and subtractive remaining-length check. Current source evidence only, not current binary/CVE disposition."
+      }
+    },
+    "separateDatedLocalChanges": {
+      "vendorReadme": {
+        "path": "third_party/lhasa/README.FLITZZIP.md",
+        "bytes": 13355,
+        "sha256": "94121eb87cbc3579cd27db88f736116cfd7d2277a5b26717d86ba1ddeec72266",
+        "expectedGitBlob": "ef7bec18ac586b5e3205b7fa7b13f33b52248de1",
+        "git256": "188f4fdd1f552df7cdb933aec8bd3181d40d1cee6fed3d662319143aaac6d513"
+      },
+      "pm2TreeGeometry": {
+        "date": "2026-12-29",
+        "preimageCommit": "bed9965e49171fe033d89fc3626a999d583da85b",
+        "selected": {
+          "path": "lib/pm2_decoder.c",
+          "mode": "100644",
+          "bytes": 16433,
+          "sha256": "945f9e97d32b9094149e5121d6d298ab42f2053312025ff94337384bf0cb01e3",
+          "expectedGitBlob": "3429ea9f2f3b47e2fa23a64571b718dd42305100"
+        },
+        "ordinaryAndSanitized": true,
+        "observedSelectedTests": 11,
+        "oldPassed": 6,
+        "oldNaturalStatus": 78,
+        "selectedNaturalStatus": 0,
+        "compileCount": 56,
+        "linkCount": 4,
+        "selectedResultBytes": 195,
+        "selectedResultSHA256": "4963b6d8b20c173df1c0e06ec7283219f3fb2ec4615451338040ad11e3dc0f59"
+      },
+      "lhNewTreeAndLengthGeometry": {
+        "date": "2026-12-29",
+        "preimageCommit": "d52d1dd55d1316e997969cfbb0a74691a453b368",
+        "selected": {
+          "path": "lib/lh_new_decoder_template.h",
+          "mode": "100644",
+          "bytes": 14322,
+          "sha256": "95939ff8070144e03984d1eb1375642c2700080fc9ad45bd8d3fb52de6cd2d27",
+          "expectedGitBlob": "7d5b99b7f3753f0ddc4f86dd869c4cc4de9c30c0"
+        },
+        "ordinaryAndSanitized": true,
+        "observedSelectedTests": 6,
+        "oldPassed": 1,
+        "oldNaturalStatus": 78,
+        "selectedNaturalStatus": 0,
+        "observationsPerArm": 228,
+        "compileCount": 56,
+        "linkCount": 4,
+        "selectedResultBytes": 3478,
+        "selectedResultSHA256": "aed02af0dc705f34a0e372db558301d841b4b5c73e095188c67738f02ffb3c3f"
+      },
+      "scope": "Dated exact selected source/portable regression results recorded in current README and exact selected decoder/template identities. Later current compatibility test evolved. Not current full native Windows, product extraction, leak, general memory safety, or second CVE disposition."
+    }
+  },
+  "rights": {
+    "localUmbrella": {
+      "path": "COPYING.md",
+      "mode": "100644",
+      "bytes": 752,
+      "sha256": "bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb",
+      "expectedGitBlob": "b61c5d3ad06f27164dec38e5478a39cfb703806f"
+    },
+    "componentNotices": {
+      "path": "COMPONENT-NOTICES.txt",
+      "mode": "100644",
+      "bytes": 5433,
+      "sha256": "81d89a877a75867b644c48a6867e86f0f980ab282b0c26e26e42097f288108e7",
+      "expectedGitBlob": "f029ed1b487d0cf8bd54e9e1e17f942cb2a56b42"
+    },
+    "scope": "Original ISC permission/third-party notices retained; current source evidence not legal title or Store payload."
+  },
+  "scannerPolicy": "Historical and current local source evidence only. Keep the unfiltered scanner results and upstream identity; no VEX scanner configuration, ignore entry, suppression, dismissal, or automatic vulnerability closure. The upstream v0.6.0 release/archive remains affected; no claim for unrelated upstream release or full qualified binary."
+}
