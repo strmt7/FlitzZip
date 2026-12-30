@@ -191,7 +191,8 @@ jobs:
               try{
                   [Array]::Copy($prefix,0,$frame,0,$prefix.Length)
                   [Array]::Copy($b,0,$frame,$prefix.Length,$b.Length)
-                  Require ((Same ([Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
+                  Require ((Same ([Convert]::ToHexString(
+                      [Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
                       (Same (Sha $frame) $expected[3])) 'PIN'
               }finally{[Array]::Clear($prefix);[Array]::Clear($frame)}
           }
@@ -283,8 +284,10 @@ jobs:
               'Invoke-ZipCompile8FixedIdentityKatSet'
           )
           $expected=@(
-              'ZIP_CLEAN_WIN32_COMPILE8_PURE R0 PASS deps=5/44 coff=3/7 union=5/8 lifecycle=12 events=79 attempts=24 terminalProbes=24 stock=NO compile=NO link=NO native=NO raw=NO',
-              'ZIP_CLEAN_WIN32_COMPILE8_FIXED_IDENTITY R0d PASS controls=5 sticky=3 known=2 newComplete=6144 postUnknown=3 stock=NO compile=NO link=NO raw=NO'
+              ('ZIP_CLEAN_WIN32_COMPILE8_PURE R0 PASS deps=5/44 coff=3/7 union=5/8 lifecycle=12 events=79 attempts=24 ' +
+               'terminalProbes=24 stock=NO compile=NO link=NO native=NO raw=NO'),
+              ('ZIP_CLEAN_WIN32_COMPILE8_FIXED_IDENTITY R0d PASS controls=5 sticky=3 known=2 newComplete=6144 ' +
+               'postUnknown=3 stock=NO compile=NO link=NO raw=NO')
           )
           $clock=[Diagnostics.Stopwatch]::StartNew()
           $slots=[Collections.Generic.List[object]]::new(4)

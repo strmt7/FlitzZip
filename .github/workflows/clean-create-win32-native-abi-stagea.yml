@@ -194,7 +194,8 @@ jobs:
               try{
                   [Array]::Copy($prefix,0,$frame,0,$prefix.Length)
                   [Array]::Copy($b,0,$frame,$prefix.Length,$b.Length)
-                  Require ((Same ([Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
+                  Require ((Same ([Convert]::ToHexString(
+                      [Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
                       (Same (Sha $frame) $expected[3])) 'PIN'
               }finally{[Array]::Clear($prefix);[Array]::Clear($frame)}
           }
@@ -429,7 +430,8 @@ jobs:
               try{
                   [Array]::Copy($prefix,0,$frame,0,$prefix.Length)
                   [Array]::Copy($b,0,$frame,$prefix.Length,$b.Length)
-                  Require ((Same ([Convert]::ToHexString([Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
+                  Require ((Same ([Convert]::ToHexString(
+                      [Security.Cryptography.SHA1]::HashData($frame)).ToLowerInvariant()) $expected[2]) -and
                       (Same (Sha $frame) $expected[3])) 'PIN'
               }finally{[Array]::Clear($prefix);[Array]::Clear($frame)}
           }
@@ -550,4 +552,3 @@ jobs:
               if($unretired){exit 79}
               exit 78
           }
-
