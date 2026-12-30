@@ -558,6 +558,18 @@ def mark_of(info):
     )
 
 
+def initial_mark_refusal(role, initial_plain, held_mark=None, named_mark=None):
+    """Report only the old refusal class and low-eight mark differences."""
+    ordinal = tuple(PINS).index(role) + 1
+    prefix = f"SOURCE_MARK phase=HELD_INITIAL ordinal={ordinal}"
+    if not initial_plain:
+        return prefix + " plain=0 low8=UNOBSERVED"
+    mask = sum(
+        1 << index for index, (held, named) in enumerate(zip(held_mark, named_mark, strict=True)) if held != named
+    )
+    return f"{prefix} plain=1 low8={mask}"
+
+
 def verify_body(body, extent, digest):
     """Validate the exact frozen LF body, not a normalized substitute."""
     require(type(body) is bytes and len(body) == extent, "SOURCE_EXTENT")
@@ -585,7 +597,12 @@ def read_fixed_role(root, role):
     fd = os.open(leaf, flags)
     try:
         initial = os.fstat(fd)
-        require(plain(initial, False) and mark_of(initial) == mark_of(named), "SOURCE_MARK")
+        if not plain(initial, False):
+            raise ValueError(initial_mark_refusal(role, False))
+        held_mark = mark_of(initial)
+        named_mark = mark_of(named)
+        if held_mark != named_mark:
+            raise ValueError(initial_mark_refusal(role, True, held_mark, named_mark))
 
         def consume():
             data = bytearray()
@@ -694,6 +711,25 @@ class CleanUserRootGraphContract(unittest.TestCase):
             verify_body(original[:-1], extent, digest)
         with self.assertRaisesRegex(ValueError, "SOURCE_SHA"):
             verify_body(b"X" + original[1:], extent, digest)
+
+        first_role, last_role = tuple(PINS)[0], tuple(PINS)[-1]
+        baseline = tuple(range(8))
+        prefix = "SOURCE_MARK phase=HELD_INITIAL"
+        self.assertEqual(initial_mark_refusal(first_role, False), f"{prefix} ordinal=1 plain=0 low8=UNOBSERVED")
+        for bit in range(8):
+            changed = baseline[:bit] + (baseline[bit] + 1,) + baseline[bit + 1 :]
+            self.assertEqual(
+                initial_mark_refusal(first_role, True, baseline, changed),
+                f"{prefix} ordinal=1 plain=1 low8={1 << bit}",
+            )
+        self.assertEqual(
+            initial_mark_refusal(last_role, True, baseline, tuple(value + 1 for value in baseline)),
+            f"{prefix} ordinal=49 plain=1 low8=255",
+        )
+        self.assertEqual(
+            initial_mark_refusal(first_role, True, baseline, baseline),
+            f"{prefix} ordinal=1 plain=1 low8=0",
+        )
 
     def test_directed_graph_refusal(self):
         old = b"flitzzip_clean_user_root_source_borrow PUBLIC\n  flitzzip_clean_user_root_session"
