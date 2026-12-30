@@ -141,14 +141,14 @@ $liveRole = @(
         raw=@(40619,'c9f2731fbbb685df9d288e86409237ce90d045963872a0918a3334fcc5a8ea56','bb7b19be9621d5c19ca2fccf8ae3bd6930bad22b','ccc90572234f7fb6d952979726b95cef990ebf44a2bc1eef20ae2405c7daaf1c');
         lf=@(39803,'9778ee97f2ad1673d814aec5a769ba44c2ebede0a51c3cb5619f9b0bd27b9a73','0f1bb827b32c9aa7c7a15d4f450ea375589be59a','a88e333f18d4605915ad4562bc42b484576ae02dec42295a8f8cfaf6d27c078f')},
     [ordered]@{role='live';path='tools\ci\flitz_clean_win32_compile8_live_r0.ps1';
-        raw=@(72817,'cbc2c7d49cb6fe4fd187fec2ee036c922f79acf48ed84febc60f433c1b812ffa','defaec0afd959213c86ded591966bf4a9506822a','693ef9ffc4c584f7981f0b8b930769df372ad2f237fed5d3bb9da992653fd2a5');
-        lf=@(71607,'e2c746a69e8f820ac330f17bdf63d3b0f5a6de8137f9008272eed209e91c50d9','4c9ed9cffb6d7a4fe3dcaf15ffaaa54e662f1186','273cbd51a889ca586ff87b477f9a9c947821e144606cc2dcbd64cf012b288bcc')},
+        raw=@(73000,'db0908e84f0fff96c7b263a30e922df914f13c35e7a7949db6ca649f5af9d36e','c01fcf8e0d0e223330e2f06e69baf4b6960c7393','a01167ee37bbee1109fdf5fd733c6f530848e3ef8bee33061e8e562686802e07');
+        lf=@(71790,'e4166b8cf8e103d90c84ef26731a5d40d2ce171ecd391780655a0b94236d741c','c665ce01317b7efa741c5f85af173fc9ff8e616d','efcb02ec69f82e1b1e2e95fef593e4583262da69f3edc6694657dcbe3da66da8')},
     [ordered]@{role='manifest';path='tools\ci\flitz_clean_win32_compile8_live_manifest_r0.json';
         raw=@(58355,'d9fa7a0f8791f92c6b41f9ed94801f77aad5d7e9cd17b9f0604f9d243662f55d','29ed587a89d75aba9e486cf5cbfff2a8514e44dd','efae262574e052b6c8dc5cd799503dde080ae55c417f406a9a5d75c6b07123e7');
         lf=@(56981,'ee75e79bb476da336c059d81127820984d80d92baecab65357a2754531aeb7ce','695a15c1b533ff77c3fa6f0cbfbcc8eb193859c8','473c8bfa74c9af809274982c59150de6a9f386c47194a851a510cfbea19e3a63')}
 )
 $neutralProgramPin=@(40267,'c025deca89695558fd944e054552b5560d3305366af0c640533cd51f32385934','3553851f50b7499e9a55cf08a7b5d4dd5f100c4b','4bf8a3f793b0f0141f3417986a7894e21cc7ab9a2632e75ee603d6c3f0f554d0')
-$liveProgramPin=@(111440,'aa370218e046d6ecf040ec475fcec7d0adfc1fd4300555926ad8be3828ae8c9a','94310e5040334bf133cc23c8ef28f3b4bafe0d51','ee2a57f2ff7afc472e717ebe223262f574656d97a1aae174f4553646fcd16f08')
+$liveProgramPin=@(111623,'0d3b564b971f000a04d18c79b899d7e9870ae84fd58727df3ef5c353ee091a78','42dd9044521ca13687ad94406347ee36a98a9ba7','4422f0173c51bd4dece31c7e5472becfebc87b224a1221ad9798b6b4712047ba')
 $neutralName=@(
     'Assert-ZipCompile8Condition',
     'Test-ZipCompile8LexicalPath',
@@ -241,7 +241,7 @@ $liveName=@(
     'Test-Compile8LocalMarkEquality',
     'Get-Compile8LocalChain',
     'Confirm-Compile8LocalChain',
-    'Assert-Compile8Ntfs',
+    'Assert-Compile8NtfsVolume',
     'Get-Compile8NamedRole',
     'Confirm-Compile8NamedMark',
     'Test-Compile8Pin',
@@ -249,7 +249,7 @@ $liveName=@(
     'Open-Compile8NamedRole',
     'Confirm-Compile8HeldRole',
     'Read-Compile8OutputBody',
-    'Reset-Compile8OutputBody',
+    'Complete-Compile8OutputCapture',
     'Assert-Compile8Absent',
     'Initialize-Compile8PrivateRoot',
     'Assert-Compile8OutputRoster',
@@ -284,7 +284,7 @@ try{
     $modeLabel=$Mode
     $isNeutral=Test-Compile8GateExact $Mode 'neutral'
     $roles=$liveRole;$names=$liveName;$programPin=$liveProgramPin
-    $roleCount=3;$namedExpected=171791L
+    $roleCount=3;$namedExpected=171974L
     if($isNeutral){
         $roles=$neutralRole;$names=$neutralName;$programPin=$neutralProgramPin
         $roleCount=4;$namedExpected=228824L

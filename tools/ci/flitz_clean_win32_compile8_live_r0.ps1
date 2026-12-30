@@ -364,7 +364,7 @@ function Confirm-Compile8LocalChain($Before) {
         Need (Test-Compile8LocalMarkEquality $Before[$i] $after[$i]) 'CHAIN_REPEAT'
     }
 }
-function Assert-Compile8Ntfs([string]$Path) {
+function Assert-Compile8NtfsVolume([string]$Path) {
     $p=Get-Compile8LocalPath $Path
     $d=[IO.DriveInfo]::new($p.Substring(0,3))
     Need ($d.IsReady -and $d.DriveType-eq[IO.DriveType]::Fixed -and
@@ -527,7 +527,7 @@ function Read-Compile8OutputBody($Role) {
         $script:state.capture.LongLength-eq$Role.pin.bytes) 'CAPTURE_SCOPE'
     return ,$script:state.capture
 }
-function Reset-Compile8OutputBody {
+function Complete-Compile8OutputCapture {
     Need (!$script:state.unknown -and $null-eq$script:ZipCompile8JsonOwner -and
         $null-ne$script:state.capture) 'CAPTURE_SCOPE'
     # Synchronous parsing completed, no retained parser owner.
@@ -538,7 +538,7 @@ function Reset-Compile8OutputBody {
 function Assert-Compile8Absent([string]$Path) {
     $absent=$false
     try {
-        $found=Microsoft.PowerShell.Management\Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        $null=Microsoft.PowerShell.Management\Get-Item -LiteralPath $Path -Force -ErrorAction Stop
     } catch {
         if($_.Exception-is[System.Management.Automation.ItemNotFoundException] -and
             $_.CategoryInfo.Category-eq[System.Management.Automation.ErrorCategory]::ObjectNotFound){
@@ -553,7 +553,7 @@ function Initialize-Compile8PrivateRoot {
     # This is an exact proposed standard hosted runner root, not a local-user
     # temp fallback. A different image/profile or temp root refuses.
     Need (Exact $temp 'D:\a\_temp') 'PRIVATE_ROOT'
-    Assert-Compile8Ntfs $temp
+    Assert-Compile8NtfsVolume $temp
     $parents=Get-Compile8LocalChain $temp
     $id=[Environment]::GetEnvironmentVariable('GITHUB_RUN_ID')
     $attempt=[Environment]::GetEnvironmentVariable('GITHUB_RUN_ATTEMPT')
@@ -666,8 +666,8 @@ function Invoke-Compile8Direct($Vector,[string]$Cl,[string]$Bin,[string]$SdkBin)
         $script:state.byPath[$Cl].kind-ceq'FIXED') 'DIRECT_AUTHORITY'
     # Source, named stock and private output chain checks precede child birth.
     $capacity=Get-AbiHostedCapacity
-    Assert-Compile8Ntfs 'C:\'
-    Assert-Compile8Ntfs $script:state.expectedRoot
+    Assert-Compile8NtfsVolume 'C:\'
+    Assert-Compile8NtfsVolume $script:state.expectedRoot
     Confirm-Compile8LocalChain $script:state.arenaChain
     $slot=[ordered]@{ordinal=$Vector.ordinal;start=$null;process=$null;stdoutReader=$null;stderrReader=$null;
         states=[Collections.Generic.List[object]]::new(2);watch=[Diagnostics.Stopwatch]::StartNew()
@@ -866,18 +866,18 @@ function Test-Compile8StockManifest($Manifest) {
     return $true
 }
 function Assert-Compile8ProjectManifest($Manifest) {
-    $profile=$Manifest.profile
-    Need ((Exact $profile.ImageOS 'win25-vs2026') -and (Exact $profile.ImageVersion '20261213.340.1') -and
-        (Exact $profile.runnerLabel 'windows-2025') -and (Exact $profile.PowerShell '7.6.11') -and
-        $profile.windowsBuild-eq26100 -and (Exact $profile.workspace 'D:\a\FlitzZip\FlitzZip') -and
-        (Exact $profile.vcDirectory 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025') -and
-        (Exact $profile.sdkDirectory 'C:\Program Files (x86)\Windows Kits\10') -and
-        (Exact $profile.sdkVersion '10.0.26100.0') -and (Exact $profile.clVersion '19.52.37032.0') -and
-        (Exact $profile.clPath ($profile.vcDirectory+'\bin\Hostx64\x64\cl.exe'))) 'MANIFEST_HOST'
-    $roots=@(($profile.workspace+'\clean_product'),($profile.workspace+'\clean_product_user_root'),
-        ($profile.workspace+'\clean_product_user_root_win32'))
-    $stock=@(($profile.vcDirectory+'\include'),($profile.sdkDirectory+'\Include\10.0.26100.0\ucrt'),
-        ($profile.sdkDirectory+'\Include\10.0.26100.0\shared'),($profile.sdkDirectory+'\Include\10.0.26100.0\um'))
+    $hostProfile=$Manifest.profile
+    Need ((Exact $hostProfile.ImageOS 'win25-vs2026') -and (Exact $hostProfile.ImageVersion '20261213.340.1') -and
+        (Exact $hostProfile.runnerLabel 'windows-2025') -and (Exact $hostProfile.PowerShell '7.6.11') -and
+        $hostProfile.windowsBuild-eq26100 -and (Exact $hostProfile.workspace 'D:\a\FlitzZip\FlitzZip') -and
+        (Exact $hostProfile.vcDirectory 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025') -and
+        (Exact $hostProfile.sdkDirectory 'C:\Program Files (x86)\Windows Kits\10') -and
+        (Exact $hostProfile.sdkVersion '10.0.26100.0') -and (Exact $hostProfile.clVersion '19.52.37032.0') -and
+        (Exact $hostProfile.clPath ($hostProfile.vcDirectory+'\bin\Hostx64\x64\cl.exe'))) 'MANIFEST_HOST'
+    $roots=@(($hostProfile.workspace+'\clean_product'),($hostProfile.workspace+'\clean_product_user_root'),
+        ($hostProfile.workspace+'\clean_product_user_root_win32'))
+    $stock=@(($hostProfile.vcDirectory+'\include'),($hostProfile.sdkDirectory+'\Include\10.0.26100.0\ucrt'),
+        ($hostProfile.sdkDirectory+'\Include\10.0.26100.0\shared'),($hostProfile.sdkDirectory+'\Include\10.0.26100.0\um'))
     for($i=0;$i-lt3;$i++){Need (Exact $roots[$i] $Manifest.projectRoots[$i]) 'MANIFEST_INCLUDES'}
     for($i=0;$i-lt4;$i++){Need (Exact $stock[$i] $Manifest.stockRoots[$i]) 'MANIFEST_INCLUDES'}
     # Exact first-party role roster is fixed independently of emitted compiler JSON.
@@ -886,7 +886,7 @@ function Assert-Compile8ProjectManifest($Manifest) {
     foreach($r in $Manifest.sourceRoles){
         Need ($r.Count-eq2 -and $r.path-is[string] -and $r.pins.Count-eq4 -and
             $sourceNames.Add($r.path)) 'MANIFEST_SOURCE'
-        $path=$profile.workspace+'\'+$r.path
+        $path=$hostProfile.workspace+'\'+$r.path
         Need ((Test-ZipCompile8LexicalPath $path) -and
             ($r.path-cmatch'\Aclean_product(?:_user_root(?:_win32)?)?\\[A-Za-z0-9_]+\.(?:cpp|hpp)\z' -or
                 (Exact $r.path 'clean_product_user_root_win32\CMakeLists.txt'))) 'MANIFEST_SOURCE'
@@ -900,8 +900,8 @@ function Assert-Compile8ProjectManifest($Manifest) {
         $command=$Manifest.commands[$i]
         Need ($command.ordinal-eq($i+1) -and $command.argvTemplate.Count-eq27 -and
             $command.source-is[string] -and (Test-ZipCompile8LexicalPath $command.source) -and
-            $command.source.StartsWith(($profile.workspace+'\'),[StringComparison]::Ordinal) -and
-            $sourceNames.Contains($command.source.Substring($profile.workspace.Length+1)) -and
+            $command.source.StartsWith(($hostProfile.workspace+'\'),[StringComparison]::Ordinal) -and
+            $sourceNames.Contains($command.source.Substring($hostProfile.workspace.Length+1)) -and
             $seen.Add($command.source) -and $command.projectPaths.Count-eq$command.projectHeaders.Count) 'MANIFEST_COMMAND'
         [string[]]$own=$command.projectPaths
         [string[]]$req=@($command.directSystemUnion|ForEach-Object{$_.path})
@@ -912,8 +912,8 @@ function Assert-Compile8ProjectManifest($Manifest) {
                 (Exact ([IO.Path]::GetFileName($entry.path)) $entry.include)) 'MANIFEST_DIRECT_STOCK'
         }
         foreach($header in $own){
-            Need ($header.StartsWith(($profile.workspace+'\'),[StringComparison]::Ordinal) -and
-                $sourceNames.Contains($header.Substring($profile.workspace.Length+1))) 'MANIFEST_PROJECT'
+            Need ($header.StartsWith(($hostProfile.workspace+'\'),[StringComparison]::Ordinal) -and
+                $sourceNames.Contains($header.Substring($hostProfile.workspace.Length+1))) 'MANIFEST_PROJECT'
         }
         $projects+=$own.Count;$required+=$req.Count
     }
@@ -922,9 +922,9 @@ function Assert-Compile8ProjectManifest($Manifest) {
 function Open-Compile8SourceAndStock($Manifest) {
     Assert-Compile8Idle
     $script:state.stockUnion=Get-ZipCompile8EmptyStockUnion
-    $profile=$Manifest.profile
-    Assert-Compile8Ntfs $profile.workspace
-    Assert-Compile8Ntfs 'C:\'
+    $hostProfile=$Manifest.profile
+    Assert-Compile8NtfsVolume $hostProfile.workspace
+    Assert-Compile8NtfsVolume 'C:\'
     $script:state.stockDirs=[Collections.Generic.List[object]]::new(6)
     foreach($spec in (Get-AbiStockDirectoryRoster)){
         $chain=Get-StockChain $spec.path
@@ -934,7 +934,7 @@ function Open-Compile8SourceAndStock($Manifest) {
     }
     Need ($script:state.stockDirs.Count-eq6) 'STOCK_DIRECTORY_ACL'
     foreach($spec in $Manifest.sourceRoles){
-        $path=Get-Compile8LocalPath ($profile.workspace+'\'+$spec.path)
+        $path=Get-Compile8LocalPath ($hostProfile.workspace+'\'+$spec.path)
         $pin=Get-Compile8ExpectedPin $spec.pins
         $r=Get-Compile8NamedRole $path 'SOURCE' 1048576L
         Open-Compile8NamedRole $r $pin
@@ -1017,10 +1017,10 @@ function Read-Compile8Generated($Vector,$Command,[string[]]$StockRoots) {
         [string[]]$required=@($Command.directSystemUnion|ForEach-Object{$_.path})
         $receipt=Read-ZipCompile8DependencyReceipt $body $Vector.source $own $StockRoots $required
     } catch {
-        if($null-eq$script:ZipCompile8JsonOwner -and !$script:state.unknown){Reset-Compile8OutputBody}
+        if($null-eq$script:ZipCompile8JsonOwner -and !$script:state.unknown){Complete-Compile8OutputCapture}
         throw
     }
-    Reset-Compile8OutputBody
+    Complete-Compile8OutputCapture
     Need ($script:state.rawIncludes-le(16384L-$receipt.raw) -and $receipt.project-eq$own.Count) 'DEPS_AGGREGATE'
     Join-Compile8DynamicStock $receipt
     $obj=Get-Compile8NamedRole $Vector.obj 'OBJ' 16777216L
@@ -1028,10 +1028,10 @@ function Read-Compile8Generated($Vector,$Command,[string[]]$StockRoots) {
     $body=Read-Compile8OutputBody $obj
     try { $coff=Get-ZipCompile8CoffHeader $body }
     catch {
-        if(!$script:state.unknown){Reset-Compile8OutputBody}
+        if(!$script:state.unknown){Complete-Compile8OutputCapture}
         throw
     }
-    Reset-Compile8OutputBody
+    Complete-Compile8OutputCapture
     Need (!$coff.prelinkAdmission) 'COFF_SCOPE'
     $script:state.rawIncludes+=$receipt.raw
     $script:state.projectIncludes+=$receipt.project
@@ -1192,7 +1192,7 @@ try {
             $null-ne$script:state.stockUnion.pending)) -or !$typed
     if(!$unknown -and !$script:state.retirementAttempted -and $script:state.held.Count-gt0){
         try {
-            if($null-ne$script:state.capture){Reset-Compile8OutputBody}
+            if($null-ne$script:state.capture){Complete-Compile8OutputCapture}
             Complete-Compile8HeldRole $false
         } catch { $unknown=$true }
     }

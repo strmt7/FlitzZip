@@ -246,16 +246,16 @@ jobs:
           $mode='neutral'
 
           $rawPin=@(
-              33176,
-              '45aae6da12bbc1166425a6d03f104b25d0492c43b1abb470d480893355d88612',
-              '22c69a6afc90cf67c9e666cf0984276e54de93b6',
-              'c4fd5c0866055e5a3b80c2153d9e6ff58b25d4b0b896c9461a22c656faae9518'
+              33188,
+              '8873b32656c4bd25db4ed46512c312a3ee1a04c31098bac82b18b91ba16c5ebc',
+              '32fa343199efe87231be12bfc51cc9b57f1bbfb5',
+              '7307b97d9232149b1c270721ace8a4b7f3a3530fa2ddefa1f563c89e301208aa'
           )
           $lfPin=@(
-              32648,
-              '76f43e91e20128895442a0c911699d62646779a87030fd85e3f850fbb71513fc',
-              '29eda315a340df07997f355692d2cb3bf51c4da6',
-              '12834448c7a8d12b9a443f08b239a187ebe5f20cf045df0d29e4fd9a6ef70d7c'
+              32660,
+              '6c5dab4661c65312b84f43c60d150507dbc9a7a3eb6cd19abbdad3669020b27d',
+              '52cec3186412540f8836e0a616e5188a2e38487e',
+              'e05938ec44a8827f2c399c33bf521f11f0388efdc4fc35af9fd114e0299ea0cf'
           )
           $names=@(
               'Assert-Compile8GateCondition',
@@ -510,16 +510,16 @@ jobs:
           $mode='source'
 
           $rawPin=@(
-              33176,
-              '45aae6da12bbc1166425a6d03f104b25d0492c43b1abb470d480893355d88612',
-              '22c69a6afc90cf67c9e666cf0984276e54de93b6',
-              'c4fd5c0866055e5a3b80c2153d9e6ff58b25d4b0b896c9461a22c656faae9518'
+              33188,
+              '8873b32656c4bd25db4ed46512c312a3ee1a04c31098bac82b18b91ba16c5ebc',
+              '32fa343199efe87231be12bfc51cc9b57f1bbfb5',
+              '7307b97d9232149b1c270721ace8a4b7f3a3530fa2ddefa1f563c89e301208aa'
           )
           $lfPin=@(
-              32648,
-              '76f43e91e20128895442a0c911699d62646779a87030fd85e3f850fbb71513fc',
-              '29eda315a340df07997f355692d2cb3bf51c4da6',
-              '12834448c7a8d12b9a443f08b239a187ebe5f20cf045df0d29e4fd9a6ef70d7c'
+              32660,
+              '6c5dab4661c65312b84f43c60d150507dbc9a7a3eb6cd19abbdad3669020b27d',
+              '52cec3186412540f8836e0a616e5188a2e38487e',
+              'e05938ec44a8827f2c399c33bf521f11f0388efdc4fc35af9fd114e0299ea0cf'
           )
           $names=@(
               'Assert-Compile8GateCondition',
@@ -775,16 +775,16 @@ jobs:
           $mode='live'
 
           $rawPin=@(
-              33176,
-              '45aae6da12bbc1166425a6d03f104b25d0492c43b1abb470d480893355d88612',
-              '22c69a6afc90cf67c9e666cf0984276e54de93b6',
-              'c4fd5c0866055e5a3b80c2153d9e6ff58b25d4b0b896c9461a22c656faae9518'
+              33188,
+              '8873b32656c4bd25db4ed46512c312a3ee1a04c31098bac82b18b91ba16c5ebc',
+              '32fa343199efe87231be12bfc51cc9b57f1bbfb5',
+              '7307b97d9232149b1c270721ace8a4b7f3a3530fa2ddefa1f563c89e301208aa'
           )
           $lfPin=@(
-              32648,
-              '76f43e91e20128895442a0c911699d62646779a87030fd85e3f850fbb71513fc',
-              '29eda315a340df07997f355692d2cb3bf51c4da6',
-              '12834448c7a8d12b9a443f08b239a187ebe5f20cf045df0d29e4fd9a6ef70d7c'
+              32660,
+              '6c5dab4661c65312b84f43c60d150507dbc9a7a3eb6cd19abbdad3669020b27d',
+              '52cec3186412540f8836e0a616e5188a2e38487e',
+              'e05938ec44a8827f2c399c33bf521f11f0388efdc4fc35af9fd114e0299ea0cf'
           )
           $names=@(
               'Assert-Compile8GateCondition',
