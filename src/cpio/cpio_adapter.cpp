@@ -451,6 +451,10 @@ CpioScanResult scan_cpio_stream(std::istream& input, CpioScanMode mode, ArchiveP
         if (mode != CpioScanMode::Streaming) {
             entry.payload_offset = cpio_stream_position(input);
         }
+        if (!entry.directory) {
+            result.total_file_bytes =
+                checked_add_extracted_output_bytes(result.total_file_bytes, entry.size, "CPIO uncompressed payload");
+        }
         if (entry.crc) {
             const auto actual = checksum_cpio_payload(input, entry.size, checkpoint);
             if (actual != entry.check) {
@@ -466,10 +470,6 @@ CpioScanResult scan_cpio_stream(std::istream& input, CpioScanMode mode, ArchiveP
             .directory = entry.directory,
             .encoding = ArchivePathEncoding::Utf8,
         });
-        if (!entry.directory) {
-            result.total_file_bytes =
-                checked_add_extracted_output_bytes(result.total_file_bytes, entry.size, "CPIO uncompressed payload");
-        }
         result.entries.push_back(std::move(entry));
     }
 
@@ -796,6 +796,7 @@ OperationStats create_cpio_as(ArchiveFormat format, const std::vector<std::files
     const auto checkpoint = make_archive_phase_checkpoint(observer, {.operation = OperationKind::Compress,
                                                                      .total_bytes = manifest.total_file_bytes,
                                                                      .total_entries = manifest.entries.size(),
+                                                                     .current_entry = {},
                                                                      .note = "Reading source times"});
     const auto times = collect_archive_source_timestamps(manifest, checkpoint);
     FilePublishTransaction publication(output_archive);

@@ -2543,3 +2543,26 @@ persistence, scanner, dependency change, legal title, Store approval, release
 or fee-free deployment. Independent publisher, tool, registry, rule and
 service terms remain applicable; no upstream rights or separate service
 license is granted.
+
+### Original CPIO cumulative output admission ordering
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the cumulative extracted-output admission ordering and the
+explicit empty aggregate member initialization in
+`src/cpio/cpio_adapter.cpp`, and the corresponding directed regression source
+in `tests/cpp/test_cpio_compat.cpp`, is designated under the existing
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights. Earlier source lineage, attribution, independently
+applicable grants, historic licences, and third-party notices and terms
+remain unchanged. Where the AGPL applies to a covered modified or combined
+work, that work as a whole, including these changes, remains governed by the
+applicable AGPL terms. The designation adds no fee or restriction to exercise
+of those rights and establishes no separate proprietary shipping entitlement.
+
+The source change moves the existing cumulative output check ahead of
+payload work without changing the configured limit, archive grammar, or
+separate gzip decoder limits. The development evidence concerns invented
+bounded fixture streams, seeded arithmetic and portable strict/full-source
+and reader-only sanitizer tests; it does not establish native Windows
+extraction, complete archive compatibility, legal title, Store approval,
+release, or fee-free deployment.

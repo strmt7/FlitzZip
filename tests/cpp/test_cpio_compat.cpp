@@ -7,6 +7,7 @@
 
 #include "core/archive_format.hpp"
 #include "core/archive_operations.hpp"
+#include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "cpio/cpio_adapter.hpp"
@@ -785,6 +786,71 @@ TEST_CASE(cpio_crc_format_extracts_when_checksum_matches) {
             REQUIRE_EQ(read_text_file(output / "payload.txt"), payload);
         }
         ++index;
+    }
+}
+
+// Purpose: Preserve small admitted CRC records and embedded-tail framing after early cumulative output admission.
+// Inputs: A regular CRC payload, an empty regular CRC member, a directory and an exact nonaligned container prefix.
+// Outputs: Both plain and tail readers retain the same inventory and restore only the intended bytes.
+TEST_CASE(cpio_early_output_admission_preserves_crc_and_embedded_tail) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("cpio-output-admission")};
+    const auto& root = cleanup.path;
+    const auto plain = root / "plain.cpio";
+    const auto tail = root / "container.bin";
+    const auto write_entries = [](std::ofstream& output) {
+        write_cpio_entry(output, "070702", "payload.txt", kTestCpioRegularMode, 1U, "abc", 294U);
+        write_cpio_entry(output, "070702", "empty.txt", kTestCpioRegularMode, 1U, "", 0U);
+        write_cpio_entry(output, "070702", "d", 0040755U, 1U, "", 0U);
+        write_cpio_trailer(output);
+    };
+    {
+        std::ofstream output(plain, std::ios::binary);
+        write_entries(output);
+        REQUIRE_TRUE(output.good());
+    }
+    {
+        std::ofstream output(tail, std::ios::binary);
+        constexpr std::string_view prefix = "prefix!";
+        output.write(prefix.data(), static_cast<std::streamsize>(prefix.size()));
+        write_entries(output);
+        const std::array<char, 5> padding{};
+        output.write(padding.data(), static_cast<std::streamsize>(padding.size()));
+        REQUIRE_TRUE(output.good());
+    }
+    REQUIRE_EQ(std::filesystem::file_size(plain), 484U);
+    REQUIRE_EQ(std::filesystem::file_size(tail), 496U);
+    const auto plain_inventory = flitzzip::inspect_cpio(plain, false, flitzzip::ArchivePathEncoding::Utf8);
+    const auto verified = flitzzip::verify_cpio(plain, flitzzip::ArchivePathEncoding::Utf8);
+    REQUIRE_EQ(verified.output_bytes, 3U);
+    REQUIRE_EQ(verified.entries, 3U);
+    const auto source = flitzzip::pin_source_file(tail);
+    const auto tail_inventory =
+        flitzzip::inspect_cpio_payload_tail(source, 7U, flitzzip::ArchivePathEncoding::Utf8, {});
+    for (const auto* inventory : {&plain_inventory, &tail_inventory}) {
+        REQUIRE_EQ(inventory->members.size(), 3U);
+        REQUIRE_EQ(inventory->declared_output_bytes, 3U);
+        REQUIRE_EQ(inventory->checked_member_payloads, 2U);
+        REQUIRE_EQ(inventory->members[0].path, "payload.txt");
+        REQUIRE_EQ(inventory->members[0].size, 3U);
+        REQUIRE_EQ(inventory->members[1].path, "empty.txt");
+        REQUIRE_EQ(inventory->members[1].size, 0U);
+        REQUIRE_EQ(inventory->members[2].path, "d");
+        REQUIRE_TRUE(inventory->members[2].directory);
+    }
+    const auto plain_out = root / "plain-out";
+    const auto tail_out = root / "tail-out";
+    const auto plain_stats = flitzzip::extract_cpio(plain, plain_out, false);
+    const auto tail_stats =
+        flitzzip::extract_cpio_payload_tail(source, 7U, tail_out, false, {}, flitzzip::ArchivePathEncoding::Utf8);
+    REQUIRE_EQ(plain_stats.output_bytes, 3U);
+    REQUIRE_EQ(tail_stats.output_bytes, 3U);
+    REQUIRE_EQ(plain_stats.entries, 3U);
+    REQUIRE_EQ(tail_stats.entries, 3U);
+    for (const auto& destination : {plain_out, tail_out}) {
+        REQUIRE_EQ(read_text_file(destination / "payload.txt"), "abc");
+        REQUIRE_EQ(std::filesystem::file_size(destination / "empty.txt"), 0U);
+        REQUIRE_TRUE(std::filesystem::is_directory(destination / "d"));
+        REQUIRE_EQ(count_regular_files(destination), 2U);
     }
 }
 
