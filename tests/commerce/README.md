@@ -45,3 +45,25 @@ configured fourth-target build and CTest receipt remain separate claims.
 No payment, StoreContext, real SKU, native provider or release is admitted.
 A future native adapter must independently validate actual package, user,
 catalogue, UI thread and owner/callback retirement.
+
+## Optional original product-operation admission controls
+
+The fifth isolated correctness target, `flitz_store_product_operation_policy_r0`,
+is disabled by default. In a separate fresh standalone build directory, add
+`-DFLITZ_ENABLE_STORE_PRODUCT_OPERATION_R0_TESTS=ON` to the configure command.
+The existing four test targets and ordinary product features remain unchanged.
+
+The policy distinguishes existing-data inspection, verification, decoding,
+extraction, restoration, recovery and basic new work from prospective advanced
+new work. Free operations and safe continuation of already-owned work cannot
+be made contingent on premium entitlement. Advanced new work only has a
+prospective opt-in admission relation through the existing injectable adapter;
+the caller must independently bind the actual product, app, catalogue and
+owner. This is not a feature lock, ownership grant or native Store interface.
+
+Direct strict-warning and address/undefined-behavior sanitizer runs exercise
+all 256 by 256 product/action values with four representative intent values
+and the exact synthetic query-only adapter controls. The optional configured
+build and CTest receipt are separate qualifications. No actual product use,
+payment, Store purchase, offline retail entitlement, release or title is
+established.

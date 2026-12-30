@@ -260,3 +260,6 @@ docs/STORE_WACK_READINESS.md text eol=lf
 /clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp text eol=lf
 /clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp text eol=lf
 /tools/test_clean_win32_readonly_graph_contract.py text eol=lf
+
+/include/flitz/commerce/store_product_operation_policy_r0.hpp text eol=lf
+/tests/store_product_operation_policy_r0_tests.cpp text eol=lf

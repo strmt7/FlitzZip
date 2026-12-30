@@ -120,3 +120,37 @@ add_test(NAME flitz_store_entitlement_adapter_r0
          COMMAND flitz_store_entitlement_adapter_r0_tests)
 set_tests_properties(flitz_store_entitlement_adapter_r0
                      PROPERTIES TIMEOUT 20 LABELS correctness)
+
+# Optional original product-operation admission controls. No product feature
+# lock, Store SDK, entitlement acquisition or installation is introduced.
+option(FLITZ_ENABLE_STORE_PRODUCT_OPERATION_R0_TESTS
+       "Enable isolated product-operation admission controls" OFF)
+
+if(FLITZ_ENABLE_STORE_PRODUCT_OPERATION_R0_TESTS)
+  add_executable(
+    flitz_store_product_operation_policy_r0_tests
+    "${FLITZ_ENTITLEMENT_ROOT}/tests/store_product_operation_policy_r0_tests.cpp")
+  target_include_directories(
+    flitz_store_product_operation_policy_r0_tests
+    PRIVATE "${FLITZ_ENTITLEMENT_ROOT}/include/flitz/commerce")
+  target_link_libraries(flitz_store_product_operation_policy_r0_tests
+                        PRIVATE Threads::Threads)
+  set_target_properties(
+    flitz_store_product_operation_policy_r0_tests
+    PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+
+  if(MSVC)
+    target_compile_options(flitz_store_product_operation_policy_r0_tests
+                           PRIVATE /W4 /WX /permissive- /EHsc)
+  elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+    target_compile_options(flitz_store_product_operation_policy_r0_tests
+                           PRIVATE -Wall -Wextra -Wpedantic -Werror)
+  else()
+    message(FATAL_ERROR "Product operation control compiler is not qualified")
+  endif()
+
+  add_test(NAME flitz_store_product_operation_policy_r0
+           COMMAND flitz_store_product_operation_policy_r0_tests)
+  set_tests_properties(flitz_store_product_operation_policy_r0
+                       PROPERTIES TIMEOUT 20 LABELS correctness)
+endif()

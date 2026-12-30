@@ -2878,3 +2878,26 @@ user file, output, signing, packaging, Store submission, release or retail
 entitlement. Later actual stock observation requires distinct reviewed current
 authority. No commercial title, supplier redistribution rights or fee-free
 deployment follows from this designation.
+
+### Original optional product-operation admission controls
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in `include/flitz/commerce/store_product_operation_policy_r0.hpp`,
+`tests/store_product_operation_policy_r0_tests.cpp`, and the separately new
+default-off test registration and explanatory section in
+`tests/commerce/CMakeLists.txt` and `tests/commerce/README.md`, is designated
+under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent he holds the
+applicable rights. Earlier source lineage, grants and third-party terms are
+unchanged. Nothing in this designation limits any rights available under
+applicable AGPL terms in a combined legacy work; where AGPL applies, the
+work as a whole, including these changes, remains available under those
+terms. No separate proprietary shipping entitlement is established.
+
+The test-only pure policy preserves free existing-data access, recovery, basic
+new work and safe already-owned continuation, and models only explicit opt-in
+for prospective advanced new work through the existing original injectable
+adapter. It does not activate a product feature, grant ownership, implement
+Microsoft Store APIs, acquire an entitlement, charge a customer or establish
+native runtime, signing, packaging, distribution, legal title or Store
+approval. Independently applicable standard-library, compiler, Windows SDK,
+Store service and third-party rights remain unaffected.

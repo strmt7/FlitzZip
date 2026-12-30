@@ -137,8 +137,8 @@ jobs:
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
           "tools/ci/flitz_store_preflight_hosted.py":[89750,
-          "4faeb662e3edbe4dd4221696f3ab07551f6023191332bcc89707eca12325ee5e","3b7daa0e7696c4be15cdc575e85fc1d6969f70a8",
-          "93bee76b35d5fdac1a903d02a667b67aca02ac5af1dfdc52c76d265a3c4d188c"],
+          "a5690ce704a8a7f240b32b47c1dc13df0baed825a8c36033f0fb9b2553313ee5","5bbae55788c8ac811145d9966aada58597320a7b",
+          "ddf1a0e0008a656e9330432dd0fffd72f28322a2ad13852d60dc555430851ecd"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -187,12 +187,12 @@ jobs:
           "include/flitz/commerce/store_entitlement_gate.hpp":[9792,
           "a277a302c9f098d17c30a29f9e0fe707131877703585a9814ee11ceb95547df4","a9e01f07d15b43a3aef03c6df6cc96993d22abef",
           "d4de495cd811658f9c20fbd83f6d0b8fad81fb8b19a555b4ddd8ac1d4e20c682"],
-          "tests/commerce/CMakeLists.txt":[5184,
-          "a568fc49754165b5823806c73dead55bc35d1815f6014bce4ca83f5f7a1a00ce","65e268ca261f5bf79179ade7a4bb18b606fe89ae",
-          "7e759e1c9542b7effbc9e6c75d01c7d8f7455833080b9b4f9d9cbb18231893a4"],
-          "tests/commerce/README.md":[2569,
-          "3b17ac816bccc9fdd0f24b804416280a645a2df81fbd9d234977865d4ada3b2e","f94f17009e655afbef2a2d2d40a2ae97b841d17f",
-          "42245cd28c7b83783773260e533f2cd638659dddb3176e992f03cac8b30d0778"],
+          "tests/commerce/CMakeLists.txt":[6776,
+          "a32078f211d0a72403293c4ed8ad46e9b4de086cf3fe02b7a7e4856fe18fe406","e6737d81e78aa1fcc6f3bb572519622107257831",
+          "de97291d5e604ab9adf3d9f9043f0bc936e0a98a05561e3e296cd49efcc5fbf1"],
+          "tests/commerce/README.md":[3873,
+          "dc310b5afede81a7300b548752275013ccb8c8299a08385260506226700aefd4","62c51b88aa3d0dd5101a255ef801be47977b1a6e",
+          "ad24cec8c378d485a3d4cd5227320855b268efec8e51950599958d5d6f53c871"],
           "tests/store_entitlement_adapter_r0_tests.cpp":[24792,
           "b73f6ad0ad0165f209e9f2efddb6b1fb5ccd626a822a90442e43018d80951e24","c4eb59ebd91f7c7204f3a23cd8d97d11cff44b4c",
           "457920810e56d11f00ff0d8b00977957bf371d07e35f53492e9cb97fd8474028"],
@@ -422,7 +422,7 @@ jobs:
                    and result["actualCoverage"]=="UNASSESSED" and not sticky
                    and all(result[k] is False for k in ("scannerExecution","packageExecution","install","sign","submit",
                                                         "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
-              shipping_expected={"strmt7/FlitzZip":(24,501599),
+              shipping_expected={"strmt7/FlitzZip":(24,503190),
                                  "strmt7/FlitzFS":(14,362653),
                                  "strmt7/FlitzRAM":(41,849855)}
               need(result["repository"]==os.environ["GITHUB_REPOSITORY"]
