@@ -794,8 +794,8 @@ function Invoke-ClassicPythonDirect([string]$exe,[string[]]$arguments,[string]$c
 function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
     $pin=if ($Role -ceq 'graph') {
         [ordered]@{path='tools/native_qualification/original_store_classic_graph_core.ps1'
-            rawBytes=36949;rawSha='6999de19803988cbb026d3164ab6194025252fc425602e5e7258871defe1a862'
-            canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
+            rawBytes=36949;rawSha='eaa37b74f1ce9942bf5045ba371983c724a7e45cb973921bfeff8858bcc5be2e'
+            canonicalBytes=36392;canonicalSha='46c83a2382c53181f294f31422f5dc9bc6b76e824f0d2bde68dc8234c58bb732'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
             rawBytes=135342;rawSha='ae08ad8c9f679ffe3e85b7a37b575a0ae2f5f04eacc92209c3a77b08468fbad3'

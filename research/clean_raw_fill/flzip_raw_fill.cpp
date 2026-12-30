@@ -103,8 +103,8 @@ Status read_entry(Cursor& index, Entry& entry, std::size_t payload, std::size_t&
         return Status::framing;
     }
     if (flag != 0U || decoded > raw::max_member || decoded > raw::max_logical - logical_cursor ||
-        absolute != stored_cursor || stored_cursor > payload || stored > payload - stored_cursor ||
-        stored > decoded || blocks != (decoded == 0U ? 0U : 1U)) {
+        absolute != stored_cursor || stored_cursor > payload || stored > payload - stored_cursor || stored > decoded ||
+        blocks != (decoded == 0U ? 0U : 1U)) {
         return Status::shape;
     }
     entry.offset = stored_cursor;
@@ -225,8 +225,8 @@ Metadata inspect_metadata(View archive, std::size_t named_budget, const std::ato
         return {Status::version, {}};
     }
     const auto before_footer = archive.size() - raw::footer_bytes;
-    if (offset > raw::max_logical || offset > before_footer || index_bytes < 12U ||
-        index_bytes > raw::max_index || index_bytes != before_footer - offset) {
+    if (offset > raw::max_logical || offset > before_footer || index_bytes < 12U || index_bytes > raw::max_index ||
+        index_bytes != before_footer - offset) {
         return {Status::shape, {}};
     }
     Manifest manifest{};
@@ -341,8 +341,7 @@ Encoded pack(std::span<const InputMember> input, std::size_t named_budget, const
             return {Status::allocation, {}};
         }
         const auto old_framing = View(baseline.archive).subspan(original.logical, framing);
-        std::copy(old_framing.begin(), old_framing.end(),
-                  archive.begin() + static_cast<std::ptrdiff_t>(payload_size));
+        std::copy(old_framing.begin(), old_framing.end(), archive.begin() + static_cast<std::ptrdiff_t>(payload_size));
         auto index = Output(archive).subspan(payload_size, original.index_bytes);
         auto footer = Output(archive).last(raw::footer_bytes);
         // Patch only the ordinary published v1 payload/descriptor fields in an

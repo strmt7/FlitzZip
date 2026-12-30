@@ -30,38 +30,25 @@ struct Case {
 };
 // Independently preregistered numeric pairs, not a product source enumeration.
 constexpr std::array<Case, 25U> rows{{
-    Case{1U, 1U, Classification::ordinary_existing},
-    Case{1U, 2U, Classification::ordinary_existing},
-    Case{1U, 3U, Classification::ordinary_existing},
-    Case{1U, 4U, Classification::ordinary_new},
-    Case{1U, 5U, Classification::premium_candidate},
-    Case{2U, 16U, Classification::ordinary_existing},
-    Case{2U, 17U, Classification::ordinary_existing},
-    Case{2U, 18U, Classification::ordinary_existing},
-    Case{2U, 19U, Classification::ordinary_existing},
-    Case{2U, 20U, Classification::ordinary_new},
-    Case{2U, 21U, Classification::premium_candidate},
-    Case{3U, 32U, Classification::ordinary_existing},
-    Case{3U, 33U, Classification::ordinary_existing},
-    Case{3U, 34U, Classification::ordinary_existing},
-    Case{3U, 35U, Classification::ordinary_new},
-    Case{3U, 36U, Classification::premium_candidate},
-    Case{1U, 48U, Classification::owned_retirement_only},
-    Case{1U, 49U, Classification::owned_retirement_only},
-    Case{1U, 50U, Classification::owned_retirement_only},
-    Case{2U, 48U, Classification::owned_retirement_only},
-    Case{2U, 49U, Classification::owned_retirement_only},
-    Case{2U, 50U, Classification::owned_retirement_only},
-    Case{3U, 48U, Classification::owned_retirement_only},
-    Case{3U, 49U, Classification::owned_retirement_only},
+    Case{1U, 1U, Classification::ordinary_existing},      Case{1U, 2U, Classification::ordinary_existing},
+    Case{1U, 3U, Classification::ordinary_existing},      Case{1U, 4U, Classification::ordinary_new},
+    Case{1U, 5U, Classification::premium_candidate},      Case{2U, 16U, Classification::ordinary_existing},
+    Case{2U, 17U, Classification::ordinary_existing},     Case{2U, 18U, Classification::ordinary_existing},
+    Case{2U, 19U, Classification::ordinary_existing},     Case{2U, 20U, Classification::ordinary_new},
+    Case{2U, 21U, Classification::premium_candidate},     Case{3U, 32U, Classification::ordinary_existing},
+    Case{3U, 33U, Classification::ordinary_existing},     Case{3U, 34U, Classification::ordinary_existing},
+    Case{3U, 35U, Classification::ordinary_new},          Case{3U, 36U, Classification::premium_candidate},
+    Case{1U, 48U, Classification::owned_retirement_only}, Case{1U, 49U, Classification::owned_retirement_only},
+    Case{1U, 50U, Classification::owned_retirement_only}, Case{2U, 48U, Classification::owned_retirement_only},
+    Case{2U, 49U, Classification::owned_retirement_only}, Case{2U, 50U, Classification::owned_retirement_only},
+    Case{3U, 48U, Classification::owned_retirement_only}, Case{3U, 49U, Classification::owned_retirement_only},
     Case{3U, 50U, Classification::owned_retirement_only},
 }};
 constexpr std::array<unsigned, 4U> intents{0U, 1U, 2U, 255U};
 constexpr unsigned max_byte = 255U;
 
 p::Request request(unsigned product, unsigned action, unsigned intent) noexcept {
-    return {static_cast<p::Product>(product), static_cast<p::Action>(action),
-            static_cast<p::Intent>(intent)};
+    return {static_cast<p::Product>(product), static_cast<p::Action>(action), static_cast<p::Intent>(intent)};
 }
 
 Classification expected(unsigned product, unsigned action, unsigned intent) noexcept {
@@ -142,11 +129,9 @@ struct Fake final : a::Transport {
         event = std::move(cell);
         return {a::Outcome::known_ok, 101U};
     }
-    a::OwnerReceipt start(std::uint64_t context, a::Operation operation,
-                          const a::Id& product) noexcept override {
+    a::OwnerReceipt start(std::uint64_t context, a::Operation operation, const a::Id& product) noexcept override {
         ++counts[1];
-        bad = bad || !bound || context != 101U || live != 0U ||
-              operation != a::Operation::license || !product.empty();
+        bad = bad || !bound || context != 101U || live != 0U || operation != a::Operation::license || !product.empty();
         if (bad) {
             return {a::Outcome::known_refused, 0U};
         }
@@ -214,10 +199,9 @@ void adapter_relation(const ProductFixture& fixture) {
         check(p::decide(advanced, &empty, site) == Admission::premium_locked);
         check(p::decide(advanced, &binding, wrong_site) == Admission::premium_locked);
         check(p::decide(advanced, nullptr, site) == Admission::premium_locked);
-        check(p::decide(request(fixture.other_product, fixture.other_premium, 2U),
-                        &binding, site) == Admission::premium_locked);
-        check(p::decide(request(fixture.other_product, fixture.premium, 2U),
-                        &binding, site) == Admission::invalid);
+        check(p::decide(request(fixture.other_product, fixture.other_premium, 2U), &binding, site) ==
+              Admission::premium_locked);
+        check(p::decide(request(fixture.other_product, fixture.premium, 2U), &binding, site) == Admission::invalid);
         check(p::decide(ordinary, &binding, site) == Admission::opt_in_required);
         check(p::decide(existing, nullptr, wrong_site) == Admission::ordinary_existing);
         check(p::decide(basic, &wrong, wrong_site) == Admission::ordinary_new);
@@ -228,9 +212,15 @@ void adapter_relation(const ProductFixture& fixture) {
     assert_policy(Admission::premium_locked);
     check(adapter.bind(site) == a::Result::bound);
     assert_policy(Admission::premium_locked);
-    const a::LicenseValue valid{true, true, false, true, catalogue.app_sku,
-                                catalogue.add_on_sku, catalogue.add_on_sku,
-                                a::Membership::durable, a::Cache::possible};
+    const a::LicenseValue valid{true,
+                                true,
+                                false,
+                                true,
+                                catalogue.app_sku,
+                                catalogue.add_on_sku,
+                                catalogue.add_on_sku,
+                                a::Membership::durable,
+                                a::Cache::possible};
     const auto query = [&](const a::LicenseValue& value, a::Result expected_result) {
         provider.next_value = value;
         check(adapter.begin_query(site) == a::Result::started);

@@ -339,8 +339,8 @@ Status restore_member(const Receipt& receipt, View bodies, std::string_view expe
     return Status::roster;
 }
 
-Status restore_all(const Receipt& receipt, View bodies, std::span<const OutputMember> outputs,
-                   std::size_t named_budget, const std::atomic_bool& stop) noexcept {
+Status restore_all(const Receipt& receipt, View bodies, std::span<const OutputMember> outputs, std::size_t named_budget,
+                   const std::atomic_bool& stop) noexcept {
     if (named_budget < restore_named) {
         return Status::budget;
     }

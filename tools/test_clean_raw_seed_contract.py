@@ -68,14 +68,14 @@ ROLES = {
         "f2ce71c4191bb5d20df33f39dd51098456cff1769f1b96012e02cff309bad5a2",
     ),
     "flzip_raw_extract.cpp": (
-        2073,
-        "249f7a95501837711020050d5a8b84667e6a9bdea6c6794b56c78f3a246d8841",
-        "b566572ee2c6b6900d9ddf3cff43f81b0ac6c0d2907e43bd417e657cf538ce3a",
+        2085,
+        "a4a0fb76c9b7bac079ccc6f55452ed2d5e262c052397a5553d75baefe5f3eb09",
+        "b50c96afb882cd7a3b3764160f907b837e7017653cb2c5f5563163454c2fb828",
     ),
     "flzip_raw_extract_controller.hpp": (
-        16608,
-        "390c6b427771116163eba67d14eae21a7d7a9c45d395661e427610bb7ad8a872",
-        "4fd7275713e1c882c05851d5de602b2dc0cc3ee58c45d534e57b87ef52cbba40",
+        16615,
+        "493a614330711e429804be3a7fe37c6d509592dc410c087be3d57e90f931092d",
+        "be7bd08cf8f73c0a6164ee05bc05e8f7e08ed7c31b94ff42b7302b2a96e46c88",
     ),
     "flzip_raw_extract.hpp": (
         6808,

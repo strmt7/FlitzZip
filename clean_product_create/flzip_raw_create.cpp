@@ -30,7 +30,9 @@ struct RawCodec {
                                         raw::Output output) const noexcept {
         return raw::restore_member(archive, path, extent, output) == raw::Status::ok ? Status::running : Status::wire;
     }
-    [[nodiscard]] bool stopped() const noexcept { return false; }
+    [[nodiscard]] bool stopped() const noexcept {
+        return false;
+    }
 };
 }  // namespace detail
 

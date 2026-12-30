@@ -74,8 +74,7 @@ static_assert(inspect_named == 18788U && pack_named == 2153516U);
 
 // Metadata-only: exact v1 or ordinary v3 narrow Raw/Fill subset; does not
 // assert CRC coverage. No generalized v3/legacy method reader.
-[[nodiscard]] Metadata inspect_metadata(View archive, std::size_t named_budget,
-                                        const std::atomic_bool& stop) noexcept;
+[[nodiscard]] Metadata inspect_metadata(View archive, std::size_t named_budget, const std::atomic_bool& stop) noexcept;
 [[nodiscard]] Status verify_all(View archive, std::size_t named_budget, const std::atomic_bool& stop) noexcept;
 
 // Caller keeps all borrowed ranges valid/stable. Live stop representation may

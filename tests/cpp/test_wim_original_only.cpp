@@ -315,15 +315,15 @@ void run_tests(const fs::path& root) {
         constexpr auto split = flitzzip::ArchiveFormat::SplitWim;
         const auto split_support = flitzzip::archive_operation_support(split);
         need(!flitzzip::store_candidate_disables_archive_format(wim) &&
-                 flitzzip::store_candidate_disables_archive_format(split) &&
-                 !split_support.inspect && !split_support.create && !split_support.verify &&
-                 !split_support.extract && !split_support.extract_member &&
-                 flitzzip::archive_verifier_for(split) == nullptr &&
+                 flitzzip::store_candidate_disables_archive_format(split) && !split_support.inspect &&
+                 !split_support.create && !split_support.verify && !split_support.extract &&
+                 !split_support.extract_member && flitzzip::archive_verifier_for(split) == nullptr &&
                  flitzzip::archive_format_extension_info_for_extension(".wim").can_extract &&
                  !flitzzip::archive_format_extension_info_for_extension(".esd").can_extract &&
                  !flitzzip::archive_format_extension_info_for_extension(".swm").can_extract,
              "classic Store candidate operation and extension roster");
-        constexpr std::string_view alias_reason = "Original classic Store candidate supports only standalone .wim input";
+        constexpr std::string_view alias_reason =
+            "Original classic Store candidate supports only standalone .wim input";
         std::size_t aliases = 0U;
         for (const auto suffix : {".esd", ".SWM", ".zip", ".wimx"}) {
             const auto archive = root / (std::string("unsupported") + suffix);
@@ -344,7 +344,8 @@ void run_tests(const fs::path& root) {
             requires_refusal([&] { (void)flitzzip::inspect_archive(archive, {}, checkpoint); }, alias_reason);
             requires_refusal([&] { (void)flitzzip::verify_wim(archive, progress); }, alias_reason);
             requires_refusal([&] { (void)verifier(archive, {}, progress); }, alias_reason);
-            requires_refusal([&] { (void)flitzzip::extract_wim(archive, sentinel_root, true, progress); }, alias_reason);
+            requires_refusal([&] { (void)flitzzip::extract_wim(archive, sentinel_root, true, progress); },
+                             alias_reason);
             requires_refusal(
                 [&] { (void)flitzzip::extract_archive_as(wim, archive, sentinel_root, options, progress); },
                 alias_reason);
@@ -376,11 +377,11 @@ int main() {
                       "ordinary_generic_refusals=24 aliases=4 alias_refusals=28 alias_callbacks=0 alias_metadata=8 "
                       "legacy_disabled_refusals=3 legacy_module=ABSENT parity=NO acl_apply=NO install=NO shipping=NO");
         } else {
-            std::puts(
-                "FLITZ_WIM_ORIGINAL_ONLY_ENGINEERING state=PASS positive_archives=5 ordinary_inspect=5 generic_inspect=5 "
-                "explicit_inspect=5 ordinary_verify=5 generic_verify=5 explicit_verify=5 ordinary_extract=5 "
-                "generic_extract=5 explicit_extract=5 refused_archives=4 ordinary_generic_refusals=24 "
-                "legacy_disabled_refusals=3 legacy_module=ABSENT install=NO shipping=NO");
+            std::puts("FLITZ_WIM_ORIGINAL_ONLY_ENGINEERING state=PASS positive_archives=5 ordinary_inspect=5 "
+                      "generic_inspect=5 "
+                      "explicit_inspect=5 ordinary_verify=5 generic_verify=5 explicit_verify=5 ordinary_extract=5 "
+                      "generic_extract=5 explicit_extract=5 refused_archives=4 ordinary_generic_refusals=24 "
+                      "legacy_disabled_refusals=3 legacy_module=ABSENT install=NO shipping=NO");
         }
         return 0;
     } catch (const std::exception& error) {

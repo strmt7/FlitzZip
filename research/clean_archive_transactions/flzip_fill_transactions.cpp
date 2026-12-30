@@ -58,7 +58,9 @@ struct FillCodec {
                                         raw::Output output) const noexcept {
         return status(fill::restore_member(archive, path, extent, output, fill::restore_named, stop));
     }
-    [[nodiscard]] bool stopped() const noexcept { return stop.load(std::memory_order_relaxed); }
+    [[nodiscard]] bool stopped() const noexcept {
+        return stop.load(std::memory_order_relaxed);
+    }
 };
 
 }  // namespace flitzzip::clean_raw_v1_create::detail
@@ -84,7 +86,9 @@ struct FillCodec {
             return Status::stopped_no_io;
         return Status::wire;
     }
-    [[nodiscard]] std::size_t count(const decoded::Result& parsed) const noexcept { return parsed.roster.count(); }
+    [[nodiscard]] std::size_t count(const decoded::Result& parsed) const noexcept {
+        return parsed.roster.count();
+    }
     [[nodiscard]] std::size_t logical(const decoded::Result& parsed) const noexcept {
         return parsed.roster.logical_size();
     }
@@ -115,7 +119,9 @@ struct FillCodec {
             return Status::stopped_no_io;
         return Status::wire;
     }
-    [[nodiscard]] bool stopped() const noexcept { return stop.load(std::memory_order_relaxed); }
+    [[nodiscard]] bool stopped() const noexcept {
+        return stop.load(std::memory_order_relaxed);
+    }
 };
 
 }  // namespace flitzzip::clean_raw_v1_extract::detail
@@ -125,14 +131,14 @@ create::Status create_fill(create::Backend& backend, create::State& state,
                            std::span<const create::ExpectedSource> expected, const create::Parent& source,
                            const create::Parent& destination, std::string_view final_leaf,
                            const std::atomic_bool& stop) noexcept {
-    return create::Controller(backend, state).run(create::detail::FillCodec{stop}, expected, source, destination,
-                                                  final_leaf);
+    return create::Controller(backend, state)
+        .run(create::detail::FillCodec{stop}, expected, source, destination, final_leaf);
 }
 
 extract::Status extract_fill(extract::Backend& backend, extract::State& state, raw::View archive,
                              std::span<const extract::ExpectedMember> expected, const extract::Parent& parent,
                              std::string_view final_leaf, const std::atomic_bool& stop) noexcept {
-    return extract::Controller(backend, state, parent, final_leaf).run(extract::detail::FillCodec{stop}, archive,
-                                                                      expected);
+    return extract::Controller(backend, state, parent, final_leaf)
+        .run(extract::detail::FillCodec{stop}, archive, expected);
 }
 }  // namespace flitzzip::clean_fill_transactions

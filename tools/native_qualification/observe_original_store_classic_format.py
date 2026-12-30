@@ -40,7 +40,7 @@ ROLES = (
         "64ac2d37b822ec13b36ba94bc788b7d5c1418d8d6c67b3b1fdcec83ed273b3ba",
     ),
     ("src/wim/wim_adapter.cpp", 170915, "b5378553ab95c63c934b554d6ca4e1906b8253ff3461c424bf75af16824602ad"),
-    ("tests/cpp/test_wim_original_only.cpp", 21527, "781d920f3680d0f5f8e4731c428ea415cd8e052814dbc7f99593a409bba87660"),
+    ("tests/cpp/test_wim_original_only.cpp", 21577, "50775cef6d0ab2d819da38da5625d212f13b85c13913161482685dd19559f3c3"),
 )
 STYLE = (".clang-format", 297, "0da498037e2eaea2a293671e35f269a125ed1f741ae80ed85ad2309a6e970d91")
 REQUIREMENTS = (

@@ -74,9 +74,9 @@ jobs:
           $stageClassicWrapperPath = Join-Path $env:GITHUB_WORKSPACE 'tools/native_qualification/observe_original_store_classic_graph.ps1'
           $stageClassicWrapperBefore = Get-Item -LiteralPath $stageClassicWrapperPath -Force
           $stageClassicWrapperExtent = 36212
-          $stageClassicWrapperStrong = '8104a0e35e46fb4c1a93fe84539647d203d5ee21c42254701d2f3de6ca58d671'
+          $stageClassicWrapperStrong = '2a55c6dc990e1ffffb2b1e0eee15b4bb99bc2d13ee9c65a341714681dc905cad'
           $stageClassicWrapperLfExtent = 35670
-          $stageClassicWrapperLfStrong = '49ff30b3e85abd0e62827a9f2ed8ff97f9af9ebb601e70e133cc113821bf14ff'
+          $stageClassicWrapperLfStrong = 'b24f571d01b2c56f36ad93a78b41e8bb6782b569721ad5ad2d353e0831fdfa8c'
           if ($stageClassicWrapperBefore.PSIsContainer -or
               (([uint32]$stageClassicWrapperBefore.Attributes -band 0x455e40) -ne 0) -or
               $stageClassicWrapperBefore.Length -ne $stageClassicWrapperExtent) { throw 'HOLD: Store classic fixed actor file.' }

@@ -6,10 +6,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define DIV_I(type, v1, v2) \
-    ((v2) == 0) ? 0 : ((v2) == -1 && (v1) == INT32_MIN) ? INT32_MIN : (v1) / (v2)
+#define DIV_I(type, v1, v2) ((v2) == 0) ? 0 : ((v2) == -1 && (v1) == INT32_MIN) ? INT32_MIN : (v1) / (v2)
 #define MOD_I(type, v1, v2) ((v2) == 0 || (v2) == -1) ? 0 : (v1) % (v2)
-
 
 static int32_t signed_bits(uint32_t bits) {
     int64_t wide = (int64_t)bits;
@@ -19,7 +17,7 @@ static int32_t signed_bits(uint32_t bits) {
     return (int32_t)wide;
 }
 
-static uint32_t next_bits(uint32_t *state) {
+static uint32_t next_bits(uint32_t* state) {
     uint32_t value = *state;
     value ^= value << 13;
     value ^= value >> 17;

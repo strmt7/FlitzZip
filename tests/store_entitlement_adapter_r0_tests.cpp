@@ -116,8 +116,7 @@ class Fake final : public Transport {
         // Keep the cell to exercise an already-delivered event after revoke.
         return unbind_result;
     }
-    template <std::size_t N>
-    void trace(const std::array<Call, N>& expected) const {
+    template <std::size_t N> void trace(const std::array<Call, N>& expected) const {
         check(!bad && count == N);
         for (std::size_t i = 0; i < N; ++i) {
             check(calls[i] == expected[i]);
@@ -127,8 +126,8 @@ class Fake final : public Transport {
 struct Fixture final {
     Fake ops;
     Adapter adapter;
-    explicit Fixture(PlatformCachePolicy p = PlatformCachePolicy::permit_platform_managed,
-                     Site site = owner) : ops{}, adapter(ops, site, catalog(p)) {}
+    explicit Fixture(PlatformCachePolicy p = PlatformCachePolicy::permit_platform_managed, Site site = owner)
+        : ops{}, adapter(ops, site, catalog(p)) {}
     void bind() {
         check(adapter.bind(owner) == Result::bound);
         check(!adapter.safe_to_destroy());
@@ -259,16 +258,13 @@ void normal_and_events() {
     late->publish();
     f.locked();
     check(f.adapter.safe_to_destroy());
-    f.ops.trace(std::array{Call::bind, Call::query, Call::poll, Call::close,
-                           Call::query, Call::poll, Call::close,
-                           Call::query, Call::poll, Call::close,
-                           Call::query, Call::poll, Call::close, Call::unbind});
+    f.ops.trace(std::array{Call::bind, Call::query, Call::poll, Call::close, Call::query, Call::poll, Call::close,
+                           Call::query, Call::poll, Call::close, Call::query, Call::poll, Call::close, Call::unbind});
 }
 
 void cache_policies() {
     ++groups;
-    for (const auto p : {PlatformCachePolicy::unresolved,
-                         PlatformCachePolicy::require_independently_verified,
+    for (const auto p : {PlatformCachePolicy::unresolved, PlatformCachePolicy::require_independently_verified,
                          PlatformCachePolicy::permit_platform_managed}) {
         Fixture f(p);
         f.bind();
@@ -281,8 +277,8 @@ void cache_policies() {
             check(actual == Result::license_locked);
             f.locked();
             check(f.adapter.last_query() == (p == PlatformCachePolicy::unresolved
-                ? LicenseQueryDisposition::cache_policy_unresolved
-                : LicenseQueryDisposition::cache_policy_refused));
+                                                 ? LicenseQueryDisposition::cache_policy_unresolved
+                                                 : LicenseQueryDisposition::cache_policy_refused));
         }
         f.close();
         f.ops.trace(std::array{Call::bind, Call::query, Call::poll, Call::close, Call::unbind});
@@ -366,10 +362,8 @@ void pending_and_unknowns() {
         check(f.adapter.bind(owner) == Result::held_unknown);
         f.hold(0U, 0U);
     }
-    for (const auto receipt : {OwnerReceipt{Outcome::unknown, 902U},
-                               OwnerReceipt{Outcome::known_refused, 903U},
-                               OwnerReceipt{Outcome::known_ok, 0U},
-                               OwnerReceipt{Outcome::known_ok, 101U}}) {
+    for (const auto receipt : {OwnerReceipt{Outcome::unknown, 902U}, OwnerReceipt{Outcome::known_refused, 903U},
+                               OwnerReceipt{Outcome::known_ok, 0U}, OwnerReceipt{Outcome::known_ok, 101U}}) {
         Fixture& f = retained();
         f.bind();
         f.ops.start_override = receipt;
@@ -390,18 +384,27 @@ void pending_and_unknowns() {
         f.bind();
         check(f.adapter.begin_query(owner) == Result::started);
         switch (i) {
-        case 0U: f.ops.poll_kind = PollKind::unknown; break;
-        case 1U: f.ops.poll_token = 900U; break;
-        case 2U: f.ops.poll_kind = PollKind::purchase_value; break;
-        case 3U: f.ops.poll_kind = PollKind::pending; break;
-        default: f.ops.poll_kind = static_cast<PollKind>(255U); break;
+        case 0U:
+            f.ops.poll_kind = PollKind::unknown;
+            break;
+        case 1U:
+            f.ops.poll_token = 900U;
+            break;
+        case 2U:
+            f.ops.poll_kind = PollKind::purchase_value;
+            break;
+        case 3U:
+            f.ops.poll_kind = PollKind::pending;
+            break;
+        default:
+            f.ops.poll_kind = static_cast<PollKind>(255U);
+            break;
         }
         check(f.adapter.observe(owner) == Result::held_unknown);
         f.hold(101U, 201U);
         f.ops.trace(std::array{Call::bind, Call::query, Call::poll});
     }
-    for (const auto outcome : {Outcome::unknown, Outcome::known_refused,
-                               static_cast<Outcome>(255U)}) {
+    for (const auto outcome : {Outcome::unknown, Outcome::known_refused, static_cast<Outcome>(255U)}) {
         Fixture& f = retained();
         f.bind();
         f.ops.close_result = outcome;
@@ -482,10 +485,8 @@ void consent_and_ui() {
     check(f.ops.count == before);
     check(f.adapter.begin_purchase(owner, one, false) == Result::refused);
     check(f.adapter.begin_purchase(owner, one, true) == Result::refused);
-    const std::array bad{OfferObservation{foreign, true, true, true},
-                         OfferObservation{product, false, true, true},
-                         OfferObservation{product, true, false, true},
-                         OfferObservation{product, true, true, false}};
+    const std::array bad{OfferObservation{foreign, true, true, true}, OfferObservation{product, false, true, true},
+                         OfferObservation{product, true, false, true}, OfferObservation{product, true, true, false}};
     for (const auto& value : bad) {
         check(!f.adapter.present_offer(owner, value));
     }
@@ -500,9 +501,9 @@ void consent_and_ui() {
 }
 void purchase_statuses() {
     ++groups;
-    for (const auto status : {PurchaseStatus::succeeded, PurchaseStatus::already_purchased,
-                              PurchaseStatus::not_purchased, PurchaseStatus::network_error,
-                              PurchaseStatus::server_error}) {
+    for (const auto status :
+         {PurchaseStatus::succeeded, PurchaseStatus::already_purchased, PurchaseStatus::not_purchased,
+          PurchaseStatus::network_error, PurchaseStatus::server_error}) {
         Fixture f;
         f.bind();
         const auto ticket = f.offer();
@@ -515,7 +516,8 @@ void purchase_statuses() {
         check(f.adapter.shutdown(owner) == Result::busy);
         const auto result = f.adapter.observe(owner);
         check(result == (status == PurchaseStatus::succeeded || status == PurchaseStatus::already_purchased
-                            ? Result::purchase_refresh_required : Result::purchase_not_granted));
+                             ? Result::purchase_refresh_required
+                             : Result::purchase_not_granted));
         f.locked();
         check(f.adapter.refresh_needed());
         check(!f.adapter.present_offer(owner, offered));
@@ -523,9 +525,8 @@ void purchase_statuses() {
         check(f.license(valid()) == Result::license_entitled);
         f.admitted();
         f.close();
-        f.ops.trace(std::array{Call::bind, Call::query, Call::poll, Call::close,
-                               Call::purchase, Call::poll, Call::close,
-                               Call::query, Call::poll, Call::close, Call::unbind});
+        f.ops.trace(std::array{Call::bind, Call::query, Call::poll, Call::close, Call::purchase, Call::poll,
+                               Call::close, Call::query, Call::poll, Call::close, Call::unbind});
     }
     {
         Fixture& f = retained();
@@ -552,21 +553,19 @@ void foreign_thread_controls() {
     const std::size_t before = f.ops.count;
     std::array<bool, 13U> refused{};
     std::thread wrong([&f, &ticket, &refused] {
-        refused = {
-            f.adapter.bind(owner) == Result::refused,
-            f.adapter.begin_query(owner) == Result::refused,
-            f.adapter.observe(owner) == Result::refused,
-            f.adapter.shutdown(owner) == Result::refused,
-            f.adapter.begin_purchase(owner, ticket, true) == Result::refused,
-            !f.adapter.present_offer(owner, offered),
-            !f.adapter.may_begin(AccessClass::premium_new_work, owner),
-            f.adapter.may_begin(AccessClass::ordinary, owner),
-            f.adapter.phase() == Phase::held_unknown,
-            !f.adapter.safe_to_destroy(),
-            f.adapter.refresh_needed(),
-            f.adapter.retained_context() == 0U && f.adapter.retained_operation() == 0U,
-            f.adapter.last_query() == LicenseQueryDisposition::stale_foreign_or_duplicate
-        };
+        refused = {f.adapter.bind(owner) == Result::refused,
+                   f.adapter.begin_query(owner) == Result::refused,
+                   f.adapter.observe(owner) == Result::refused,
+                   f.adapter.shutdown(owner) == Result::refused,
+                   f.adapter.begin_purchase(owner, ticket, true) == Result::refused,
+                   !f.adapter.present_offer(owner, offered),
+                   !f.adapter.may_begin(AccessClass::premium_new_work, owner),
+                   f.adapter.may_begin(AccessClass::ordinary, owner),
+                   f.adapter.phase() == Phase::held_unknown,
+                   !f.adapter.safe_to_destroy(),
+                   f.adapter.refresh_needed(),
+                   f.adapter.retained_context() == 0U && f.adapter.retained_operation() == 0U,
+                   f.adapter.last_query() == LicenseQueryDisposition::stale_foreign_or_duplicate};
     });
     wrong.join();
     for (const bool control : refused) {
@@ -594,8 +593,7 @@ void foreign_thread_controls() {
     check(signal->dirty());
     f.locked();
     check(f.adapter.safe_to_destroy());
-    f.ops.trace(std::array{Call::bind, Call::query, Call::poll, Call::close,
-                           Call::query, Call::poll, Call::close,
+    f.ops.trace(std::array{Call::bind, Call::query, Call::poll, Call::close, Call::query, Call::poll, Call::close,
                            Call::query, Call::poll, Call::close, Call::unbind});
 }
 }  // namespace
@@ -622,11 +620,9 @@ int main() {
         if (checks - baseline_checks != 88U) {
             return EXIT_FAILURE;
         }
-        std::cout << "FLITZ_STORE_ENTITLEMENT_ADAPTER_R0_PURE groups=" << groups
-                  << " checks=" << baseline_checks << " retained_fake=" << unknown_count
-                  << " actualStore=NO native=NO payment=NO release=HOLD\n";
-        std::cout << "FLITZ_STORE_ENTITLEMENT_ADAPTER_R0A_THREAD_SUPPLEMENT checks="
-                  << checks - baseline_checks
+        std::cout << "FLITZ_STORE_ENTITLEMENT_ADAPTER_R0_PURE groups=" << groups << " checks=" << baseline_checks
+                  << " retained_fake=" << unknown_count << " actualStore=NO native=NO payment=NO release=HOLD\n";
+        std::cout << "FLITZ_STORE_ENTITLEMENT_ADAPTER_R0A_THREAD_SUPPLEMENT checks=" << checks - baseline_checks
                   << " threads=3 wrongThread=13 lateEvent=1 actualStore=NO payment=NO\n";
         return EXIT_SUCCESS;
     } catch (const std::exception&) {

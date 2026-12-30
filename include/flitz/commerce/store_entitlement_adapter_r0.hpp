@@ -40,7 +40,9 @@ class Id final {
     [[nodiscard]] std::u16string_view view() const noexcept {
         return {data_.data(), size_};
     }
-    [[nodiscard]] bool empty() const noexcept { return size_ == 0U; }
+    [[nodiscard]] bool empty() const noexcept {
+        return size_ == 0U;
+    }
     friend bool operator==(const Id& a, const Id& b) noexcept {
         return a.view() == b.view();
     }
@@ -60,8 +62,7 @@ struct Site final {
     bool non_elevated{};
     friend bool operator==(const Site&, const Site&) noexcept = default;
     [[nodiscard]] bool valid() const noexcept {
-        return owner != 0U && session != 0U && package != 0U && window != 0U &&
-               ui_thread != 0U && ui && non_elevated;
+        return owner != 0U && session != 0U && package != 0U && window != 0U && ui_thread != 0U && ui && non_elevated;
     }
 };
 
@@ -72,9 +73,8 @@ struct Catalogue final {
     PlatformCachePolicy policy{PlatformCachePolicy::unresolved};
 
     [[nodiscard]] bool valid() const noexcept {
-        return !app_sku.empty() && !product.empty() && !add_on_sku.empty() &&
-               !(app_sku == product) && !(app_sku == add_on_sku) &&
-               !(product == add_on_sku);
+        return !app_sku.empty() && !product.empty() && !add_on_sku.empty() && !(app_sku == product) &&
+               !(app_sku == add_on_sku) && !(product == add_on_sku);
     }
 };
 
@@ -83,7 +83,9 @@ struct Catalogue final {
 // asynchronous events therefore cannot dereference a retired adapter.
 class EventCell final {
   public:
-    void publish() noexcept { dirty_.store(true, std::memory_order_seq_cst); }
+    void publish() noexcept {
+        dirty_.store(true, std::memory_order_seq_cst);
+    }
     [[nodiscard]] bool dirty() const noexcept {
         return dirty_.load(std::memory_order_seq_cst);
     }
@@ -120,13 +122,15 @@ struct LicenseValue final {
 };
 
 enum class PurchaseStatus : std::uint8_t {
-    succeeded = 0U, already_purchased = 1U, not_purchased = 2U,
-    network_error = 3U, server_error = 4U, unknown = 255U
+    succeeded = 0U,
+    already_purchased = 1U,
+    not_purchased = 2U,
+    network_error = 3U,
+    server_error = 4U,
+    unknown = 255U
 };
 
-enum class PollKind : std::uint8_t {
-    pending, license_value, purchase_value, known_failure, unknown
-};
+enum class PollKind : std::uint8_t { pending, license_value, purchase_value, known_failure, unknown };
 using Value = std::variant<std::monostate, LicenseValue, PurchaseStatus>;
 struct PollReceipt final {
     std::uint64_t operation{};
@@ -140,8 +144,7 @@ class Transport {
   public:
     virtual ~Transport() = default;
     virtual OwnerReceipt bind(const Site&, std::shared_ptr<EventCell>) noexcept = 0;
-    virtual OwnerReceipt start(std::uint64_t context, Operation kind,
-                               const Id& product) noexcept = 0;
+    virtual OwnerReceipt start(std::uint64_t context, Operation kind, const Id& product) noexcept = 0;
     virtual PollReceipt poll(std::uint64_t context, std::uint64_t operation) noexcept = 0;
     virtual Outcome close_operation(std::uint64_t context, std::uint64_t operation) noexcept = 0;
     virtual Outcome unbind(std::uint64_t context) noexcept = 0;
@@ -154,20 +157,26 @@ struct OfferObservation final {
     bool shown_price_and_terms{};
 };
 
-enum class Phase : std::uint8_t {
-    unbound, idle, querying, purchasing, held_unknown, closed
-};
+enum class Phase : std::uint8_t { unbound, idle, querying, purchasing, held_unknown, closed };
 enum class Result : std::uint8_t {
-    refused, busy, bound, started, pending, license_entitled, license_locked,
-    purchase_refresh_required, purchase_not_granted, held_unknown, closed
+    refused,
+    busy,
+    bound,
+    started,
+    pending,
+    license_entitled,
+    license_locked,
+    purchase_refresh_required,
+    purchase_not_granted,
+    held_unknown,
+    closed
 };
 
 class Adapter final {
   public:
     class OfferTicket final {
         friend class Adapter;
-        OfferTicket(const Adapter* owner, std::uint64_t serial,
-                    const std::shared_ptr<EventCell>& cell) noexcept
+        OfferTicket(const Adapter* owner, std::uint64_t serial, const std::shared_ptr<EventCell>& cell) noexcept
             : owner_(owner), serial_(serial), cell_(cell) {}
         const Adapter* owner_;
         std::uint64_t serial_;
@@ -180,14 +189,12 @@ class Adapter final {
     // external owner must retain the adapter and transport; destruction is
     // never a substitute for provider retirement. No destructor calls Ops.
     Adapter(Transport& transport, Site site, Catalogue catalogue) noexcept
-        : transport_(transport), site_(site), catalogue_(catalogue),
-          actual_thread_(std::this_thread::get_id()) {
+        : transport_(transport), site_(site), catalogue_(catalogue), actual_thread_(std::this_thread::get_id()) {
         if (!site_.valid() || !catalogue_.valid()) {
             return;
         }
         try {
-            configured_ = gate_.configure(catalogue_.app_sku.view(),
-                                         catalogue_.add_on_sku.view(), catalogue_.policy);
+            configured_ = gate_.configure(catalogue_.app_sku.view(), catalogue_.add_on_sku.view(), catalogue_.policy);
         } catch (...) {
             // No provider object exists yet. The gate remains locked.
             configured_ = false;
@@ -209,8 +216,8 @@ class Adapter final {
         }
         // Dirty is checked at the admission point; an operation already
         // admitted owns its safe completion independently of this gate.
-        return phase_ == Phase::idle && !external_ && cell_ && !cell_->dirty() &&
-               !refresh_needed_ && gate_.may_begin(access);
+        return phase_ == Phase::idle && !external_ && cell_ && !cell_->dirty() && !refresh_needed_ &&
+               gate_.may_begin(access);
     }
 
     [[nodiscard]] Result bind(const Site& where) noexcept {
@@ -265,15 +272,13 @@ class Adapter final {
     // An approved bounded catalogue observation and visible terms are not
     // a purchase request. A private serial ticket is created only after a
     // known missing-membership query for the correct base app.
-    [[nodiscard]] std::optional<OfferTicket> present_offer(const Site& where,
-                                                            const OfferObservation& offer) noexcept {
+    [[nodiscard]] std::optional<OfferTicket> present_offer(const Site& where, const OfferObservation& offer) noexcept {
         if (!on_owner(where) || external_) {
             return std::nullopt;
         }
         sync_event();
-        if (phase_ != Phase::idle || refresh_needed_ || !offer_allowed_ ||
-            offer_live_ || !offer.catalogue_known || !offer.durable_kind ||
-            !offer.shown_price_and_terms || !(offer.product == catalogue_.product) ||
+        if (phase_ != Phase::idle || refresh_needed_ || !offer_allowed_ || offer_live_ || !offer.catalogue_known ||
+            !offer.durable_kind || !offer.shown_price_and_terms || !(offer.product == catalogue_.product) ||
             offer_serial_ == std::numeric_limits<std::uint64_t>::max()) {
             return std::nullopt;
         }
@@ -284,8 +289,7 @@ class Adapter final {
 
     // Explicit consent is an invented UI-relation input here, not a real
     // customer action. Wrong/foreign/replayed tickets cannot initiate Ops.
-    [[nodiscard]] Result begin_purchase(const Site& where, OfferTicket consent,
-                                        bool user_confirmed) noexcept {
+    [[nodiscard]] Result begin_purchase(const Site& where, OfferTicket consent, bool user_confirmed) noexcept {
         if (!on_owner(where) || external_) {
             return Result::refused;
         }
@@ -406,8 +410,7 @@ class Adapter final {
         return thread_matches() ? phase_ : Phase::held_unknown;
     }
     [[nodiscard]] bool safe_to_destroy() const noexcept {
-        return thread_matches() && !external_ &&
-               (phase_ == Phase::unbound || phase_ == Phase::closed);
+        return thread_matches() && !external_ && (phase_ == Phase::unbound || phase_ == Phase::closed);
     }
     [[nodiscard]] bool refresh_needed() const noexcept {
         return !thread_matches() || refresh_needed_ || (cell_ && cell_->dirty());
@@ -438,7 +441,9 @@ class Adapter final {
         }
         return Result::refused;
     }
-    void invalidate_offer() noexcept { offer_live_ = false; }
+    void invalidate_offer() noexcept {
+        offer_live_ = false;
+    }
 
     void sync_event() noexcept {
         if (cell_ && cell_->take()) {
@@ -480,8 +485,8 @@ class Adapter final {
             phase_ = Phase::idle;
             return Result::refused;
         }
-        if (raw_start_.outcome != Outcome::known_ok || operation_ == 0U ||
-            operation_ == context_ || operation_ <= last_operation_) {
+        if (raw_start_.outcome != Outcome::known_ok || operation_ == 0U || operation_ == context_ ||
+            operation_ <= last_operation_) {
             return hold();
         }
         last_operation_ = operation_;
@@ -507,11 +512,9 @@ class Adapter final {
             return std::holds_alternative<std::monostate>(raw_poll_.value);
         }
         if (kind_ == Operation::license) {
-            return raw_poll_.kind == PollKind::license_value &&
-                   std::holds_alternative<LicenseValue>(raw_poll_.value);
+            return raw_poll_.kind == PollKind::license_value && std::holds_alternative<LicenseValue>(raw_poll_.value);
         }
-        return raw_poll_.kind == PollKind::purchase_value &&
-               std::holds_alternative<PurchaseStatus>(raw_poll_.value) &&
+        return raw_poll_.kind == PollKind::purchase_value && std::holds_alternative<PurchaseStatus>(raw_poll_.value) &&
                known_purchase(std::get<PurchaseStatus>(raw_poll_.value));
     }
 
@@ -534,31 +537,31 @@ class Adapter final {
         // This adapter deliberately never synthesizes independent freshness.
         const bool durable = value.member == Membership::durable;
         const StoreLicenseObservation observation{
-            value.query_succeeded && durable, value.app_active, value.app_trial,
-            value.app_sku.view(), value.map_key.view(), value.record_sku.view(),
-            value.origin_known ? LicenseObservationOrigin::store_license_query
-                               : LicenseObservationOrigin::unknown,
+            value.query_succeeded && durable,
+            value.app_active,
+            value.app_trial,
+            value.app_sku.view(),
+            value.map_key.view(),
+            value.record_sku.view(),
+            value.origin_known ? LicenseObservationOrigin::store_license_query : LicenseObservationOrigin::unknown,
             value.cache == Cache::possible ? LicenseObservationFreshness::platform_cache_possible
                                            : LicenseObservationFreshness::unknown};
         const auto applied = gate_.complete_query_evidence(*ticket, observation);
         last_query_ = applied.disposition;
-        const bool membership_known = value.member == Membership::durable ||
-                                      value.member == Membership::missing ||
+        const bool membership_known = value.member == Membership::durable || value.member == Membership::missing ||
                                       value.member == Membership::expired;
-        if (!applied.consumed || !value.origin_known || !value.query_succeeded ||
-            value.cache != Cache::possible || !membership_known) {
+        if (!applied.consumed || !value.origin_known || !value.query_succeeded || value.cache != Cache::possible ||
+            !membership_known) {
             gate_.invalidate();
             return Result::license_locked;
         }
         refresh_needed_ = false;
         // Missing exact membership is the only offer-ready observation.
         // A wrong/expired/ambiguous record cannot prompt a possible duplicate.
-        offer_allowed_ = value.member == Membership::missing && value.app_active &&
-                         !value.app_trial && value.app_sku == catalogue_.app_sku &&
-                         value.map_key.empty() && value.record_sku.empty();
+        offer_allowed_ = value.member == Membership::missing && value.app_active && !value.app_trial &&
+                         value.app_sku == catalogue_.app_sku && value.map_key.empty() && value.record_sku.empty();
         sync_event();
-        return may_begin(AccessClass::premium_new_work, site_)
-                   ? Result::license_entitled : Result::license_locked;
+        return may_begin(AccessClass::premium_new_work, site_) ? Result::license_entitled : Result::license_locked;
     }
 
     Transport& transport_;

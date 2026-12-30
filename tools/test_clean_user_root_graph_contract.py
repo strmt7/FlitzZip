@@ -17,8 +17,8 @@ ROLE_PINS = (
     ("clean_product/flzip_raw_multi.hpp", 2451, "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847"),
     (
         "clean_product_create/flzip_raw_create.cpp",
-        2195,
-        "f758e1873c906c23d2cfef1180876f7e90e9a60ad3cde0bb3fc6eccf0e1d91cd",
+        2207,
+        "0866ac5df76db6064109abada3b01fbc92c034416e9ced558f2a806db0d40d53",
     ),
     (
         "clean_product_create/flzip_raw_create.hpp",
@@ -27,13 +27,13 @@ ROLE_PINS = (
     ),
     (
         "clean_product_create/flzip_raw_create_controller.hpp",
-        20703,
-        "951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8",
+        20699,
+        "4ce8d38130d9cee196bd1e98a8b874a875eb19e16c5e672d14203466efa1acf2",
     ),
     (
         "clean_product_user_root/CMakeLists.txt",
         24080,
-        "d01b3bd7d069d30f134f733b416c8b25d65bdf1d60067cd1f147a281cabf18a4",
+        "336a36fd85579196ab06673ef51b19beddddc8c1cabf1379f266f8e8e40b4b88",
     ),
     ("clean_product_user_root/README.md", 7404, "57e60eeba7ba1ae83eed618727fb4486771214de9cd24a6242ee2404e2d82406"),
     (

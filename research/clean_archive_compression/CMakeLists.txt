@@ -65,13 +65,13 @@ require_exact_role(
   2451 "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847")
 require_exact_role(
   "research/clean_archive_compression/flzip_compression_plan.cpp"
-  17692 "eb6d6a524eed6a0e830868609bf256b7e67c6da836aa2474fa0c04a04fcc3c15")
+  17692 "c7268005bec904cc4b87d69fbdf1b1163a30fa6f649a242a013ac108af74836d")
 require_exact_role(
   "research/clean_archive_compression/flzip_compression_plan.hpp"
   4302 "93706ca6813699f5f9ab7b1b14de2866af77ed6322bae7ab4ca8daa1e59f46dc")
 require_exact_role(
   "research/clean_archive_compression/flzip_compression_plan_contract.cpp"
-  21058 "a9af7c57ba0fbf28fbeb0d8b329ae69e7126a3d14c8880202549802804e7db26")
+  20849 "126f5f7a4e1283ae37258f5cbc09c85723fcc3335a2a41b92a9812e9ce0da78e")
 require_exact_role(
   "research/common_cpu_block/block_codec_v1.cpp"
   27906 "c8a5ae8e77ea326d8fbf3b2270e1ca9cc3a4f4473634a8f5633ed457424e088f")
@@ -89,10 +89,10 @@ require_exact_role(
   11466 "467eb3d021385715954c74b1a15427eb105045836ded53ef49e6c869bac44214")
 require_exact_role(
   "research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp"
-  8623 "3bd7c03ced28c426d79825a7c0524b01f21dafafa47c945238728f420feb48fa")
+  10869 "fd3f853b0642b07ad29f536b64e85c850066e17a882e05e95345fbfb914296af")
 require_exact_role(
   "research/decimal_lane/adaptive_context/adaptive_context_reference.hpp"
-  12733 "50f78e3cb3cd75c565a781cab3207ef5433b2b7d672f05e6eb2c2fb6b7340e3b")
+  14012 "3f65130e6f52121fde79b9981b2875cfe3f84a2cabc5ff4063f5eac34c86b6d5")
 require_exact_role(
   "research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp"
   1308 "5add6c1f5de679dbb35c6751b99e6519162eac5ecc17c6c338f1f1a9d5e604e6")

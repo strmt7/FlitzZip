@@ -51,7 +51,7 @@ struct LogicalMember {
     std::size_t size{};
 };
 inline std::size_t child(Plan& plan, std::size_t parent, std::string_view leaf, Kind kind, std::size_t member,
-                  const LogicalMember& record) noexcept {
+                         const LogicalMember& record) noexcept {
     if (!valid_segment(leaf))
         return no_parent;
     for (std::size_t i = 1U; i < plan.count; ++i) {
@@ -81,8 +81,7 @@ inline std::size_t child(Plan& plan, std::size_t parent, std::string_view leaf, 
     }
     return i;
 }
-template <class Codec, class Parsed>
-bool build_plan(Plan& plan, const Codec& codec, const Parsed& parsed) noexcept {
+template <class Codec, class Parsed> bool build_plan(Plan& plan, const Codec& codec, const Parsed& parsed) noexcept {
     plan.nodes[0].kind = Kind::root;
     plan.count = 1U;
     plan.directories = 1U;

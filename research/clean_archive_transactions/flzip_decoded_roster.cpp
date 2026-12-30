@@ -63,8 +63,8 @@ class Builder {
     Status append(std::string_view path, std::size_t logical, std::size_t stored_offset, std::size_t stored,
                   std::uint32_t crc, Storage storage, Byte fill_byte) noexcept {
         if (roster_.count_ >= roster_.members_.size() || path.empty() || path.size() > raw::max_path ||
-            logical > raw::max_member || logical > raw::max_logical - roster_.logical_ ||
-            stored > logical || stored_offset != roster_.stored_ || stored > raw::max_logical - roster_.stored_) {
+            logical > raw::max_member || logical > raw::max_logical - roster_.logical_ || stored > logical ||
+            stored_offset != roster_.stored_ || stored > raw::max_logical - roster_.stored_) {
             return Status::shape;
         }
         switch (storage) {
@@ -116,12 +116,11 @@ class Builder {
         return Status::ok;
     }
 
-    Result finish(std::size_t count, std::size_t logical, std::size_t payload, std::size_t index,
-                  std::size_t complete, std::uint32_t version) noexcept {
+    Result finish(std::size_t count, std::size_t logical, std::size_t payload, std::size_t index, std::size_t complete,
+                  std::uint32_t version) noexcept {
         if (count == 0U || count != roster_.count_ || logical != roster_.logical_ || payload != roster_.stored_ ||
             index != index_ || complete > raw::max_complete ||
-            complete != roster_.stored_ + index_ + raw::footer_bytes ||
-            (version != 1U && version != 3U)) {
+            complete != roster_.stored_ + index_ + raw::footer_bytes || (version != 1U && version != 3U)) {
             return refusal(Status::shape);
         }
         roster_.index_ = index_;
@@ -197,14 +196,14 @@ Result project_fill(View archive, Purpose purpose, std::size_t named_budget, con
         if (item.path_size == 0U || item.path_size > item.path.size()) {
             return refusal(Status::shape);
         }
-        const auto status = builder.append(item.name(), item.logical, item.offset, item.stored, item.crc,
-                                           storage, item.fill);
+        const auto status =
+            builder.append(item.name(), item.logical, item.offset, item.stored, item.crc, storage, item.fill);
         if (status != Status::ok) {
             return refusal(status);
         }
     }
-    const auto result = builder.finish(meta.count, meta.logical, meta.payload, meta.index_bytes, archive.size(),
-                                       meta.version);
+    const auto result =
+        builder.finish(meta.count, meta.logical, meta.payload, meta.index_bytes, archive.size(), meta.version);
     return stop.load(std::memory_order_seq_cst) ? refusal(Status::stopped) : result;
 }
 

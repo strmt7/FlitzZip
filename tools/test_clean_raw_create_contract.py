@@ -36,14 +36,14 @@ CREATE_ROLES = {
         "9e986a0106e4729d9f06e8ffffadce984f6bb0217ca93e7c9feab489a96048bc",
     ),
     "flzip_raw_create.cpp": (
-        2195,
-        "f758e1873c906c23d2cfef1180876f7e90e9a60ad3cde0bb3fc6eccf0e1d91cd",
-        "a92ec03b0d352131e691536b107584e678d7c0704ab2d5fd2baed6f53d27f567",
+        2207,
+        "0866ac5df76db6064109abada3b01fbc92c034416e9ced558f2a806db0d40d53",
+        "45eb0cabcaa55b77c05b1139006ab658c380411980e7106051928bb79cdacdfb",
     ),
     "flzip_raw_create_controller.hpp": (
-        20703,
-        "951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8",
-        "3b2c00088031930b3bd3891f98573ac2fb85b532f79bcf1141d2bef49e2e050e",
+        20699,
+        "4ce8d38130d9cee196bd1e98a8b874a875eb19e16c5e672d14203466efa1acf2",
+        "655b2bb348090d0e05c5cef8bb536ed973b5456b3ba19ad34ea40f28d03fdd83",
     ),
     "flzip_raw_create_contract.cpp": (
         27402,
@@ -333,18 +333,18 @@ COMPRESSION_ROLES = {
     ),
     "flzip_compression_plan.cpp": (
         17692,
-        "eb6d6a524eed6a0e830868609bf256b7e67c6da836aa2474fa0c04a04fcc3c15",
-        "48bb2d60c483eec238a830399def553167eeae6c79c67b14f76c524882cca6df",
+        "c7268005bec904cc4b87d69fbdf1b1163a30fa6f649a242a013ac108af74836d",
+        "10623342d6c5e02e5365464751491d78c078ff9cbf0c6712a59b3a4fcf263319",
     ),
     "flzip_compression_plan_contract.cpp": (
-        21058,
-        "a9af7c57ba0fbf28fbeb0d8b329ae69e7126a3d14c8880202549802804e7db26",
-        "83f1866cfbede1843e0239574bb44ac13c3a41c701cdc5c234e2ca7ca8842868",
+        20849,
+        "126f5f7a4e1283ae37258f5cbc09c85723fcc3335a2a41b92a9812e9ce0da78e",
+        "07cbc845f9f2caf9d40699deda1ae8ae97cc27df2edb5eadbdf9b728dfbc27d8",
     ),
     "CMakeLists.txt": (
-        12114,
-        "fd9f79e0d0f48198d9da69d4667a89c40f419d71a289e670a4b7b3830ea941ae",
-        "4806484a694d45a017fc8521ddb95d870b8a0057f7e5ac6c168ce372b5cc6d0c",
+        12115,
+        "ebf8392f9e75cfdcb667a3c78d55d20dd485f83fcbc53bd78357859c46ba8062",
+        "c7c11514d92027cd6a8d2174c43087259c863946add6537004826db6d9f78b3b",
     ),
     "README.md": (
         3730,
@@ -379,14 +379,14 @@ COMPRESSION_COMMON_ROLES = {
         "636a138aa7185fd6d1c1d6071addeaeb02ed4ac19448a552b9e764e1812471ee",
     ),
     "research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp": (
-        8623,
-        "3bd7c03ced28c426d79825a7c0524b01f21dafafa47c945238728f420feb48fa",
-        "8192ba81c672b07f8171ff423832ceaee3209a5fc87d19e633fe91bb1ddc3b00",
+        10869,
+        "fd3f853b0642b07ad29f536b64e85c850066e17a882e05e95345fbfb914296af",
+        "24cbe2388656d68ef39d853f0264d35e77164652a0bf13b22973d5824e65c668",
     ),
     "research/decimal_lane/adaptive_context/adaptive_context_reference.hpp": (
-        12733,
-        "50f78e3cb3cd75c565a781cab3207ef5433b2b7d672f05e6eb2c2fb6b7340e3b",
-        "d4064749dc04d91160684ce8be26b1514033b672c76634a9ddebf5d9bb863614",
+        14012,
+        "3f65130e6f52121fde79b9981b2875cfe3f84a2cabc5ff4063f5eac34c86b6d5",
+        "288daa9631a3a1c62480522f63552a72ed15c87eac80e969c810f6b0048de5ad",
     ),
     "research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp": (
         1308,
@@ -617,8 +617,8 @@ RAW_FILL_ROOT = REPO / "research" / "clean_raw_fill"
 RAW_FILL_ROLES = {
     "CMakeLists.txt": (
         5800,
-        "8c758a9d5a77bd920297998b0b2b9d1171ae07b805c1afc605037a73cce05762",
-        "9f5a4196e65e7dbd244730759a4f9a94b1d32e879adae807b3bd0ca6d3db6cca",
+        "b2231021132f0909d71f1f485c6691f1832171ccc1588073433e272a4036c0bf",
+        "52dd3adce48236b80bd19b6063eb2f6e70c1b70bb39f87f7b9ce8f9035c71a3e",
     ),
     "README.md": (
         3611,
@@ -626,19 +626,19 @@ RAW_FILL_ROLES = {
         "68170b72fbdff6324ff1516ae52b90a650d7fdd5308ca9c2678289a9656b8a84",
     ),
     "flzip_raw_fill.cpp": (
-        21559,
-        "d41eace81612acaae4e5efeeced6128a53b537d89d0bdcccef62bff09a1e0736",
-        "9407e60dcb3696df6e25f71fb2b9a8fa517c9cb7e4aeb542a1ea154ff5019ed7",
+        21541,
+        "3a4b1150de6bf930b3379498d623937d8be3c886e457c4faeaf83f0125bf0f4d",
+        "5dce6e055a8411c88bef6eb4463af5be0086b8429f7a93d052aee11aa919b29f",
     ),
     "flzip_raw_fill.hpp": (
-        3852,
-        "b33d4e6c9ea7753a01ad71f3fd3b0d7a7843480d63f1947cbefe7e3aa8fdbdf1",
-        "955b926bb7505f1c186f300da8335b0bd2bed55f9a76a1488ec7192d497bea2c",
+        3812,
+        "8801bae1850956958c3f20443ac9b931734b5f33bffe1f0771d21304af4aa13b",
+        "3bdb943e53d7bb96c0eac78561ca11df7dc3fcb95c9a4d2fac036d4114eda511",
     ),
     "flzip_raw_fill_contract.cpp": (
-        22784,
-        "8cea56cd36a5f6e857488c0fe78b1e1475c1df3f5229e22fc61458b77e08c4cb",
-        "5af7d41e10b06f43f8bcc42030e76c1d1230e954374e843ee3e15258159731eb",
+        22958,
+        "dcc3119dfb4f79f93051c8dad96064d87f950dd25442eaddf9c73ddcc0eb296a",
+        "11aae592fcbc5e3848846c5b385352b5ac081f3fcd7286bd00963a01b053bd03",
     ),
 }
 
@@ -754,8 +754,8 @@ TRANSACTION_ROOT = REPO / "research" / "clean_archive_transactions"
 TRANSACTION_ROLES = {
     "CMakeLists.txt": (
         10612,
-        "8b47fcec999765554c04d1cdc6f5b55021ed4c787861b1bf3f156ea002fe4531",
-        "278035542526db39fde336dc4aaab5b5410fac246ee651fcaaf106b7f5b54f2e",
+        "957d4549d9625bf7d1442caf7fa9abfda773914a5805942770c17fbcfd072cd6",
+        "9b32aa443e6356c915f3905be89bfde53cfe739b447e48a5fabd3fef95e40e92",
     ),
     "README.md": (
         3429,
@@ -763,9 +763,9 @@ TRANSACTION_ROLES = {
         "17acd4fa8f2fde223e1f88279c94c406f525a5d9d439edc46c02939cb9ec0ee3",
     ),
     "flzip_fill_transactions.cpp": (
-        7119,
-        "10d37b350d77dbe25cc4e0a1711ce9361f36a3d37068edd38c43c670d4441b4d",
-        "858c526790fb770935e6e078dccb25820d0507a9efacc32d227f52259477e83d",
+        7053,
+        "e5dff3d601837f8da7e019632ad81ff8a0daca4ad2446256d6615c3e4b56d3ca",
+        "ef045f51488257a818528496513fff2f50d4695a964fab95cd9679a10e6fbe97",
     ),
     "flzip_fill_transactions.hpp": (
         2608,
@@ -773,31 +773,31 @@ TRANSACTION_ROLES = {
         "494c8ec803daedacf986bdc49cebfd86367cca5e50ab1989a053e6c1232fb78f",
     ),
     "flzip_fill_transactions_contract.cpp": (
-        34353,
-        "a0a0b20ce9c89de59823afcdd36b063d913253609d58245c76a6b9000e15d8fd",
-        "31154387d503b4ad63a1ae7bc0d11c00b0c67e25fdfde3c8a190a3b0dc9f1e9b",
+        34312,
+        "19be8af990d0b56ecd949a916da2356878a40cebb441a007b7c8b9f6465b9d46",
+        "b51ee3348e8d6ed5254bf8a774bb5de01e6a0815f6830d0219b49f65a02a1a68",
     ),
     "flzip_decoded_roster.cpp": (
-        8535,
-        "e9dc00d0fef9a6e8ebdb407552f06dfad5daf488115ca5029f259e90a80a69d3",
-        "6181d022ef9b3437362ab09a4592a3a0a04028807561b86b9bc7c363611782ec",
+        8461,
+        "5669c4bd85efe3266f1f8f100ec4daddd82d54ba226a00c144397975d97f501e",
+        "ea39270b91be6fa0cb5c9c85762ee2aaf25cf66707fffb1ba255bb91a936eb5a",
     ),
     "flzip_decoded_roster.hpp": (
-        4296,
-        "69a4749fc67306691e8c5e361ca34532b456f923aa3dd9226cb646e99b99a9ce",
-        "ceb72ea2ba46fc88405649450f52173e28a99307bf750a0f23360afe5e18c10c",
+        4448,
+        "f85bc754aeda3f2f3f34989a0263285439d807c01d1899c1c72179be84c7d012",
+        "af74252575072da7cfec1656fc06a319803aa35b26ada48205fa73607d60fc7f",
     ),
     "flzip_decoded_roster_contract.cpp": (
-        18571,
-        "656806cda3a978e5a44e6745424dff08089527eecbed0d94ea178d5252399b49",
-        "ceada02bbb3e2178016c6cb6d151f7dae3ddc728aa2224b72d09a9e573df25df",
+        18636,
+        "e6ba463a48461275ed46e0c9324d4c26464bbda21e50ce3c022ea6a1edd34240",
+        "ff98646ff38ae9d5c7b8438a7ed3cfe7af7befd52077505709113c889e9291c6",
     ),
 }
 TRANSACTION_DONORS = {
     "clean_product_create/flzip_raw_create.cpp": (
-        2195,
-        "f758e1873c906c23d2cfef1180876f7e90e9a60ad3cde0bb3fc6eccf0e1d91cd",
-        "a92ec03b0d352131e691536b107584e678d7c0704ab2d5fd2baed6f53d27f567",
+        2207,
+        "0866ac5df76db6064109abada3b01fbc92c034416e9ced558f2a806db0d40d53",
+        "45eb0cabcaa55b77c05b1139006ab658c380411980e7106051928bb79cdacdfb",
     ),
     "clean_product_create/flzip_raw_create.hpp": (
         8078,
@@ -810,14 +810,14 @@ TRANSACTION_DONORS = {
         "0a4f02a2bab8e9f14e28ca075efc370e5d81e76e27cb551b4155c5dfb52b70e5",
     ),
     "clean_product_create/flzip_raw_create_controller.hpp": (
-        20703,
-        "951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8",
-        "3b2c00088031930b3bd3891f98573ac2fb85b532f79bcf1141d2bef49e2e050e",
+        20699,
+        "4ce8d38130d9cee196bd1e98a8b874a875eb19e16c5e672d14203466efa1acf2",
+        "655b2bb348090d0e05c5cef8bb536ed973b5456b3ba19ad34ea40f28d03fdd83",
     ),
     "clean_product/flzip_raw_extract.cpp": (
-        2073,
-        "249f7a95501837711020050d5a8b84667e6a9bdea6c6794b56c78f3a246d8841",
-        "b566572ee2c6b6900d9ddf3cff43f81b0ac6c0d2907e43bd417e657cf538ce3a",
+        2085,
+        "a4a0fb76c9b7bac079ccc6f55452ed2d5e262c052397a5553d75baefe5f3eb09",
+        "b50c96afb882cd7a3b3764160f907b837e7017653cb2c5f5563163454c2fb828",
     ),
     "clean_product/flzip_raw_extract.hpp": (
         6808,
@@ -830,9 +830,9 @@ TRANSACTION_DONORS = {
         "a4548c77b9b40ebda787f384da9191a470161a6524173abf16e7cf5a9d353296",
     ),
     "clean_product/flzip_raw_extract_controller.hpp": (
-        16608,
-        "390c6b427771116163eba67d14eae21a7d7a9c45d395661e427610bb7ad8a872",
-        "4fd7275713e1c882c05851d5de602b2dc0cc3ee58c45d534e57b87ef52cbba40",
+        16615,
+        "493a614330711e429804be3a7fe37c6d509592dc410c087be3d57e90f931092d",
+        "be7bd08cf8f73c0a6164ee05bc05e8f7e08ed7c31b94ff42b7302b2a96e46c88",
     ),
     "clean_product/flzip_raw_multi.cpp": (
         15362,
@@ -845,14 +845,14 @@ TRANSACTION_DONORS = {
         "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7",
     ),
     "research/clean_raw_fill/flzip_raw_fill.cpp": (
-        21559,
-        "d41eace81612acaae4e5efeeced6128a53b537d89d0bdcccef62bff09a1e0736",
-        "9407e60dcb3696df6e25f71fb2b9a8fa517c9cb7e4aeb542a1ea154ff5019ed7",
+        21541,
+        "3a4b1150de6bf930b3379498d623937d8be3c886e457c4faeaf83f0125bf0f4d",
+        "5dce6e055a8411c88bef6eb4463af5be0086b8429f7a93d052aee11aa919b29f",
     ),
     "research/clean_raw_fill/flzip_raw_fill.hpp": (
-        3852,
-        "b33d4e6c9ea7753a01ad71f3fd3b0d7a7843480d63f1947cbefe7e3aa8fdbdf1",
-        "955b926bb7505f1c186f300da8335b0bd2bed55f9a76a1488ec7192d497bea2c",
+        3812,
+        "8801bae1850956958c3f20443ac9b931734b5f33bffe1f0771d21304af4aa13b",
+        "3bdb943e53d7bb96c0eac78561ca11df7dc3fcb95c9a4d2fac036d4114eda511",
     ),
 }
 

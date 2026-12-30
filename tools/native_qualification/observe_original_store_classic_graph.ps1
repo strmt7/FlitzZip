@@ -27,7 +27,7 @@ $SourceRoles = @(
     ,@('src/app/main_window_page_clicks.cpp',25945L,'a6b11843c59874268ac8c023a5c2c87843d093ce3ea60bc9c70c96f12896026c')
     ,@('src/app/main_window_archive_support.cpp',45868L,'64ac2d37b822ec13b36ba94bc788b7d5c1418d8d6c67b3b1fdcec83ed273b3ba')
     ,@('src/wim/wim_adapter.cpp',170915L,'b5378553ab95c63c934b554d6ca4e1906b8253ff3461c424bf75af16824602ad')
-    ,@('tests/cpp/test_wim_original_only.cpp',21527L,'781d920f3680d0f5f8e4731c428ea415cd8e052814dbc7f99593a409bba87660')
+    ,@('tests/cpp/test_wim_original_only.cpp',21577L,'50775cef6d0ab2d819da38da5625d212f13b85c13913161482685dd19559f3c3')
     ,@('resources/licenses/store-candidate-license-notices.json',1265L,'48d035d15a2e4f7694bfbd67b1a6640d2c139633aaf1acaaa41d8dfe9fdb9d29')
     ,@('resources/licenses/license-notices.json',1814L,'afb5e2db3411edeb47416c392d2524d728e4ae88f659f2431231bab708dc9c39')
     ,@('docs/development/original-store-classic-wim-candidate.md',4250L,'396d8aa16e63d42f424d70f0056f6f8444ae30effc27d4f82a2c2bb0aa64d960')

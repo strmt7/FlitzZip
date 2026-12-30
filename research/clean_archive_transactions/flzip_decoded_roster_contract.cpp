@@ -176,18 +176,14 @@ void refused(const p::Result& result, p::Status expected) {
     empty_roster(result.roster);
 }
 
-constexpr std::array<p::Expected, 6U> expected{{
-    {"a/zero", 0U}, {"b/constant", 5U}, {"c/raw", 3U},
-    {"d/constant", 257U}, {"e/raw", 2U}, {"f/zero", 0U}
-}};
+constexpr std::array<p::Expected, 6U> expected{
+    {{"a/zero", 0U}, {"b/constant", 5U}, {"c/raw", 3U}, {"d/constant", 257U}, {"e/raw", 2U}, {"f/zero", 0U}}};
 constexpr std::array<std::size_t, 6U> logical_offsets{0U, 0U, 5U, 8U, 265U, 267U};
 constexpr std::array<std::size_t, 6U> fill_offsets{0U, 0U, 0U, 3U, 3U, 5U};
 constexpr std::array<std::size_t, 6U> fill_sizes{0U, 0U, 3U, 0U, 2U, 0U};
 constexpr std::array<std::uint32_t, 6U> crcs{0U, 0xa15ac2a7U, 0x55bc801dU, 0xb7bfa0ceU, 0xb4cb61b8U, 0U};
-constexpr std::array<p::Storage, 6U> fill_storage{
-    p::Storage::empty, p::Storage::fill, p::Storage::raw_bytes,
-    p::Storage::fill, p::Storage::raw_bytes, p::Storage::empty
-};
+constexpr std::array<p::Storage, 6U> fill_storage{p::Storage::empty, p::Storage::fill,      p::Storage::raw_bytes,
+                                                  p::Storage::fill,  p::Storage::raw_bytes, p::Storage::empty};
 void check_mixed(const p::Result& result, std::uint32_t version, bool compressed) {
     require(result.status == p::Status::ok);
     const auto& roster = result.roster;
@@ -203,8 +199,9 @@ void check_mixed(const p::Result& result, std::uint32_t version, bool compressed
                 member->logical_size() == expected[i].logical_size && member->crc() == crcs[i]);
         require(member->stored_offset() == (compressed ? fill_offsets[i] : logical_offsets[i]) &&
                 member->stored_size() == (compressed ? fill_sizes[i] : expected[i].logical_size));
-        const auto storage = compressed ? fill_storage[i]
-                                        : expected[i].logical_size == 0U ? p::Storage::empty : p::Storage::raw_bytes;
+        const auto storage = compressed                       ? fill_storage[i]
+                             : expected[i].logical_size == 0U ? p::Storage::empty
+                                                              : p::Storage::raw_bytes;
         require(member->storage() == storage && member->fill_byte() == (compressed && i == 1U ? Byte{0xa7} : Byte{}));
     }
 }
@@ -257,10 +254,12 @@ int main() {
         const std::array<Byte, 3U> raw_three{Byte{1}, Byte{2}, Byte{3}};
         const std::array<Byte, 257U> zero{};
         const std::array<Byte, 2U> raw_two{Byte{0x10}, Byte{0x33}};
-        const std::array<Fixture, 6U> fixtures{{
-            {"a/zero", {}, false}, {"b/constant", constant, true}, {"c/raw", raw_three, false},
-            {"d/constant", zero, true}, {"e/raw", raw_two, false}, {"f/zero", {}, false}
-        }};
+        const std::array<Fixture, 6U> fixtures{{{"a/zero", {}, false},
+                                                {"b/constant", constant, true},
+                                                {"c/raw", raw_three, false},
+                                                {"d/constant", zero, true},
+                                                {"e/raw", raw_two, false},
+                                                {"f/zero", {}, false}}};
         const auto mixed = wire(fixtures, 1U, true);
         const auto ordinary_v3 = wire(fixtures, 3U, true);
         const auto raw_v1 = wire(fixtures, 1U, false);
@@ -295,28 +294,10 @@ int main() {
         refused(p::project_raw(alias_raw), p::Status::alias);
 
         constexpr std::array<std::pair<std::size_t, Byte>, 22U> mutations{{
-            {9U, Byte{2}},
-            {345U, Byte{2}},
-            {13U, Byte{0}},
-            {13U, Byte{65}},
-            {73U, Byte{1}},
-            {79U, Byte{1}},
-            {87U, Byte{1}},
-            {99U, Byte{2}},
-            {103U, Byte{2}},
-            {105U, Byte{4}},
-            {109U, Byte{1}},
-            {117U, Byte{1}},
-            {162U, Byte{1}},
-            {137U, Byte{1}},
-            {145U, Byte{2}},
-            {175U, Byte{2}},
-            {258U, Byte{4}},
-            {317U, Byte{4}},
-            {349U, Byte{6}},
-            {357U, Byte{81}},
-            {60U, Byte{46}},
-            {52U, Byte{1}},
+            {9U, Byte{2}},   {345U, Byte{2}},  {13U, Byte{0}},  {13U, Byte{65}}, {73U, Byte{1}},  {79U, Byte{1}},
+            {87U, Byte{1}},  {99U, Byte{2}},   {103U, Byte{2}}, {105U, Byte{4}}, {109U, Byte{1}}, {117U, Byte{1}},
+            {162U, Byte{1}}, {137U, Byte{1}},  {145U, Byte{2}}, {175U, Byte{2}}, {258U, Byte{4}}, {317U, Byte{4}},
+            {349U, Byte{6}}, {357U, Byte{81}}, {60U, Byte{46}}, {52U, Byte{1}},
         }};
         for (const auto& [offset, value] : mutations) {
             auto bad = mixed;
@@ -331,14 +312,11 @@ int main() {
         bad.push_back(Byte{});
         refused(p::project_fill(bad, p::Purpose::restore_ordinary, fill::inspect_named, live), p::Status::wire);
         refused(p::project_raw(wire(fixtures, 3U, false)), p::Status::wire);
-        refused(p::project_fill(ordinary_v3, p::Purpose::create_v1, fill::inspect_named, live),
-                p::Status::version);
-        refused(p::project_fill(mixed, static_cast<p::Purpose>(99), fill::inspect_named, live),
-                p::Status::input);
+        refused(p::project_fill(ordinary_v3, p::Purpose::create_v1, fill::inspect_named, live), p::Status::version);
+        refused(p::project_fill(mixed, static_cast<p::Purpose>(99), fill::inspect_named, live), p::Status::input);
         refused(p::project_fill(mixed, p::Purpose::restore_ordinary, fill::inspect_named - 1U, live),
                 p::Status::budget);
-        refused(p::project_fill(mixed, p::Purpose::restore_ordinary, fill::inspect_named, stopped),
-                p::Status::stopped);
+        refused(p::project_fill(mixed, p::Purpose::restore_ordinary, fill::inspect_named, stopped), p::Status::stopped);
         const auto stop_bytes = std::as_bytes(std::span<const std::atomic_bool>(&live, 1U));
         refused(p::project_fill(stop_bytes, p::Purpose::restore_ordinary, fill::inspect_named, live),
                 p::Status::overlap);

@@ -162,15 +162,16 @@ class CreateFake final : public c::Backend {
     bool no_more{};
     c::Owner stage_owner{};
 
-    [[nodiscard]] View saved() const noexcept { return View(saved_).first(stored); }
+    [[nodiscard]] View saved() const noexcept {
+        return View(saved_).first(stored);
+    }
 
     bool stop_requested() noexcept override {
         require(!no_more, "create no later poll");
         ++polls;
         return false;
     }
-    c::Outcome open_source(const c::Parent& parent, const c::SourceRecord& record,
-                           c::Owner& owner) noexcept override {
+    c::Outcome open_source(const c::Parent& parent, const c::SourceRecord& record, c::Owner& owner) noexcept override {
         call();
         const auto i = opened;
         require(i < items_.size() && owner == c::Owner{} && parent.identity == source_parent.identity &&
@@ -207,8 +208,8 @@ class CreateFake final : public c::Backend {
     c::Outcome begin_staging(const c::Parent& parent, std::string_view name, c::Owner& owner) noexcept override {
         call();
         require(parent.identity == destination_parent.identity && name == archive_leaf && owner == c::Owner{} &&
-                    opened == items_.size() && closed == items_.size() && !stage &&
-                    state_.full_verified() && state_.verified_members() == items_.size(),
+                    opened == items_.size() && closed == items_.size() && !stage && state_.full_verified() &&
+                    state_.verified_members() == items_.size(),
                 "create complete cold verification before staging");
         stage_owner = {{2U, 8U, 500U}, 5000U};
         owner = stage_owner;
@@ -263,8 +264,8 @@ class CreateFake final : public c::Backend {
     c::Outcome verify_published(const c::Parent& parent, const c::Owner& owner, std::string_view name,
                                 View archive) noexcept override {
         call();
-        require(parent.identity == destination_parent.identity && name == archive_leaf &&
-                    owner == stage_owner && published && !stage && held && exact(saved(), archive),
+        require(parent.identity == destination_parent.identity && name == archive_leaf && owner == stage_owner &&
+                    published && !stage && held && exact(saved(), archive),
                 "create published exact");
         verified = true;
         return c::Outcome::known_ok;
@@ -287,8 +288,8 @@ class CreateFake final : public c::Backend {
     }
     c::Outcome verify_absent(const c::Parent& parent, const c::Owner& owner) noexcept override {
         call();
-        require(parent.identity == destination_parent.identity && owner == stage_owner &&
-                    marked && !stage && !held && !published,
+        require(parent.identity == destination_parent.identity && owner == stage_owner && marked && !stage && !held &&
+                    !published,
                 "create marked close then absence");
         return c::Outcome::known_ok;
     }
@@ -306,8 +307,8 @@ class CreateFake final : public c::Backend {
         ++calls;
     }
     std::size_t index(const c::Owner& owner) const noexcept {
-        require(owner.identity.volume == 1U && owner.identity.high == 7U &&
-                    owner.identity.low >= 1U && owner.identity.low <= items_.size(),
+        require(owner.identity.volume == 1U && owner.identity.high == 7U && owner.identity.low >= 1U &&
+                    owner.identity.low <= items_.size(),
                 "create held identity");
         const auto i = static_cast<std::size_t>(owner.identity.low - 1U);
         require(source_held_[i] && owner.token == 1000U + i, "create held token");
@@ -419,8 +420,8 @@ class ExtractFake final : public x::Backend {
         nodes_[i].active = {};
         return x::Outcome::known_ok;
     }
-    x::Outcome prepublish(const x::Parent& parent, const x::Owner& owner, std::string_view name,
-                          const x::Plan&, std::span<const x::Slot>) noexcept override {
+    x::Outcome prepublish(const x::Parent& parent, const x::Owner& owner, std::string_view name, const x::Plan&,
+                          std::span<const x::Slot>) noexcept override {
         call();
         require(parent.identity == extraction_parent.identity && index(owner) == 0U && name == tree_leaf,
                 "extract prepublish authority");
@@ -428,11 +429,9 @@ class ExtractFake final : public x::Backend {
             require(!nodes_[i].held && nodes_[i].present, "extract closed descendants");
         return x::Outcome::known_ok;
     }
-    x::PublishReceipt publish(const x::Parent& parent, const x::Owner& owner,
-                              std::string_view name) noexcept override {
+    x::PublishReceipt publish(const x::Parent& parent, const x::Owner& owner, std::string_view name) noexcept override {
         call();
-        require(parent.identity == extraction_parent.identity && index(owner) == 0U && name == tree_leaf &&
-                    !published,
+        require(parent.identity == extraction_parent.identity && index(owner) == 0U && name == tree_leaf && !published,
                 "extract no replace authority");
         if (fault_ == ExtractFault::foreign_publish) {
             foreign = true;
@@ -467,9 +466,9 @@ class ExtractFake final : public x::Backend {
                            const x::Owner& owner) noexcept override {
         call();
         const auto i = index(owner);
-        require(root_parent.identity == extraction_parent.identity && !published &&
-                    node.kind == nodes_[i].node.kind && node.name() == nodes_[i].node.name() &&
-                    node.offset == nodes_[i].node.offset && node.extent == nodes_[i].node.extent &&
+        require(root_parent.identity == extraction_parent.identity && !published && node.kind == nodes_[i].node.kind &&
+                    node.name() == nodes_[i].node.name() && node.offset == nodes_[i].node.offset &&
+                    node.extent == nodes_[i].node.extent &&
                     (i == 0U ? parent == nullptr : parent != nullptr && index(*parent) == node.parent),
                 "extract exact owned erase");
         for (std::size_t j = i + 1U; j < created; ++j)
@@ -482,8 +481,8 @@ class ExtractFake final : public x::Backend {
     }
     x::Outcome verify_absent(const x::Parent& parent, const x::Owner& original) noexcept override {
         call();
-        require(parent.identity == extraction_parent.identity && original == nodes_[0].original &&
-                    !published && erased == created && !nodes_[0].present,
+        require(parent.identity == extraction_parent.identity && original == nodes_[0].original && !published &&
+                    erased == created && !nodes_[0].present,
                 "extract owned root absence");
         return x::Outcome::known_ok;
     }
@@ -512,8 +511,8 @@ class ExtractFake final : public x::Backend {
         return i;
     }
     std::size_t original_index(const x::Owner& owner) const noexcept {
-        require(owner.identity.volume == 3U && owner.identity.high == 9U &&
-                    owner.identity.low >= 1U && owner.identity.low <= created,
+        require(owner.identity.volume == 3U && owner.identity.high == 9U && owner.identity.low >= 1U &&
+                    owner.identity.low <= created,
                 "extract exact original identity");
         return static_cast<std::size_t>(owner.identity.low - 1U);
     }
@@ -532,17 +531,18 @@ void create_positives(const Items& items, const Bytes& mixed_wire, const Bytes& 
         auto state = std::make_unique<c::State>();
         std::atomic_bool stop{false};
         CreateFake backend(items, *state, alternate ? View(mixed_wire) : View(raw_wire), stop);
-        const auto status = alternate
-                                ? tx::create_fill(backend, *state, expected, source_parent, destination_parent,
-                                                  archive_leaf, stop)
-                                : c::create(backend, *state, expected, source_parent, destination_parent, archive_leaf);
+        const auto status =
+            alternate
+                ? tx::create_fill(backend, *state, expected, source_parent, destination_parent, archive_leaf, stop)
+                : c::create(backend, *state, expected, source_parent, destination_parent, archive_leaf);
         require(status == c::Status::committed && state->full_verified() && state->verified_members() == 6U &&
                     state->archive_extent() == (alternate ? 365U : 627U) && backend.published && backend.verified &&
                     !backend.held && backend.calls == 32U && backend.polls == 30U && backend.erases == 0U,
                 "create committed exact");
         const auto calls = backend.calls;
         require(tx::create_fill(backend, *state, expected, source_parent, destination_parent, archive_leaf, stop) ==
-                    c::Status::committed && backend.calls == calls,
+                        c::Status::committed &&
+                    backend.calls == calls,
                 "create terminal no policy retry");
     }
 }
@@ -555,8 +555,9 @@ void all_raw_roundtrip() {
     std::atomic_bool stop{false};
     CreateFake creation(items, *created, golden, stop);
     require(tx::create_fill(creation, *created, expected, source_parent, destination_parent, archive_leaf, stop) ==
-                c::Status::committed && creation.published && creation.verified && creation.stored == 627U &&
-                exact(creation.saved(), golden) && created->full_verified() && created->verified_members() == 6U,
+                    c::Status::committed &&
+                creation.published && creation.verified && creation.stored == 627U && exact(creation.saved(), golden) &&
+                created->full_verified() && created->verified_members() == 6U,
             "alternate all-Raw producer exact independent archive");
     // The existing default Raw reader consumes the actual alternate output,
     // not a Raw repack or a substitute golden buffer.
@@ -564,8 +565,8 @@ void all_raw_roundtrip() {
     ExtractFake extraction(items);
     const auto roster = extract_roster(items);
     require(x::extract(extraction, *restored, creation.saved(), roster, extraction_parent, tree_leaf) ==
-                x::Status::committed && extraction.published && extraction.root_closed &&
-                extraction.writes == 4U && extraction.verifies == 6U,
+                    x::Status::committed &&
+                extraction.published && extraction.root_closed && extraction.writes == 4U && extraction.verifies == 6U,
             "old reader exact alternate all-Raw output");
 }
 void create_refusals(const Items& items, const Bytes& mixed_wire) {
@@ -574,8 +575,8 @@ void create_refusals(const Items& items, const Bytes& mixed_wire) {
         auto state = std::make_unique<c::State>();
         std::atomic_bool stop{false};
         CreateFake backend(items, *state, mixed_wire, stop, fault);
-        const auto status = tx::create_fill(backend, *state, expected, source_parent, destination_parent, archive_leaf,
-                                            stop);
+        const auto status =
+            tx::create_fill(backend, *state, expected, source_parent, destination_parent, archive_leaf, stop);
         require(status == (fault == CreateFault::unknown_write ? c::Status::unknown : c::Status::known_abort) &&
                     !state->published() && !backend.published,
                 "create exact refusal");
@@ -590,14 +591,16 @@ void create_refusals(const Items& items, const Bytes& mixed_wire) {
                     "create unknown staged retained");
         const auto calls = backend.calls;
         require(tx::create_fill(backend, *state, expected, source_parent, destination_parent, archive_leaf, stop) ==
-                    status && backend.calls == calls,
+                        status &&
+                    backend.calls == calls,
                 "create refusal no reuse");
     }
     auto state = std::make_unique<c::State>();
     std::atomic_bool stopped{true};
     CreateFake backend(items, *state, mixed_wire, stopped);
     require(tx::create_fill(backend, *state, expected, source_parent, destination_parent, archive_leaf, stopped) ==
-                c::Status::stopped_no_io && backend.calls == 0U && backend.polls == 0U,
+                    c::Status::stopped_no_io &&
+                backend.calls == 0U && backend.polls == 0U,
             "create preflight codec stop no IO");
 }
 void extract_positives(const Items& items, const Bytes& mixed_wire, const Bytes& v3_wire, const Bytes& raw_wire) {
@@ -607,12 +610,14 @@ void extract_positives(const Items& items, const Bytes& mixed_wire, const Bytes&
         auto state = std::make_unique<x::State>();
         ExtractFake backend(items);
         require(tx::extract_fill(backend, *state, *wire, expected, extraction_parent, tree_leaf, stop) ==
-                    x::Status::committed && backend.published && backend.root_closed && backend.created == 13U &&
-                    backend.writes == 4U && backend.verifies == 6U && backend.erased == 0U,
+                        x::Status::committed &&
+                    backend.published && backend.root_closed && backend.created == 13U && backend.writes == 4U &&
+                    backend.verifies == 6U && backend.erased == 0U,
                 "extract ordinary exact committed");
         const auto calls = backend.calls;
         require(tx::extract_fill(backend, *state, *wire, expected, extraction_parent, tree_leaf, stop) ==
-                    x::Status::committed && backend.calls == calls,
+                        x::Status::committed &&
+                    backend.calls == calls,
                 "extract terminal no reuse");
     }
     {
@@ -638,8 +643,8 @@ void extract_refusals(const Items& items, const Bytes& mixed_wire) {
         else
             require(backend.erased == 0U && backend.created > 0U, "extract unknown retention");
         const auto calls = backend.calls;
-        require(tx::extract_fill(backend, *state, mixed_wire, expected, extraction_parent, tree_leaf, stop) ==
-                    status && backend.calls == calls,
+        require(tx::extract_fill(backend, *state, mixed_wire, expected, extraction_parent, tree_leaf, stop) == status &&
+                    backend.calls == calls,
                 "extract refusal no reuse");
     }
     auto altered = mixed_wire;
@@ -683,6 +688,5 @@ int main() {
     extract_positives(items, mixed_wire, v3_wire, raw_wire);
     extract_refusals(items, mixed_wire);
     std::cout << "ZIP_CLEAN_FILL_TRANSACTIONS PASS createPositive=3 createRefused=4 extractPositive=5 "
-              << "extractRefused=7 mixed=365 raw=627 logical=267 checks=" << checks
-              << " repack=0 native=0 default=0\n";
+              << "extractRefused=7 mixed=365 raw=627 logical=267 checks=" << checks << " repack=0 native=0 default=0\n";
 }

@@ -32,7 +32,9 @@ struct RawCodec {
     [[nodiscard]] Status restore_all(raw::View archive, std::span<const raw::OutputMember> outputs) const noexcept {
         return raw::restore_all(archive, outputs) == raw::Status::ok ? Status::running : Status::wire;
     }
-    [[nodiscard]] bool stopped() const noexcept { return false; }
+    [[nodiscard]] bool stopped() const noexcept {
+        return false;
+    }
 };
 }  // namespace detail
 

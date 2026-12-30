@@ -57,19 +57,17 @@ struct Fixture {
     Bytes periodic = pattern(8192U);
     Bytes tiny{Byte{0x71}, Byte{0xf6}, Byte{0x02}};
     Bytes short_raw{Byte{0x23}, Byte{0x89}, Byte{0x17}, Byte{0xa4}, Byte{0x5b}};
-    std::array<InputMember, 4U> input{
-        InputMember{"z/raw.bin", short_raw}, InputMember{"c/tiny.bin", tiny},
-        InputMember{"a/empty.bin", {}}, InputMember{"b/periodic.bin", periodic}};
+    std::array<InputMember, 4U> input{InputMember{"z/raw.bin", short_raw}, InputMember{"c/tiny.bin", tiny},
+                                      InputMember{"a/empty.bin", {}}, InputMember{"b/periodic.bin", periodic}};
 };
 
 struct Outputs {
     Bytes periodic = Bytes(8192U, Byte{0xd5});
     Bytes tiny = Bytes(3U, Byte{0xd5});
     Bytes short_raw = Bytes(5U, Byte{0xd5});
-    std::array<OutputMember, 4U> list{OutputMember{"a/empty.bin", 0U, {}},
-                                      OutputMember{"b/periodic.bin", periodic.size(), periodic},
-                                      OutputMember{"c/tiny.bin", tiny.size(), tiny},
-                                      OutputMember{"z/raw.bin", short_raw.size(), short_raw}};
+    std::array<OutputMember, 4U> list{
+        OutputMember{"a/empty.bin", 0U, {}}, OutputMember{"b/periodic.bin", periodic.size(), periodic},
+        OutputMember{"c/tiny.bin", tiny.size(), tiny}, OutputMember{"z/raw.bin", short_raw.size(), short_raw}};
     bool unchanged() const {
         const auto all_marker = [](View bytes) {
             return std::all_of(bytes.begin(), bytes.end(), [](Byte value) { return value == Byte{0xd5}; });
@@ -262,8 +260,8 @@ void fixed_restore_controls(const Fixture& fixture, const c::Receipt& receipt, c
     auto alias = bodies;
     const auto before = alias;
     const auto alias_output = Output(alias).first(fixture.tiny.size());
-    require(c::restore_member(receipt, alias, "c/tiny.bin", fixture.tiny.size(), alias_output,
-                              c::restore_named, running) == Status::overlap &&
+    require(c::restore_member(receipt, alias, "c/tiny.bin", fixture.tiny.size(), alias_output, c::restore_named,
+                              running) == Status::overlap &&
             alias == before);
     ++restore_refused;
     auto receipt_alias = receipt;
@@ -302,14 +300,12 @@ void fixed_restore_controls(const Fixture& fixture, const c::Receipt& receipt, c
     const std::string_view live_name(reinterpret_cast<const char*>(&live), sizeof(live));
     Bytes live_selected(fixture.tiny.size(), Byte{0xd5});
     const auto live_before = live_selected;
-    require(c::restore_member(receipt, flag, "c/tiny.bin", live_selected.size(), live_selected,
-                              c::restore_named, live) ==
-                Status::overlap &&
+    require(c::restore_member(receipt, flag, "c/tiny.bin", live_selected.size(), live_selected, c::restore_named,
+                              live) == Status::overlap &&
             live_selected == live_before);
     ++restore_refused;
-    require(c::restore_member(receipt, bodies, live_name, live_selected.size(), live_selected,
-                              c::restore_named, live) ==
-                Status::overlap &&
+    require(c::restore_member(receipt, bodies, live_name, live_selected.size(), live_selected, c::restore_named,
+                              live) == Status::overlap &&
             live_selected == live_before);
     ++restore_refused;
     require(!live.load());
@@ -320,9 +316,8 @@ void fixed_restore_controls(const Fixture& fixture, const c::Receipt& receipt, c
     }
     const auto path_before = path_output;
     const std::string_view shared_name(reinterpret_cast<const char*>(path_output.data()), expected.size());
-    require(c::restore_member(receipt, bodies, shared_name, path_output.size(), path_output,
-                              c::restore_named, running) ==
-                Status::overlap &&
+    require(c::restore_member(receipt, bodies, shared_name, path_output.size(), path_output, c::restore_named,
+                              running) == Status::overlap &&
             path_output == path_before);
     ++restore_refused;
     Outputs shared_paths;
@@ -393,17 +388,16 @@ int main() {
         const auto actual = View(cold).subspan(receipt.entries[1].offset, receipt.entries[1].stored);
         require(offer.status == block::Status::ok && offer.meta == receipt.entries[1].meta &&
                 offer.written == receipt.entries[1].stored && offer.written < fixture.periodic.size() &&
-                std::equal(actual.begin(), actual.end(), independent.begin(), independent.begin() +
-                                                                          static_cast<std::ptrdiff_t>(offer.written)));
+                std::equal(actual.begin(), actual.end(), independent.begin(),
+                           independent.begin() + static_cast<std::ptrdiff_t>(offer.written)));
         require(receipt.stored == offer.written + fixture.tiny.size() + fixture.short_raw.size());
         Outputs out;
         require(c::restore_all(receipt, cold, out.list, c::restore_named, running) == Status::ok &&
                 out.equals(fixture));
         ++positive;
         Bytes selected(fixture.periodic.size(), Byte{0xd5});
-        require(c::restore_member(receipt, cold, "b/periodic.bin", selected.size(), selected,
-                                  c::restore_named, running) ==
-                    Status::ok &&
+        require(c::restore_member(receipt, cold, "b/periodic.bin", selected.size(), selected, c::restore_named,
+                                  running) == Status::ok &&
                 selected == fixture.periodic);
         ++positive;
         require(c::restore_member(receipt, cold, "a/empty.bin", 0U, {}, c::restore_named, running) == Status::ok);
@@ -419,11 +413,10 @@ int main() {
         require(positive == 6U && plan_refused == 11U && shape_refused == 24U && restore_refused == 27U);
         std::cout << "CLEAN_COMPRESS_PLAN positive=" << positive << " plan_refused=" << plan_refused
                   << " shape_refused=" << shape_refused << " restore_refused=" << restore_refused
-                  << " checks=" << checks
-                  << " logical=" << receipt.logical << " raw_price=" << receipt.raw_complete_price
-                  << " chosen_price=" << receipt.candidate_price << " stored=" << receipt.stored
-                  << " plan_named=" << c::plan_named << " restore_named=" << c::restore_named
-                  << " wire_id=NONE product_default=NONE\n";
+                  << " checks=" << checks << " logical=" << receipt.logical
+                  << " raw_price=" << receipt.raw_complete_price << " chosen_price=" << receipt.candidate_price
+                  << " stored=" << receipt.stored << " plan_named=" << c::plan_named
+                  << " restore_named=" << c::restore_named << " wire_id=NONE product_default=NONE\n";
         return 0;
     } catch (const std::exception&) {
         return 1;

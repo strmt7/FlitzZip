@@ -140,18 +140,17 @@ Bytes fixed_golden() {
 struct Fixture {
     const Bytes fill{Byte{0xa7}, Byte{0xa7}, Byte{0xa7}};
     const Bytes raw_bytes{Byte{0x10}, Byte{0x33}};
-    const std::array<InputMember, 3U> unordered{
-        InputMember{"c", raw_bytes}, InputMember{"a", {}}, InputMember{"b", fill}};
-    const std::array<OracleEntry, 3U> ordered{
-        OracleEntry{"a", {}, Storage::empty}, OracleEntry{"b", fill, Storage::fill},
-        OracleEntry{"c", raw_bytes, Storage::raw_bytes}};
+    const std::array<InputMember, 3U> unordered{InputMember{"c", raw_bytes}, InputMember{"a", {}},
+                                                InputMember{"b", fill}};
+    const std::array<OracleEntry, 3U> ordered{OracleEntry{"a", {}, Storage::empty},
+                                              OracleEntry{"b", fill, Storage::fill},
+                                              OracleEntry{"c", raw_bytes, Storage::raw_bytes}};
 };
 struct Targets {
     Bytes fill = Bytes(3U, Byte{0xd5});
     Bytes raw_bytes = Bytes(2U, Byte{0xd5});
-    std::array<OutputMember, 3U> roster{
-        OutputMember{"a", 0U, {}}, OutputMember{"b", fill.size(), fill},
-        OutputMember{"c", raw_bytes.size(), raw_bytes}};
+    std::array<OutputMember, 3U> roster{OutputMember{"a", 0U, {}}, OutputMember{"b", fill.size(), fill},
+                                        OutputMember{"c", raw_bytes.size(), raw_bytes}};
     bool unchanged() const {
         return fill == Bytes(3U, Byte{0xd5}) && raw_bytes == Bytes(2U, Byte{0xd5});
     }
@@ -356,8 +355,8 @@ void tiny_and_raw_controls() {
     const std::array<Byte, 1U> zero{Byte{0}};
     const std::array<Byte, 1U> high{Byte{255}};
     const std::array<InputMember, 2U> input{InputMember{"a", zero}, InputMember{"b", high}};
-    const std::array<OracleEntry, 2U> expected{
-        OracleEntry{"a", zero, Storage::fill}, OracleEntry{"b", high, Storage::fill}};
+    const std::array<OracleEntry, 2U> expected{OracleEntry{"a", zero, Storage::fill},
+                                               OracleEntry{"b", high, Storage::fill}};
     const auto packed = f::pack(input, f::pack_named, live);
     const auto raw_packed = raw::pack(input);
     require(packed.status == Status::ok && raw_packed.status == raw::Status::ok &&
@@ -372,7 +371,7 @@ void tiny_and_raw_controls() {
     const Bytes irregular{Byte{0x01}, Byte{0x02}, Byte{0x01}};
     const Bytes other{Byte{0xff}, Byte{0x00}};
     const std::array<InputMember, 3U> raw_input{InputMember{"z", irregular}, InputMember{"a", {}},
-                                                 InputMember{"b", other}};
+                                                InputMember{"b", other}};
     const auto all_raw = f::pack(raw_input, f::pack_named, live);
     const auto prior = raw::pack(raw_input);
     require(all_raw.status == Status::ok && prior.status == raw::Status::ok && all_raw.archive == prior.archive &&
@@ -459,8 +458,8 @@ int main() {
         maximum_roster();
         require(positive == 9U && malformed == 28U && plan_refused == 11U && restore_refused == 47U);
         std::cout << "RAW_FILL_V1_V3 positive=" << positive << " malformed=" << malformed
-                  << " plan_refused=" << plan_refused << " restore_refused=" << restore_refused
-                  << " checks=" << checks << " golden=182 raw=185 maximum=2756 logical_max=1048576"
+                  << " plan_refused=" << plan_refused << " restore_refused=" << restore_refused << " checks=" << checks
+                  << " golden=182 raw=185 maximum=2756 logical_max=1048576"
                   << " named=" << f::pack_named << "/" << f::restore_named << " new_wire=NO default=NO\n";
         return 0;
     } catch (const std::exception&) {

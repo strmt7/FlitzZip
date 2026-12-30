@@ -145,11 +145,11 @@ require_exact_role(
   "research/decimal_lane/adaptive_context/adaptive_context_frame.hpp" 11466
   "467eb3d021385715954c74b1a15427eb105045836ded53ef49e6c869bac44214")
 require_exact_role(
-  "research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp" 8623
-  "3bd7c03ced28c426d79825a7c0524b01f21dafafa47c945238728f420feb48fa")
+  "research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp" 10869
+  "fd3f853b0642b07ad29f536b64e85c850066e17a882e05e95345fbfb914296af")
 require_exact_role(
-  "research/decimal_lane/adaptive_context/adaptive_context_reference.hpp" 12733
-  "50f78e3cb3cd75c565a781cab3207ef5433b2b7d672f05e6eb2c2fb6b7340e3b")
+  "research/decimal_lane/adaptive_context/adaptive_context_reference.hpp" 14012
+  "3f65130e6f52121fde79b9981b2875cfe3f84a2cabc5ff4063f5eac34c86b6d5")
 require_exact_role(
   "research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp" 1308
   "5add6c1f5de679dbb35c6751b99e6519162eac5ecc17c6c338f1f1a9d5e604e6")
@@ -331,18 +331,18 @@ endif()
 if(FLITZ_ENABLE_COMMON_CPU_PAID_RECORD_LANE_DEV)
   require_exact_role(
     "research/common_cpu_block/owned_paid_record_lane_v1.cpp"
-    18386
-    "22a1a1814013e701f29a4e7c1b618f940641b86dfb93ec083df8666a539efc76"
+    20227
+    "3c591ec7f2e2b0c707b4f0f5448425bc733d8953c4156825e261297173874444"
   )
   require_exact_role(
     "research/common_cpu_block/owned_paid_record_lane_v1.hpp"
-    3654
-    "d89ac81e1b7de8634fc9200a057dd74199afe6aa1eb58f4eb98339825291167e"
+    3671
+    "2ff5b5eea58cf13018c57ed5f60343f1bbc928fc03bab81cdda6e50dea6a6dcb"
   )
   require_exact_role(
     "research/common_cpu_block/test_owned_paid_record_lane_v1.cpp"
-    19690
-    "488900157e952e19eac8c556282bf6c4ad7c9d4acb029fd44af253507446e865"
+    22743
+    "b1e8d0fb0c6f009d0d56903e3820c2cb4b1b6de67ab63ac1398bf7144fc03838"
   )
   add_library(flitz_paid_record_lane_v1 STATIC
     owned_paid_record_lane_v1.cpp

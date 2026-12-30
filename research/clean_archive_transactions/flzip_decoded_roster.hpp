@@ -26,17 +26,31 @@ class Member {
   public:
     // The returned view borrows this stable lvalue member; do not retain
     // it after the member or its owning roster is replaced or destroyed.
-    [[nodiscard]] std::string_view name() const & noexcept {
+    [[nodiscard]] std::string_view name() const& noexcept {
         return path_size_ <= path_.size() ? std::string_view(path_.data(), path_size_) : std::string_view{};
     }
-    std::string_view name() const && = delete;
-    [[nodiscard]] std::size_t logical_offset() const noexcept { return logical_offset_; }
-    [[nodiscard]] std::size_t logical_size() const noexcept { return logical_size_; }
-    [[nodiscard]] std::size_t stored_offset() const noexcept { return stored_offset_; }
-    [[nodiscard]] std::size_t stored_size() const noexcept { return stored_size_; }
-    [[nodiscard]] std::uint32_t crc() const noexcept { return crc_; }
-    [[nodiscard]] Storage storage() const noexcept { return storage_; }
-    [[nodiscard]] Byte fill_byte() const noexcept { return fill_; }
+    std::string_view name() const&& = delete;
+    [[nodiscard]] std::size_t logical_offset() const noexcept {
+        return logical_offset_;
+    }
+    [[nodiscard]] std::size_t logical_size() const noexcept {
+        return logical_size_;
+    }
+    [[nodiscard]] std::size_t stored_offset() const noexcept {
+        return stored_offset_;
+    }
+    [[nodiscard]] std::size_t stored_size() const noexcept {
+        return stored_size_;
+    }
+    [[nodiscard]] std::uint32_t crc() const noexcept {
+        return crc_;
+    }
+    [[nodiscard]] Storage storage() const noexcept {
+        return storage_;
+    }
+    [[nodiscard]] Byte fill_byte() const noexcept {
+        return fill_;
+    }
 
   private:
     friend class Builder;
@@ -56,16 +70,28 @@ class Roster {
     Roster() = default;
     // The returned pointer borrows this stable lvalue roster; do not retain
     // it after the roster is replaced or destroyed.
-    [[nodiscard]] const Member* member(std::size_t ordinal) const & noexcept {
+    [[nodiscard]] const Member* member(std::size_t ordinal) const& noexcept {
         return ordinal < count_ && ordinal < members_.size() ? &members_[ordinal] : nullptr;
     }
-    const Member* member(std::size_t) const && = delete;
-    [[nodiscard]] std::size_t count() const noexcept { return count_; }
-    [[nodiscard]] std::size_t logical_size() const noexcept { return logical_; }
-    [[nodiscard]] std::size_t stored_size() const noexcept { return stored_; }
-    [[nodiscard]] std::size_t index_size() const noexcept { return index_; }
-    [[nodiscard]] std::size_t complete_size() const noexcept { return complete_; }
-    [[nodiscard]] std::uint32_t version() const noexcept { return version_; }
+    const Member* member(std::size_t) const&& = delete;
+    [[nodiscard]] std::size_t count() const noexcept {
+        return count_;
+    }
+    [[nodiscard]] std::size_t logical_size() const noexcept {
+        return logical_;
+    }
+    [[nodiscard]] std::size_t stored_size() const noexcept {
+        return stored_;
+    }
+    [[nodiscard]] std::size_t index_size() const noexcept {
+        return index_;
+    }
+    [[nodiscard]] std::size_t complete_size() const noexcept {
+        return complete_;
+    }
+    [[nodiscard]] std::uint32_t version() const noexcept {
+        return version_;
+    }
 
   private:
     friend class Builder;

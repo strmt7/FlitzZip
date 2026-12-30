@@ -17,7 +17,7 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
 RECIPE = ROOT / "third_party/upstream/pillow/13.0.0/backport.json"
-RECIPE_PIN = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
+RECIPE_PIN = (4637, "c1ece2d67ed38dba85ac2401f6b1587b07f5d5a731af141b7d21460ec2408f42")
 SOURCE_BYTES = 47_058_631
 MAX_TOTAL = 73_001_167
 SOURCE_ROOT = "pillow-13.0.0"

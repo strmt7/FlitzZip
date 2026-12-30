@@ -12,23 +12,43 @@ namespace flitz::commerce::product_r0 {
 
 enum class Product : std::uint8_t { zip = 1U, fs = 2U, ram = 3U };
 enum class Action : std::uint8_t {
-    zip_inspect = 1U, zip_verify = 2U, zip_decode_extract = 3U,
-    zip_create_basic = 4U, zip_advanced_encode_new = 5U,
-    fs_inspect = 16U, fs_restore = 17U, fs_recover = 18U,
-    fs_read_projected_existing = 19U, fs_create_basic = 20U,
+    zip_inspect = 1U,
+    zip_verify = 2U,
+    zip_decode_extract = 3U,
+    zip_create_basic = 4U,
+    zip_advanced_encode_new = 5U,
+    fs_inspect = 16U,
+    fs_restore = 17U,
+    fs_recover = 18U,
+    fs_read_projected_existing = 19U,
+    fs_create_basic = 20U,
     fs_advanced_encode_new = 21U,
-    ram_observe = 32U, ram_read_existing = 33U, ram_recover = 34U,
-    ram_create_basic = 35U, ram_advanced_encode_new = 36U,
-    cancel_owned = 48U, finish_owned = 49U, retire_owned = 50U
+    ram_observe = 32U,
+    ram_read_existing = 33U,
+    ram_recover = 34U,
+    ram_create_basic = 35U,
+    ram_advanced_encode_new = 36U,
+    cancel_owned = 48U,
+    finish_owned = 49U,
+    retire_owned = 50U
 };
 enum class Intent : std::uint8_t { ordinary = 1U, explicit_premium_opt_in = 2U };
 enum class Classification : std::uint8_t {
-    invalid, ordinary_existing, ordinary_new, owned_retirement_only,
-    opt_in_required, premium_candidate
+    invalid,
+    ordinary_existing,
+    ordinary_new,
+    owned_retirement_only,
+    opt_in_required,
+    premium_candidate
 };
 enum class Admission : std::uint8_t {
-    invalid, ordinary_existing, ordinary_new, owned_retirement_only,
-    opt_in_required, premium_locked, premium_admitted
+    invalid,
+    ordinary_existing,
+    ordinary_new,
+    owned_retirement_only,
+    opt_in_required,
+    premium_locked,
+    premium_admitted
 };
 
 struct Request final {
@@ -47,15 +67,12 @@ struct Binding final {
 };
 
 [[nodiscard]] constexpr Classification classify(Request request) noexcept {
-    if (request.intent != Intent::ordinary &&
-        request.intent != Intent::explicit_premium_opt_in) {
+    if (request.intent != Intent::ordinary && request.intent != Intent::explicit_premium_opt_in) {
         return Classification::invalid;
     }
-    const auto premium = request.intent == Intent::explicit_premium_opt_in
-                             ? Classification::premium_candidate
-                             : Classification::opt_in_required;
-    if (request.product != Product::zip && request.product != Product::fs &&
-        request.product != Product::ram) {
+    const auto premium = request.intent == Intent::explicit_premium_opt_in ? Classification::premium_candidate
+                                                                           : Classification::opt_in_required;
+    if (request.product != Product::zip && request.product != Product::fs && request.product != Product::ram) {
         return Classification::invalid;
     }
     switch (request.action) {
@@ -117,8 +134,7 @@ struct Binding final {
 // observes the existing app-specific adapter. Ordinary access does not even
 // require a binding, and safe retirement remains the separate owner contract.
 // The caller still enforces the product's native/path/data safety policy.
-[[nodiscard]] inline Admission decide(Request request, const Binding* binding,
-                                      const adapter_r0::Site& site) noexcept {
+[[nodiscard]] inline Admission decide(Request request, const Binding* binding, const adapter_r0::Site& site) noexcept {
     switch (classify(request)) {
     case Classification::invalid:
         return Admission::invalid;
@@ -131,13 +147,11 @@ struct Binding final {
     case Classification::opt_in_required:
         return Admission::opt_in_required;
     case Classification::premium_candidate:
-        if (binding == nullptr || binding->product != request.product ||
-            binding->adapter == nullptr) {
+        if (binding == nullptr || binding->product != request.product || binding->adapter == nullptr) {
             return Admission::premium_locked;
         }
-        return binding->adapter->may_begin(AccessClass::premium_new_work, site)
-                   ? Admission::premium_admitted
-                   : Admission::premium_locked;
+        return binding->adapter->may_begin(AccessClass::premium_new_work, site) ? Admission::premium_admitted
+                                                                                : Admission::premium_locked;
     }
     return Admission::invalid;
 }

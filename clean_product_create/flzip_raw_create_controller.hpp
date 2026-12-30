@@ -322,8 +322,7 @@ class Controller {
         return true;
     }
 
-    template <class Codec>
-    Status pack_verify(const Codec& codec) noexcept {
+    template <class Codec> Status pack_verify(const Codec& codec) noexcept {
         std::array<raw::InputMember, raw::max_members> input{};
         std::array<raw::OutputMember, raw::max_members> output{};
         for (std::size_t i = 0U; i < s_.count_; ++i) {

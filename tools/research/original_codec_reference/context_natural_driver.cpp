@@ -39,7 +39,7 @@ static_assert(atom::kFixed == kFrameOverhead);
 }
 
 class File {
-public:
+  public:
     explicit File(int fd) : fd_(fd) {
         if (fd < 0) {
             refuse("open refused");
@@ -54,7 +54,9 @@ public:
             (void)::close(fd_);
         }
     }
-    [[nodiscard]] int get() const noexcept { return fd_; }
+    [[nodiscard]] int get() const noexcept {
+        return fd_;
+    }
     void close_checked() {
         // Linux close is not retried: the descriptor may already be released.
         const auto fd = std::exchange(fd_, -1);
@@ -63,12 +65,12 @@ public:
         }
     }
 
-private:
+  private:
     int fd_;
 };
 
 struct stat facts(int fd) {
-    struct stat value {};
+    struct stat value{};
     if (::fstat(fd, &value) != 0) {
         refuse("fstat refused");
     }
@@ -85,22 +87,20 @@ bool same_time(const struct timespec& a, const struct timespec& b) noexcept {
 
 bool unchanged(const struct stat& a, const struct stat& b) noexcept {
     // Atime is deliberately not a content or custody criterion.
-    return same_inode(a, b) && a.st_mode == b.st_mode && a.st_uid == b.st_uid &&
-           a.st_gid == b.st_gid && a.st_nlink == b.st_nlink && a.st_size == b.st_size &&
-           same_time(a.st_mtim, b.st_mtim) && same_time(a.st_ctim, b.st_ctim);
+    return same_inode(a, b) && a.st_mode == b.st_mode && a.st_uid == b.st_uid && a.st_gid == b.st_gid &&
+           a.st_nlink == b.st_nlink && a.st_size == b.st_size && same_time(a.st_mtim, b.st_mtim) &&
+           same_time(a.st_ctim, b.st_ctim);
 }
 
 void private_directory(const struct stat& value) {
-    if (!S_ISDIR(value.st_mode) || value.st_uid != ::geteuid() ||
-        (value.st_mode & 07777U) != 0700U) {
+    if (!S_ISDIR(value.st_mode) || value.st_uid != ::geteuid() || (value.st_mode & 07777U) != 0700U) {
         refuse("private directory required");
     }
 }
 
 std::size_t private_regular(const struct stat& value, std::size_t limit) {
     if (!S_ISREG(value.st_mode) || value.st_uid != ::geteuid() || value.st_nlink != 1U ||
-        (value.st_mode & 07777U) != 0600U || value.st_size < 0 ||
-        static_cast<std::uintmax_t>(value.st_size) > limit) {
+        (value.st_mode & 07777U) != 0600U || value.st_size < 0 || static_cast<std::uintmax_t>(value.st_size) > limit) {
         refuse("private bounded regular file required");
     }
     return static_cast<std::size_t>(value.st_size);
@@ -206,7 +206,8 @@ Member input(int dir, const char* name) {
 }
 
 std::string frame_name(unsigned level) {
-    if (level > 9U) refuse("unexpected frame index");
+    if (level > 9U)
+        refuse("unexpected frame index");
     std::string name = "l0.bin";
     name[1U] = static_cast<char>('0' + level);
     return name;
@@ -231,8 +232,8 @@ FrameReceipt save_frame(int dir, std::string name, const Bytes& frame, std::size
     if (frame.size() < kFrameOverhead || frame.size() > bound || bound > kFrameLimit) {
         refuse("whole frame bound differs");
     }
-    File file(::openat(dir, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-                       static_cast<mode_t>(0600U)));
+    File file(
+        ::openat(dir, name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, static_cast<mode_t>(0600U)));
     const auto initial = facts(file.get());
     if (private_regular(initial, bound) != 0U) {
         refuse("new exclusive frame is not empty");
@@ -260,57 +261,73 @@ void verify_input(int dir, const char* name, const Member& member) {
     // Reopen the current leaf, require original inode and every byte, and
     // retain the initial open file's identity until the final gate.
     auto fresh = file_at(dir, name);
-    if (!unchanged(member.physical, facts(member.file.get())) ||
-        !unchanged(member.physical, facts(fresh.get())) ||
+    if (!unchanged(member.physical, facts(member.file.get())) || !unchanged(member.physical, facts(fresh.get())) ||
         read_exact_file(fresh.get(), member.physical, kMemberLimit) != member.bytes) {
         refuse("input changed during cohort");
     }
     fresh.close_checked();
 }
 
-void edit_word(Bytes& wire,std::size_t at,std::uint32_t x) {
-    if(at>wire.size()||wire.size()-at<4U) refuse("context selftest edit");
-    for(unsigned i=0U;i<4U;++i) wire[at+i]=static_cast<std::byte>((x>>(8U*i))&255U);
+void edit_word(Bytes& wire, std::size_t at, std::uint32_t x) {
+    if (at > wire.size() || wire.size() - at < 4U)
+        refuse("context selftest edit");
+    for (unsigned i = 0U; i < 4U; ++i)
+        wire[at + i] = static_cast<std::byte>((x >> (8U * i)) & 255U);
 }
 void self_seal(Bytes& wire) {
-    edit_word(wire,8U,static_cast<std::uint32_t>(wire.size()));
-    edit_word(wire,16U,atom::crc(std::span(wire).subspan(atom::kHeader)));
+    edit_word(wire, 8U, static_cast<std::uint32_t>(wire.size()));
+    edit_word(wire, 16U, atom::crc(std::span(wire).subspan(atom::kHeader)));
 }
-template<typename Action> void self_rejected(Action action,std::string_view expected,std::size_t& refusals) {
-    try { action(); }
-    catch(const std::runtime_error& error) {
-        if(std::string_view(error.what())!=expected) refuse("context selftest wrong refusal");
-        ++refusals;return;
+template <typename Action> void self_rejected(Action action, std::string_view expected, std::size_t& refusals) {
+    try {
+        action();
+    } catch (const std::runtime_error& error) {
+        if (std::string_view(error.what()) != expected)
+            refuse("context selftest wrong refusal");
+        ++refusals;
+        return;
     }
     refuse("context selftest expected refusal");
 }
 int selftest() {
-    Pair pair{Bytes(32768U),Bytes{std::byte{1}}};
-    for(std::size_t i=0U;i<pair[0].size();++i) pair[0][i]=static_cast<std::byte>(i%64U);
-    const auto low=context::encode(pair,1U),high=context::encode(pair,9U);
-    if(low!=context::retag_independent(atom::candidate(pair,{}))||low.size()!=24907U||
-       high.size()!=334U||context::profiles(high)!=std::array<std::uint32_t,2U>{8U,context::kRawProfile}||
-       context::decode(low)!=pair||context::decode(high)!=pair) refuse("context full synthetic frame");
-    std::size_t refusals=0U;
-    const auto old=atom::candidate(pair,{});
-    self_rejected([&]{(void)context::decode(old);},"context frame",refusals);
-    auto wrong=high;edit_word(wrong,28U,1U);self_seal(wrong);
-    self_rejected([&]{(void)context::decode(wrong);},"context row extent",refusals);
-    wrong=high;edit_word(wrong,12U,1U);self_seal(wrong);
-    self_rejected([&]{(void)context::decode(wrong);},"context frame",refusals);
-    wrong=high;edit_word(wrong,36U,2U);self_seal(wrong);
-    self_rejected([&]{(void)context::decode(wrong);},"context row extent",refusals);
-    wrong=high;wrong.push_back(std::byte{0});self_seal(wrong);
-    self_rejected([&]{(void)context::decode(wrong);},"context row coverage",refusals);
-    const Pair uniform{Bytes(512U,std::byte{0}),Bytes{}};
-    wrong=context::encode(uniform,1U);
-    const auto alternate=entropy::encode(uniform[0],entropy::Options{9U,0U,12U},uniform[0].size());
-    if(!alternate||alternate->size()!=atom::get(wrong,32U,4U)) refuse("context alternate body extent");
-    std::copy(alternate->begin(),alternate->end(),wrong.begin()+static_cast<std::ptrdiff_t>(atom::kFixed));
+    Pair pair{Bytes(32768U), Bytes{std::byte{1}}};
+    for (std::size_t i = 0U; i < pair[0].size(); ++i)
+        pair[0][i] = static_cast<std::byte>(i % 64U);
+    const auto low = context::encode(pair, 1U), high = context::encode(pair, 9U);
+    if (low != context::retag_independent(atom::candidate(pair, {})) || low.size() != 24907U || high.size() != 334U ||
+        context::profiles(high) != std::array<std::uint32_t, 2U>{8U, context::kRawProfile} ||
+        context::decode(low) != pair || context::decode(high) != pair)
+        refuse("context full synthetic frame");
+    std::size_t refusals = 0U;
+    const auto old = atom::candidate(pair, {});
+    self_rejected([&] { (void)context::decode(old); }, "context frame", refusals);
+    auto wrong = high;
+    edit_word(wrong, 28U, 1U);
     self_seal(wrong);
-    self_rejected([&]{(void)context::decode(wrong);},"context profile held",refusals);
-    if(refusals!=6U||std::printf("context natural selftest: full baseline/high decode, 6 refusals OK\n")<0||
-       std::fflush(stdout)!=0) refuse("context selftest marker");
+    self_rejected([&] { (void)context::decode(wrong); }, "context row extent", refusals);
+    wrong = high;
+    edit_word(wrong, 12U, 1U);
+    self_seal(wrong);
+    self_rejected([&] { (void)context::decode(wrong); }, "context frame", refusals);
+    wrong = high;
+    edit_word(wrong, 36U, 2U);
+    self_seal(wrong);
+    self_rejected([&] { (void)context::decode(wrong); }, "context row extent", refusals);
+    wrong = high;
+    wrong.push_back(std::byte{0});
+    self_seal(wrong);
+    self_rejected([&] { (void)context::decode(wrong); }, "context row coverage", refusals);
+    const Pair uniform{Bytes(512U, std::byte{0}), Bytes{}};
+    wrong = context::encode(uniform, 1U);
+    const auto alternate = entropy::encode(uniform[0], entropy::Options{9U, 0U, 12U}, uniform[0].size());
+    if (!alternate || alternate->size() != atom::get(wrong, 32U, 4U))
+        refuse("context alternate body extent");
+    std::copy(alternate->begin(), alternate->end(), wrong.begin() + static_cast<std::ptrdiff_t>(atom::kFixed));
+    self_seal(wrong);
+    self_rejected([&] { (void)context::decode(wrong); }, "context profile held", refusals);
+    if (refusals != 6U || std::printf("context natural selftest: full baseline/high decode, 6 refusals OK\n") < 0 ||
+        std::fflush(stdout) != 0)
+        refuse("context selftest marker");
     return 0;
 }
 
@@ -339,8 +356,8 @@ int run() {
 
     // All complete frames are independently produced. No selected subset,
     // implicit shared external dictionary, discarded header, or timing.
-    std::array<std::size_t,10U> sizes{};
-    std::array<std::array<std::uint32_t,2U>,10U> profile_ids{};
+    std::array<std::size_t, 10U> sizes{};
+    std::array<std::array<std::uint32_t, 2U>, 10U> profile_ids{};
     std::vector<FrameReceipt> receipts;
     receipts.reserve(10U);
     for (unsigned level = 0U; level <= 9U; ++level) {
@@ -354,13 +371,14 @@ int run() {
         }
         sizes[level] = cold.size();
         profile_ids[level] = context::profiles(cold);
-        const auto cap=level==0U?1U:context::kCutoffs[level-1U];
-        for(const auto id:profile_ids[level]) {
-            if(id!=context::kRawProfile && id>=cap) refuse("context selected outside effort");
+        const auto cap = level == 0U ? 1U : context::kCutoffs[level - 1U];
+        for (const auto id : profile_ids[level]) {
+            if (id != context::kRawProfile && id >= cap)
+                refuse("context selected outside effort");
         }
-        if(level<=1U&&cold!=context::retag_independent(atom::candidate(originals,{})))
+        if (level <= 1U && cold != context::retag_independent(atom::candidate(originals, {})))
             refuse("context prior independent complete baseline changed");
-        if (level > 0U && sizes[level] > sizes[level-1U])
+        if (level > 0U && sizes[level] > sizes[level - 1U])
             refuse("nested effort worsened complete frame size");
         receipts.push_back(std::move(receipt));
     }
@@ -397,8 +415,8 @@ int run() {
     // Emit rows only after all frame and input checks. A partial stdout write
     // is not a completion; root must also independently rehash every output.
     for (unsigned level = 0U; level <= 9U; ++level) {
-        if (std::printf("context-natural-l%u %zu %zu %zu %u %u\n", level,
-                        left_size, right_size, sizes[level], profile_ids[level][0], profile_ids[level][1]) < 0)
+        if (std::printf("context-natural-l%u %zu %zu %zu %u %u\n", level, left_size, right_size, sizes[level],
+                        profile_ids[level][0], profile_ids[level][1]) < 0)
             refuse("stdout write refused");
     }
     if (std::printf("context-natural-complete 10\n") < 0 || std::fflush(stdout) != 0) {
@@ -411,7 +429,8 @@ int run() {
 
 int main(int argc, char** argv) {
     try {
-        if(argc==2&&std::strcmp(argv[1],"--selftest")==0) return selftest();
+        if (argc == 2 && std::strcmp(argv[1], "--selftest") == 0)
+            return selftest();
         if (argc != 2 || std::strcmp(argv[1], "--fixed-frames-directory") != 0) {
             refuse("exact staged interface required");
         }

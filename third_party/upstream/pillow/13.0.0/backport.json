@@ -71,9 +71,9 @@
     }
   ],
   "arithmeticFixture": {
-    "bytes": 2721,
-    "sha256": "ed36f4250ea74dc74f9084e51a0949e3c914439b23feb957d341f98cfe227f1a",
-    "git": "e0959fc3f64d73c422029ab8c661077532345004"
+    "bytes": 2714,
+    "sha256": "1507667d2029502be92f38ce074a776a21918a6d4c156fec615b07b06f65959e",
+    "git": "f511423ba27c2572c8f43485ffecc7faa9217e2a"
   },
   "operatorBlock": {
     "bytes": 184,

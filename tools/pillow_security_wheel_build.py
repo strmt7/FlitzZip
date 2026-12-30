@@ -87,11 +87,11 @@ BUILDER_WHEELS = (
 REPO_ROLES = {
     "repo/tools/pillow_security_backport.py": (
         9854,
-        "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0",
+        "82c55048b378bad8822437aa09b49a6315f2b8781b142a0cd72f4f6d6bdfca30",
     ),
     "repo/third_party/upstream/pillow/13.0.0/backport.json": (
         4637,
-        "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687",
+        "c1ece2d67ed38dba85ac2401f6b1587b07f5d5a731af141b7d21460ec2408f42",
     ),
 }
 EXPECTED_MODULES = {"pil", "tkinter", "freetype2", "littlecms2", "webp", "avif"}

@@ -63,13 +63,13 @@ require_exact_role(
   2451 "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847")
 require_exact_role(
   "research/clean_raw_fill/flzip_raw_fill.cpp"
-  21559 "d41eace81612acaae4e5efeeced6128a53b537d89d0bdcccef62bff09a1e0736")
+  21541 "3a4b1150de6bf930b3379498d623937d8be3c886e457c4faeaf83f0125bf0f4d")
 require_exact_role(
   "research/clean_raw_fill/flzip_raw_fill.hpp"
-  3852 "b33d4e6c9ea7753a01ad71f3fd3b0d7a7843480d63f1947cbefe7e3aa8fdbdf1")
+  3812 "8801bae1850956958c3f20443ac9b931734b5f33bffe1f0771d21304af4aa13b")
 require_exact_role(
   "research/clean_raw_fill/flzip_raw_fill_contract.cpp"
-  22784 "8cea56cd36a5f6e857488c0fe78b1e1475c1df3f5229e22fc61458b77e08c4cb")
+  22958 "dcc3119dfb4f79f93051c8dad96064d87f950dd25442eaddf9c73ddcc0eb296a")
 
 project(FlitzZipCleanRawFillDev LANGUAGES CXX)
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES

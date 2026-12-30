@@ -95,7 +95,7 @@ jobs:
               $actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actor.Length -ne 36530 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              '97364AA4EFF2CA753CF03083C6CF6C38904FA738E53168636D39F7DA066A3C26') {
+              '96ADA82BD6D82879DE0AFF332F517823AD9506D4468D00EB4A269D8E950CAE04') {
             throw 'Unexpected exact format actor or existing lint lock.'
           }
       - name: Install existing hash-pinned Python linters
@@ -118,7 +118,7 @@ jobs:
           if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actor.Length -ne 36530 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              '97364AA4EFF2CA753CF03083C6CF6C38904FA738E53168636D39F7DA066A3C26') {
+              '96ADA82BD6D82879DE0AFF332F517823AD9506D4468D00EB4A269D8E950CAE04') {
             throw 'Exact format actor changed before source lint.'
           }
           $ruff = Join-Path $env:pythonLocation 'Scripts/ruff.exe'
@@ -177,7 +177,7 @@ jobs:
           if ($actorAfter.PSIsContainer -or $actorAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actorAfter.Length -ne 36530 -or
               (Get-FileHash -LiteralPath $actorAfter.FullName -Algorithm SHA256).Hash -cne
-              '97364AA4EFF2CA753CF03083C6CF6C38904FA738E53168636D39F7DA066A3C26' -or
+              '96ADA82BD6D82879DE0AFF332F517823AD9506D4468D00EB4A269D8E950CAE04' -or
               $configAfter.PSIsContainer -or $configAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $configAfter.Length -ne $config.Length -or
               (Get-FileHash -LiteralPath $configAfter.FullName -Algorithm SHA256).Hash -cne $configHash) {
@@ -196,7 +196,7 @@ jobs:
           if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actor.Length -ne 36530 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              '97364AA4EFF2CA753CF03083C6CF6C38904FA738E53168636D39F7DA066A3C26') {
+              '96ADA82BD6D82879DE0AFF332F517823AD9506D4468D00EB4A269D8E950CAE04') {
             throw 'Exact format actor changed before execution.'
           }
           python -I -S -B $actor.FullName
@@ -207,7 +207,7 @@ jobs:
               $after.PSIsContainer -or $after.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $after.Length -ne 36530 -or
               (Get-FileHash -LiteralPath $after.FullName -Algorithm SHA256).Hash -cne
-              '97364AA4EFF2CA753CF03083C6CF6C38904FA738E53168636D39F7DA066A3C26') {
+              '96ADA82BD6D82879DE0AFF332F517823AD9506D4468D00EB4A269D8E950CAE04') {
             throw 'Exact format actor or checkout changed after observation.'
           }
           $changes = @(git status --porcelain --untracked-files=no)

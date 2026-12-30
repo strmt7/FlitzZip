@@ -17,9 +17,9 @@ from types import SimpleNamespace
 REPO = Path(__file__).absolute().parents[1]
 ROLES = {
     "research/common_cpu_block/CMakeLists.txt": (
-        19650,
-        "8d419d47bd3fe6553c9f5a5c51d7f2678fa0f100b5a50bb52a8696b4cbd66a51",
-        "bb7fba16b9a399c59964a7c483f213aa9a1960c7b2a8e8ae89faac191be0ff11",
+        19651,
+        "e5c864b3c52bbc26b6f7e33bf32df980f9fd0f3316e4a5de3c11df81c5e882da",
+        "7a44ea4a315340ae3436993b972d0fa0ede41760fa4a99cd60daa0c153df9195",
     ),
     "research/common_cpu_block/README.md": (
         4789,
@@ -67,19 +67,19 @@ ROLES = {
         "fe22d2fd27d83cfc4f6fd488b58709a764a99537645bb7fe1d914cc92dfc3344",
     ),
     "research/common_cpu_block/owned_paid_record_lane_v1.cpp": (
-        18386,
-        "22a1a1814013e701f29a4e7c1b618f940641b86dfb93ec083df8666a539efc76",
-        "069a3f0c62b4f5ab1a7471552c2aadd7549946aa50db96a54e6394aa8fc9ca19",
+        20227,
+        "3c591ec7f2e2b0c707b4f0f5448425bc733d8953c4156825e261297173874444",
+        "9036507215864918947bda1cd54c069663f8c4248ccd4c467f80eb6e5450c7f0",
     ),
     "research/common_cpu_block/owned_paid_record_lane_v1.hpp": (
-        3654,
-        "d89ac81e1b7de8634fc9200a057dd74199afe6aa1eb58f4eb98339825291167e",
-        "b0c44bf06a99eb538b9edb0d94433133316cabe3c04c10fb490c8e27170ed8b6",
+        3671,
+        "2ff5b5eea58cf13018c57ed5f60343f1bbc928fc03bab81cdda6e50dea6a6dcb",
+        "b7d8b6e0dc89410e0d527b0fd498304d0ca427e64524f722216d4af35f6687e5",
     ),
     "research/common_cpu_block/test_owned_paid_record_lane_v1.cpp": (
-        19690,
-        "488900157e952e19eac8c556282bf6c4ad7c9d4acb029fd44af253507446e865",
-        "dd8bb45a533a2411d466a86ba6534088de7f848754bb8f60aea2e296cc44d09f",
+        22743,
+        "b1e8d0fb0c6f009d0d56903e3820c2cb4b1b6de67ab63ac1398bf7144fc03838",
+        "c26dee691e3ea69e0ab582d16be04f475bb29af724c97c4c057639cac5eab413",
     ),
     "research/decimal_lane/adaptive_context/adaptive_context_frame.hpp": (
         11466,
@@ -87,14 +87,14 @@ ROLES = {
         "636a138aa7185fd6d1c1d6071addeaeb02ed4ac19448a552b9e764e1812471ee",
     ),
     "research/decimal_lane/adaptive_context/adaptive_context_oracle.hpp": (
-        8623,
-        "3bd7c03ced28c426d79825a7c0524b01f21dafafa47c945238728f420feb48fa",
-        "8192ba81c672b07f8171ff423832ceaee3209a5fc87d19e633fe91bb1ddc3b00",
+        10869,
+        "fd3f853b0642b07ad29f536b64e85c850066e17a882e05e95345fbfb914296af",
+        "24cbe2388656d68ef39d853f0264d35e77164652a0bf13b22973d5824e65c668",
     ),
     "research/decimal_lane/adaptive_context/adaptive_context_reference.hpp": (
-        12733,
-        "50f78e3cb3cd75c565a781cab3207ef5433b2b7d672f05e6eb2c2fb6b7340e3b",
-        "d4064749dc04d91160684ce8be26b1514033b672c76634a9ddebf5d9bb863614",
+        14012,
+        "3f65130e6f52121fde79b9981b2875cfe3f84a2cabc5ff4063f5eac34c86b6d5",
+        "288daa9631a3a1c62480522f63552a72ed15c87eac80e969c810f6b0048de5ad",
     ),
     "research/decimal_lane/adaptive_context/phrase_dependency_profile.hpp": (
         1308,
@@ -228,7 +228,7 @@ ROLES = {
     ),
 }
 MAX_ROLE = 65536
-MAX_TOTAL = 543534
+MAX_TOTAL = 551971
 MAX_DIRS = 7
 # These two separately qualified ZIP source roots are not shared codec roles.
 # Only their exact ordinary directory names are admitted at the research root.

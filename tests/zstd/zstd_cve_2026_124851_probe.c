@@ -3,19 +3,18 @@
  * and pointers all belong to this isolated process. */
 #include <stdlib.h>
 
-static int padding_is_exact(const BYTE* bytes, size_t extent, size_t start)
-{
+static int padding_is_exact(const BYTE* bytes, size_t extent, size_t start) {
     size_t i;
     for (i = 0; i < extent; ++i) {
         BYTE const expected = (BYTE)((i >= start && i - start < WILDCOPY_OVERLENGTH) ? 0 : 0xA5);
-        if (bytes[i] != expected) return 0;
+        if (bytes[i] != expected)
+            return 0;
     }
     return 1;
 }
 
-static int continuity_case(ZSTD_DCtx* dctx, BYTE* bytes, size_t prefix, size_t external,
-                           U64 decoded, size_t window, size_t dstSize, int frame, size_t expected)
-{
+static int continuity_case(ZSTD_DCtx* dctx, BYTE* bytes, size_t prefix, size_t external, U64 decoded, size_t window,
+                           size_t dstSize, int frame, size_t expected) {
     dctx->prefixStart = bytes + 160;
     dctx->virtualStart = bytes + 160 - external;
     dctx->previousDstEnd = bytes + 160 + prefix;
@@ -24,20 +23,19 @@ static int continuity_case(ZSTD_DCtx* dctx, BYTE* bytes, size_t prefix, size_t e
     dctx->fParams.windowSize = window;
     dctx->isFrameDecompression = frame;
     flitzzip_probe_continuity(dctx, dctx->previousDstEnd, dstSize);
-    return dctx->prefixStart == bytes + 160 &&
-           dctx->virtualStart == bytes + 160 - expected &&
+    return dctx->prefixStart == bytes + 160 && dctx->virtualStart == bytes + 160 - expected &&
            dctx->previousDstEnd == bytes + 160 + prefix && dctx->dictEnd == bytes + 24;
 }
 
 /* Return the number of independently checked synthetic controls. A failing
  * condition cannot be counted; the C++ test requires the complete roster. */
-unsigned flitzzip_zstd_cve_2026_124851_probe(void)
-{
+unsigned flitzzip_zstd_cve_2026_124851_probe(void) {
     unsigned passed = 0;
     BYTE output[96];
     BYTE arena[384] = {0};
     ZSTD_DCtx* const dctx = (ZSTD_DCtx*)calloc(1, sizeof(ZSTD_DCtx));
-    if (!dctx) return 0;
+    if (!dctx)
+        return 0;
 
     ZSTD_memset(dctx->litExtraBuffer, 0xA5, sizeof(dctx->litExtraBuffer));
     dctx->litBufferLocation = ZSTD_not_in_dst;
@@ -60,8 +58,7 @@ unsigned flitzzip_zstd_cve_2026_124851_probe(void)
     dctx->litBufferEnd = output + 25;
     ZSTD_zeroLiteralsBufferPadding(dctx, ZSTD_LITBUFFEREXTRASIZE + 17);
     passed += (unsigned)(padding_is_exact(output, sizeof(output), 25) &&
-                         padding_is_exact(dctx->litExtraBuffer, sizeof(dctx->litExtraBuffer),
-                                          ZSTD_LITBUFFEREXTRASIZE));
+                         padding_is_exact(dctx->litExtraBuffer, sizeof(dctx->litExtraBuffer), ZSTD_LITBUFFEREXTRASIZE));
 
     ZSTD_memset(dctx->litExtraBuffer, 0xA5, sizeof(dctx->litExtraBuffer));
     dctx->litBufferLocation = ZSTD_not_in_dst;
