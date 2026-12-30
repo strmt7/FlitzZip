@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/file_publish.hpp"
+#include "core/resource_limits.hpp"
 #include "tar/tar_adapter.hpp"
 
 #include <cstdint>
@@ -10,6 +11,15 @@
 #include <vector>
 
 namespace flitzzip::detail {
+
+// Count extension framing work independently of file entries and metadata payload bytes.
+[[nodiscard]] constexpr bool try_charge_tar_extension_record(std::uint32_t& record_count) noexcept {
+    if (record_count >= kMaxArchiveBlocks) {
+        return false;
+    }
+    ++record_count;
+    return true;
+}
 
 // Purpose: Own one validated TAR entry independently of its input stream.
 // Inputs: Decoded path, name encoding, entry kind, bounded payload geometry and optional UTC modification time.

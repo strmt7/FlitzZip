@@ -2412,3 +2412,31 @@ rule bodies, acquisition of credentials, scanning, a dependency change,
 commercial release, Store approval, legal title or fee-free deployment.
 Independent publisher, tool, registry, rule and service terms remain
 applicable; no upstream rights or separate service license is granted.
+
+### Original bounded TAR and LZIP parser admission controls
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following narrowly scoped development changes and independently
+authored regression controls is designated under the existing
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights:
+
+- TAR cumulative recognized extension-header work admission shared by the existing
+  parsing passes in `src/tar/tar_adapter.cpp`, `src/tar/tar_reader.hpp` and
+  `tests/cpp/test_tar_compat.cpp`.
+- LZIP impossible remaining pinned member extent admission after the required
+  initial zero range byte and before dictionary allocation in
+  `src/lzip/lzip_stream.cpp` and `tests/cpp/test_lzip_compat.cpp`. The bound
+  is derived from mandatory header, range initialization and trailer fields;
+  valid dictionary and output limits are unchanged.
+
+Earlier source lineage, attribution, independent grants, historical AGPL terms,
+LZMA SDK and other third-party notices and terms, and factual archive-format
+rules remain unchanged. Where the AGPL applies to a covered modified or
+combined work, that work as a whole remains governed by those terms, without
+any fee, separate agreement or restriction on exercise of applicable AGPL
+rights. This designation makes no claim over upstream algorithms, factual
+format behavior or third-party expression, and establishes no exclusive
+title, separate proprietary shipping entitlement, scanner disposition,
+complete native or sanitizer qualification, timeout resolution, package,
+signing, Store approval, release or fee-free deployment.

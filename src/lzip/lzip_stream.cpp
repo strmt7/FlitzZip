@@ -31,6 +31,9 @@ namespace {
 
 constexpr std::size_t kLzipHeaderBytes = 6U;
 constexpr std::size_t kLzipTrailerBytes = 20U;
+// A v1 member necessarily contains six header bytes, five range-initialization
+// bytes (including its initial zero), and the complete twenty-byte trailer.
+constexpr std::uint64_t kLzipMinMemberExtent = kLzipHeaderBytes + 5U + kLzipTrailerBytes;
 constexpr std::size_t kLzipInputBufferBytes = 64U * 1024U;
 static_assert(kLzipInputBufferBytes <= 65536U);
 constexpr std::size_t kLzipOutputBufferBytes = 64U * 1024U;
@@ -342,6 +345,11 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
         if (input_buffer_[input_position_] != 0U) {
             throw_on_lzip_lzma_error(SZ_ERROR_DATA, "lzip LZMA decode failed");
         }
+        // The known remaining source extent must contain these disjoint fields.
+        // Completed bytes come only from the actual, verified earlier members.
+        if (completed_member_bytes_ > archive_size_ || archive_size_ - completed_member_bytes_ < kLzipMinMemberExtent) {
+            throw ArchiveError("lzip member is too short for range initialization and trailer");
+        }
         decoder_ = std::make_unique<ScopedLzipDecoder>(lzip_lzma_properties(dictionary_size), allocation_budget_);
         current_crc32_ = 0;
         current_output_size_ = 0;
@@ -373,6 +381,11 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
         if (current_output_size_ == 0U && member_index_ != 0U) {
             throw ArchiveError("lzip empty member is not allowed after another member");
         }
+        if (completed_member_bytes_ > archive_size_ ||
+            current_member_consumed_ > archive_size_ - completed_member_bytes_) {
+            throw ArchiveError("lzip verified member exceeds pinned source extent");
+        }
+        completed_member_bytes_ += current_member_consumed_;
         last_member_was_empty_ = current_output_size_ == 0U;
         decoder_.reset();
         member_active_ = false;
@@ -462,6 +475,7 @@ class LzipInputStream::Buffer final : public DecodedInputBuffer {
     bool member_active_ = false;
     bool last_member_was_empty_ = false;
     std::uint64_t member_index_ = 0;
+    std::uint64_t completed_member_bytes_ = 0;
     std::uint64_t current_member_consumed_ = 0;
     std::uint64_t current_output_size_ = 0;
     std::uint32_t current_crc32_ = 0;

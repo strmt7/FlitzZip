@@ -614,6 +614,25 @@ TEST_CASE(lzip_invalid_initial_range_byte_preserves_existing_output) {
     std::filesystem::remove_all(root);
 }
 
+// A zero initial range byte is not sufficient if the known member extent
+// cannot contain range initialization and the mandatory trailer. This applies
+// to the first member and to a short member after verified earlier bytes.
+TEST_CASE(lzip_impossible_remaining_member_extent_preserves_existing_output) {
+    const auto root = test_temp_dir("lzip-impossible-remaining-extent");
+    for (const auto code : std::array<unsigned char, 3>{12U, 29U, 253U}) {
+        for (const auto length : std::array<std::size_t, 4>{7U, 10U, 11U, 30U}) {
+            std::vector<unsigned char> malformed{'L', 'Z', 'I', 'P', 1U, code};
+            malformed.resize(length, 0U);
+            constexpr std::string_view diagnostic = "lzip member is too short for range initialization and trailer";
+            require_lzip_fixture_rejected(malformed, root, diagnostic);
+            auto concatenated = single_lzip_bytes();
+            concatenated.insert(concatenated.end(), malformed.begin(), malformed.end());
+            require_lzip_fixture_rejected(concatenated, root, diagnostic);
+        }
+    }
+    std::filesystem::remove_all(root);
+}
+
 // The six-byte member header ends exactly at the input-buffer boundary. The
 // next held refill must observe, but not consume, a valid initial range byte.
 TEST_CASE(lzip_initial_range_byte_at_exact_input_refill_boundary) {

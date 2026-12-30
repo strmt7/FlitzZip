@@ -67,6 +67,7 @@ struct TarExtensionState {
     PendingTarExtensions global;
     PendingTarExtensions local;
     bool awaiting_entry = false;
+    std::uint32_t extension_records = 0;
 };
 
 // Purpose: Check a caller's encoding choice before opening the archive.
@@ -637,6 +638,9 @@ bool consume_tar_extension(std::istream& input, const std::array<char, kTarBlock
     if (typeflag != 'x' && typeflag != 'g' && typeflag != 'L') {
         return false;
     }
+    if (!detail::try_charge_tar_extension_record(extensions.extension_records)) {
+        throw ArchiveError("TAR extension header count exceeds FlitzZip resource limit");
+    }
     const auto size = parse_tar_number(header, 124, 12, "metadata size");
     metadata_bytes = checked_add_archive_path_metadata_bytes(metadata_bytes, size, "TAR extension metadata");
     auto payload = read_tar_metadata_payload(input, size, checkpoint);
@@ -703,7 +707,7 @@ detail::TarScanResult detail::scan_tar_stream(std::istream& input, bool seekable
     if (seekable && !archive_size) {
         throw ArchiveError("seekable TAR scan requires a known archive extent");
     }
-    TarScanResult result{.unmarked_encoding = unmarked_encoding};
+    TarScanResult result{.entries = {}, .unmarked_encoding = unmarked_encoding};
     TarExtensionState extensions;
     for (;;) {
         invoke_archive_checkpoint(checkpoint);
@@ -1053,6 +1057,7 @@ OperationStats create_tar_output(ArchiveFormat format, const std::vector<std::fi
     const auto checkpoint = make_archive_phase_checkpoint(observer, {.operation = OperationKind::Compress,
                                                                      .total_bytes = manifest.total_file_bytes,
                                                                      .total_entries = manifest.entries.size(),
+                                                                     .current_entry = {},
                                                                      .note = "Reading source times"});
     const auto times = collect_archive_source_timestamps(manifest, checkpoint);
     const auto serialized_size = format == ArchiveFormat::TarZstd ? tar_stream_size(manifest, times) : 0U;

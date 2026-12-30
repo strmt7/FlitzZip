@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
@@ -698,6 +699,53 @@ TEST_CASE(tar_pax_global_sizes_follow_scope_and_precedence) {
     require_tar_fixture_contents(
         archive, root,
         {{"first", "abc"}, {"empty", ""}, {"short", "xy"}, {"inherited", "def"}, {"changed", "z"}, {"original", "ok"}});
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Bound TAR extension framing work without constructing a large archive.
+TEST_CASE(tar_extension_header_work_admission_has_exact_boundary) {
+    static_assert(flitzzip::kMaxArchiveBlocks == 4'000'000U);
+    struct Boundary {
+        std::uint32_t prior;
+        std::uint32_t expected;
+        bool accepted;
+    };
+    constexpr std::array<Boundary, 6> boundaries{{
+        {0U, 1U, true},
+        {3'999'998U, 3'999'999U, true},
+        {3'999'999U, 4'000'000U, true},
+        {4'000'000U, 4'000'000U, false},
+        {4'000'001U, 4'000'001U, false},
+        {std::numeric_limits<std::uint32_t>::max(), std::numeric_limits<std::uint32_t>::max(), false},
+    }};
+    for (const auto& boundary : boundaries) {
+        auto count = boundary.prior;
+        REQUIRE_EQ(flitzzip::detail::try_charge_tar_extension_record(count), boundary.accepted);
+        REQUIRE_EQ(count, boundary.expected);
+    }
+}
+
+// Purpose: Preserve tiny mixed GNU/PAX streams, including admitted empty PAX headers, in both readers.
+TEST_CASE(tar_extension_header_work_admission_preserves_mixed_metadata) {
+    const auto root = test_temp_dir("tar-extension-work-mixed");
+    const auto archive = root / "input.tar";
+    const std::string global = "16 comment=note\n";
+    const std::string local = "9 size=3\n";
+    const std::string long_name("restored.txt\0", 13U);
+    {
+        std::ofstream output(archive, std::ios::binary);
+        append_tar_fixture_record(output, make_test_tar_header("EmptyGlobal", 'g', 0U));
+        append_tar_fixture_record(output, make_test_tar_header("Global", 'g', global.size()), global);
+        append_tar_fixture_record(output, make_test_tar_header("Local", 'x', local.size()), local);
+        append_tar_fixture_record(output, make_test_tar_header("LongName", 'L', long_name.size()), long_name);
+        append_tar_fixture_record(output, make_test_tar_header("ignored.txt", '0', 0U), "abc");
+        append_tar_fixture_record(output, make_test_tar_header("EmptyLocal", 'x', 0U));
+        append_tar_fixture_record(output, make_test_tar_header("sibling.txt", '0', 1U), "z");
+        const std::array<char, 1024> end{};
+        output.write(end.data(), end.size());
+        REQUIRE_TRUE(output.good());
+    }
+    require_tar_fixture_contents(archive, root, {{"restored.txt", "abc"}, {"sibling.txt", "z"}});
     std::filesystem::remove_all(root);
 }
 
