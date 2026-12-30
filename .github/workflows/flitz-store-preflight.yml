@@ -137,8 +137,8 @@ jobs:
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
           "tools/ci/flitz_store_preflight_hosted.py":[89750,
-          "199ad50b8c6295c02c1d2a1ac82f0d2b7de4452447d64e023674abf2adc18916","02791afa77f794bd86dab9ae5c724b0032881e05",
-          "2d1e20d113dd051ac750ca70a38424ec3565b129de658bba720d3e729859bb55"],
+          "24dbd74cb113e5b53f602c9a296e40e5c39378ff89fc683fcc910b3c5725935b","3e3b3e264fe097c403cc7b5a070f19d30581abaf",
+          "880a5f39debd9fec88c36cd6bf3b61ee183519b8fcf47af057a2c112d61c7a28"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -424,7 +424,7 @@ jobs:
                                                         "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
               shipping_expected={"strmt7/FlitzZip":(24,497582),
                                  "strmt7/FlitzFS":(14,360276),
-                                 "strmt7/FlitzRAM":(41,847723)}
+                                 "strmt7/FlitzRAM":(41,849855)}
               need(result["repository"]==os.environ["GITHUB_REPOSITORY"]
                    and result["shippingState"]=="SOURCE_RELATION_ONLY"
                    and result["shippingRelease"]=="HOLD" and result["shippingTitle"]=="UNASSESSED"
