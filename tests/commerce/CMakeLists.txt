@@ -129,7 +129,7 @@ option(FLITZ_ENABLE_STORE_PRODUCT_OPERATION_R0_TESTS
 if(FLITZ_ENABLE_STORE_PRODUCT_OPERATION_R0_TESTS)
   add_executable(
     flitz_store_product_operation_policy_r0_tests
-    "${FLITZ_ENTITLEMENT_ROOT}/tests/store_product_operation_policy_r0_tests.cpp")
+    "${CMAKE_CURRENT_LIST_DIR}/../store_product_operation_policy_r0_tests.cpp")
   target_include_directories(
     flitz_store_product_operation_policy_r0_tests
     PRIVATE "${FLITZ_ENTITLEMENT_ROOT}/include/flitz/commerce")

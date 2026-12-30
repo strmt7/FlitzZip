@@ -240,17 +240,18 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/wim
         'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared WIM multi-image fixture cannot disappear in a mapped component batch'
 Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/wim_streamed_ordinary_attributes_fixture.hpp',
         'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared WIM ordinary-attribute fixture cannot disappear in a mapped component batch'
-# All four common commerce controls are separate correctness CTests.
+# Existing and optional common commerce controls are separate correctness CTest source roles.
 foreach ($source in @('include/flitz/commerce/store_entitlement_gate.hpp',
         'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
         'tests/store_entitlement_gate_tests.cpp', 'tests/store_feature_policy_tests.cpp',
         'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt',
-        'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
+        'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp',
+        'include/flitz/commerce/store_product_operation_policy_r0.hpp', 'tests/store_product_operation_policy_r0_tests.cpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Shared commerce CTest retains full native coverage: $source"
 }
 foreach ($header in @('include/flitz/commerce/store_entitlement_gate.hpp',
         'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
-        'include/flitz/commerce/store_entitlement_adapter_r0.hpp')) {
+        'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'include/flitz/commerce/store_product_operation_policy_r0.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($header,
             'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared commerce header cannot disappear in a mapped component batch'
 }
@@ -258,7 +259,10 @@ $ignoredNativeChar = [string][char]0x00ad
 $nativeAdapterAliases = @('Include/flitz/commerce/store_entitlement_adapter_r0.hpp',
     'tests/Store_entitlement_adapter_r0_tests.cpp',
     'include/flitz/commerce/store_entitlement_adapter_r0.hpp'.Replace('entitlement_', ('entitlement_' + $ignoredNativeChar)),
-    'tests/store_entitlement_adapter_r0_tests.cpp'.Replace('entitlement_', ('entitlement_' + $ignoredNativeChar)))
+    'tests/store_entitlement_adapter_r0_tests.cpp'.Replace('entitlement_', ('entitlement_' + $ignoredNativeChar)),
+    'Include/flitz/commerce/store_product_operation_policy_r0.hpp', 'tests/Store_product_operation_policy_r0_tests.cpp',
+    'include/flitz/commerce/store_product_operation_policy_r0.hpp'.Replace('product_', ('product_' + $ignoredNativeChar)),
+    'tests/store_product_operation_policy_r0_tests.cpp'.Replace('product_', ('product_' + $ignoredNativeChar)))
 foreach ($aliasAdapter in $nativeAdapterAliases) {
     Assert-NativeSelectionRejected {
         Get-FlitzZipNativeTestSelection -Paths @($aliasAdapter, 'tests/cpp/test_rans_block.cpp')

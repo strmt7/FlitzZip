@@ -118,10 +118,11 @@ function Assert-FlitzZipCTestExecutionInventory {
 function Get-FlitzZipNativeTestSelection {
     param([string[]]$Paths, [switch]$Full, [string]$Root = (Split-Path -Parent $PSScriptRoot))
     foreach ($path in @($Paths)) {
-        foreach ($exact in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
+        foreach ($exact in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp',
+                'include/flitz/commerce/store_product_operation_policy_r0.hpp', 'tests/store_product_operation_policy_r0_tests.cpp')) {
             if (-not [StringComparer]::Ordinal.Equals($path, $exact) -and
                 ([StringComparer]::OrdinalIgnoreCase.Equals($path, $exact) -or $path -ieq $exact)) {
-                throw 'Store entitlement adapter requires an exact ordinal source path.'
+                throw 'Store commerce control requires an exact ordinal source path.'
             }
         }
     }
@@ -204,7 +205,7 @@ function Get-FlitzZipNativeTestSelection {
         'tools/research/classic_wim_reference/wim_raw_owned_decode.hpp',
         'tools/research/classic_wim_reference/wim_security_dentry_reference_fixture.hpp')
     if (@($Paths | Where-Object { $_ -in $nativeWimFixtureInputs }).Count) { return $broad }
-    $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/|^include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)\.hpp$|^(?-i:include/flitz/commerce/store_entitlement_adapter_r0\.hpp)$' })
+    $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/|^include/flitz/commerce/(?:store_entitlement_gate|store_feature_policy|store_provider_owner_model)\.hpp$|^(?-i:include/flitz/commerce/(?:store_entitlement_adapter_r0|store_product_operation_policy_r0)\.hpp)$' })
     if (-not $native.Count) { return $broad }
     # This provider-neutral admission header is consumed by the production WIM
     # adapter. Keep the existing broad native qualification, not only the new

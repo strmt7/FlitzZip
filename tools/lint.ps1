@@ -226,8 +226,9 @@ function Select-FlitzZipCppLintFile {
                 )) {
                 if ([StringComparer]::Ordinal.Equals($_, $graphRole)) { return $true }
             }
-            # The two new adapter roles use exact ordinal Git spelling, independent of inherited lint patterns.
-            foreach ($adapterRole in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
+            # Newer commerce roles use exact ordinal Git spelling, independent of inherited lint patterns.
+            foreach ($adapterRole in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp',
+                    'include/flitz/commerce/store_product_operation_policy_r0.hpp', 'tests/store_product_operation_policy_r0_tests.cpp')) {
                 if ([StringComparer]::Ordinal.Equals($_, $adapterRole)) { return $true }
                 if ([StringComparer]::OrdinalIgnoreCase.Equals($_, $adapterRole) -or $_ -ieq $adapterRole) {
                     return $false
@@ -423,6 +424,7 @@ try {
                 "include/flitz/commerce/store_feature_policy.hpp",
                 "include/flitz/commerce/store_provider_owner_model.hpp",
                 "include/flitz/commerce/store_entitlement_adapter_r0.hpp",
+                "include/flitz/commerce/store_product_operation_policy_r0.hpp",
                 "clean_product/flzip_raw_core.hpp", "clean_product/flzip_raw_core.cpp",
                 "clean_product/flzip_raw_contract.cpp", "clean_product/flzip_raw_v3_fixture_restore.hpp",
                 "clean_product/flzip_raw_cross_contract.cpp", "clean_product/flzip_raw_multi.hpp",

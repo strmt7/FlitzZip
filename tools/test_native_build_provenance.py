@@ -120,7 +120,7 @@ class NativeBuildInputsTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             capture_inputs(self.root)
 
-    # Purpose: Receipt-bind all four exact commerce headers without admitting the entire include tree.
+    # Purpose: Receipt-bind all five exact commerce headers without admitting the entire include tree.
     def test_exact_store_commerce_header_inputs(self):
         directory = self.root / "include/flitz/commerce"
         directory.mkdir(parents=True)
@@ -129,6 +129,7 @@ class NativeBuildInputsTests(unittest.TestCase):
             directory / "store_feature_policy.hpp",
             directory / "store_provider_owner_model.hpp",
             directory / "store_entitlement_adapter_r0.hpp",
+            directory / "store_product_operation_policy_r0.hpp",
         )
         for path in paths:
             path.write_bytes(b"// exact shared header fixture\n")

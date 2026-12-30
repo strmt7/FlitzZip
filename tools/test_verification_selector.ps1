@@ -134,12 +134,13 @@ function Test-Workflow {
     return @($Plan.postPushWorkflows | Where-Object { $_ -eq $Name }).Count -gt 0
 }
 
-# All four isolated commerce CTests are exact native/security/contract inputs.
+# Existing and optional isolated commerce CTest source roles are exact native/security/contract inputs.
 foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
         'include/flitz/commerce/store_feature_policy.hpp', 'include/flitz/commerce/store_provider_owner_model.hpp',
         'tests/store_entitlement_gate_tests.cpp', 'tests/store_feature_policy_tests.cpp',
         'tests/store_provider_owner_model_tests.cpp', 'tests/commerce/CMakeLists.txt',
-        'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
+        'include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp',
+        'include/flitz/commerce/store_product_operation_policy_r0.hpp', 'tests/store_product_operation_policy_r0_tests.cpp')) {
     $commercePlan = Get-FlitzZipVerificationPlan -ChangedPath @($commercePath)
     Assert-Selector (-not $commercePlan.scope.requiresClassificationReview -and
         $commercePlan.scope.touchesCpp -and $commercePlan.scope.touchesNativeBuildInputs -and
@@ -155,10 +156,12 @@ foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
     $commerceCommand = @($commercePlan.requiredLocalCommands | Where-Object id -CEQ 'unit-tests')
     Assert-Selector ($commerceCommand.Count -eq 1 -and 'tools/test.ps1' -in $commerceCommand[0].arguments) "Commerce CTest must retain broad native execution: $commercePath"
 }
-# New adapter roles are ordinal exact; prior commerce paths retain their existing policy.
+# Newer commerce roles are ordinal exact; prior commerce paths retain their existing policy.
 foreach ($adapterPair in @(
         @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'Include/flitz/commerce/store_entitlement_adapter_r0.hpp'),
-        @('tests/store_entitlement_adapter_r0_tests.cpp', 'tests/Store_entitlement_adapter_r0_tests.cpp'))) {
+        @('tests/store_entitlement_adapter_r0_tests.cpp', 'tests/Store_entitlement_adapter_r0_tests.cpp'),
+        @('include/flitz/commerce/store_product_operation_policy_r0.hpp', 'Include/flitz/commerce/store_product_operation_policy_r0.hpp'),
+        @('tests/store_product_operation_policy_r0_tests.cpp', 'tests/Store_product_operation_policy_r0_tests.cpp'))) {
     $exactAdapter = $adapterPair[0]
     $aliasAdapter = $adapterPair[1]
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'windows-ci' -Path $exactAdapter) `
@@ -193,8 +196,10 @@ foreach ($adapterPair in @(
     }
 }
 $ignoredPathChar = [string][char]0x00ad
-foreach ($exactAdapter in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp')) {
-    $ignoredAdapter = $exactAdapter.Replace('entitlement_', ('entitlement_' + $ignoredPathChar))
+foreach ($exactAdapter in @('include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/store_entitlement_adapter_r0_tests.cpp',
+        'include/flitz/commerce/store_product_operation_policy_r0.hpp', 'tests/store_product_operation_policy_r0_tests.cpp')) {
+    $prefix = if ($exactAdapter.Contains('entitlement_')) { 'entitlement_' } else { 'product_' }
+    $ignoredAdapter = $exactAdapter.Replace($prefix, ($prefix + $ignoredPathChar))
     Assert-Selector ($ignoredAdapter -ieq $exactAdapter -and
         -not [StringComparer]::Ordinal.Equals($ignoredAdapter, $exactAdapter)) 'Invented linguistic alias is not ordinal.'
     foreach ($inputAdapter in @(@($ignoredAdapter, $exactAdapter), @($exactAdapter, $ignoredAdapter))) {
@@ -215,12 +220,14 @@ foreach ($exactAdapter in @('include/flitz/commerce/store_entitlement_adapter_r0
     Assert-Selector ($aloneAdapter.pathCount -eq 1 -and $aloneAdapter.requiresClassificationReview) `
         'Adapter linguistic alias alone remains unknown.'
 }
-$nearAdapter = 'include/flitz/commerce/store_entitlement_adapter_r0_extra.hpp'
-$nearAdapterScope = Get-FlitzZipVerificationScope -ChangedPath @($nearAdapter)
-Assert-Selector ($nearAdapterScope.requiresClassificationReview -and
-    $nearAdapter -cin $nearAdapterScope.unknownPaths) 'Near adapter header must not become a commerce role.'
-Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $nearAdapter)) `
-    'The adapter trigger must not admit a near header.'
+foreach ($nearAdapter in @('include/flitz/commerce/store_entitlement_adapter_r0_extra.hpp',
+        'include/flitz/commerce/store_product_operation_policy_r0_extra.hpp')) {
+    $nearAdapterScope = Get-FlitzZipVerificationScope -ChangedPath @($nearAdapter)
+    Assert-Selector ($nearAdapterScope.requiresClassificationReview -and
+        $nearAdapter -cin $nearAdapterScope.unknownPaths) 'Near commerce header must not become a commerce role.'
+    Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $nearAdapter)) `
+        'The exact commerce trigger must not admit a near header.'
+}
 # The exact independent clean seed is its own mandatory source contract.
 foreach ($cleanPath in @('clean_product/CMakeLists.txt', 'clean_product/flzip_raw_core.hpp',
         'clean_product/flzip_raw_core.cpp', 'clean_product/flzip_raw_contract.cpp',
