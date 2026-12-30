@@ -14,9 +14,15 @@ from this plan.
 - Windows 11, Microsoft Store freeware, with optional paid features through
   the official commerce mechanism. Any new paid-work gate must leave existing
   data access, recovery, cancellation and free baseline operations available.
-- Zero upfront, recurring, distribution, driver, signing, or component royalty
-  fees. Sales commission (15% of actual Store sales) is the owner's only
-  currently approved fee. An otherwise technically good paid route is rejected.
+- Zero upfront, recurring, independent distribution, licensing, driver,
+  signing, or component royalty fees. For non-game apps using Microsoft
+  commerce, the standard 15% Store fee and additional documented Store
+  transaction deductions are accepted only from actual sales proceeds,
+  not as separate charges. The [Microsoft market adjustment table](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/market-selection)
+  lists, for example, a 2.24 percentage-point Commerce Expansion Adjustment
+  for Greek gift-card transactions. This is not a universal fee cap; recheck
+  the applicable terms before release. An otherwise technically good paid
+  route is rejected. No Store submission approval is implied.
 - Preserve backwards recovery, deterministic wire compatibility, input data,
   existing commercial grants and third-party notices. Do not equate public
   source with unrestricted commercial rights or an open scanner count with
