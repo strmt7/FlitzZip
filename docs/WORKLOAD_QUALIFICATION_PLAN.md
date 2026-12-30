@@ -618,6 +618,7 @@ Nine disjoint 1 MiB windows per publisher format: one isolated window and eight 
 | [NYC TLC Yellow Taxi October 2026 Parquet; 75,037,842-byte file](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) | c6f2b92a084aaea876f54fe191c0b0059fac657ffa9fc7435289ae96e1318368 | NYC public-use data; [terms/FAQ](https://www.nyc.gov/opendata/get-started/FAQs) |
 
 Selected offsets in MiB from those exact sampling authorities (first isolated, then eight distinct segmented, sorted by offset):
+
 - DBLP XML: 111; 15, 53, 63, 92, 137, 190, 206, 236.
 - T2T FASTA: 52; 112, 119, 142, 168, 187, 190, 219, 237.
 - OSM PBF: 185; 15, 27, 49, 63, 129, 139, 146, 222.
