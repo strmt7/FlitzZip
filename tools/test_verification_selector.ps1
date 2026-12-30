@@ -96,6 +96,17 @@ function Test-OwnedWorkflowPathFilter {
             if ($Path -cmatch '^[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[wW][iI][nN]32_[rR][eE][aA][dD][oO][nN][lL][yY]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT]\.[pP][yY]$') { return $true }
             continue
         }
+        # Exactly two additional GUI trigger-only prefix globs.
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[wW][iI][nN]32_[gG][uU][iI]/**'") {
+            if ($Path -cmatch '^[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[wW][iI][nN]32_[gG][uU][iI]/') { return $true }
+            continue
+        }
+        if ($Workflow -ceq 'component-contracts' -and
+            $glob -ceq "'[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[uU][iI]/**'") {
+            if ($Path -cmatch '^[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[uU][iI]/') { return $true }
+            continue
+        }
         # The exact adapter and product-operation paths have ASCII case-family trigger-only globs.
         if ($Workflow -ceq 'component-contracts' -and $glob -cin @(
                 "'[iI][nN][cC][lL][uU][dD][eE]/[fF][lL][iI][tT][zZ]/[cC][oO][mM][mM][eE][rR][cC][eE]/[sS][tT][oO][rR][eE]_[eE][nN][tT][iI][tT][lL][eE][mM][eE][nN][tT]_[aA][dD][aA][pP][tT][eE][rR]_[rR]0.[hH][pP][pP]'",
@@ -439,7 +450,11 @@ $win32ReadOnlyPaths = @(
     'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
     'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
     'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp',
-    'tools/test_clean_win32_readonly_graph_contract.py'
+    'tools/test_clean_win32_readonly_graph_contract.py',
+    'clean_product_user_root_win32_gui/CMakeLists.txt',
+    'clean_product_user_root_win32_gui/README.md',
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp',
+    'include/flitz/ui/standard_win32_shell_r0.hpp'
 )
 foreach ($path in $win32ReadOnlyPaths) {
     $plan = Get-FlitzZipVerificationPlan -ChangedPath $path
@@ -533,6 +548,99 @@ foreach ($win32Representation in @('clean_product_user_root_win32/flzip_clean_wi
     try { Get-FlitzZipVerificationPlan -ChangedPath $win32Representation | Out-Null }
     catch { $blocked = $true }
     if (-not $blocked) { throw 'Normalized Win32 source spelling bypassed the exact path boundary.' }
+}
+
+# The exact new GUI roles use the existing optional source graph contract.
+# Policy headers additionally retain all of their prior native commerce checks.
+foreach ($guiSharedPolicy in @(
+        'include/flitz/commerce/store_entitlement_adapter_r0.hpp',
+        'include/flitz/commerce/store_entitlement_gate.hpp',
+        'include/flitz/commerce/store_product_operation_policy_r0.hpp'
+    )) {
+    $guiSharedPlan = Get-FlitzZipVerificationPlan -ChangedPath $guiSharedPolicy
+    foreach ($id in @('clean-win32-readonly-graph-source-contracts', 'release-build', 'unit-tests',
+            'language-lint', 'security-scan', 'native-build-receipt-tests', 'native-selection-contracts',
+            'native-ci-contracts')) {
+        Assert-Selector (Test-RequiredCommand -Plan $guiSharedPlan -Id $id) "GUI shared policy keeps consumer: $guiSharedPolicy/$id"
+    }
+    foreach ($workflow in @('windows-ci', 'component-contracts', 'security', 'lint')) {
+        Assert-Selector (Test-Workflow -Plan $guiSharedPlan -Name $workflow) "GUI shared policy keeps workflow: $guiSharedPolicy/$workflow"
+    }
+}
+$guiJointPlan = Get-FlitzZipVerificationPlan -ChangedPath @(
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp',
+    'include/flitz/ui/standard_win32_shell_r0.hpp',
+    'include/flitz/commerce/store_entitlement_adapter_r0.hpp',
+    'include/flitz/commerce/store_entitlement_gate.hpp',
+    'include/flitz/commerce/store_product_operation_policy_r0.hpp'
+)
+foreach ($id in @('clean-win32-readonly-graph-source-contracts', 'release-build', 'unit-tests', 'language-lint', 'security-scan')) {
+    Assert-Selector (Test-RequiredCommand -Plan $guiJointPlan -Id $id) "GUI and commerce joint consumer: $id"
+}
+$guiAsciiForeign = @(
+    'clean_product_user_root_win32_gui/foreign.hpp',
+    'Clean_Product_User_Root_Win32_Gui/flzip_clean_readonly_gui_main.cpp',
+    'clean_product_user_root_win32_gui/Flzip_clean_readonly_gui_main.cpp',
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp.bak',
+    'clean_product_user_root_win32_gui/foreign.cpp',
+    'clean_product_user_root_win32_gui/CMakeLists.TXT',
+    'clean_product_user_root_win32_gui/Readme.md',
+    'Include/flitz/ui/standard_win32_shell_r0.hpp',
+    'include/flitz/UI/standard_win32_shell_r0.hpp',
+    'include/flitz/ui/Standard_win32_shell_r0.hpp',
+    'include/flitz/ui/standard_win32_shell_r0.hpp.bak',
+    'include/flitz/ui/foreign.hpp'
+)
+foreach ($foreign in $guiAsciiForeign) {
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreign) "GUI alias must trigger classification HOLD: $foreign"
+}
+foreach ($foreign in @(
+    'clean_product_user_root_win32_gui0/foreign.hpp',
+    'clean_product_user_root_win32_guides/foreign.hpp',
+    'include/flitz/ui0/foreign.hpp',
+    'include/flitz/uid/standard_win32_shell_r0.hpp'
+    )) {
+    Assert-Selector (-not (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreign)) "Near-name GUI path must not enter trigger family: $foreign"
+    $foreignScope = Get-FlitzZipVerificationScope -ChangedPath $foreign
+    Assert-Selector ($foreignScope.requiresClassificationReview -and -not $foreignScope.touchesCleanWin32ReadOnly) "Near-name GUI path remains unknown: $foreign"
+}
+$guiForeign = $guiAsciiForeign + @('clean_product_user_root_win32_gui', 'include/flitz/ui',
+    ('clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp'.Replace('clean_', ('clean_' + $ignoredGraphChar))),
+    ('clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp'.Replace('flzip_', ('flzip_' + $ignoredGraphChar))),
+    ('include/flitz/ui/standard_win32_shell_r0.hpp'.Replace('/ui/', ('/u' + $ignoredGraphChar + 'i/'))),
+    ('include/flitz/ui/standard_win32_shell_r0.hpp'.Replace('standard_', ('standard_' + $ignoredGraphChar))))
+foreach ($foreign in $guiForeign) {
+    $foreignScope = Get-FlitzZipVerificationScope -ChangedPath $foreign
+    if (-not $foreignScope.requiresClassificationReview -or $foreignScope.touchesCleanWin32ReadOnly -or
+        @($foreignScope.unknownPaths | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreign) }).Count -ne 1) {
+        throw "Unknown GUI source role or alias admitted: $foreign"
+    }
+    foreach ($ordered in @(
+        @{ Paths = @('clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp', $foreign) },
+        @{ Paths = @($foreign, 'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp') })) {
+        $scope = Get-FlitzZipVerificationScope -ChangedPath $ordered.Paths
+        Assert-Selector ($scope.pathCount -eq 2 -and $scope.requiresClassificationReview -and
+            @($scope.unknownPaths | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreign) }).Count -eq 1) "GUI alias survives either order: $foreign"
+        $blocked = $false
+        try { Get-FlitzZipVerificationPlan -ChangedPath $ordered.Paths -SuspectGlobalBug | Out-Null }
+        catch { $blocked = $true }
+        if (-not $blocked) { throw "GUI source alias bypassed classification: $foreign" }
+    }
+}
+foreach ($guiRepresentation in @(
+    ' clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp',
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp ',
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp/',
+    ' include/flitz/ui/standard_win32_shell_r0.hpp',
+    'include/flitz/ui/standard_win32_shell_r0.hpp ',
+    'include/flitz/ui/standard_win32_shell_r0.hpp/',
+    ' clean_product_user_root_win32_gui/CMakeLists.txt',
+    'clean_product_user_root_win32_gui/README.md '
+    )) {
+    $blocked = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath $guiRepresentation | Out-Null }
+    catch { $blocked = $true }
+    if (-not $blocked) { throw 'Normalized GUI source spelling bypassed the exact path boundary.' }
 }
 
 foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_raw_core.cpp',

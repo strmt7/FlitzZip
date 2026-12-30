@@ -2981,3 +2981,35 @@ interfaces, Python, PowerShell, Git, runner or external tooling,
 services, their implementations or terms. No exclusive legal title,
 separate proprietary shipping entitlement, supplier redistribution
 rights or fee-free deployment is established by this designation.
+
+### Original clean Win32 read-only engineering window
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following exact source and source-contract changes is
+designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that he holds the applicable rights:
+
+- `clean_product_user_root_win32_gui/CMakeLists.txt`
+- `clean_product_user_root_win32_gui/README.md`
+- `clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp`
+- `include/flitz/ui/standard_win32_shell_r0.hpp`
+- `tools/test_clean_win32_readonly_graph_contract.py` (new GUI graph controls only)
+- `tools/flitzzip_verification.psm1`, `tools/test_verification_selector.ps1`,
+  `tools/lint.ps1`, `tools/test_lint_routing.ps1` and
+  `.github/workflows/component-contracts.yml` (new exact GUI routes only)
+
+The separate default-off engineering window reuses the admitted clean reader
+and the earlier product-operation control. Its implemented source offers
+read-only list and CRC verification, not authenticity, extraction, advanced
+encoding, a driver, a purchase or a Store provider. Neither this designation
+nor the source-graph checks establish native GUI behavior, accessibility
+qualification, deployment, release, signing, Store approval, exclusive legal
+title or a fee-free commercial shipping entitlement.
+
+Earlier source lineage, attribution, independently applicable grants,
+historical licences and third-party notices and terms remain unchanged.
+Where the AGPL applies to a covered modified or combined work, that work as
+a whole, including these changes, remains governed by applicable AGPL terms;
+this designation adds no fee or restriction on exercise of those rights.
+Independent Windows, SDK, compiler, tool, runtime and service terms remain
+applicable. Nothing here designates supplier or system implementation.

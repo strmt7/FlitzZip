@@ -48,7 +48,8 @@ $expected = @('CMakeLists.txt', 'cmake/WriteRuntimeIdentity.cmake',
     'tests/fixture/CMakeLists.txt', 'clean_product/CMakeLists.txt', 'clean_product_create/CMakeLists.txt',
     'research/clean_archive_compression/CMakeLists.txt',
     'research/clean_raw_fill/CMakeLists.txt', 'research/clean_archive_transactions/CMakeLists.txt',
-    'clean_product_user_root/CMakeLists.txt', 'clean_product_user_root_win32/CMakeLists.txt')
+    'clean_product_user_root/CMakeLists.txt', 'clean_product_user_root_win32/CMakeLists.txt',
+    'clean_product_user_root_win32_gui/CMakeLists.txt')
 $excluded = @('third_party/vendor/CMakeLists.txt', 'third_party/vendor/file.cmake', 'docs/guide.md')
 $selected = @(Get-LintTargetFile -ChangedPath ($expected + $excluded) `
     -AllPathspec $allPathspec -FilePattern $filePattern)
@@ -62,6 +63,7 @@ $all = @(Get-LintTargetFile -ChangedPath @($newPath, $excluded[1]) `
 if ($all -notcontains $newPath -or $all -notcontains 'CMakeLists.txt' -or
     $all -notcontains 'clean_product_user_root/CMakeLists.txt' -or
     $all -notcontains 'clean_product_user_root_win32/CMakeLists.txt' -or
+    $all -notcontains 'clean_product_user_root_win32_gui/CMakeLists.txt' -or
     $all -contains $excluded[1] -or $all.Count -ne @($all | Sort-Object -Unique).Count) {
     throw 'Expanded CMake routing lost a new file, included upstream code or duplicated targets.'
 }
@@ -219,7 +221,9 @@ $userRootCpp = @(
     'clean_product_user_root/flzip_user_root_archive_reader_contract.cpp',
     'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
     'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
-    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp'
+    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp',
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp',
+    'include/flitz/ui/standard_win32_shell_r0.hpp'
 )
 $cppExpected += $userRootCpp
 $ignoredLintChar = [string][char]0x00ad
@@ -238,7 +242,29 @@ $graphLintForeign = @('clean_product_user_root/foreign.hpp', 'Clean_Product_User
     'clean_product_user_root_win32/Flzip_user_root_win32_archive_calls.hpp',
     'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp.bak',
     'clean_product_user_root_win32/flzip_user_root_archive_output.cpp',
-    ('clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp'.Replace('clean_', ('clean_' + $ignoredLintChar))))
+    ('clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp'.Replace('clean_', ('clean_' + $ignoredLintChar))),
+    'clean_product_user_root_win32_gui/foreign.hpp',
+    'Clean_Product_User_Root_Win32_Gui/flzip_clean_readonly_gui_main.cpp',
+    'clean_product_user_root_win32_gui/Flzip_clean_readonly_gui_main.cpp',
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp.bak',
+    'clean_product_user_root_win32_gui/foreign.cpp',
+    'clean_product_user_root_win32_gui/CMakeLists.TXT',
+    'clean_product_user_root_win32_gui/Readme.md',
+    'Include/flitz/ui/standard_win32_shell_r0.hpp',
+    'include/flitz/UI/standard_win32_shell_r0.hpp',
+    'include/flitz/ui/Standard_win32_shell_r0.hpp',
+    'include/flitz/ui/standard_win32_shell_r0.hpp.bak',
+    'include/flitz/ui/foreign.hpp',
+    'clean_product_user_root_win32_gui',
+    'include/flitz/ui',
+    'clean_product_user_root_win32_gui/CMakeLists.txt',
+    'clean_product_user_root_win32_gui/README.md',
+    'clean_product_user_root_win32_gui0/foreign.hpp',
+    'clean_product_user_root_win32_guides/foreign.hpp',
+    'include/flitz/ui0/foreign.hpp',
+    'include/flitz/uid/standard_win32_shell_r0.hpp',
+    ('clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp'.Replace('clean_', ('clean_' + $ignoredLintChar))),
+    ('include/flitz/ui/standard_win32_shell_r0.hpp'.Replace('standard_', ('standard_' + $ignoredLintChar))))
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
     'Include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/Store_entitlement_adapter_r0_tests.cpp',
@@ -306,6 +332,17 @@ foreach ($foreignRole in $graphLintForeign) {
     if (@(Select-FlitzZipCppLintFile -Path @($foreignRole)).Count -ne 0 -or
         @($cppSelected | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreignRole) }).Count -ne 0) {
         throw "Graph lint admitted foreign role: $foreignRole"
+    }
+}
+
+# Zero, one and several pipeline results must retain an exact Boolean under strict callers.
+& {
+    Set-StrictMode -Version 3
+    $patterns = @('^\.ruff\.toml$', '^\.clang-format$')
+    if ((Test-LintConfigChange -Path @('README.md') -Pattern $patterns) -or
+        -not (Test-LintConfigChange -Path @('.ruff.toml') -Pattern $patterns) -or
+        -not (Test-LintConfigChange -Path @('.ruff.toml', '.clang-format') -Pattern $patterns)) {
+        throw 'Strict lint configuration routing lost its zero/one/multiple result boundary.'
     }
 }
 

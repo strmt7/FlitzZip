@@ -323,9 +323,11 @@ def verify_body(body, extent, digest):
     return body
 
 
-def read_fixed_role(root, role):
+def read_fixed_role(root, role, gui=False):
     """Only one exact named source role, twice from the same descriptor."""
-    require(role in PINS and root.is_absolute(), "WIN32_SOURCE_ROLE")
+    require(type(gui) is bool, "WIN32_SOURCE_ROLE")
+    pins = GUI_PINS if gui else PINS
+    require(role in pins and root.is_absolute(), "WIN32_SOURCE_ROLE")
     require(root.resolve(strict=True) == root and ordinary(root.lstat(), True), "WIN32_SOURCE_ROOT")
     parts = role.split("/")
     require(all(p not in ("", ".", "..") for p in parts), "WIN32_SOURCE_ROLE")
@@ -336,7 +338,7 @@ def read_fixed_role(root, role):
     leaf = parent / parts[-1]
     require(leaf.resolve(strict=True) == leaf, "WIN32_SOURCE_CHAIN")
     named = leaf.lstat()
-    extent, digest = PINS[role]
+    extent, digest = pins[role]
     require(ordinary(named, False) and named.st_nlink == 1 and named.st_size == extent, "WIN32_SOURCE_MARK")
     windows = os.name == "nt"
     flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
@@ -647,3 +649,444 @@ class CleanWin32ReadOnlyGraphContract(unittest.TestCase):
                 mark_of(info, True)
         info.st_birthtime_ns = 8
         self.assertEqual(mark_of(info, True), named)
+
+
+# Original independent GUI source graph; old CLI tests and roles remain fixed.
+GUI_ROLE_PINS = (
+    ("clean_product/flzip_raw_multi.cpp", 15362, "3371ee018df31b09312175673074da07f33b3b080f1dbc5e10aca4840b0349a1"),
+    ("clean_product/flzip_raw_multi.hpp", 2451, "60d389996b730e626215f19eca47ac4b51c5f604744566909813fec450e62847"),
+    (
+        "clean_product_user_root/flzip_clean_cli.cpp",
+        25431,
+        "0c668e7b614c1ff6954c7c3d85bc9100fbb01950513aa46be97ee2e64d82e220",
+    ),
+    (
+        "clean_product_user_root/flzip_clean_cli.hpp",
+        9659,
+        "edb5d5fb68091f94f7d6ae178a7b989c67bfa85de7cbefe42b2e37e3d3df4d78",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+        30340,
+        "d6acd7b31c0acf7b417276ed6f2dc264fead0086475f8b9daceb805881bc2de1",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader.hpp",
+        6279,
+        "f9b9dae0cbfc765c3ed0a658ee31f3246ce3fde123a58217600115936fed32d8",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        12929,
+        "cf0f060cb3fb89b6a3aa975fc5b2bc18061efc19870f5fddff443c27dd7b07e4",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
+        30088,
+        "91598c7cc44877643e1b31d22d90a17a11a79de6f1a8ac1745c7f56dd6a92570",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        10633,
+        "5116ac22663b4fe6fc6e180b46d8c45066c3b46e77e7495f9253fd0b7d00133b",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot.cpp",
+        29915,
+        "054d8e92c730fdee7a6c445066166f6dafc5bb0f1b826078dcf8e8da84abebaf",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_snapshot.hpp",
+        16277,
+        "3f071a72e8c9c1d503b04a259d01a3445e767bd7c568dcd04f47a5478c8d104d",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records.cpp",
+        11019,
+        "d0796165a6359e3cfeec7b9099fc27d23f35c30c483af65cefdfa5831052ae8a",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_win32_records.hpp",
+        2729,
+        "835b58dc4266151ce3806c55b6e5d9ad67772733211bbfbc2d1b275644b2f256",
+    ),
+    (
+        "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp",
+        14635,
+        "ffc930d164ddb8953a4d0b6d03f751fd0b2aca8d6c3c56c848d458a834b7854c",
+    ),
+    (
+        "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp",
+        4167,
+        "81d713d5f0094e4f42a261c8184cb008405f8d71ef453d135ff9f7dd6242204b",
+    ),
+    (
+        "clean_product_user_root_win32_gui/CMakeLists.txt",
+        15770,
+        "70af542f1ac6d4a916176e4c68f6a93251806fea2a3f9c98c22eab70fef71239",
+    ),
+    (
+        "clean_product_user_root_win32_gui/README.md",
+        3087,
+        "47639cb835ab930328f5e5daf4c1c00293723da71762369407610a6cb0f13e69",
+    ),
+    (
+        "clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp",
+        17378,
+        "e56e1b5e5c79715fd8a8b0d2d1d4260d5e8ff8099c33e6151c5ffcdbabafe364",
+    ),
+    (
+        "include/flitz/commerce/store_entitlement_adapter_r0.hpp",
+        21682,
+        "9a3429c9a15557f9643b93f1ef065f8bc5d687320cc8e8b6043e73172db268e8",
+    ),
+    (
+        "include/flitz/commerce/store_entitlement_gate.hpp",
+        9792,
+        "a277a302c9f098d17c30a29f9e0fe707131877703585a9814ee11ceb95547df4",
+    ),
+    (
+        "include/flitz/commerce/store_product_operation_policy_r0.hpp",
+        5740,
+        "9c010b1a02c31fbe31ebbc4d1527a4d5f612660a650a49ec486bd3edb3d40beb",
+    ),
+    (
+        "include/flitz/ui/standard_win32_shell_r0.hpp",
+        24847,
+        "f71683aa76af3ab619bdfa2a97c89c75f2f85939540b2dd56cf1f22e9f35623c",
+    ),
+)
+GUI_ROOTS = (
+    "clean_product",
+    "clean_product_user_root",
+    "clean_product_user_root_win32_gui",
+    "clean_product_user_root_win32",
+    "include",
+)
+GUI_QUOTED_EDGES = {
+    "clean_product/flzip_raw_multi.cpp": (("flzip_raw_multi.hpp", "clean_product/flzip_raw_multi.hpp"),),
+    "clean_product/flzip_raw_multi.hpp": (),
+    "clean_product_user_root/flzip_clean_cli.cpp": (
+        ("flzip_clean_cli.hpp", "clean_product_user_root/flzip_clean_cli.hpp"),
+    ),
+    "clean_product_user_root/flzip_clean_cli.hpp": (
+        ("flzip_user_root_snapshot.hpp", "clean_product_user_root/flzip_user_root_snapshot.hpp"),
+    ),
+    "clean_product_user_root/flzip_user_root_archive_reader.cpp": (
+        ("flzip_user_root_archive_reader.hpp", "clean_product_user_root/flzip_user_root_archive_reader.hpp"),
+    ),
+    "clean_product_user_root/flzip_user_root_archive_reader.hpp": (
+        ("flzip_clean_cli.hpp", "clean_product_user_root/flzip_clean_cli.hpp"),
+        (
+            "flzip_user_root_native_adapter_backend.hpp",
+            "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        ),
+    ),
+    "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp": (
+        (
+            "flzip_user_root_native_adapter_records.hpp",
+            "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        ),
+    ),
+    "clean_product_user_root/flzip_user_root_native_adapter_records.cpp": (
+        (
+            "flzip_user_root_native_adapter_records.hpp",
+            "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        ),
+    ),
+    "clean_product_user_root/flzip_user_root_native_adapter_records.hpp": (
+        ("flzip_user_root_win32_records.hpp", "clean_product_user_root/flzip_user_root_win32_records.hpp"),
+    ),
+    "clean_product_user_root/flzip_user_root_snapshot.cpp": (
+        ("flzip_user_root_snapshot.hpp", "clean_product_user_root/flzip_user_root_snapshot.hpp"),
+    ),
+    "clean_product_user_root/flzip_user_root_snapshot.hpp": (
+        ("flzip_raw_multi.hpp", "clean_product/flzip_raw_multi.hpp"),
+    ),
+    "clean_product_user_root/flzip_user_root_win32_records.cpp": (
+        ("flzip_user_root_win32_records.hpp", "clean_product_user_root/flzip_user_root_win32_records.hpp"),
+    ),
+    "clean_product_user_root/flzip_user_root_win32_records.hpp": (
+        ("flzip_user_root_snapshot.hpp", "clean_product_user_root/flzip_user_root_snapshot.hpp"),
+    ),
+    "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp": (
+        (
+            "flzip_user_root_win32_archive_calls.hpp",
+            "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp",
+        ),
+    ),
+    "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp": (
+        (
+            "flzip_user_root_native_adapter_backend.hpp",
+            "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        ),
+    ),
+    "clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp": (
+        ("flzip_clean_cli.hpp", "clean_product_user_root/flzip_clean_cli.hpp"),
+        ("flzip_user_root_archive_reader.hpp", "clean_product_user_root/flzip_user_root_archive_reader.hpp"),
+        (
+            "flzip_user_root_win32_archive_calls.hpp",
+            "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp",
+        ),
+        (
+            "flitz/commerce/store_product_operation_policy_r0.hpp",
+            "include/flitz/commerce/store_product_operation_policy_r0.hpp",
+        ),
+        ("flitz/ui/standard_win32_shell_r0.hpp", "include/flitz/ui/standard_win32_shell_r0.hpp"),
+    ),
+    "include/flitz/commerce/store_entitlement_adapter_r0.hpp": (
+        ("store_entitlement_gate.hpp", "include/flitz/commerce/store_entitlement_gate.hpp"),
+    ),
+    "include/flitz/commerce/store_entitlement_gate.hpp": (),
+    "include/flitz/commerce/store_product_operation_policy_r0.hpp": (
+        ("store_entitlement_adapter_r0.hpp", "include/flitz/commerce/store_entitlement_adapter_r0.hpp"),
+    ),
+    "include/flitz/ui/standard_win32_shell_r0.hpp": (),
+}
+GUI_TARGET_SOURCES = (
+    "${clean_win32_raw}/flzip_raw_multi.cpp",
+    "${clean_win32_raw}/flzip_raw_multi.hpp",
+    "${clean_win32_shared}/flzip_user_root_snapshot.cpp",
+    "${clean_win32_shared}/flzip_user_root_snapshot.hpp",
+    "${clean_win32_shared}/flzip_user_root_win32_records.cpp",
+    "${clean_win32_shared}/flzip_user_root_win32_records.hpp",
+    "${clean_win32_shared}/flzip_user_root_native_adapter_records.cpp",
+    "${clean_win32_shared}/flzip_user_root_native_adapter_records.hpp",
+    "${clean_win32_shared}/flzip_clean_cli.cpp",
+    "${clean_win32_shared}/flzip_clean_cli.hpp",
+    "${clean_win32_shared}/flzip_user_root_native_adapter_backend.hpp",
+    "${clean_win32_shared}/flzip_user_root_archive_reader.cpp",
+    "${clean_win32_shared}/flzip_user_root_archive_reader.hpp",
+    "${clean_win32_native}/flzip_user_root_win32_archive_calls.cpp",
+    "${clean_win32_native}/flzip_user_root_win32_archive_calls.hpp",
+    "${clean_win32_include}/flitz/commerce/store_entitlement_adapter_r0.hpp",
+    "${clean_win32_include}/flitz/commerce/store_entitlement_gate.hpp",
+    "${clean_win32_include}/flitz/commerce/store_product_operation_policy_r0.hpp",
+    "${clean_win32_include}/flitz/ui/standard_win32_shell_r0.hpp",
+    "flzip_clean_readonly_gui_main.cpp",
+)
+GUI_TUS = (
+    "clean_product/flzip_raw_multi.cpp",
+    "clean_product_user_root/flzip_user_root_snapshot.cpp",
+    "clean_product_user_root/flzip_user_root_win32_records.cpp",
+    "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
+    "clean_product_user_root/flzip_clean_cli.cpp",
+    "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+    "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp",
+    "clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp",
+)
+GUI_CLOSURES = (2, 3, 4, 5, 4, 8, 7, 13)
+GUI_PINS = {path: (extent, digest) for path, extent, digest in GUI_ROLE_PINS}
+GUI_CONFIG = "clean_product_user_root_win32_gui/CMakeLists.txt"
+GUI_README = "clean_product_user_root_win32_gui/README.md"
+GUI_ENTRY = "clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp"
+GUI_SHELL = "include/flitz/ui/standard_win32_shell_r0.hpp"
+
+
+def gui_quote_graph(bodies):
+    require(set(bodies) == set(GUI_PINS), "GUI_SOURCE_ROLE")
+    files = set(GUI_QUOTED_EDGES)
+    result = {}
+    for path in sorted(files):
+        values = re.findall(rb'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', bodies[path], flags=re.MULTILINE)
+        source = path.rsplit("/", 1)[0]
+        rows = []
+        for value in values:
+            name = value.decode("ascii")
+            require(all(part not in ("", ".", "..") for part in name.split("/")), "GUI_GRAPH_QUOTE")
+            matches = tuple(
+                dict.fromkeys(parent + "/" + name for parent in (source, *GUI_ROOTS) if parent + "/" + name in files)
+            )
+            require(len(matches) == 1, "GUI_GRAPH_QUOTE")
+            rows.append((name, matches[0]))
+        result[path] = tuple(rows)
+    require(result == GUI_QUOTED_EDGES, "GUI_GRAPH_QUOTE")
+    return result
+
+
+def gui_cmake_graph(raw):
+    text = raw.decode("ascii")
+    option = (
+        "option(FLITZZIP_BUILD_CLEAN_WIN32_READONLY_GUI\n"
+        '  "Build original independent read-only Windows engineering window" OFF)'
+    )
+    off = "if(NOT FLITZZIP_BUILD_CLEAN_WIN32_READONLY_GUI)"
+    project = "project(FlitzZipCleanReadOnlyGui LANGUAGES NONE)"
+    enable = "enable_language(CXX)"
+    require(text.count(option) == text.count(off) == text.count(enable) == 1, "GUI_CMAKE_OFF")
+    require(text.count(project) == 2, "GUI_CMAKE_OFF")
+    first = text.index(project)
+    early = text.find("\n  return()\nendif()", first)
+    late = text.rfind(project)
+    require(text.index(option) < text.index(off) < first < early < late < text.index(enable), "GUI_CMAKE_OFF")
+    require(
+        "cmake_policy(SET CMP0091 NEW)" in text[:late]
+        and "cmake_policy(SET CMP0092 NEW)" in text[:late]
+        and 'set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")' in text[:late],
+        "GUI_CMAKE_PROFILE",
+    )
+    start = "foreach(injection IN ITEMS"
+    require(text.count(start) == 1, "GUI_CMAKE_INJECTION")
+    injection = tuple(text.split(start, 1)[1].split(")", 1)[0].split())
+    expected = tuple(name.replace("FlitzZipCleanReadOnly", "FlitzZipCleanReadOnlyGui") for name in INJECTION_VARIABLES)
+    require(injection == expected and len(set(injection)) == 53, "GUI_CMAKE_INJECTION")
+    pins = re.findall(r'clean_win32_require_exact_role\(\n  "([^"]+)"\n  (\d+) "([0-9a-f]{64})"\)', text)
+    require(len(pins) == 20, "GUI_CMAKE_PINS")
+    require(
+        {name: (int(size), digest) for name, size, digest in pins}
+        == {name: GUI_PINS[name] for name in GUI_QUOTED_EDGES},
+        "GUI_CMAKE_PINS",
+    )
+    start = "add_executable(FlitzZipCleanReadOnlyGui WIN32\n"
+    require(text.count(start) == 1 and text.index(start) > text.index(enable), "GUI_CMAKE_TARGET")
+    require(len(re.findall(r"^add_executable\(", text, re.MULTILINE)) == 1, "GUI_CMAKE_TARGET")
+    target = text.split(start, 1)[1].split("\nset_target_properties", 1)[0].strip()
+    require(target.endswith(")") and tuple(shlex.split(target[:-1])) == GUI_TARGET_SOURCES, "GUI_CMAKE_TARGET")
+    imports = (
+        'set(_clean_win32_imports\n  "${_clean_win32_sdk_um}/kernel32.lib"\n'
+        '  "${_clean_win32_sdk_um}/advapi32.lib"\n  "${_clean_win32_sdk_um}/ntdll.lib"\n'
+        '  "${_clean_win32_sdk_um}/user32.lib"\n  "${_clean_win32_sdk_um}/gdi32.lib")'
+    )
+    require(
+        text.count(imports)
+        == text.count("target_link_libraries(FlitzZipCleanReadOnlyGui PRIVATE ${_clean_win32_imports})")
+        == 1,
+        "GUI_CMAKE_LINK",
+    )
+    require(
+        "target_compile_options(FlitzZipCleanReadOnlyGui PRIVATE\n  /EHsc /permissive- /W4 /WX /utf-8 /X)" in text
+        and 'OUTPUT_NAME "flitzzip-clean-readonly-gui"' in text,
+        "GUI_CMAKE_FLAGS",
+    )
+    forbidden = (
+        r"^\s*(?:add_library|add_test|enable_testing|install|add_subdirectory|find_package|"
+        r"FetchContent_Declare|ExternalProject_Add|execute_process|add_custom_command|add_custom_target)\("
+        r"|^\s*file\((?:DOWNLOAD|UPLOAD)\b"
+    )
+    require(re.search(forbidden, text, re.MULTILINE | re.IGNORECASE) is None, "GUI_CMAKE_FORBIDDEN")
+    return GUI_TARGET_SOURCES
+
+
+def gui_source_boundaries(entry_raw, shell_raw):
+    entry = entry_raw.decode("ascii")
+    shell = shell_raw.decode("ascii")
+    require(entry.count(AMD64_GUARD) == 1, "GUI_SOURCE_AMD64")
+    for literal in (
+        "_beginthreadex(",
+        "WaitForSingleObject(handle_, 0U)",
+        "GetExitCodeThread(handle_, &code)",
+        "CloseHandle(handle_)",
+        "cli::dispatch(",
+        "Cell::unknown",
+        "std::memory_order_release",
+        "std::memory_order_acquire",
+        "policy::Admission::ordinary_existing",
+    ):
+        require(literal in entry, "GUI_SOURCE_LIFE")
+    require(entry.count("_beginthreadex(") == entry.count("CloseHandle(handle_)") == 1, "GUI_SOURCE_LIFE")
+    for literal in (
+        "PeekMessageW(",
+        "IsDialogMessageW(",
+        "MsgWaitForMultipleObjectsEx(",
+        "IsWindowUnicode(",
+        "GetWindowThreadProcessId(",
+        "GetDlgCtrlID(",
+        "GetWindowLongPtrW(",
+        "GetWindowTextLengthW(",
+        "GetWindowTextW(",
+        "SetWindowTextW(",
+        "ShowWindow(",
+        "ui_unknown()",
+        "close_unknown()",
+    ):
+        require(literal in shell, "GUI_SOURCE_SHELL")
+    for text in (entry, shell):
+        require(
+            not re.search(r"\b(?:TerminateThread|SuspendThread|TerminateProcess|ExitProcess|CreateFileW)\s*\(", text),
+            "GUI_SOURCE_FORBIDDEN",
+        )
+    require(
+        entry.index("WaitForSingleObject(handle_, 0U)")
+        < entry.index("GetExitCodeThread(handle_, &code)")
+        < entry.index("CloseHandle(handle_)")
+        < entry.index("shell.show_result("),
+        "GUI_SOURCE_LIFE",
+    )
+    require("if (s == nullptr || s->terminal())" in shell, "GUI_SOURCE_SHELL")
+    require(
+        "result_cap = 18432U" in shell and "101U + i" in shell and "std::array<HWND, 12U>" in shell, "GUI_SOURCE_ROSTER"
+    )
+    require(
+        'L"Archive root"' in shell
+        and 'L"Archive file"' in shell
+        and 'L"&Help"' in shell
+        and 'L"Result"' in shell
+        and 'L"Status"' in shell
+        and 'L"Cl&ose"' in shell,
+        "GUI_SOURCE_ROSTER",
+    )
+    require(
+        "message == WM_GETMINMAXINFO" in shell
+        and "s->creating_" in shell
+        and "GetDpiForWindow(window_)" in shell
+        and "50U, QS_ALLINPUT" in shell,
+        "GUI_SOURCE_SHELL",
+    )
+    require(
+        shell.count("text_owner(i)") == 5 and "const int repeated = GetWindowTextLengthW(controls_[i]);" in shell,
+        "GUI_SOURCE_READBACK",
+    )
+    require(
+        "GetProcessIdOfThread(handle_)" in entry
+        and "Cell::success ? 81U : 82U" in entry
+        and "return 83U;" in entry
+        and entry.index("shell.freeze_inputs()") < entry.index("shell.input(false"),
+        "GUI_SOURCE_LIFE",
+    )
+    return True
+
+
+class CleanWin32GuiReadOnlyGraphContract(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1]
+        cls.bodies = {name: read_fixed_role(root, name, gui=True) for name in GUI_PINS}
+
+    def test_exact_gui_roles_and_closed_quote_graph(self):
+        self.assertEqual(len(GUI_PINS), 22)
+        self.assertEqual(len(GUI_QUOTED_EDGES), 20)
+        self.assertEqual(sum(name.endswith(".cpp") for name in GUI_QUOTED_EDGES), 8)
+        self.assertEqual(sum(name.endswith(".hpp") for name in GUI_QUOTED_EDGES), 12)
+        graph = gui_quote_graph(self.bodies)
+        sizes = []
+        for path in GUI_TUS:
+            seen = set()
+            todo = [path]
+            while todo:
+                role = todo.pop()
+                if role not in seen:
+                    seen.add(role)
+                    todo.extend(target for _, target in graph[role])
+            sizes.append(len(seen))
+        self.assertEqual(tuple(sizes), GUI_CLOSURES)
+        changed = dict(self.bodies)
+        changed[GUI_ENTRY] = changed[GUI_ENTRY].replace(
+            b'#include "flitz/ui/standard_win32_shell_r0.hpp"',
+            b'#include "flitz/ui/foreign.hpp"',
+        )
+        with self.assertRaisesRegex(ValueError, "GUI_GRAPH_QUOTE"):
+            gui_quote_graph(changed)
+
+    def test_gui_cmake_default_off_and_exact_object_graph(self):
+        self.assertEqual(gui_cmake_graph(self.bodies[GUI_CONFIG]), GUI_TARGET_SOURCES)
+        changed = self.bodies[GUI_CONFIG].replace(b'engineering window" OFF)', b'engineering window" ON)')
+        with self.assertRaisesRegex(ValueError, "GUI_CMAKE_OFF"):
+            gui_cmake_graph(changed)
+        changed = self.bodies[GUI_CONFIG].replace(b"${_clean_win32_sdk_um}/gdi32.lib", b"foreign.lib")
+        with self.assertRaisesRegex(ValueError, "GUI_CMAKE_LINK"):
+            gui_cmake_graph(changed)
+
+    def test_gui_readonly_source_boundaries(self):
+        self.assertTrue(gui_source_boundaries(self.bodies[GUI_ENTRY], self.bodies[GUI_SHELL]))
+        with self.assertRaisesRegex(ValueError, "GUI_SOURCE_FORBIDDEN"):
+            gui_source_boundaries(self.bodies[GUI_ENTRY] + b"\nTerminateThread(nullptr, 0);\n", self.bodies[GUI_SHELL])

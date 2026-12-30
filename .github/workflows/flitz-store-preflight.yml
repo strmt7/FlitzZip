@@ -137,8 +137,8 @@ jobs:
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
           "tools/ci/flitz_store_preflight_hosted.py":[89750,
-          "834d4d3b8635b125e1feb8c6d8e09d039d7748750ad5314cdf1f74608865898a","dfc0c5e39f7ed4ac32e5aa82a655fd0bfde874be",
-          "4188a14e935230b4d563542e032a9fb42138f398d27595fa0134ccaaf0e58165"],
+          "63f092c81f77eb848c825c9d01268f0ef5721e6d5438df82d0987390061afa8d","201ebc4027d7c11314ed3c603a2e68c23add4dc9",
+          "3d1b2fd9d7ae2973c609976082eb193c63d12506f7697a682e93cca31e04e382"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -422,7 +422,7 @@ jobs:
                    and result["actualCoverage"]=="UNASSESSED" and not sticky
                    and all(result[k] is False for k in ("scannerExecution","packageExecution","install","sign","submit",
                                                         "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
-              shipping_expected={"strmt7/FlitzZip":(24,507704),
+              shipping_expected={"strmt7/FlitzZip":(24,509812),
                                  "strmt7/FlitzFS":(14,366513),
                                  "strmt7/FlitzRAM":(41,854807)}
               need(result["repository"]==os.environ["GITHUB_REPOSITORY"]

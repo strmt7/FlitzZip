@@ -60,7 +60,11 @@ $Script:FlitzZipWin32ReadOnlyPaths = @(
     'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
     'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
     'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp',
-    'tools/test_clean_win32_readonly_graph_contract.py'
+    'tools/test_clean_win32_readonly_graph_contract.py',
+    'clean_product_user_root_win32_gui/CMakeLists.txt',
+    'clean_product_user_root_win32_gui/README.md',
+    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp',
+    'include/flitz/ui/standard_win32_shell_r0.hpp'
 )
 $Script:FlitzZipWin32ReadOnlyPattern = '\A(?-i:' + (($Script:FlitzZipWin32ReadOnlyPaths | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\z'
 $Script:FlitzZipWin32ReadOnlySharedPaths = @(
@@ -76,7 +80,10 @@ $Script:FlitzZipWin32ReadOnlySharedPaths = @(
     'clean_product_user_root/flzip_user_root_snapshot.cpp',
     'clean_product_user_root/flzip_user_root_snapshot.hpp',
     'clean_product_user_root/flzip_user_root_win32_records.cpp',
-    'clean_product_user_root/flzip_user_root_win32_records.hpp'
+    'clean_product_user_root/flzip_user_root_win32_records.hpp',
+    'include/flitz/commerce/store_entitlement_adapter_r0.hpp',
+    'include/flitz/commerce/store_entitlement_gate.hpp',
+    'include/flitz/commerce/store_product_operation_policy_r0.hpp'
 )
 $Script:FlitzZipWin32ReadOnlySharedPattern = '\A(?-i:' + (($Script:FlitzZipWin32ReadOnlySharedPaths | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\z'
 $Script:FlitzZipPrivateWheelPattern = '^tools/(?:flitz_semgrep_private_wheel_body_(?:child|parent)|(?:test_)?flitz_semgrep_private_wheel_(?:inventory|stock)|(?:test_)?flitz_private_held_source_loader)\.py$'
@@ -151,8 +158,17 @@ function Test-FlitzZipWin32ReadOnlyPathFamily {
     if ($ExactOnly.IsPresent) { return $false }
     $slash = $Path.IndexOf('/')
     $root = if ($slash -ge 0) { $Path.Substring(0, $slash) } else { $Path }
-    return ([StringComparer]::OrdinalIgnoreCase.Equals($root, 'clean_product_user_root_win32') -or
-        $root -ieq 'clean_product_user_root_win32')
+    if ([StringComparer]::OrdinalIgnoreCase.Equals($root, 'clean_product_user_root_win32') -or
+        $root -ieq 'clean_product_user_root_win32' -or
+        [StringComparer]::OrdinalIgnoreCase.Equals($root, 'clean_product_user_root_win32_gui') -or
+        $root -ieq 'clean_product_user_root_win32_gui') { return $true }
+    # The new GUI header directory is a closed refusal-only family; exact
+    # positive admission remains the literal roster above.
+    $parts = $Path.Split('/')
+    return ($parts.Count -ge 3 -and
+        ([StringComparer]::OrdinalIgnoreCase.Equals($parts[0], 'include') -or $parts[0] -ieq 'include') -and
+        ([StringComparer]::OrdinalIgnoreCase.Equals($parts[1], 'flitz') -or $parts[1] -ieq 'flitz') -and
+        ([StringComparer]::OrdinalIgnoreCase.Equals($parts[2], 'ui') -or $parts[2] -ieq 'ui'))
 }
 
 # Purpose: Return a stable unique path list from arbitrary path text.

@@ -298,7 +298,7 @@ function Test-LintConfigChange {
         [string[]]$Pattern
     )
 
-    return (Select-LintFile -Path $Path -Pattern $Pattern).Count -gt 0
+    return @(Select-LintFile -Path $Path -Pattern $Pattern).Count -gt 0
 }
 
 # Purpose: Recheck existing consumers when their linter or routing changes.
@@ -386,7 +386,9 @@ function Select-FlitzZipCppLintFile {
                     'clean_product_user_root/flzip_user_root_archive_reader_contract.cpp',
                     'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
                     'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
-                    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp'
+                    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp',
+                    'clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp',
+                    'include/flitz/ui/standard_win32_shell_r0.hpp'
                 )) {
                 if ([StringComparer]::Ordinal.Equals($_, $graphRole)) { return $true }
             }
@@ -710,7 +712,9 @@ try {
                 "clean_product_user_root/flzip_user_root_archive_reader_contract.cpp",
                 "clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp",
                 "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp",
-                "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp")) + $changedFiles
+                "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp",
+                "clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp",
+                "include/flitz/ui/standard_win32_shell_r0.hpp")) + $changedFiles
             Select-FlitzZipCppLintFile -Path $allCppFiles
         } else {
             Select-FlitzZipCppLintFile -Path $changedFiles
