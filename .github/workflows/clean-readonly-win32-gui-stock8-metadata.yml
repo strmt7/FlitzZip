@@ -7,6 +7,7 @@ on:
     paths:
       - .github/workflows/clean-readonly-win32-gui-stock8-metadata.yml
       - tools/ci/flitz_clean_win32_gui_stock8_metadata_r0.ps1
+      - tools/ci/flitz_clean_win32_gui_stock8_source_gate_r0.ps1
 
 permissions:
   contents: read
@@ -106,6 +107,9 @@ jobs:
           # This route is deliberately incomplete and dormant. No helper is imported.
           # A separately reviewed exact held-source/event/host carrier is required before arming.
           # The associated inert helper is independently pinned in the private source receipt.
+          # Dormant held-event carrier: tools/ci/flitz_clean_win32_gui_stock8_source_gate_r0.ps1
+          # Canonical LF 19271 SHA256 5e5fbccd09f057202f5446a830e6b27fefcf1ef05211cccda8f0065f3292ad46 Git1 59ebe4b2e7688d53dc3a319f6a65328897c96b05 Git256 146726237e7b2e3a02ae20ca8d41c8fe43313390702a370fcc8d422e7a4e52f3
+          # Checkout CRLF 19568 SHA256 63330047ec65df5602ba7f19a153ae1fa16fe5da7ff5c710a24aa92161481d1f Git1 1317b89666d4bd6e4a5bb68acc85057acf458ed9 Git256 73bfeb51c628394b4b44d611d8038547932d44e8d7f6a85ab2cd9788d6dbbd26
           Set-StrictMode -Version Latest
           $ErrorActionPreference='Stop'
           throw [InvalidOperationException]::new('GUI_STOCK8_DORMANT_SOURCE_ONLY')
