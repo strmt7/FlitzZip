@@ -691,54 +691,64 @@ jobs:
                 slot["owner"] = None
 
 
-            REGISTRY_GATE_PIN = (25937, "eb218b644406398a954e6c760fd52e2b2b468f94823cc73f13c27151500b12c9")
+            REGISTRY_GATE_PIN = (27443, "46ac1501e429e232c179de2eea85d754ca8493ce1b55f0e140301bb7de3211bc")
             REGISTRY_GATE_RAW = (
                 b'"""Original private fixed registry connection admission, source-only.\n\nNo module acquisition, stock import, hook registration, or network activity\nwhen impor'
                 b'ted. A separately authorized protected outer actor binds exact\nstock source/roles, installs the phase-gated audit, and owns the watchdog.\nThe permanent no-net'
                 b'work stock-preview actor is not changed.\n"""\nimport hashlib\nimport threading\nimport types\n\nHOST = "semgrep.dev"\nPORT = 443\nPATHS = ("/c/p/default", "/c/'
                 b'p/github-actions")\nHEADERS = (\n    ("Host", HOST),\n    ("Accept", "application/json"),\n    ("Accept-Encoding", "identity"),\n    ("Connection", "close"),\n '
                 b'   ("User-Agent", "Flitz-dev-qualification/1"),\n)\nMAX_DNS_ROWS = 16\nHTTP_STOCK = (58615, "3fb2bf964bf8553a404bffdc47d2483832fb402128021bab650c452fc5b41bbb")'
-                b'\nHTTP_SOURCE = "/usr/lib/python3.14/http/client.py"\n# Whole exact primary selected method slices; only hashes are retained.\n# The measured hosted file differ'
-                b's from upstream as a whole.\nHTTP_METHOD_PINS = {\n    "HTTPConnection.__init__": (22, 808, "ec1b3cd44ea2e40cd4cd823f8cb433176e22082a1068389db13b1ac9f912818f"),'
-                b'\n    "HTTPConnection._encode_request": (3, 129, "f4119faca627f07a7d3e478fc2b4c07a4f0070ac97072640e05a96a4c18816f2"),\n    "HTTPConnection._get_content_length":'
-                b' (31, 1002, "c8c3722843d4d19cda6f5c2581c5bcb2317883fd6a32548d0a6fa6e5c0062e18"),\n    "HTTPConnection._get_hostport": (19, 726, "bb82dffd33cf1cc88f6b0d5247ad368'
-                b'baca8a754cb24db50c9a1b04c991b095d"),\n    "HTTPConnection._output": (6, 191, "fd750d1e0993dc42c2aeb4140908f57ddce6693126c55c53751362bf36f88d69"),\n    "HTTPConn'
-                b'ection._send_output": (53, 2259, "69694d6da8208eba632517c4d4f849e86a98c0a3213105562ffafc9440b31a22"),\n    "HTTPConnection._send_request": (45, 2103, "5594b5a11'
-                b'0e8e2fadc4af189773637a9322422372c45a22f0edbfef62187865c"),\n    "HTTPConnection._validate_host": (7, 371, "ae9c87b6b529c1c819881ce0a52e7fd42bbfaef5b1c72cb18f26f'
-                b'ed4769e7a39"),\n    "HTTPConnection._validate_method": (8, 384, "4358d72c2990cc2fa1effda3aa12025608fdb4dfa3a5f9bb5bcc75d310a90d36"),\n    "HTTPConnection._valid'
-                b'ate_path": (7, 340, "064a3ea06d52b43d18f992a7d91696902d02cc680482184b6f099c747772bc18"),\n    "HTTPConnection.close": (13, 435, "4357b78ae11616715965151c554befe'
-                b'8a508b2f11e56afa17a0d79f992c50ef8"),\n    "HTTPConnection.connect": (14, 577, "e90a5ce7fdd2c8b5ec64825794891abdf6f4324f84b1a7c21a6619021f3535aa"),\n    "HTTPCon'
-                b'nection.endheaders": (12, 533, "e304903537efcd7e447c1ba30074325fa43fb49e4573ffaaef49f4d22a350479"),\n    "HTTPConnection.getresponse": (62, 2512, "cde52757ebbae'
-                b'f8c5f8512d6636f9ed05f25ef01831eed3b08abd0d249ac4882"),\n    "HTTPConnection.putheader": (27, 962, "92174e6c63414c3d82ef12fd538ee13a31737bd6d749c14c365f8e8d06359'
-                b'27a"),\n    "HTTPConnection.putrequest": (126, 5461, "a5131d95ddfa130badd1c56ae99bd0218a6293f37291d777deb6818fbab7e086"),\n    "HTTPConnection.request": (4, 224'
-                b', "40a197aea7bdcddab343f9f6d0b0f8793a08420b68901bb1505d5502aad241f3"),\n    "HTTPConnection.send": (36, 1403, "f77e037d9a9dfe26c82a478f4c3e4826fc30cfea04f66b1cc'
-                b'78bda12e050f587"),\n    "HTTPResponse.__init__": (29, 1451, "6b7f17fd1551a7eb0b92cbb43fab564eed8b0f9816f9b710ef2283f8b3afb20e"),\n    "HTTPResponse._check_close'
-                b'": (28, 1012, "e7fcde7c51af68834274c5eb7317822e6b655dc201b21d4390ae09ed2014bc2e"),\n    "HTTPResponse._close_conn": (4, 90, "99d77bd5b8a7fc7f3a94eaf66e305b60553'
-                b'1acd18080265511b3f8520c0e8574"),\n    "HTTPResponse._read_status": (32, 1216, "47f532c0eaf4083b17d3279238d69490a25be9363cb0bd23dbc15d8faf128e91"),\n    "HTTPRes'
-                b'ponse._safe_read": (26, 1070, "4abdb9388140e06151f93fbb1eccbcebc353ced6919ad5bd7ee7e736cc0beac5"),\n    "HTTPResponse.begin": (71, 2623, "e06ec06b086c7ea0b98576'
-                b'57c435786fe031fdb272ec4080256e40ff04559a0e"),\n    "HTTPResponse.close": (6, 158, "1823abf6dfad550c8f0da641b98afc66a9b68025c666529b1f29b41c849122b1"),\n    "HTT'
-                b'PResponse.getheaders": (5, 191, "74fa18aad5fc569c7a25ad10d9f038885f6b4594298fa2f87b18ab9bdfba039a"),\n    "HTTPResponse.isclosed": (9, 467, "da966b010d3ef0d4ccc'
-                b'0f208723d8f461d5faaa905f8a582c847a051ef3de98c"),\n    "HTTPResponse.read": (39, 1410, "5135132c292446d98e9a53bd01f6435416525df94f4948bf0d8afe779804d768"),\n    '
-                b'"HTTPSConnection.__init__": (9, 521, "2f698c322d704e9a6e4d062f3fda9ce35f83b35d26d0f984b78318198e7dc699"),\n    "HTTPSConnection.connect": (12, 407, "9f09a43f732'
-                b'9ddb19a498f7ec86e7a27bd96bf57839e768de9f8036bd3da3d80"),\n    "_parse_header_lines": (13, 523, "84903d5bc52239724121713308e30c75e0936d3a56a23ac6feb0cba762310cc4'
-                b'"),\n    "_read_headers": (17, 570, "6c136b63737f7b7a588b029f6f1ef1169cfcd0541569673eaff2c90ffb74540d"),\n    "parse_headers": (5, 184, "98ad8156103eed579794ada'
-                b'a5e57e8862214c4cc827a3a3cc39d5dde86462c67"),\n}\nSLOT = None\n\n\nclass NetworkHold(ValueError):\n    """Fixed refusal. Never include a URL, address, header or '
-                b'source body."""\n\n\ndef need(ok, reason):\n    if ok is not True:\n        raise NetworkHold(reason)\n\n\ndef exact_mapping(value, keys):\n    need(type(value)'
-                b' is dict and all(type(k) is str for k in value)\n         and frozenset(value) == frozenset(keys), "NETWORK_AUTHORITY")\n    return dict(value)\n\n\ndef exact_m'
-                b'ethod_fragments(module, raw, source_path, pins):\n    """Pure bounded source proof; no loading, import or execution of the bytes."""\n    need(type(module) is t'
-                b'ypes.ModuleType and type(raw) is bytes\n         and 0 < len(raw) <= 1024 * 1024 and type(source_path) is str\n         and type(pins) is dict and 1 <= len(pins'
-                b') <= 64\n         and all(type(k) is str for k in pins), "HTTP_SOURCE")\n    lines = raw.splitlines(keepends=True)\n    records = []\n    for ordinal, (role, ex'
-                b'pected) in enumerate(pins.items()):\n        need(type(expected) is tuple and len(expected) == 3\n             and type(expected[0]) is int and 1 <= expected[0]'
-                b' <= 256\n             and type(expected[1]) is int and 1 <= expected[1] <= 65536\n             and type(expected[2]) is str and len(expected[2]) == 64, "HTTP_SO'
-                b'URCE")\n        if "." in role:\n            cls, name = role.split(".", 1)\n            owner = module.__dict__.get(cls)\n            need(type(owner) is type,'
-                b' "HTTP_SOURCE")\n            desc = owner.__dict__.get(name)\n        else:\n            name = role\n            owner = module\n            desc = module.__di'
-                b'ct__.get(role)\n        fn = desc.__func__ if type(desc) is staticmethod else desc\n        need(type(fn) is types.FunctionType and fn.__globals__ is module.__d'
-                b'ict__\n             and fn.__name__ == name and type(fn.__code__) is types.CodeType\n             and fn.__code__.co_name == name and fn.__code__.co_filename =='
-                b' source_path\n             and type(fn.__code__.co_firstlineno) is int, "HTTP_SOURCE")\n        begin = fn.__code__.co_firstlineno - 1\n        length, extent, '
-                b'digest = expected\n        need(0 <= begin < len(lines) and length <= len(lines) - begin, "HTTP_SOURCE")\n        body = b"".join(lines[begin:begin + length])\n'
-                b'        need(len(body) == extent and hashlib.sha256(body).hexdigest() == digest, "HTTP_SOURCE")\n        records.append((ordinal, role, owner, desc, fn, fn.__co'
-                b'de__))\n    return tuple(records)\n\n\ndef http_stock_methods(module, raw):\n    need(type(raw) is bytes and len(raw) == HTTP_STOCK[0]\n         and hashlib.sha'
-                b'256(raw).hexdigest() == HTTP_STOCK[1], "HTTP_STOCK")\n    return exact_method_fragments(module, raw, HTTP_SOURCE, HTTP_METHOD_PINS)\n\n\ndef request_bytes(path)'
+                b'\nHTTP_SOURCE = "/usr/lib/python3.14/http/client.py"\n# Whole exact primary selected method slices; only hashes are retained.\n# Hosted whole exact v3.14.5/v3.1'
+                b'4.6; selected 33 unchanged from v3.14.4.\nHTTP_METHOD_PINS = {\n    "HTTPConnection.__init__": (22, 808, "ec1b3cd44ea2e40cd4cd823f8cb433176e22082a1068389db13b1a'
+                b'c9f912818f"),\n    "HTTPConnection._encode_request": (3, 129, "f4119faca627f07a7d3e478fc2b4c07a4f0070ac97072640e05a96a4c18816f2"),\n    "HTTPConnection._get_con'
+                b'tent_length": (31, 1002, "c8c3722843d4d19cda6f5c2581c5bcb2317883fd6a32548d0a6fa6e5c0062e18"),\n    "HTTPConnection._get_hostport": (19, 726, "bb82dffd33cf1cc88f'
+                b'6b0d5247ad368baca8a754cb24db50c9a1b04c991b095d"),\n    "HTTPConnection._output": (6, 191, "fd750d1e0993dc42c2aeb4140908f57ddce6693126c55c53751362bf36f88d69"),\n'
+                b'    "HTTPConnection._send_output": (53, 2259, "69694d6da8208eba632517c4d4f849e86a98c0a3213105562ffafc9440b31a22"),\n    "HTTPConnection._send_request": (45, 210'
+                b'3, "5594b5a110e8e2fadc4af189773637a9322422372c45a22f0edbfef62187865c"),\n    "HTTPConnection._validate_host": (7, 371, "ae9c87b6b529c1c819881ce0a52e7fd42bbfaef5'
+                b'b1c72cb18f26fed4769e7a39"),\n    "HTTPConnection._validate_method": (8, 384, "4358d72c2990cc2fa1effda3aa12025608fdb4dfa3a5f9bb5bcc75d310a90d36"),\n    "HTTPConn'
+                b'ection._validate_path": (7, 340, "064a3ea06d52b43d18f992a7d91696902d02cc680482184b6f099c747772bc18"),\n    "HTTPConnection.close": (13, 435, "4357b78ae116167159'
+                b'65151c554befe8a508b2f11e56afa17a0d79f992c50ef8"),\n    "HTTPConnection.connect": (14, 577, "e90a5ce7fdd2c8b5ec64825794891abdf6f4324f84b1a7c21a6619021f3535aa"),'
+                b'\n    "HTTPConnection.endheaders": (12, 533, "e304903537efcd7e447c1ba30074325fa43fb49e4573ffaaef49f4d22a350479"),\n    "HTTPConnection.getresponse": (62, 2512, '
+                b'"cde52757ebbaef8c5f8512d6636f9ed05f25ef01831eed3b08abd0d249ac4882"),\n    "HTTPConnection.putheader": (27, 962, "92174e6c63414c3d82ef12fd538ee13a31737bd6d749c14'
+                b'c365f8e8d0635927a"),\n    "HTTPConnection.putrequest": (126, 5461, "a5131d95ddfa130badd1c56ae99bd0218a6293f37291d777deb6818fbab7e086"),\n    "HTTPConnection.req'
+                b'uest": (4, 224, "40a197aea7bdcddab343f9f6d0b0f8793a08420b68901bb1505d5502aad241f3"),\n    "HTTPConnection.send": (36, 1403, "f77e037d9a9dfe26c82a478f4c3e4826fc3'
+                b'0cfea04f66b1cc78bda12e050f587"),\n    "HTTPResponse.__init__": (29, 1451, "6b7f17fd1551a7eb0b92cbb43fab564eed8b0f9816f9b710ef2283f8b3afb20e"),\n    "HTTPRespons'
+                b'e._check_close": (28, 1012, "e7fcde7c51af68834274c5eb7317822e6b655dc201b21d4390ae09ed2014bc2e"),\n    "HTTPResponse._close_conn": (4, 90, "99d77bd5b8a7fc7f3a94e'
+                b'af66e305b605531acd18080265511b3f8520c0e8574"),\n    "HTTPResponse._read_status": (32, 1216, "47f532c0eaf4083b17d3279238d69490a25be9363cb0bd23dbc15d8faf128e91"),'
+                b'\n    "HTTPResponse._safe_read": (26, 1070, "4abdb9388140e06151f93fbb1eccbcebc353ced6919ad5bd7ee7e736cc0beac5"),\n    "HTTPResponse.begin": (71, 2623, "e06ec06b'
+                b'086c7ea0b9857657c435786fe031fdb272ec4080256e40ff04559a0e"),\n    "HTTPResponse.close": (6, 158, "1823abf6dfad550c8f0da641b98afc66a9b68025c666529b1f29b41c849122b'
+                b'1"),\n    "HTTPResponse.getheaders": (5, 191, "74fa18aad5fc569c7a25ad10d9f038885f6b4594298fa2f87b18ab9bdfba039a"),\n    "HTTPResponse.isclosed": (9, 467, "da966'
+                b'b010d3ef0d4ccc0f208723d8f461d5faaa905f8a582c847a051ef3de98c"),\n    "HTTPResponse.read": (39, 1410, "5135132c292446d98e9a53bd01f6435416525df94f4948bf0d8afe77980'
+                b'4d768"),\n    "HTTPSConnection.__init__": (9, 521, "2f698c322d704e9a6e4d062f3fda9ce35f83b35d26d0f984b78318198e7dc699"),\n    "HTTPSConnection.connect": (12, 407'
+                b', "9f09a43f7329ddb19a498f7ec86e7a27bd96bf57839e768de9f8036bd3da3d80"),\n    "_parse_header_lines": (13, 523, "84903d5bc52239724121713308e30c75e0936d3a56a23ac6fe'
+                b'b0cba762310cc4"),\n    "_read_headers": (17, 570, "6c136b63737f7b7a588b029f6f1ef1169cfcd0541569673eaff2c90ffb74540d"),\n    "parse_headers": (5, 184, "98ad81561'
+                b'03eed579794adaa5e57e8862214c4cc827a3a3cc39d5dde86462c67"),\n}\nSLOT = None\n\n\nclass NetworkHold(ValueError):\n    """Fixed refusal. Never include a URL, addre'
+                b'ss, header or source body."""\n\n\ndef need(ok, reason):\n    if ok is not True:\n        raise NetworkHold(reason)\n\n\ndef exact_mapping(value, keys):\n    ne'
+                b'ed(type(value) is dict and all(type(k) is str for k in value)\n         and frozenset(value) == frozenset(keys), "NETWORK_AUTHORITY")\n    return dict(value)\n'
+                b'\n\ndef http_owner_class(module, cls, owner, stock_abc, stock_io):\n    """Only the exact HTTPResponse ABCMeta owner has a separate stock identity rule."""\n   '
+                b' if cls != "HTTPResponse":\n        return type(owner) is type\n    if (type(module) is not types.ModuleType or type(stock_abc) is not types.ModuleType\n       '
+                b'     or type(stock_io) is not types.ModuleType\n            or module.__dict__.get("__name__") != "http.client"\n            or stock_abc.__dict__.get("__name__'
+                b'") != "abc"\n            or stock_io.__dict__.get("__name__") != "io"\n            or module.__dict__.get("io") is not stock_io\n            or stock_io.__dict_'
+                b'_.get("abc") is not stock_abc\n            or module.__dict__.get("HTTPResponse") is not owner):\n        return False\n    meta = stock_abc.__dict__.get("ABCMe'
+                b'ta")\n    base = stock_io.__dict__.get("BufferedIOBase")\n    if (type(meta) is not type or meta.__name__ != "ABCMeta"\n            or meta.__dict__.get("__modu'
+                b'le__") != "abc"\n            or len(meta.__bases__) != 1 or meta.__bases__[0] is not type\n            or type(base) is not meta or base.__name__ != "BufferedIO'
+                b'Base"\n            or base.__dict__.get("__module__") != "io"\n            or type(owner) is not meta or owner.__name__ != "HTTPResponse"\n            or owner.'
+                b'__dict__.get("__module__") != "http.client"):\n        return False\n    return len(owner.__bases__) == 1 and owner.__bases__[0] is base\n\n\ndef exact_method_f'
+                b'ragments(module, raw, source_path, pins, stock_abc, stock_io):\n    """Pure bounded source proof; no loading, import or execution of the bytes."""\n    need(typ'
+                b'e(module) is types.ModuleType and type(raw) is bytes\n         and 0 < len(raw) <= 1024 * 1024 and type(source_path) is str\n         and type(pins) is dict and'
+                b' 1 <= len(pins) <= 64\n         and all(type(k) is str for k in pins), "HTTP_SOURCE")\n    lines = raw.splitlines(keepends=True)\n    records = []\n    for ordi'
+                b'nal, (role, expected) in enumerate(pins.items()):\n        need(type(expected) is tuple and len(expected) == 3\n             and type(expected[0]) is int and 1 '
+                b'<= expected[0] <= 256\n             and type(expected[1]) is int and 1 <= expected[1] <= 65536\n             and type(expected[2]) is str and len(expected[2]) ='
+                b'= 64, "HTTP_SOURCE")\n        if "." in role:\n            cls, name = role.split(".", 1)\n            owner = module.__dict__.get(cls)\n            need(http_o'
+                b'wner_class(module, cls, owner, stock_abc, stock_io), "HTTP_SOURCE")\n            desc = owner.__dict__.get(name)\n        else:\n            name = role\n      '
+                b'      owner = module\n            desc = module.__dict__.get(role)\n        fn = desc.__func__ if type(desc) is staticmethod else desc\n        need(type(fn) is'
+                b' types.FunctionType and fn.__globals__ is module.__dict__\n             and fn.__name__ == name and type(fn.__code__) is types.CodeType\n             and fn.__c'
+                b'ode__.co_name == name and fn.__code__.co_filename == source_path\n             and type(fn.__code__.co_firstlineno) is int, "HTTP_SOURCE")\n        begin = fn._'
+                b'_code__.co_firstlineno - 1\n        length, extent, digest = expected\n        need(0 <= begin < len(lines) and length <= len(lines) - begin, "HTTP_SOURCE")\n  '
+                b'      body = b"".join(lines[begin:begin + length])\n        need(len(body) == extent and hashlib.sha256(body).hexdigest() == digest, "HTTP_SOURCE")\n        rec'
+                b'ords.append((ordinal, role, owner, desc, fn, fn.__code__))\n    return tuple(records)\n\n\ndef http_stock_methods(module, raw, stock_abc, stock_io):\n    need(t'
+                b'ype(raw) is bytes and len(raw) == HTTP_STOCK[0]\n         and hashlib.sha256(raw).hexdigest() == HTTP_STOCK[1], "HTTP_STOCK")\n    return exact_method_fragments'
+                b'(module, raw, HTTP_SOURCE, HTTP_METHOD_PINS, stock_abc, stock_io)\n\n\ndef request_bytes(path)'
                 b':\n    need(type(path) is str and path in PATHS, "REQUEST")\n    return (("GET " + path + " HTTP/1.1\\r\\n")\n            + "".join(name + ": " + value + "\\r\\'
                 b'n" for name, value in HEADERS)\n            + "\\r\\n").encode("ascii")\n\n\ndef checked_address_rows(rows, socket_module, ip_module):\n    need(type(rows) is l'
                 b'ist and 1 <= len(rows) <= MAX_DNS_ROWS, "DNS_ROSTER")\n    selected = []\n    for row in rows:\n        need(type(row) is tuple and len(row) == 5, "DNS_SHAPE")'
@@ -1254,6 +1264,7 @@ jobs:
                 REGISTRY_PREFLIGHT_STAGE = 8
                 fragments = gate_scope["http_stock_methods"](
                     http.client, pinned["/usr/lib/python3.14/http/client.py"][2],
+                    sys.modules.get("abc"), sys.modules.get("io"),
                 )
                 REGISTRY_PREFLIGHT_STAGE = 9
                 direct_rows = direct_python_roles(ipaddress)
@@ -1608,7 +1619,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (103497, "257b73f3b9f3f6f91b2092501837c47b33cfc0736e2f29416a1fc13c7d727c8c")
+            SOURCE_PIN = (105164, "d9459527bc49f143e1dbc9f0631d62c2d742ea19393324f87d6d0613f16e6dc9")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-private-registry-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2377,8 +2388,8 @@ jobs:
           parent="$FLITZ_REGISTRY_PARENT_SOURCE"
           readonly child parent
           source_digests(){
-          piece_digest "$child" 103497 257b73f3b9f3f6f91b2092501837c47b33cfc0736e2f29416a1fc13c7d727c8c
-          piece_digest "$parent" 30189 e5cd0921852cc0deda58717571b83380041a93a2af42943ef4552366c413dfca
+          piece_digest "$child" 105164 d9459527bc49f143e1dbc9f0631d62c2d742ea19393324f87d6d0613f16e6dc9
+          piece_digest "$parent" 30189 ef01e8417a0729d2d9981c62d1b628c5cdcac8ad1ed41da84bbdae669df50d11
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-private-registry-XXXXXXXX") || hold private-stage
@@ -2395,9 +2406,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 103497 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 105164 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 257b73f3b9f3f6f91b2092501837c47b33cfc0736e2f29416a1fc13c7d727c8c ]] || hold private-source
+          [[ "$digest" == d9459527bc49f143e1dbc9f0631d62c2d742ea19393324f87d6d0613f16e6dc9 ]] || hold private-source
           }
           stage_source
           rc=0
