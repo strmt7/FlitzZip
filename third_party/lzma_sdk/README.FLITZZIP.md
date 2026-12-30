@@ -49,7 +49,9 @@ The previous 26.02 FilesInfo backport is now supplied by upstream 26.03:
 
 The 26.03 update also includes upstream PPMd state allocation through the
 bounded allocator and LZMA probability-offset arithmetic changes. The existing
-FlitzZip byte-copy/fill helpers remain in the production subset. Unused
+FlitzZip byte-copy/fill helpers remain in the production subset. The C header
+helpers retain internal linkage and their original byte loops, using an inline
+specifier supported by each compiler's C mode. Unused
 upstream `Z7_ANALYZE_MODE` warning suppressions are not imported. Some unchanged
 files retain historical comment removal; the upstream archive contains the
 unmodified complete source and public-domain notices.

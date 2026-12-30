@@ -9,6 +9,7 @@
 #include "core/archive_operations.hpp"
 #include "core/checksum.hpp"
 #include "core/file_publish.hpp"
+#include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
 #include "core/windows_handle.hpp"
 
@@ -20,6 +21,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <optional>
 #include <span>
 #include <string>
@@ -685,4 +687,61 @@ TEST_CASE(arj_extended_headers_and_second_pass_integrity_are_enforced) {
     REQUIRE_EQ(read_text_file(bad_root / "out" / "payload.bin"), std::string(payload.begin(), payload.end()));
     REQUIRE_EQ(read_text_file(bad_root / "out" / "sentinel.txt"), std::string("retain"));
     std::filesystem::remove_all(root);
+}
+
+// Purpose: Preserve normal small stored archives while applying the existing aggregate resource policy.
+// Inputs: The exact invented main/local extension metadata, one stored file, one directory, and one empty file.
+// Outputs: Verification and restore agree on valid bytes; a corrupt payload CRC never replaces the sentinel.
+TEST_CASE(arj_admission_order_preserves_tiny_stored_and_extended_entries) {
+    const auto root = test_temp_dir("arj-admission-order");
+    const std::vector<unsigned char> payload{'a', 'b', 'c'};
+    const auto make_wire = [&](bool corrupt_crc) {
+        std::vector<unsigned char> wire;
+        append_arj_header(wire, make_arj_basic_header("fixture.arj", 2U, 2U, 0U, 0U, 0U));
+        append_arj_extension(wire, {'m', 'e', 't', 'a'});
+        const auto crc = fixture_crc32(payload) ^ static_cast<std::uint32_t>(corrupt_crc);
+        append_arj_header(wire, make_arj_basic_header("payload.txt", 0U, 0U, 3U, 3U, crc));
+        append_arj_extension(wire, {'e', 'x', 't'});
+        wire.insert(wire.end(), payload.begin(), payload.end());
+        append_arj_header(wire, make_arj_basic_header("d", 0U, 3U, 0U, 0U, 0U));
+        append_arj_header(wire, make_arj_basic_header("empty", 0U, 0U, 0U, 0U, 0U));
+        wire.insert(wire.end(), {0x60U, 0xEAU, 0U, 0U});
+        return wire;
+    };
+    const auto wire = make_wire(false);
+    REQUIRE_EQ(wire.size(), 222U);
+    const auto archive = root / "tiny.arj";
+    write_binary_file(archive, wire);
+    const auto output = root / "out";
+    const auto verified = flitzzip::verify_arj(archive);
+    REQUIRE_EQ(verified.entries, 3U);
+    REQUIRE_EQ(verified.output_bytes, 3U);
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+    const auto restored = flitzzip::extract_arj(archive, output, false);
+    REQUIRE_EQ(restored.entries, 3U);
+    REQUIRE_EQ(restored.output_bytes, 3U);
+    REQUIRE_EQ(read_text_file(output / "payload.txt"), std::string("abc"));
+    REQUIRE_TRUE(std::filesystem::is_directory(output / "d"));
+    REQUIRE_EQ(read_text_file(output / "empty"), std::string());
+    require_arj_archive_rejected(make_wire(true), root / "bad-crc", "ARJ stored payload CRC mismatch");
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Exercise the existing shared path-metadata policy at its exact boundary without large allocations.
+TEST_CASE(arj_path_metadata_admission_arithmetic_is_bounded) {
+    const auto cap = flitzzip::kMaxArchivePathMetadataBytes;
+    REQUIRE_EQ(flitzzip::checked_add_archive_path_metadata_bytes(0U, 17U, "ARJ paths"), 17U);
+    REQUIRE_EQ(flitzzip::checked_add_archive_path_metadata_bytes(cap - 17U, 17U, "ARJ paths"), cap);
+    const auto refuse = [](std::uint64_t total, std::uint64_t bytes, std::string_view expected) {
+        bool rejected = false;
+        try {
+            (void)flitzzip::checked_add_archive_path_metadata_bytes(total, bytes, "ARJ paths");
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_EQ(std::string_view(error.what()), expected);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    refuse(cap - 10U, 11U, "ARJ paths exceeds FlitzZip path metadata limit");
+    refuse(std::numeric_limits<std::uint64_t>::max(), 1U, "ARJ paths metadata byte count overflows");
 }

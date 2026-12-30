@@ -175,14 +175,22 @@ typedef short Int16;
 typedef unsigned short UInt16;
 
 #ifndef __cplusplus
-static void Z7_ByteCopy(Byte *dest, const Byte *src, size_t size)
+#if defined(_MSC_VER)
+static __inline void Z7_ByteCopy(Byte *dest, const Byte *src, size_t size)
+#else
+static inline void Z7_ByteCopy(Byte *dest, const Byte *src, size_t size)
+#endif
 {
   size_t i;
   for (i = 0; i < size; i++)
     dest[i] = src[i];
 }
 
-static void Z7_ByteFill(Byte *dest, Byte value, size_t size)
+#if defined(_MSC_VER)
+static __inline void Z7_ByteFill(Byte *dest, Byte value, size_t size)
+#else
+static inline void Z7_ByteFill(Byte *dest, Byte value, size_t size)
+#endif
 {
   size_t i;
   for (i = 0; i < size; i++)

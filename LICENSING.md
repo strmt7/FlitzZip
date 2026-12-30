@@ -2566,3 +2566,35 @@ bounded fixture streams, seeded arithmetic and portable strict/full-source
 and reader-only sanitizer tests; it does not establish native Windows
 extraction, complete archive compatibility, legal title, Store approval,
 release, or fee-free deployment.
+
+### Original ARJ preadmission and maintained SDK C build correction
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the retained path-metadata and cumulative extracted-output
+admission ordering and the explicit end-marker aggregate initialization in
+`src/arj/arj_adapter.cpp`, and the corresponding directed regression source
+in `tests/cpp/test_arj_compat.cpp`, is designated under the existing
+`LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights. The same limited designation applies to any
+copyrightable owner-original expression in the local compiler-spelling
+correction of the maintained byte-copy and byte-fill declarations in
+`third_party/lzma_sdk/C/7zTypes.h` and the accompanying local-adaptation
+notice clarification in `third_party/lzma_sdk/README.FLITZZIP.md`. It does
+not alter the SDK's upstream public-domain declaration, publisher archive,
+provenance, existing byte-loop bodies, third-party notices or grants.
+
+Earlier source lineage, attribution, independently applicable grants and
+historic licences remain unchanged. Where the AGPL applies to a covered
+modified or combined work, that work as a whole, including these changes,
+remains governed by the applicable AGPL terms. The designation adds no fee
+or restriction to exercise of those rights and establishes no separate
+proprietary shipping entitlement.
+
+The source change moves existing bounded logical path-metadata accounting
+ahead of retained copies and the cumulative output check ahead of stored
+payload CRC work, without changing the configured limits or archive
+grammar. The development evidence concerns invented small fixtures,
+seeded admission arithmetic, portable strict and sanitizer tests, and
+direct C byte-helper controls. It establishes no native Windows
+qualification, full archive compatibility, physical-memory guarantee,
+exclusive legal title, Store approval, release or fee-free deployment.

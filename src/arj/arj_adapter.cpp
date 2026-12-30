@@ -6,6 +6,7 @@
 #include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
+#include "core/resource_limit_checks.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
 
@@ -280,7 +281,9 @@ ArjHeader read_arj_header(ArjInput& input, std::uint64_t archive_size, const Pro
     }
     const auto header_size = read_le16(prefix.data() + 2U);
     if (header_size == 0U) {
-        return ArjHeader{.end_marker = true};
+        ArjHeader end_header{};
+        end_header.end_marker = true;
+        return end_header;
     }
     if (header_size > kMaxArjBasicHeaderBytes) {
         throw ArchiveError("ARJ basic header exceeds format limit");
@@ -335,14 +338,20 @@ void reject_unsupported_arj_flags(const ArjHeader& header) {
 }
 
 // Purpose: Validate a stored ARJ payload before destination writes.
-// Inputs: `input` is positioned at the payload, `header` supplies size/CRC metadata, and `archive_size` bounds reads.
-// Outputs: Leaves `input` after the payload and throws if the stored data does not match metadata.
+// Inputs: `input` is positioned at the payload, `header` supplies size/CRC metadata, `archive_size` bounds reads,
+// and `total_file_bytes` carries the admitted cumulative output extent.
+// Outputs: Admits the cumulative output before reading payload bytes, then checks the stored data CRC.
 void validate_stored_payload(ArjInput& input, const ArjHeader& header, std::uint64_t archive_size,
-                             const ProgressCheckpoint& checkpoint) {
+                             std::uint64_t& total_file_bytes, const ProgressCheckpoint& checkpoint) {
     const auto payload_pos = input.position("payload");
     validate_payload_extent(payload_pos, header.compressed_size, archive_size);
     if (header.compressed_size != header.original_size) {
         throw ArchiveError("stored ARJ entry has mismatched compressed and original sizes");
+    }
+    total_file_bytes =
+        checked_add_arj_bytes(total_file_bytes, header.original_size, "ARJ extracted byte count overflows");
+    if (total_file_bytes > kMaxPipelineMemoryBytes) {
+        throw ArchiveError("ARJ extracted payload exceeds FlitzZip resource limits");
     }
 
     std::array<unsigned char, kArjIoBufferBytes> buffer{};
@@ -362,10 +371,11 @@ void validate_stored_payload(ArjInput& input, const ArjHeader& header, std::uint
 
 // Purpose: Convert a decoded ARJ local header into trusted extraction metadata.
 // Inputs: `input` is positioned at payload data, `header` is decoded untrusted metadata, `archive_size` bounds payload
-// extents, and `validation_entries` receives path-validation records. Outputs: Returns metadata for a supported file or
-// directory entry; throws on unsupported types, methods, paths, or payload CRC mismatch.
+// extents, and `validation_entries` receives path-validation records. The two counters bound retained logical paths
+// and admitted stored output. Outputs: Returns metadata for a supported file or directory entry, or throws on refusal.
 ArjEntryMetadata scan_arj_entry(ArjInput& input, const ArjHeader& header, std::uint64_t archive_size,
                                 std::vector<ArchivePathValidationEntry>& validation_entries,
+                                std::uint64_t& total_path_bytes, std::uint64_t& total_file_bytes,
                                 const ProgressCheckpoint& checkpoint) {
     reject_unsupported_arj_flags(header);
     if (header.file_type != kArjFileBinary && header.file_type != kArjFileText &&
@@ -374,6 +384,7 @@ ArjEntryMetadata scan_arj_entry(ArjInput& input, const ArjHeader& header, std::u
     }
     const auto normalized = normalize_arj_entry_path(header.name);
     const bool directory = header.file_type == kArjFileDirectory;
+    total_path_bytes = checked_add_archive_path_metadata_bytes(total_path_bytes, normalized.size(), "ARJ paths");
     validation_entries.push_back(ArchivePathValidationEntry{.path = normalized, .directory = directory});
 
     const auto payload_pos = input.position("payload");
@@ -385,7 +396,7 @@ ArjEntryMetadata scan_arj_entry(ArjInput& input, const ArjHeader& header, std::u
         if (header.method != kArjMethodStored) {
             throw ArchiveError("compressed ARJ methods are not supported by this FlitzZip build");
         }
-        validate_stored_payload(input, header, archive_size, checkpoint);
+        validate_stored_payload(input, header, archive_size, total_file_bytes, checkpoint);
     }
     return ArjEntryMetadata{
         .path = normalized,
@@ -415,6 +426,7 @@ ArjScanResult scan_arj(const PinnedSourceFile& source, const ProgressCheckpoint&
     }
 
     ArjScanResult result;
+    std::uint64_t total_path_bytes = 0;
     std::vector<ArchivePathValidationEntry> validation_entries;
     while (true) {
         invoke_archive_checkpoint(checkpoint);
@@ -425,12 +437,8 @@ ArjScanResult scan_arj(const PinnedSourceFile& source, const ProgressCheckpoint&
         if (header.end_marker) {
             break;
         }
-        const auto entry = scan_arj_entry(input, header, archive_size, validation_entries, checkpoint);
-        result.total_file_bytes = checked_add_arj_bytes(result.total_file_bytes, entry.directory ? 0U : entry.size,
-                                                        "ARJ extracted byte count overflows");
-        if (result.total_file_bytes > kMaxPipelineMemoryBytes) {
-            throw ArchiveError("ARJ extracted payload exceeds FlitzZip resource limits");
-        }
+        const auto entry = scan_arj_entry(input, header, archive_size, validation_entries, total_path_bytes,
+                                          result.total_file_bytes, checkpoint);
         result.entries.push_back(entry);
     }
     invoke_archive_checkpoint(checkpoint);
