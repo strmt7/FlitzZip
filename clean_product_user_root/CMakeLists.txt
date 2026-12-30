@@ -108,10 +108,10 @@ clean_user_root_require_exact_role(
   20703 "951ce679e74d1311b5c12d0e136ade23a825b9dc8d77d63f45f7d53f98bcf6d8")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_clean_cli.cpp"
-  25152 "47427479eca4ca22a175e95adf0cda9f4564d1fe082e7bd6435cb0d4a21975cc")
+  25431 "0c668e7b614c1ff6954c7c3d85bc9100fbb01950513aa46be97ee2e64d82e220")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_clean_cli.hpp"
-  9336 "04388c20fd529ca2399920bba3b8d05b111477791be84de70cf57aa3e013f06c")
+  9659 "edb5d5fb68091f94f7d6ae178a7b989c67bfa85de7cbefe42b2e37e3d3df4d78")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_clean_cli_contract.cpp"
   114901 "30cfa14fa8577d6ec5addc1b548e6f7d6fb096153b53affff5fa662a2a7a546c")
@@ -150,10 +150,10 @@ clean_user_root_require_exact_role(
   43845 "897e4b7a8c68af78036198d3226dabbbba95130e0623f5fdc71531b6b68838d5")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_native_adapter_records.cpp"
-  25599 "5acad18505f31ecec90955118ebee667dc6dc0e77961a991ffa464e1c2682890")
+  30088 "91598c7cc44877643e1b31d22d90a17a11a79de6f1a8ac1745c7f56dd6a92570")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_native_adapter_records.hpp"
-  9420 "abbbcf29808afd34a5ab6e388191fc1221bacd0dedac38893b2527b160eed830")
+  10633 "5116ac22663b4fe6fc6e180b46d8c45066c3b46e77e7495f9253fd0b7d00133b")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp"
   49106 "c277af37c3cc67f4ec02f0a3d37e169bdf5ac1de2767ac8f91bd1a5692665b97")
@@ -168,10 +168,10 @@ clean_user_root_require_exact_role(
   45577 "aaf7abbfe59d1ef35f39b781814128d0e02557e9b2c8d1283d807ccdcf60480d")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_snapshot.cpp"
-  28728 "63230eb8f6223002d2e48d86dca84ecfbe85f7a07d09a72f26a644303dd4ece7")
+  29915 "054d8e92c730fdee7a6c445066166f6dafc5bb0f1b826078dcf8e8da84abebaf")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_snapshot.hpp"
-  13828 "a9977ff4505a6632fa66ac8469ef5c17a3d31b6c94b0956180c129dfaed6d540")
+  16277 "3f071a72e8c9c1d503b04a259d01a3445e767bd7c568dcd04f47a5478c8d104d")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_snapshot_contract.cpp"
   26208 "66a5fec8f23a64fdca6dcc56f327ba35b088de350da7918a8dc7a9466185b013")
@@ -213,13 +213,26 @@ clean_user_root_require_exact_role(
   94510 "c532a10d0d0f2d04a78e77df321c463e59b6ad2dd240fa92f6a4550206c3edd9")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_win32_records.cpp"
-  10183 "c7a62acc3e56c93c0f5fd0a21b4f0e5fe546374b17f11a36586e92fd153fbfc1")
+  11019 "d0796165a6359e3cfeec7b9099fc27d23f35c30c483af65cefdfa5831052ae8a")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_win32_records.hpp"
-  2301 "e6773a6a90d89c3820882831e5506deb075793a76f8c27c44ef824b00812d768")
+  2729 "835b58dc4266151ce3806c55b6e5d9ad67772733211bbfbc2d1b275644b2f256")
 clean_user_root_require_exact_role(
   "clean_product_user_root/flzip_user_root_win32_records_contract.cpp"
   27641 "cb617a0b12244ef259fb250919d935c6073f25de720ce4f832dc7374cece6dab")
+
+clean_user_root_require_exact_role(
+  "clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp"
+  18647 "18fb25bc321e16bd69c90be55c758cc1baca4cbe5b8775565020af02db37479c")
+clean_user_root_require_exact_role(
+  "clean_product_user_root/flzip_user_root_archive_reader.cpp"
+  30340 "d6acd7b31c0acf7b417276ed6f2dc264fead0086475f8b9daceb805881bc2de1")
+clean_user_root_require_exact_role(
+  "clean_product_user_root/flzip_user_root_archive_reader.hpp"
+  6279 "f9b9dae0cbfc765c3ed0a658ee31f3246ce3fde123a58217600115936fed32d8")
+clean_user_root_require_exact_role(
+  "clean_product_user_root/flzip_user_root_archive_reader_contract.cpp"
+  38032 "a1ad0cad8178b6c603cc43f8d4802eaa42b37244d9dd5b5492e8de74840fcd29")
 
 project(FlitzZipCleanUserRoot LANGUAGES NONE)
 enable_language(CXX)
@@ -353,6 +366,22 @@ add_executable(flitzzip_clean_user_root_create_handoff_contract
 target_link_libraries(flitzzip_clean_user_root_create_handoff_contract PRIVATE
   flitzzip_clean_user_root_create_handoff)
 
+# The actual read-only archive Backend is portable and receives only
+# invented NativeCalls in these contracts. The separate Win32 executable and
+# direct SDK bridge never enter this GNU/Linux graph.
+add_library(flitzzip_clean_user_root_archive_reader STATIC
+  flzip_user_root_archive_reader.cpp flzip_user_root_archive_reader.hpp)
+target_link_libraries(flitzzip_clean_user_root_archive_reader PUBLIC
+  flitzzip_clean_user_root_native_records flitzzip_clean_cli_dispatch)
+add_executable(flitzzip_clean_user_root_archive_read_profile_contract
+  flzip_user_root_archive_read_profile_contract.cpp)
+target_link_libraries(flitzzip_clean_user_root_archive_read_profile_contract PRIVATE
+  flitzzip_clean_user_root_native_records flitzzip_clean_cli_dispatch)
+add_executable(flitzzip_clean_user_root_archive_reader_contract
+  flzip_user_root_archive_reader_contract.cpp)
+target_link_libraries(flitzzip_clean_user_root_archive_reader_contract PRIVATE
+  flitzzip_clean_user_root_archive_reader)
+
 foreach(target IN ITEMS
     flitzzip_clean_user_root_snapshot
     flitzzip_clean_user_root_win32_records
@@ -375,7 +404,10 @@ foreach(target IN ITEMS
     flitzzip_clean_user_root_join_records
     flitzzip_clean_user_root_create_handoff
     flitzzip_clean_user_root_join_records_contract
-    flitzzip_clean_user_root_create_handoff_contract)
+    flitzzip_clean_user_root_create_handoff_contract
+    flitzzip_clean_user_root_archive_reader
+    flitzzip_clean_user_root_archive_read_profile_contract
+    flitzzip_clean_user_root_archive_reader_contract)
   set_target_properties(${target} PROPERTIES CXX_EXTENSIONS OFF)
   if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(${target} PRIVATE
@@ -405,3 +437,7 @@ add_test(NAME clean_user_root_join_records_contract
   COMMAND flitzzip_clean_user_root_join_records_contract)
 add_test(NAME clean_user_root_create_handoff_contract
   COMMAND flitzzip_clean_user_root_create_handoff_contract)
+add_test(NAME clean_user_root_archive_read_profile_contract
+  COMMAND flitzzip_clean_user_root_archive_read_profile_contract)
+add_test(NAME clean_user_root_archive_reader_contract
+  COMMAND flitzzip_clean_user_root_archive_reader_contract)

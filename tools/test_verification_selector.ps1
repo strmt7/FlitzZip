@@ -332,6 +332,10 @@ $userRootPaths = @(
     'clean_product_user_root/flzip_user_root_join_records.cpp',
     'clean_product_user_root/flzip_user_root_join_records.hpp',
     'clean_product_user_root/flzip_user_root_join_records_contract.cpp',
+    'clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+    'clean_product_user_root/flzip_user_root_archive_reader_contract.cpp',
     'tools/test_clean_user_root_graph_contract.py'
 )
 foreach ($path in $userRootPaths) {
@@ -406,6 +410,104 @@ foreach ($graphRepresentation in @('clean_product_user_root/flzip_clean_cli.cpp 
     try { Get-FlitzZipVerificationPlan -ChangedPath $graphRepresentation | Out-Null }
     catch { $blocked = $true }
     if (-not $blocked) { throw 'Normalized graph spelling bypassed the exact path boundary.' }
+}
+
+# The independent Win32 engineering graph is a fixed source-only lane.
+$win32ReadOnlyPaths = @(
+    'clean_product_user_root_win32/CMakeLists.txt',
+    'clean_product_user_root_win32/README.md',
+    'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
+    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
+    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp',
+    'tools/test_clean_win32_readonly_graph_contract.py'
+)
+foreach ($path in $win32ReadOnlyPaths) {
+    $plan = Get-FlitzZipVerificationPlan -ChangedPath $path
+    if (-not $plan.scope.touchesCleanWin32ReadOnly -or $plan.scope.touchesCleanUserRoot -or
+        -not $plan.scope.touchesLintSurface -or -not $plan.scope.touchesSecurityBoundary -or
+        $plan.scope.requiresClassificationReview -or $plan.scope.touchesCpp -or
+        $plan.scope.touchesProductionSource -or $plan.scope.touchesNativeBuildInputs -or $plan.scope.touchesPackaging) {
+        throw "Win32 read-only graph must remain distinct source-only: $path"
+    }
+    $commands = @($plan.requiredLocalCommands | Where-Object {
+        [StringComparer]::Ordinal.Equals($_.id, 'clean-win32-readonly-graph-source-contracts')
+    })
+    if ($commands.Count -ne 1 -or $commands[0].executable -cne 'py' -or
+        ($commands[0].arguments -join '|') -cne '-3|-B|-m|unittest|tools.test_clean_win32_readonly_graph_contract') {
+        throw "Required exact Win32 source contract missing: $path"
+    }
+    foreach ($id in @('language-lint', 'scanner-preflight', 'security-scan',
+            'verification-selector-self-test', 'ci-tool-contracts-tests', 'lint-routing-tests')) {
+        Assert-Selector (Test-RequiredCommand -Plan $plan -Id $id) "Win32 graph retains required contract: $path/$id"
+    }
+    foreach ($workflow in @('component-contracts', 'security', 'lint')) {
+        Assert-Selector (Test-Workflow -Plan $plan -Name $workflow) "Win32 graph retains workflow: $path/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $path) "Win32 source role must trigger source contracts: $path"
+    foreach ($id in @('clean-user-root-graph-source-contracts', 'unit-tests', 'release-build', 'gui-smoke', 'package-smoke',
+            'installer-authoring-contracts', 'msi-version-contracts', 'short-fuzz-smoke', 'ram-benchmark-sweep')) {
+        if ($id -cin @($plan.requiredLocalCommands.id)) { throw "Unrelated or native command $id selected: $path" }
+    }
+}
+foreach ($sharedWin32Role in @(
+        'clean_product/flzip_raw_multi.cpp',
+        'clean_product/flzip_raw_multi.hpp',
+        'clean_product_user_root/flzip_clean_cli.cpp',
+        'clean_product_user_root/flzip_clean_cli.hpp',
+        'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+        'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_backend.hpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_records.cpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_records.hpp',
+        'clean_product_user_root/flzip_user_root_snapshot.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot.hpp',
+        'clean_product_user_root/flzip_user_root_win32_records.cpp',
+        'clean_product_user_root/flzip_user_root_win32_records.hpp'
+    )) {
+    $plan = Get-FlitzZipVerificationPlan -ChangedPath $sharedWin32Role
+    if (-not $plan.scope.touchesCleanWin32ReadOnly -or
+        'clean-win32-readonly-graph-source-contracts' -cnotin @($plan.requiredLocalCommands.id) -or
+        'clean-user-root-graph-source-contracts' -cnotin @($plan.requiredLocalCommands.id) -or
+        'unit-tests' -cin @($plan.requiredLocalCommands.id) -or
+        'installer-authoring-contracts' -cin @($plan.requiredLocalCommands.id)) {
+        throw "Exact shared input must retain both source contracts without legacy build: $sharedWin32Role"
+    }
+}
+$asciiWin32Foreign = @('clean_product_user_root_win32/foreign.hpp',
+    'Clean_Product_User_Root_Win32/flzip_clean_windows_readonly_main.cpp',
+    'clean_product_user_root_win32/Flzip_user_root_win32_archive_calls.hpp',
+    'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp.bak',
+    'Tools/test_clean_win32_readonly_graph_contract.py',
+    'clean_product_user_root_win32/flzip_user_root_archive_output.cpp')
+foreach ($foreign in $asciiWin32Foreign) {
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $foreign) "Win32 alias must trigger classification HOLD: $foreign"
+}
+$win32Foreign = $asciiWin32Foreign + @('clean_product_user_root_win32',
+    ('tools/test_clean_win32_readonly_graph_contract.py'.Replace('win32_', ('win32_' + $ignoredGraphChar))),
+    ('clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp'.Replace('clean_', ('clean_' + $ignoredGraphChar))))
+foreach ($foreign in $win32Foreign) {
+    $foreignScope = Get-FlitzZipVerificationScope -ChangedPath $foreign
+    if (-not $foreignScope.requiresClassificationReview -or $foreignScope.touchesCleanWin32ReadOnly -or
+        @($foreignScope.unknownPaths | Where-Object { [StringComparer]::Ordinal.Equals($_, $foreign) }).Count -ne 1) {
+        throw "Unknown Win32 source role or alias admitted: $foreign"
+    }
+    foreach ($ordered in @(
+        @{ Paths = @('clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp', $foreign) },
+        @{ Paths = @($foreign, 'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp') })) {
+        $blocked = $false
+        try { Get-FlitzZipVerificationPlan -ChangedPath $ordered.Paths -SuspectGlobalBug | Out-Null }
+        catch { $blocked = $true }
+        if (-not $blocked) { throw "Win32 source alias bypassed classification: $foreign" }
+    }
+}
+foreach ($win32Representation in @('clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp ',
+        ' clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
+        'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp/',
+        'tools/test_clean_win32_readonly_graph_contract.py ')) {
+    $blocked = $false
+    try { Get-FlitzZipVerificationPlan -ChangedPath $win32Representation | Out-Null }
+    catch { $blocked = $true }
+    if (-not $blocked) { throw 'Normalized Win32 source spelling bypassed the exact path boundary.' }
 }
 
 foreach ($foreignClean in @('clean_product/foreign.hpp', 'Clean_Product/flzip_raw_core.cpp',

@@ -69,37 +69,37 @@ DATA = json.loads(
     [
       "clean_product_user_root/CMakeLists.txt",
       [
-        21946,
-        "4e702f69b037c5a18ff935e34fbbb87982cf1009ec002d40051e3cc21937b8cf",
-        "911dd7186e61ce2caec8f66bb5b3c6f5336877a5",
-        "befa8a4b02c7898b617424f1356baa72dd77375d5c1988c2e7e33b44d22dd4d8"
+        24052,
+        "db54e5a0ba5906af4f39cd53849d7173044d2825ff49417dcde123f01b375d37",
+        "d4d8227aefd5b84e1dac7e1f97deb90724accd4e",
+        "0aba6779067076100be40618b8ae0fbd97b638721a926493cd326e4816e56e49"
       ]
     ],
     [
       "clean_product_user_root/README.md",
       [
-        6686,
-        "48bc910aa19ab9d7f87816be127e88fda284898ee884e0e5192e2eba662ed2a9",
-        "987954262ee4ebde0d2ab1bc9929151e65e75d0c",
-        "28c9a0b7b0436a514511e27a8424aa62ed30e3cdbb39ed79dd02ae29c682f32c"
+        7404,
+        "57e60eeba7ba1ae83eed618727fb4486771214de9cd24a6242ee2404e2d82406",
+        "d2646ab8cf4832e122ca3e990e7f9fd9695417cd",
+        "2421ee2d07dc03292fd1ea59f62229ff6223ab0149455c34e2ce63adf8ee95ab"
       ]
     ],
     [
       "clean_product_user_root/flzip_clean_cli.cpp",
       [
-        25152,
-        "47427479eca4ca22a175e95adf0cda9f4564d1fe082e7bd6435cb0d4a21975cc",
-        "233022445067193e6ee5e9ff6ca79c51ff4dec46",
-        "47d6a34d6e665d6783d1ed06bf6ce417b8d64a0537d2ebc81969f6e23bd44b1a"
+        25431,
+        "0c668e7b614c1ff6954c7c3d85bc9100fbb01950513aa46be97ee2e64d82e220",
+        "5524f83a38a66fc3e053fbcb695f64dd70337406",
+        "bc70f86873fbc5a6b0353906025791b592ba6b8b67607fb0103c7c86948569f6"
       ]
     ],
     [
       "clean_product_user_root/flzip_clean_cli.hpp",
       [
-        9336,
-        "04388c20fd529ca2399920bba3b8d05b111477791be84de70cf57aa3e013f06c",
-        "9658ce48ab2b2b820f84837a2e89ad4e3b85b976",
-        "c4fa621ca4e555294bff707bb609021a91363a3eb4dec1307facdb9ca1dda52a"
+        9659,
+        "edb5d5fb68091f94f7d6ae178a7b989c67bfa85de7cbefe42b2e37e3d3df4d78",
+        "051969d1cfecfd04a5a14fd2ed4551718b2be511",
+        "63295841b24210ca7cf5d375183b7aac65e2789f396789304375ba5b7167f79f"
       ]
     ],
     [
@@ -213,19 +213,19 @@ DATA = json.loads(
     [
       "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
       [
-        25599,
-        "5acad18505f31ecec90955118ebee667dc6dc0e77961a991ffa464e1c2682890",
-        "d30e00707d2e34d4d8a7429d5c01da10006ad2cd",
-        "12d0f05cd3cad75a8b748140757e6f7bf523df5649d787ea193636734c565587"
+        30088,
+        "91598c7cc44877643e1b31d22d90a17a11a79de6f1a8ac1745c7f56dd6a92570",
+        "319aecd4fc8bb6481329665949c6a6568589b788",
+        "f74adb3fc810130b77062196cd9e85d86440b6d2ecde7a7b6f35730efe98fa5c"
       ]
     ],
     [
       "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
       [
-        9420,
-        "abbbcf29808afd34a5ab6e388191fc1221bacd0dedac38893b2527b160eed830",
-        "5bb13236fc6799c0fe7ec154822cb65720c2b1e4",
-        "34ab4abaa199c7d08976f31fdfa3824199c629e1c3d4e6f95c0da0f7336e0768"
+        10633,
+        "5116ac22663b4fe6fc6e180b46d8c45066c3b46e77e7495f9253fd0b7d00133b",
+        "489e153207dd8790ef905b05bd39a0c5681c5e43",
+        "4c171454ff9fe6a6a4a170ae5f8986ec7ac47fef9752bb9bb23f779302590925"
       ]
     ],
     [
@@ -267,19 +267,19 @@ DATA = json.loads(
     [
       "clean_product_user_root/flzip_user_root_snapshot.cpp",
       [
-        28728,
-        "63230eb8f6223002d2e48d86dca84ecfbe85f7a07d09a72f26a644303dd4ece7",
-        "68c89b340202cbc545de723081a92eec8c8c12f4",
-        "9676fd7c297078c18ced81f703944956f5212953baaa94e7e625fa4d78913201"
+        29915,
+        "054d8e92c730fdee7a6c445066166f6dafc5bb0f1b826078dcf8e8da84abebaf",
+        "3d519e2e773ba592c3f1bb6738603011e8a01463",
+        "4df19b3753b129a03286ba08542b347932a4d77b729034ca8c293dc813f5f66c"
       ]
     ],
     [
       "clean_product_user_root/flzip_user_root_snapshot.hpp",
       [
-        13828,
-        "a9977ff4505a6632fa66ac8469ef5c17a3d31b6c94b0956180c129dfaed6d540",
-        "f589cd3e06258ea4f37280bfb8fa80171c1b1772",
-        "ea0e486a5bc43c4919c733e2757b76c6e0ec5966a3385b8202aecffb38d1a0fe"
+        16277,
+        "3f071a72e8c9c1d503b04a259d01a3445e767bd7c568dcd04f47a5478c8d104d",
+        "7209b50fe5414400e01f33bb54480012c8951b04",
+        "225dc14576ab6772d3d5b1b737485d9e464f5bf97164548e510ae250abc24742"
       ]
     ],
     [
@@ -402,19 +402,19 @@ DATA = json.loads(
     [
       "clean_product_user_root/flzip_user_root_win32_records.cpp",
       [
-        10183,
-        "c7a62acc3e56c93c0f5fd0a21b4f0e5fe546374b17f11a36586e92fd153fbfc1",
-        "639892a052a1d2cd8ead436aaa25920a6046d2fa",
-        "407b2c3ac51d4be91e2dfb0f42273eaa4f0d494bd479bf63d967270d7bca1814"
+        11019,
+        "d0796165a6359e3cfeec7b9099fc27d23f35c30c483af65cefdfa5831052ae8a",
+        "a90e6e8c967dc258fcf4a3615192912fd3b3ccec",
+        "363eeb4562419b5499d30d246afe26d9784eb16890462aad3d8dbfafb96f0600"
       ]
     ],
     [
       "clean_product_user_root/flzip_user_root_win32_records.hpp",
       [
-        2301,
-        "e6773a6a90d89c3820882831e5506deb075793a76f8c27c44ef824b00812d768",
-        "15f62fa6bf17263e27bf080f375bebb337b8fcad",
-        "4721724c958153de2f9c9ed04fcdaeb8063d9898587b5ab1fa68a033889a8f79"
+        2729,
+        "835b58dc4266151ce3806c55b6e5d9ad67772733211bbfbc2d1b275644b2f256",
+        "02d862b00ef4fa44d31076b0f7b63c674f04b239",
+        "7537f9a36e2caca86264b046bdf5fc01fd5ef857f47253ca4aa9c7cb5477b2f2"
       ]
     ],
     [
@@ -429,10 +429,46 @@ DATA = json.loads(
     [
       "tools/test_clean_user_root_graph_contract.py",
       [
-        28943,
-        "f2a87351f0314b89904f66c6da9e17485e2986e36109a695f4fcceebdb8229ef",
-        "68dbfc1689f47572d004cde705f1a6449cacf4ce",
-        "0919144a836d53596d792c37fb39e5bf1af021fe2b3b2678ab7f55020dcd6bf3"
+        32235,
+        "167e4a72d9553f93f8b99e81b4253566c0421f794925a2989bca84e24ffd74e4",
+        "9ec2b097c05796b30a1b4234446bbe511344f653",
+        "644f7b4c169fa8ebad07a53f8cb29c0d8bd42c73d262583346ff8a88cb8e8f66"
+      ]
+    ],
+    [
+      "clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp",
+      [
+        18647,
+        "18fb25bc321e16bd69c90be55c758cc1baca4cbe5b8775565020af02db37479c",
+        "1945b69dcb628eae708d660f9470af966f9f1457",
+        "15259d966047e1b1b6ff0169c5b57aeba9a3b85615f6d981ce60582bc1671a88"
+      ]
+    ],
+    [
+      "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+      [
+        30340,
+        "d6acd7b31c0acf7b417276ed6f2dc264fead0086475f8b9daceb805881bc2de1",
+        "5f54dd7a9a1b4d6eda8978ece12851c71a74525c",
+        "ac5190677d4ea3347fb679194f98b10084ad4ebbda9af14aefad68e3611f8f68"
+      ]
+    ],
+    [
+      "clean_product_user_root/flzip_user_root_archive_reader.hpp",
+      [
+        6279,
+        "f9b9dae0cbfc765c3ed0a658ee31f3246ce3fde123a58217600115936fed32d8",
+        "bf38a40d95d92a2cdb52c110b0095b0e8b763ed7",
+        "58af9b949d6dba3d7bd5a60ec05d0c1c8b3c1547a9abbf3ac3f43888f7b962c1"
+      ]
+    ],
+    [
+      "clean_product_user_root/flzip_user_root_archive_reader_contract.cpp",
+      [
+        38032,
+        "a1ad0cad8178b6c603cc43f8d4802eaa42b37244d9dd5b5492e8de74840fcd29",
+        "6d6a39e548166ca0ff6a3a1b3b92096f43bc5e25",
+        "b8f9cbed8582f21bb2c79e7f634cccba9a2847abe6066722f8e2a1bf50356224"
       ]
     ]
   ],
@@ -659,6 +695,36 @@ DATA = json.loads(
       "dependencies": [
         "flitzzip_clean_user_root_create_handoff"
       ]
+    },
+    "flitzzip_clean_user_root_archive_reader": {
+      "type": "STATIC_LIBRARY",
+      "sources": [
+        "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+        "clean_product_user_root/flzip_user_root_archive_reader.hpp"
+      ],
+      "dependencies": [
+        "flitzzip_clean_user_root_native_records",
+        "flitzzip_clean_cli_dispatch"
+      ]
+    },
+    "flitzzip_clean_user_root_archive_read_profile_contract": {
+      "type": "EXECUTABLE",
+      "sources": [
+        "clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp"
+      ],
+      "dependencies": [
+        "flitzzip_clean_user_root_native_records",
+        "flitzzip_clean_cli_dispatch"
+      ]
+    },
+    "flitzzip_clean_user_root_archive_reader_contract": {
+      "type": "EXECUTABLE",
+      "sources": [
+        "clean_product_user_root/flzip_user_root_archive_reader_contract.cpp"
+      ],
+      "dependencies": [
+        "flitzzip_clean_user_root_archive_reader"
+      ]
     }
   },
   "tests": [
@@ -705,6 +771,14 @@ DATA = json.loads(
     [
       "clean_user_root_create_handoff_contract",
       "flitzzip_clean_user_root_create_handoff_contract"
+    ],
+    [
+      "clean_user_root_archive_read_profile_contract",
+      "flitzzip_clean_user_root_archive_read_profile_contract"
+    ],
+    [
+      "clean_user_root_archive_reader_contract",
+      "flitzzip_clean_user_root_archive_reader_contract"
     ]
   ],
   "expected": {
@@ -742,7 +816,12 @@ DATA = json.loads(
     '    "clean_user_root_join_records_contract": "ZIP_SOURCE_OUTPUT_JOIN_RECORDS_R0 PASS '
     'positive=6 sameRootRefusal=1 witness=16 stageProbe=9 token=15 checks=709\\n",\n'
     '    "clean_user_root_create_handoff_contract": "ZIP_SOURCE_OUTPUT_HANDOFF_R0 PASS '
-    'positive=6 directed=43 checks=5965343 native=NO user=NO actual_output=NO\\n"\n'
+    'positive=6 directed=43 checks=5965343 native=NO user=NO actual_output=NO\\n",\n'
+    '    "clean_user_root_archive_read_profile_contract": "ZIP_CLEAN_ARCHIVE_PROFILE_R0 PASS '
+    'path=15 mark=10+8 read=11 receipt=8 checks=169 native=NO user=NO output=NO\\n",\n'
+    '    "clean_user_root_archive_reader_contract": "ZIP_REAL_READONLY_ARCHIVE_READER_R0d PASS '
+    "cases=39 normal=9923 cleanup=86 traceBytes=20018 maxNormal=3410 native=NO user=NO "
+    'output=NO\\n"\n'
     r"""  },
   "tools": [
     [
@@ -1318,7 +1397,7 @@ def expected_objects(target):
 def ninja_commands(raw, build):
     text = raw.decode("ascii")
     lines = text.splitlines()
-    need(len(lines) == 48, "NINJA_COMMAND_COUNT")
+    need(len(lines) == 54, "NINJA_COMMAND_COUNT")
     compile_seen = set()
     archive_seen = set()
     link_seen = set()
@@ -1472,7 +1551,7 @@ def model(build, ready):
         "ON_COMPILER",
     )
     identities = {x["id"]: x["name"] for x in targets}
-    need(len(identities) == len(targets) == 22 and set(identities.values()) == set(TARGETS), "MODEL_TARGETS")
+    need(len(identities) == len(targets) == 25 and set(identities.values()) == set(TARGETS), "MODEL_TARGETS")
     for row in targets:
         t = row["name"]
         x = get(row)
@@ -1487,7 +1566,7 @@ def model(build, ready):
         outfile = archive_path(t) if TARGETS[t]["type"] == "STATIC_LIBRARY" else t
         need([relative_build(s["path"], build) for s in x["artifacts"]] == [outfile], "MODEL_ARTIFACT")
     cc = unique_json(read_output(build / "compile_commands.json"))
-    need(type(cc) is list and len(cc) == 26, "COMPILE_COUNT")
+    need(type(cc) is list and len(cc) == 29, "COMPILE_COUNT")
     encountered = set()
     for row in cc:
         need(
@@ -1517,7 +1596,7 @@ def roster(raw, build, ready):
         "CTEST_SCHEMA",
     )
     tests = data["tests"]
-    need(type(tests) is list and len(tests) == (11 if ready else 0), "CTEST_COUNT")
+    need(type(tests) is list and len(tests) == (13 if ready else 0), "CTEST_COUNT")
     found = []
     for row in tests:
         name = row["name"]
@@ -1588,7 +1667,7 @@ def executable_header(raw):
 
 def verify_ctest(raw):
     text = raw.decode("utf-8", "strict")
-    need(text.count("100% tests passed, 0 tests failed out of 11") == 1, "CTEST_PASS")
+    need(text.count("100% tests passed, 0 tests failed out of 13") == 1, "CTEST_PASS")
     expected = []
     for i, (name, _) in enumerate(DATA["tests"], 1):
         for line in EXPECTED[name].splitlines():
@@ -1608,16 +1687,16 @@ def refuse(fn):
 
 def neutral():
     need(
-        len(ROLE_PINS) == 46
-        and len(TARGETS) == 22
-        and len(TESTS) == 11
-        and len(target_tus()) == 26
+        len(ROLE_PINS) == 50
+        and len(TARGETS) == 25
+        and len(TESTS) == 13
+        and len(target_tus()) == 29
         and len(TOOLS) == 8
         and set(EXPECTED) == set(TESTS),
         "NEUTRAL_ROSTER",
     )
-    need(sum(d["type"] == "STATIC_LIBRARY" for d in TARGETS.values()) == 11, "NEUTRAL_TARGET")
-    need(sum(len(s.splitlines()) for s in EXPECTED.values()) == 12, "NEUTRAL_LINES")
+    need(sum(d["type"] == "STATIC_LIBRARY" for d in TARGETS.values()) == 12, "NEUTRAL_TARGET")
+    need(sum(len(s.splitlines()) for s in EXPECTED.values()) == 14, "NEUTRAL_LINES")
     test_build = Path("/home/runner/work/_temp/neutral")
     controls = 0
     inc_count = 0
@@ -1647,7 +1726,7 @@ def neutral():
         if foreign:
             refuse(lambda args=args, foreign=foreign: compile_args(args + ["-I" + foreign[0]], test_build))
             controls += 1
-    need(controls == 278 and inc_count == 59, "NEUTRAL_COMPILE_COUNT")
+    need(controls == 311 and inc_count == 65, "NEUTRAL_COMPILE_COUNT")
     first = next(p for p in target_tus() if p.startswith("clean_product_user_root/"))
     need(
         normalize_graph_source(str(SOURCE / first)) == first
@@ -1750,8 +1829,8 @@ def neutral():
             )
         )
     print(
-        "ZIP_CLEAN_GRAPH_HOSTED_SOURCE R1b3 PASS roles=46 targets=22 tus=26 tests=11 exact_markers=12 "
-        "compile_controls=278 includes=59 fileapi_controls=6 ctest_controls=23 charge_controls=9 "
+        "ZIP_CLEAN_GRAPH_HOSTED_SOURCE R2 PASS roles=50 targets=25 tus=29 tests=13 exact_markers=14 "
+        "compile_controls=311 includes=65 fileapi_controls=6 ctest_controls=23 charge_controls=9 "
         "baseline_controls=4 deadline_controls=4 native=NO stock=NO"
     )
 
@@ -1885,24 +1964,24 @@ def actual():
     need(err == b"", "CTEST_ERR")
     verify_ctest(out)
     need(
-        CHILDREN == MAX_CHILDREN and not ACTIVE and not QUERY_OWNERS and len(HELD_OUTPUTS) == 30,
+        CHILDREN == MAX_CHILDREN and not ACTIVE and not QUERY_OWNERS and len(HELD_OUTPUTS) == 33,
         "CHILDREN_AND_OUTPUT_OWNERS",
     )
     repeat_all()
     stock = {n: [len(b.raw), digest(b.raw)] for n, b in tool_bodies.items()}
     close_all()
     print(
-        "ZIP_CLEAN_GRAPH_HOSTED_R1b3 PASS "
+        "ZIP_CLEAN_GRAPH_HOSTED_R2 PASS "
         + json.dumps(
             {
                 "stock": stock,
-                "sourceRoles": 46,
+                "sourceRoles": 50,
                 "offTargets": 0,
-                "onStatic": 11,
-                "onContracts": 11,
-                "translationUnits": 26,
-                "ctest": 11,
-                "markers": 12,
+                "onStatic": 12,
+                "onContracts": 13,
+                "translationUnits": 29,
+                "ctest": 13,
+                "markers": 14,
                 "children": CHILDREN,
                 "heldGeneratedRoles": len(HELD_OUTPUTS),
                 "heldGeneratedBytes": CHARGED["artifact"],

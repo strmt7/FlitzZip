@@ -79,6 +79,8 @@ struct NameResult {
     NamePlan names{};
 };
 [[nodiscard]] NameResult make_names(const Plan&, Index, const DeviceMapping&) noexcept;
+// Read-only source path names. No destination/stage request can be formed.
+[[nodiscard]] NameResult make_archive_names(const ArchivePathPlan&, Index, const DeviceMapping&) noexcept;
 enum class Probe { final, staging };
 
 // Own bounded description of exactly one prospective NtCreateFile call;
@@ -103,6 +105,8 @@ struct RequestResult {
 [[nodiscard]] RequestResult make_node_request(const Plan&, Index, std::uint64_t parent_raw,
                                               const DeviceMapping&) noexcept;
 [[nodiscard]] RequestResult make_probe_request(const Plan&, Probe, std::uint64_t destination_raw) noexcept;
+[[nodiscard]] RequestResult make_archive_request(const ArchivePathPlan&, Index, std::uint64_t parent_raw,
+                                                 const DeviceMapping&) noexcept;
 
 // Conservative sign-clear, nonzero ordinary user-mode raw handle profile.
 // A nominal native success with a contradictory raw value remains unknown.
@@ -139,6 +143,15 @@ struct MarkInput {
 // parent/name/volume/share joins. This parser never obtains authority from
 // a mark alone, and no caller view is retained.
 [[nodiscard]] Observation decode_mark(const MarkInput&, const NodeWire&) noexcept;
+// A fully validated oversized archive yields only a distinct resource
+// refusal and an empty Mark. Its metadata-only observation is not data-read
+// admission. The original member decoder remains capped at max_member.
+struct ArchiveMarkObservation {
+    Outcome outcome{Outcome::unknown};
+    Mark mark{};
+    bool resource_refused{};
+};
+[[nodiscard]] ArchiveMarkObservation decode_archive_mark(const MarkInput&, const NodeWire&) noexcept;
 
 struct Sid {
     std::array<Byte, sid_bytes> bytes{};
@@ -177,6 +190,11 @@ struct ReadInput {
 [[nodiscard]] Outcome admit_read(std::uint64_t expected_cursor, std::uint64_t actual_before,
                                  std::size_t request) noexcept;
 [[nodiscard]] Read recognize_read(const ReadInput&) noexcept;
+// Independent complete-archive read profile; EOF is one requested byte
+// and zero returned bytes. No non-EOF request may cross the full-wire cap.
+[[nodiscard]] Outcome admit_archive_read(std::uint64_t expected_cursor, std::uint64_t actual_before,
+                                         std::size_t request, bool eof) noexcept;
+[[nodiscard]] Read recognize_archive_read(const ReadInput&) noexcept;
 
 enum class HashLife { empty, active, finished, retired };
 class StreamHash final {

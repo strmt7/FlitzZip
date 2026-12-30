@@ -2598,3 +2598,77 @@ seeded admission arithmetic, portable strict and sanitizer tests, and
 direct C byte-helper controls. It establishes no native Windows
 qualification, full archive compatibility, physical-memory guarantee,
 exclusive legal title, Store approval, release or fee-free deployment.
+
+### Original bounded read-only archive application and distinct engineering source routes
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following exact source and source-contract changes is
+designated under the existing `LICENSES/Flitz-Noncommercial-1.0.txt`, solely
+to the extent that he holds the applicable rights. For existing files, the
+designation is confined to the newly authored changes, not their previously
+granted bodies. For newly introduced files, it is confined to copyrightable
+owner-original expression. The exact changed paths are:
+
+- `.gitattributes`.
+- `.github/workflows/component-contracts.yml`.
+- `.github/workflows/flitzzip-clean-user-root-hosted-engineering.yml`.
+- `clean_product_user_root/CMakeLists.txt`.
+- `clean_product_user_root/README.md`.
+- `clean_product_user_root/flzip_clean_cli.cpp`.
+- `clean_product_user_root/flzip_clean_cli.hpp`.
+- `clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_archive_reader.cpp`.
+- `clean_product_user_root/flzip_user_root_archive_reader.hpp`.
+- `clean_product_user_root/flzip_user_root_archive_reader_contract.cpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_records.cpp`.
+- `clean_product_user_root/flzip_user_root_native_adapter_records.hpp`.
+- `clean_product_user_root/flzip_user_root_snapshot.cpp`.
+- `clean_product_user_root/flzip_user_root_snapshot.hpp`.
+- `clean_product_user_root/flzip_user_root_win32_records.cpp`.
+- `clean_product_user_root/flzip_user_root_win32_records.hpp`.
+- `clean_product_user_root_win32/CMakeLists.txt`.
+- `clean_product_user_root_win32/README.md`.
+- `clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp`.
+- `clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp`.
+- `clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp`.
+- `tools/ci/flitzzip_clean_user_root_hosted.py`.
+- `tools/flitzzip_verification.psm1`.
+- `tools/lint.ps1`.
+- `tools/test_ci_tool_contracts.ps1`.
+- `tools/test_clean_user_root_graph_contract.py`.
+- `tools/test_clean_win32_readonly_graph_contract.py`.
+- `tools/test_lint_routing.ps1`.
+- `tools/test_verification_selector.ps1`.
+
+The changes introduce a bounded read-only archive profile, a concrete
+single-use portable backend and a distinct default-off Windows AMD64
+engineering entry point. The direct Win32 bridge retains process-owned
+uncertain storage through natural terminal; unknown ownership admits no
+successor, retry or inferred cleanup. Free help, listing and archive
+verification are the intended scope. No native extraction or creation is
+introduced in this executable. Existing ordinary/basic creation, opening,
+verification, extraction, recovery and continuation of owned work remain
+free and are not newly subject to an entitlement check. Separate explicit
+advanced new-work admission is unchanged. The optional portable graph and
+the distinct Windows graph remain default off; neither links the legacy root
+application or a third-party codec fallback. The dormant hosted engineering
+workflow is not activated by this designation.
+
+Earlier source lineage, attribution, independently applicable grants,
+historic licences and third-party notices and terms remain unchanged.
+Where the AGPL applies to a covered modified or combined work, that work as
+a whole, including these changes, remains governed by applicable AGPL
+terms. The designation adds no fee or restriction to exercise of those
+rights and establishes no separate proprietary shipping entitlement.
+No ownership or new grant is asserted for system interfaces, SDK or CRT
+headers, tool implementations, format facts, public algorithms, external
+libraries or their notices and licences.
+
+The retained development evidence concerns invented fixed archive fixtures,
+portable strict and sanitizer tests, source-route contracts, and exact
+measured source formatting. It is not proof of actual Windows compilation,
+native filesystem or token behavior, real owner data, actual output
+creation, production limits, exclusive legal title, redistribution rights,
+Store approval, Smart App Control acceptance, release, signing or fee-free
+deployment. Independent compiler, SDK, CRT, tool, runtime and service terms
+and admission remain applicable.

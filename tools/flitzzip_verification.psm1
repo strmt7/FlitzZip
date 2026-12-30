@@ -46,9 +46,38 @@ $Script:FlitzZipCleanUserRootPaths = @(
     'clean_product_user_root/flzip_user_root_join_records.cpp',
     'clean_product_user_root/flzip_user_root_join_records.hpp',
     'clean_product_user_root/flzip_user_root_join_records_contract.cpp',
+    'clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+    'clean_product_user_root/flzip_user_root_archive_reader_contract.cpp',
     'tools/test_clean_user_root_graph_contract.py'
 )
 $Script:FlitzZipCleanUserRootPattern = '\A(?-i:' + (($Script:FlitzZipCleanUserRootPaths | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\z'
+$Script:FlitzZipWin32ReadOnlyPaths = @(
+    'clean_product_user_root_win32/CMakeLists.txt',
+    'clean_product_user_root_win32/README.md',
+    'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
+    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
+    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp',
+    'tools/test_clean_win32_readonly_graph_contract.py'
+)
+$Script:FlitzZipWin32ReadOnlyPattern = '\A(?-i:' + (($Script:FlitzZipWin32ReadOnlyPaths | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\z'
+$Script:FlitzZipWin32ReadOnlySharedPaths = @(
+    'clean_product/flzip_raw_multi.cpp',
+    'clean_product/flzip_raw_multi.hpp',
+    'clean_product_user_root/flzip_clean_cli.cpp',
+    'clean_product_user_root/flzip_clean_cli.hpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_backend.hpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records.cpp',
+    'clean_product_user_root/flzip_user_root_native_adapter_records.hpp',
+    'clean_product_user_root/flzip_user_root_snapshot.cpp',
+    'clean_product_user_root/flzip_user_root_snapshot.hpp',
+    'clean_product_user_root/flzip_user_root_win32_records.cpp',
+    'clean_product_user_root/flzip_user_root_win32_records.hpp'
+)
+$Script:FlitzZipWin32ReadOnlySharedPattern = '\A(?-i:' + (($Script:FlitzZipWin32ReadOnlySharedPaths | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')\z'
 $Script:FlitzZipPrivateWheelPattern = '^tools/(?:flitz_semgrep_private_wheel_body_(?:child|parent)|(?:test_)?flitz_semgrep_private_wheel_(?:inventory|stock)|(?:test_)?flitz_private_held_source_loader)\.py$'
 . (Join-Path $PSScriptRoot 'local_resources.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
@@ -109,6 +138,22 @@ function Test-FlitzZipCleanUserRootPathFamily {
         $root -ieq 'clean_product_user_root')
 }
 
+# Distinct exact optional Win32 read-only source graph; foreign spellings are refusal-only.
+function Test-FlitzZipWin32ReadOnlyPathFamily {
+    param([string]$Path, [switch]$ExactOnly)
+
+    foreach ($exact in $Script:FlitzZipWin32ReadOnlyPaths) {
+        if ([StringComparer]::Ordinal.Equals($Path, $exact)) { return $true }
+        if (-not $ExactOnly.IsPresent -and
+            ([StringComparer]::OrdinalIgnoreCase.Equals($Path, $exact) -or $Path -ieq $exact)) { return $true }
+    }
+    if ($ExactOnly.IsPresent) { return $false }
+    $slash = $Path.IndexOf('/')
+    $root = if ($slash -ge 0) { $Path.Substring(0, $slash) } else { $Path }
+    return ([StringComparer]::OrdinalIgnoreCase.Equals($root, 'clean_product_user_root_win32') -or
+        $root -ieq 'clean_product_user_root_win32')
+}
+
 # Purpose: Return a stable unique path list from arbitrary path text.
 # Inputs: `Path` contains raw path strings that may include empty values or duplicates.
 # Outputs: Returns sorted repository-relative path strings.
@@ -124,7 +169,8 @@ function Select-FlitzZipUniquePath {
         }
         $relative = ConvertTo-FlitzZipRelativePath -Path $item
         if (-not [string]::IsNullOrWhiteSpace($relative)) {
-            if (Test-FlitzZipCleanUserRootPathFamily -Path $relative) {
+            if ((Test-FlitzZipCleanUserRootPathFamily -Path $relative) -or
+                (Test-FlitzZipWin32ReadOnlyPathFamily -Path $relative)) {
                 # Normalized graph paths may not hide changed Git spelling at their edges.
                 if (-not [StringComparer]::Ordinal.Equals($item, $item.Trim()) -or
                     ($item -replace '\\', '/').EndsWith('/', [StringComparison]::Ordinal)) {
@@ -140,7 +186,8 @@ function Select-FlitzZipUniquePath {
             }
             if ($relative -match '^(?i:clean_product(?:_create)?|research)(?:/|$)' -or
                 (Test-FlitzZipCommerceAdapterPathFamily -Path $relative) -or
-                (Test-FlitzZipCleanUserRootPathFamily -Path $relative)) {
+                (Test-FlitzZipCleanUserRootPathFamily -Path $relative) -or
+                (Test-FlitzZipWin32ReadOnlyPathFamily -Path $relative)) {
                 [void]$cleanSet.Add($relative)
             } else {
                 [void]$set.Add($relative)
@@ -349,6 +396,7 @@ function Get-FlitzZipVerificationPathPolicy {
             $Script:FlitzZipCleanRawSeedPattern,
             $Script:FlitzZipSharedCpuBlockPattern,
             $Script:FlitzZipCleanUserRootPattern,
+            $Script:FlitzZipWin32ReadOnlyPattern,
             '^tests/',
             '^fuzz/',
             '^tools/',
@@ -383,7 +431,8 @@ function Get-FlitzZipVerificationPathPolicy {
             $Script:FlitzZipCommerceControlPattern,
             $Script:FlitzZipCleanRawSeedPattern,
             $Script:FlitzZipSharedCpuBlockPattern,
-            $Script:FlitzZipCleanUserRootPattern
+            $Script:FlitzZipCleanUserRootPattern,
+            $Script:FlitzZipWin32ReadOnlyPattern
         )
     }
 }
@@ -406,6 +455,9 @@ function Get-FlitzZipVerificationScope {
             $unknown += $path
         } elseif ((Test-FlitzZipCleanUserRootPathFamily -Path $path) -and
             -not (Test-FlitzZipCleanUserRootPathFamily -Path $path -ExactOnly)) {
+            $unknown += $path
+        } elseif ((Test-FlitzZipWin32ReadOnlyPathFamily -Path $path) -and
+            -not (Test-FlitzZipWin32ReadOnlyPathFamily -Path $path -ExactOnly)) {
             $unknown += $path
         } elseif (-not (Test-FlitzZipAnyPath -Path @($path) -Pattern $patterns.known)) {
             $unknown += $path
@@ -436,6 +488,7 @@ function Get-FlitzZipVerificationScope {
         '^tools/test_clean_raw_(?:seed|create)_contract\.py$',
         '^tools/test_shared_common_cpu_block_contract\.py$',
         '\A(?-i:tools/test_clean_user_root_graph_contract\.py)\z',
+        '\A(?-i:tools/test_clean_win32_readonly_graph_contract\.py)\z',
         '^tools/(cli_outcome_contract|test_cli_outcome_contract)\.py$',
         '^tools/(lz4_git_source_receipt|test_lz4_git_source_receipt)\.py$',
         '^tools/(process_environment|test_process_environment)\.ps1$',
@@ -465,6 +518,7 @@ function Get-FlitzZipVerificationScope {
     $touchesCleanRawSeed = Test-FlitzZipAnyPath -Path $paths -Pattern @($Script:FlitzZipCleanRawSeedPattern)
     $touchesSharedCpuBlockResearch = Test-FlitzZipAnyPath -Path $paths -Pattern @($Script:FlitzZipSharedCpuBlockPattern)
     $touchesCleanUserRoot = Test-FlitzZipAnyPath -Path $paths -Pattern @($Script:FlitzZipCleanUserRootPattern)
+    $touchesCleanWin32ReadOnly = Test-FlitzZipAnyPath -Path $paths -Pattern @($Script:FlitzZipWin32ReadOnlyPattern, $Script:FlitzZipWin32ReadOnlySharedPattern)
     $touchesNativeBuildInputs = Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^LICENSE$', '^LICENSES/AGPL-3\.0-historical-root\.txt$', '^tests/', '^resources/licenses/', $Script:FlitzZipCommerceControlPattern,
         '^tools/(build|compile_hip_object|hip_architecture|rocm_toolchain|process_environment|cmake_toolchain|build_parallelism|local_resources|version|generate_brand_logo_header|generate_license_notices_header)\.ps1$',
@@ -476,7 +530,7 @@ function Get-FlitzZipVerificationScope {
         '^src/(ar|arc|arj|base64|bzip2|cab|cpio|gzip|hqx|iso|lha|lzip|lzma|macbinary|rpm|sevenzip|tar|unix_compress|uue|wim|xar|xxe|xz|zip|zstd)/',
         '^src/core/(archive|archive_format|archive_index|archive_inspection|archive_input_range|archive_name_encoding|archive_stream_progress|file_manifest|file_publish|path_safety|pinned_archive_input|result|progress)\.'
     )
-    $touchesSecurityBoundary = $touchesArchiveParser -or $touchesCleanRawSeed -or $touchesSharedCpuBlockResearch -or $touchesCleanUserRoot -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
+    $touchesSecurityBoundary = $touchesArchiveParser -or $touchesCleanRawSeed -or $touchesSharedCpuBlockResearch -or $touchesCleanUserRoot -or $touchesCleanWin32ReadOnly -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^fuzz/',
         '^\.clusterfuzzlite/',
         '^tools/(flitzzip_verification\.psm1|(native_ci|ci_native_plan)\.ps1)$',
@@ -519,6 +573,7 @@ function Get-FlitzZipVerificationScope {
         touchesCpp = $touchesCpp
         touchesCleanRawSeed = $touchesCleanRawSeed
         touchesCleanUserRoot = $touchesCleanUserRoot
+        touchesCleanWin32ReadOnly = $touchesCleanWin32ReadOnly
         touchesNativeBuildInputs = $touchesNativeBuildInputs
         touchesProductionSource = $touchesProductionSource
         touchesArchiveParser = $touchesArchiveParser
@@ -612,6 +667,10 @@ function Get-FlitzZipToolVerificationCommand {
                 '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|test_ci_tool_contracts\.ps1|lint\.ps1|test_lint_routing\.ps1)$',
                 '^\.github/workflows/component-contracts\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'clean-user-root-graph-source-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_clean_user_root_graph_contract') -Reason 'exact default-off isolated original user-root graph and source roles; no native build, device or product execution') }
+        @{ Pattern = @($Script:FlitzZipWin32ReadOnlyPattern, $Script:FlitzZipWin32ReadOnlySharedPattern,
+                '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|test_ci_tool_contracts\.ps1|lint\.ps1|test_lint_routing\.ps1)$',
+                '^\.github/workflows/component-contracts\.yml$')
+           Command = (Get-FlitzZipVerificationCommand -Id 'clean-win32-readonly-graph-source-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_clean_win32_readonly_graph_contract') -Reason 'exact distinct default-off Windows read-only source graph; no native build, device or product execution') }
         @{ Pattern = @('^tools/(rans_model_oracle|test_rans_model_oracle)\.py$', '^tests/cpp/rans_model_fixtures\.hpp$')
            Command = (Get-FlitzZipVerificationCommand -Id 'rans-model-oracle-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_rans_model_oracle') -Reason 'GPU model goldens must remain reproducible from independent exact arithmetic on a fresh clone; corruption controls are offline and do not replace required-HIP qualification') }
         @{ Pattern = @('^tools/(deepsource_inventory|test_deepsource_inventory|json_input)\.py$')
@@ -652,7 +711,7 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'native-runner-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_runner.ps1') -Reason 'the exact production test runner must preserve default/substring selection and reject invalid exact filters') }
         @{ Pattern = @('^tools/(native_test_selection|native_component_tests|test_native_selection)\.ps1$', '^tools/flitzzip_verification\.psm1$', '^CMakeLists\.txt$', '^tests/cpp/.*\.(cpp|hpp)$', $Script:FlitzZipCommerceControlPattern)
            Command = (Get-FlitzZipVerificationCommand -Id 'native-selection-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_selection.ps1') -Reason 'native component selection must preserve registry coverage, exact execution, HIP readiness and failure propagation') }
-        @{ Pattern = @('^tools/(ci_tool_contracts|test_ci_tool_contracts)\.ps1$', '^\.github/workflows/(component-contracts|windows-ci)\.yml$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1)$', $Script:FlitzZipCleanRawSeedPattern, $Script:FlitzZipSharedCpuBlockPattern, $Script:FlitzZipCleanUserRootPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$', '^tools/test_shared_common_cpu_block_contract\.py$')
+        @{ Pattern = @('^tools/(ci_tool_contracts|test_ci_tool_contracts)\.ps1$', '^\.github/workflows/(component-contracts|windows-ci)\.yml$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1)$', $Script:FlitzZipCleanRawSeedPattern, $Script:FlitzZipSharedCpuBlockPattern, $Script:FlitzZipCleanUserRootPattern, $Script:FlitzZipWin32ReadOnlyPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$', '^tools/test_shared_common_cpu_block_contract\.py$')
            Command = (Get-FlitzZipVerificationCommand -Id 'ci-tool-contracts-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_ci_tool_contracts.ps1') -Reason 'CI projection must retain affected tool contracts without executing product or timing workloads') }
         @{ Pattern = @('^tools/(rocm_toolchain|test_rocm_toolchain|compile_hip_object|build)\.ps1$', '^tools/rocm-sdk-lock\.json$', '^\.github/workflows/(rocm-qualification|release)\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'rocm-toolchain-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_rocm_toolchain.ps1') -Reason 'changed compiler scoping requires the production ROCm environment contracts') }
@@ -664,9 +723,9 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'precompiled-header-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_precompiled_headers.ps1') -Reason 'private standard-only PCH must preserve mixed-language compilation, independent target policies and disabled-build parity') }
         @{ Pattern = @('^tools/(cmake_toolchain|test_cmake_toolchain|build)\.ps1$', '^tools/cmake-toolchain\.sha256$')
            Command = (Get-FlitzZipVerificationCommand -Id 'cmake-toolchain-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_cmake_toolchain.ps1') -Reason 'changed CMake discovery requires official toolchain and path contracts') }
-        @{ Pattern = @('^tools/(lint|test_lint_routing)\.ps1$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, $Script:FlitzZipSharedCpuBlockPattern, $Script:FlitzZipCleanUserRootPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$', '^tools/test_shared_common_cpu_block_contract\.py$')
+        @{ Pattern = @('^tools/(lint|test_lint_routing)\.ps1$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, $Script:FlitzZipSharedCpuBlockPattern, $Script:FlitzZipCleanUserRootPattern, $Script:FlitzZipWin32ReadOnlyPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$', '^tools/test_shared_common_cpu_block_contract\.py$')
            Command = (Get-FlitzZipVerificationCommand -Id "lint-routing-tests" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_lint_routing.ps1") -Reason "changed/all/configuration lint routing must retain newly added files and cover owned CMake fixtures") }
-        @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^\.github/workflows/(fuzzing|greenbone-openvas-vulnetix)\.yml$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, $Script:FlitzZipSharedCpuBlockPattern, $Script:FlitzZipCleanUserRootPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$', '^tools/test_shared_common_cpu_block_contract\.py$')
+        @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^\.github/workflows/(fuzzing|greenbone-openvas-vulnetix)\.yml$', $Script:FlitzZipCommerceControlPattern, $Script:FlitzZipCleanRawSeedPattern, $Script:FlitzZipSharedCpuBlockPattern, $Script:FlitzZipCleanUserRootPattern, $Script:FlitzZipWin32ReadOnlyPattern, '^tools/test_clean_raw_(?:seed|create)_contract\.py$', '^tools/test_shared_common_cpu_block_contract\.py$')
            Command = (Get-FlitzZipVerificationCommand -Id "verification-selector-self-test" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_verification_selector.ps1") -Reason "verification tooling or full escalation requires classifier scenario self-tests") }
         @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^tools/test_verification_runner\.ps1$')
            Command = (Get-FlitzZipVerificationCommand -Id "verification-runner-tests" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_verification_runner.ps1") -Reason "runner failures must stop immediately without executing unrelated or repeated commands") }
@@ -898,7 +957,8 @@ function Get-FlitzZipVerificationPlan {
     $scope = Get-FlitzZipVerificationScope -ChangedPath $paths -SuspectGlobalBug:$SuspectGlobalBug
     $adapterAliases = @($scope.unknownPaths | Where-Object { Test-FlitzZipCommerceAdapterPathFamily -Path $_ })
     $userRootUnknown = @($scope.unknownPaths | Where-Object { Test-FlitzZipCleanUserRootPathFamily -Path $_ })
-    if ($adapterAliases.Count -or $userRootUnknown.Count -or
+    $win32ReadOnlyUnknown = @($scope.unknownPaths | Where-Object { Test-FlitzZipWin32ReadOnlyPathFamily -Path $_ })
+    if ($adapterAliases.Count -or $userRootUnknown.Count -or $win32ReadOnlyUnknown.Count -or
         ($scope.requiresClassificationReview -and -not $SuspectGlobalBug.IsPresent)) {
         throw "Classify these changed paths before selecting component checks: $($scope.unknownPaths -join ', ')"
     }

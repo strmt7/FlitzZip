@@ -286,6 +286,32 @@ PlanStatus make_plan(const Request& req, Plan& result, const std::atomic_bool& s
     return PlanStatus::ok;
 }
 
+PlanStatus make_archive_path_plan(std::string_view root, std::string_view leaf, ArchivePathPlan& out,
+                                  const std::atomic_bool& stop) noexcept {
+    if (overlaps(&out, sizeof(out), &stop, sizeof(stop)) || overlaps(root.data(), root.size(), &out, sizeof(out)) ||
+        overlaps(leaf.data(), leaf.size(), &out, sizeof(out)) ||
+        overlaps(root.data(), root.size(), &stop, sizeof(stop)) ||
+        overlaps(leaf.data(), leaf.size(), &stop, sizeof(stop)))
+        return PlanStatus::overlap;
+    if (out.ready_)
+        return PlanStatus::used;
+    Components parts{};
+    if (!split_path(root, true, parts))
+        return PlanStatus::absolute;
+    if (!segment(leaf, false))
+        return PlanStatus::leaf;
+    if (stop.load(std::memory_order_relaxed))
+        return PlanStatus::stopped;
+    std::copy(root.begin(), root.end(), out.root_.begin());
+    std::copy(leaf.begin(), leaf.end(), out.leaf_.begin());
+    for (std::size_t i = 0U; i < parts.count; ++i)
+        out.ends_[i] = static_cast<std::uint16_t>(parts.ends[i]);
+    out.directories_ = parts.count;
+    out.leaf_size_ = leaf.size();
+    out.ready_ = true;
+    return PlanStatus::ok;
+}
+
 SourceRosterStatus derive_source_roster(const Plan& p, SourceRoster& out) noexcept {
     if (overlaps(&p, sizeof(p), &out, sizeof(out)))
         return SourceRosterStatus::overlap;

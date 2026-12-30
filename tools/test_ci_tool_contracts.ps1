@@ -134,6 +134,10 @@ foreach ($graphPath in @(
         'clean_product_user_root/flzip_user_root_join_records.cpp',
         'clean_product_user_root/flzip_user_root_join_records.hpp',
         'clean_product_user_root/flzip_user_root_join_records_contract.cpp',
+        'clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp',
+        'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+        'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+        'clean_product_user_root/flzip_user_root_archive_reader_contract.cpp',
         'tools/test_clean_user_root_graph_contract.py'
     )) {
     Assert-CiContractPlan -Path $graphPath -Required @('clean-user-root-graph-source-contracts')
@@ -162,6 +166,57 @@ foreach ($rawRole in @('clean_product/flzip_raw_multi.cpp', 'clean_product/flzip
         'clean_product_create/flzip_raw_create.cpp', 'clean_product_create/flzip_raw_create.hpp',
         'clean_product_create/flzip_raw_create_controller.hpp')) {
     Assert-CiContractPlan -Path $rawRole -Required @('clean-user-root-graph-source-contracts')
+}
+# Independent Win32 source-only route with exact Windows PowerShell array handling.
+foreach ($nativeArray in @(
+        @{ Json = '[{"id":"clean-win32-readonly-graph-source-contracts"}]'; Count = 1 },
+        @{ Json = '[{"id":"unrelated"},{"id":"clean-win32-readonly-graph-source-contracts"}]'; Count = 2 })) {
+    $nativeParsed = ConvertFrom-Json -InputObject $nativeArray.Json
+    $nativeCommands = @($nativeParsed)
+    if ($nativeCommands.Count -ne $nativeArray.Count -or @($nativeCommands | Where-Object {
+        [StringComparer]::Ordinal.Equals($_.id, 'clean-win32-readonly-graph-source-contracts')
+    }).Count -ne 1) { throw 'Win32 source route fixed array shape changed.' }
+}
+foreach ($nativePath in @(
+        'clean_product_user_root_win32/CMakeLists.txt',
+        'clean_product_user_root_win32/README.md',
+        'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
+        'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
+        'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp',
+        'tools/test_clean_win32_readonly_graph_contract.py'
+    )) {
+    Assert-CiContractPlan -Path $nativePath -Required @('clean-win32-readonly-graph-source-contracts')
+    $nativeJson = @(& $runner -ChangedPath $nativePath -PlanOnly) -join [Environment]::NewLine
+    $nativeParsed = ConvertFrom-Json -InputObject $nativeJson
+    $nativeCommands = @($nativeParsed)
+    $exactNative = @($nativeCommands | Where-Object {
+        [StringComparer]::Ordinal.Equals($_.id, 'clean-win32-readonly-graph-source-contracts')
+    })
+    if ($exactNative.Count -ne 1 -or $exactNative[0].executable -cne 'py' -or
+        ($exactNative[0].arguments -join '|') -cne '-3|-B|-m|unittest|tools.test_clean_win32_readonly_graph_contract' -or
+        'clean-user-root-graph-source-contracts' -cin @($nativeCommands.id) -or
+        'installer-authoring-contracts' -cin @($nativeCommands.id) -or
+        'msi-version-contracts' -cin @($nativeCommands.id)) {
+        throw "Win32 source contract or independent installer boundary changed: $nativePath"
+    }
+}
+foreach ($sharedWin32Role in @(
+        'clean_product/flzip_raw_multi.cpp',
+        'clean_product/flzip_raw_multi.hpp',
+        'clean_product_user_root/flzip_clean_cli.cpp',
+        'clean_product_user_root/flzip_clean_cli.hpp',
+        'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+        'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_backend.hpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_records.cpp',
+        'clean_product_user_root/flzip_user_root_native_adapter_records.hpp',
+        'clean_product_user_root/flzip_user_root_snapshot.cpp',
+        'clean_product_user_root/flzip_user_root_snapshot.hpp',
+        'clean_product_user_root/flzip_user_root_win32_records.cpp',
+        'clean_product_user_root/flzip_user_root_win32_records.hpp'
+    )) {
+    Assert-CiContractPlan -Path $sharedWin32Role -Required @(
+        'clean-user-root-graph-source-contracts', 'clean-win32-readonly-graph-source-contracts')
 }
 foreach ($sharedPath in @('research/common_cpu_block/block_codec_v1.cpp',
         'research/common_cpu_block/CMakeLists.txt', 'research/common_cpu_block/README.md',
@@ -337,7 +392,7 @@ foreach ($command in $declared) {
 }
 foreach ($id in @('rocm-toolchain-tests', 'hip-architecture-tests', 'process-environment-tests',
         'cmake-toolchain-tests', 'installer-authoring-contracts', 'crawl4ai-source-contracts',
-        'clean-user-root-graph-source-contracts')) {
+        'clean-user-root-graph-source-contracts', 'clean-win32-readonly-graph-source-contracts')) {
     if ($id -cnotin $fullIds) { throw 'Full component roster omitted an independent contract.' }
 }
 foreach ($command in $full) {

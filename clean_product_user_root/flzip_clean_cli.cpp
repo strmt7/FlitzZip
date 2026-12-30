@@ -502,10 +502,13 @@ class Controller final {
         const auto receipt = b_.open_archive(p_.source_root(), p_.archive_leaf());
         s_.owner_ = receipt.owner;
         if (receipt.result == Outcome::known_refused && receipt.owner == 0U && receipt.extent == 0U) {
+            if (receipt.refusal != ArchiveRefusal::ordinary && receipt.refusal != ArchiveRefusal::resource)
+                return unknown();
             s_.life_ = Life::empty;
-            return finish(result(Reason::known_abort));
+            return finish(
+                result(receipt.refusal == ArchiveRefusal::resource ? Reason::resource_refused : Reason::known_abort));
         }
-        if (receipt.result != Outcome::known_ok || receipt.owner == 0U)
+        if (receipt.result != Outcome::known_ok || receipt.owner == 0U || receipt.refusal != ArchiveRefusal::ordinary)
             return unknown();
         s_.life_ = Life::held;
         if (receipt.extent > raw::max_complete)

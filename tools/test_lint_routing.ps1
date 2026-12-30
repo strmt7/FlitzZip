@@ -48,7 +48,7 @@ $expected = @('CMakeLists.txt', 'cmake/WriteRuntimeIdentity.cmake',
     'tests/fixture/CMakeLists.txt', 'clean_product/CMakeLists.txt', 'clean_product_create/CMakeLists.txt',
     'research/clean_archive_compression/CMakeLists.txt',
     'research/clean_raw_fill/CMakeLists.txt', 'research/clean_archive_transactions/CMakeLists.txt',
-    'clean_product_user_root/CMakeLists.txt')
+    'clean_product_user_root/CMakeLists.txt', 'clean_product_user_root_win32/CMakeLists.txt')
 $excluded = @('third_party/vendor/CMakeLists.txt', 'third_party/vendor/file.cmake', 'docs/guide.md')
 $selected = @(Get-LintTargetFile -ChangedPath ($expected + $excluded) `
     -AllPathspec $allPathspec -FilePattern $filePattern)
@@ -61,6 +61,7 @@ $all = @(Get-LintTargetFile -ChangedPath @($newPath, $excluded[1]) `
     -AllPathspec $allPathspec -FilePattern $filePattern -ForceAll)
 if ($all -notcontains $newPath -or $all -notcontains 'CMakeLists.txt' -or
     $all -notcontains 'clean_product_user_root/CMakeLists.txt' -or
+    $all -notcontains 'clean_product_user_root_win32/CMakeLists.txt' -or
     $all -contains $excluded[1] -or $all.Count -ne @($all | Sort-Object -Unique).Count) {
     throw 'Expanded CMake routing lost a new file, included upstream code or duplicated targets.'
 }
@@ -210,7 +211,14 @@ $userRootCpp = @(
     'clean_product_user_root/flzip_user_root_join_fixture.hpp',
     'clean_product_user_root/flzip_user_root_join_records.cpp',
     'clean_product_user_root/flzip_user_root_join_records.hpp',
-    'clean_product_user_root/flzip_user_root_join_records_contract.cpp'
+    'clean_product_user_root/flzip_user_root_join_records_contract.cpp',
+    'clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+    'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+    'clean_product_user_root/flzip_user_root_archive_reader_contract.cpp',
+    'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
+    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
+    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp'
 )
 $cppExpected += $userRootCpp
 $ignoredLintChar = [string][char]0x00ad
@@ -222,7 +230,12 @@ $graphLintForeign = @('clean_product_user_root/foreign.hpp', 'Clean_Product_User
     'clean_product_user_root/Flzip_user_root_join_records.hpp',
     'clean_product_user_root/flzip_user_root_create_handoff_native.cpp',
     ('clean_product_user_root/flzip_clean_cli.cpp'.Replace('clean_', ('clean_' + $ignoredLintChar))),
-    ('clean_product_user_root/flzip_user_root_join_records.hpp'.Replace('join_', ('join_' + $ignoredLintChar))))
+    ('clean_product_user_root/flzip_user_root_join_records.hpp'.Replace('join_', ('join_' + $ignoredLintChar))),
+    'clean_product_user_root_win32/foreign.hpp', 'Clean_Product_User_Root_Win32/flzip_clean_windows_readonly_main.cpp',
+    'clean_product_user_root_win32/Flzip_user_root_win32_archive_calls.hpp',
+    'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp.bak',
+    'clean_product_user_root_win32/flzip_user_root_archive_output.cpp',
+    ('clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp'.Replace('clean_', ('clean_' + $ignoredLintChar))))
 $cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp',
     'docs/example.md', 'include/foreign.hpp', 'clean_product/foreign.hpp',
     'Include/flitz/commerce/store_entitlement_adapter_r0.hpp', 'tests/Store_entitlement_adapter_r0_tests.cpp',

@@ -84,8 +84,19 @@ The exact prior portable components and composed handoff passed independently
 reviewed strict and ASan/UBSan source tests over invented fixtures, including
 the retained roster, source-borrow, archive hash, output staging, six joined
 positive cases and forty-three directed composed controls. The updated
-optional graph has eleven static libraries and eleven contract executables;
+optional graph has twelve static libraries and thirteen contract executables;
 the independent CMake route still requires separate actual qualification.
+The two additional independent read-only archive contracts cover the separate
+path/record/resource profile and the actual portable ArchiveReader Backend
+over invented NativeCalls. The bounded archive read profile never widens the
+original member limit; the new reader is single-use, with reverse known
+retirement and sticky unknown on contradictory same-held FileID, TokenId or
+file type, before any successor. Its 39 frozen event traces include exact
+normal/cleanup counts, including two deliberately unobserved pending receipt
+controls, and no destination, output or entitlement callbacks.
+The real Win32 bridge and entry point are in a distinct Windows project,
+not compiled or linked by these portable targets.
+
 Those source tests are not a CMake configuration, real native filesystem,
 user data, package, commercial rights, Store, release or driver qualification.
 

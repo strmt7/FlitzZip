@@ -37,6 +37,8 @@ on:
       - clean_product_create/**
       - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]/**'
       - '[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT].[pP][yY]'
+      - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]_[uU][sS][eE][rR]_[rR][oO][oO][tT]_[wW][iI][nN]32/**'
+      - '[tT][oO][oO][lL][sS]/[tT][eE][sS][tT]_[cC][lL][eE][aA][nN]_[wW][iI][nN]32_[rR][eE][aA][dD][oO][nN][lL][yY]_[gG][rR][aA][pP][hH]_[cC][oO][nN][tT][rR][aA][cC][tT].[pP][yY]'
       - research/**
       - '[rR][eE][sS][eE][aA][rR][cC][hH]/**'
       - '[cC][lL][eE][aA][nN]_[pP][rR][oO][dD][uU][cC][tT]/**'

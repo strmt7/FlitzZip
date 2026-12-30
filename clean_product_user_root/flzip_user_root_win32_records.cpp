@@ -118,8 +118,10 @@ constexpr std::array<Byte, 16U> administrators_sid{
 
 }  // namespace
 
-StreamShape recognize_stream(Kind kind, bool succeeded, std::uint32_t last_error, std::uint64_t logical_extent,
-                             View allocation) noexcept {
+namespace {
+[[nodiscard]] StreamShape recognize_stream_bounded(Kind kind, bool succeeded, std::uint32_t last_error,
+                                                   std::uint64_t logical_extent, View allocation,
+                                                   std::uint64_t extent_cap) noexcept {
     if (allocation.size() != stream_buffer_bytes)
         return StreamShape::unproved;
     if (kind == Kind::drive || kind == Kind::directory) {
@@ -127,7 +129,7 @@ StreamShape recognize_stream(Kind kind, bool succeeded, std::uint32_t last_error
                                                                                     : StreamShape::unproved;
     }
     // On failure or unknown kind do not interpret a single allocation byte.
-    if (kind != Kind::regular || !succeeded || logical_extent > raw::max_member)
+    if (kind != Kind::regular || !succeeded || logical_extent > extent_cap)
         return StreamShape::unproved;
     // Success ignores stale last-error. Terminal offset zero is required;
     // a second record, even an apparently harmless one, is not admitted.
@@ -142,6 +144,19 @@ StreamShape recognize_stream(Kind kind, bool succeeded, std::uint32_t last_error
     // Allocation may be smaller than logical bytes (e.g. resident data).
     // Only the terminal row is interpreted, never unused caller capacity.
     return StreamShape::closed_unnamed;
+}
+
+}  // namespace
+
+StreamShape recognize_stream(Kind kind, bool succeeded, std::uint32_t last_error, std::uint64_t logical_extent,
+                             View allocation) noexcept {
+    return recognize_stream_bounded(kind, succeeded, last_error, logical_extent, allocation, raw::max_member);
+}
+
+StreamShape observe_archive_stream_metadata(bool succeeded, std::uint32_t last_error, std::uint64_t logical_extent,
+                                            View allocation) noexcept {
+    constexpr auto signed_max = static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    return recognize_stream_bounded(Kind::regular, succeeded, last_error, logical_extent, allocation, signed_max);
 }
 
 AclShape recognize_destination_acl(View descriptor, View current_sid) noexcept {

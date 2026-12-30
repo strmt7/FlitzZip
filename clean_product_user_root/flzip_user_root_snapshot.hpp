@@ -148,6 +148,59 @@ class Plan final {
 // plan on refusal. One final stop boundary precedes the bounded private copy.
 [[nodiscard]] PlanStatus make_plan(const Request&, Plan&, const std::atomic_bool&) noexcept;
 
+// Explicit read-only archive path; no destination or staging names exist.
+inline constexpr std::size_t max_archive_path_owners = 2U + absolute_depth;
+static_assert(max_archive_path_owners == 18U);
+class ArchivePathPlan final {
+  public:
+    ArchivePathPlan() = default;
+    ArchivePathPlan(const ArchivePathPlan&) = delete;
+    ArchivePathPlan& operator=(const ArchivePathPlan&) = delete;
+    ArchivePathPlan(ArchivePathPlan&&) = delete;
+    ArchivePathPlan& operator=(ArchivePathPlan&&) = delete;
+    [[nodiscard]] bool ready() const noexcept {
+        return ready_;
+    }
+    [[nodiscard]] std::size_t count() const noexcept {
+        return ready_ ? directories_ + 2U : 0U;
+    }
+    [[nodiscard]] Index source() const noexcept {
+        return ready_ ? static_cast<Index>(directories_) : no_node;
+    }
+    [[nodiscard]] Index archive() const noexcept {
+        return ready_ ? static_cast<Index>(directories_ + 1U) : no_node;
+    }
+    [[nodiscard]] NodeView node(std::size_t i) const& noexcept {
+        if (!ready_ || i >= count())
+            return {};
+        if (i == 0U)
+            return {{root_.data(), 3U}, no_node, 0U, Kind::drive, Access::ancestor};
+        if (i == archive())
+            return {
+                {leaf_.data(), leaf_size_}, source(), static_cast<std::uint8_t>(i), Kind::regular, Access::source_file};
+        return {{root_.data(), ends_[i - 1U]},
+                static_cast<Index>(i - 1U),
+                static_cast<std::uint8_t>(i),
+                Kind::directory,
+                i == source() ? Access::source_directory : Access::ancestor};
+    }
+    NodeView node(std::size_t) const&& = delete;
+
+  private:
+    friend PlanStatus make_archive_path_plan(std::string_view, std::string_view, ArchivePathPlan&,
+                                             const std::atomic_bool&) noexcept;
+    std::array<char, raw::max_path> root_{};
+    std::array<char, raw::max_segment> leaf_{};
+    std::array<std::uint16_t, absolute_depth> ends_{};
+    std::size_t directories_{}, leaf_size_{};
+    bool ready_{};
+};
+static_assert(sizeof(ArchivePathPlan) <= 384U);
+// Same closed lexical root/leaf rules as the existing Plan. Borrowed input
+// storage must remain stable through return; no path or OS authority implied.
+[[nodiscard]] PlanStatus make_archive_path_plan(std::string_view root, std::string_view leaf, ArchivePathPlan&,
+                                                const std::atomic_bool&) noexcept;
+
 // Explicit separate source-only selection. Original Plan names and indices
 // remain the sole authority; no destination-exclusive node is acquired.
 inline constexpr std::size_t max_source_only_owners = 1U + absolute_depth + relative_directories + raw::max_members;

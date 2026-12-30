@@ -176,7 +176,7 @@ function Select-FlitzZipCppLintFile {
     param([string[]]$Path)
 
     return @($Path | Where-Object {
-            # The isolated graph has a separate exact C++ roster. Foreign spellings never enter it.
+            # The isolated portable and Win32 source graphs have an exact C++ roster. Foreign spellings never enter it.
             foreach ($graphRole in @(
                     'clean_product_user_root/flzip_clean_cli.cpp',
                     'clean_product_user_root/flzip_clean_cli.hpp',
@@ -215,7 +215,14 @@ function Select-FlitzZipCppLintFile {
                     'clean_product_user_root/flzip_user_root_join_fixture.hpp',
                     'clean_product_user_root/flzip_user_root_join_records.cpp',
                     'clean_product_user_root/flzip_user_root_join_records.hpp',
-                    'clean_product_user_root/flzip_user_root_join_records_contract.cpp'
+                    'clean_product_user_root/flzip_user_root_join_records_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp',
+                    'clean_product_user_root/flzip_user_root_archive_reader.cpp',
+                    'clean_product_user_root/flzip_user_root_archive_reader.hpp',
+                    'clean_product_user_root/flzip_user_root_archive_reader_contract.cpp',
+                    'clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp',
+                    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp',
+                    'clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp'
                 )) {
                 if ([StringComparer]::Ordinal.Equals($_, $graphRole)) { return $true }
             }
@@ -530,7 +537,14 @@ try {
                 "clean_product_user_root/flzip_user_root_join_fixture.hpp",
                 "clean_product_user_root/flzip_user_root_join_records.cpp",
                 "clean_product_user_root/flzip_user_root_join_records.hpp",
-                "clean_product_user_root/flzip_user_root_join_records_contract.cpp")) + $changedFiles
+                "clean_product_user_root/flzip_user_root_join_records_contract.cpp",
+                "clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp",
+                "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+                "clean_product_user_root/flzip_user_root_archive_reader.hpp",
+                "clean_product_user_root/flzip_user_root_archive_reader_contract.cpp",
+                "clean_product_user_root_win32/flzip_clean_windows_readonly_main.cpp",
+                "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.cpp",
+                "clean_product_user_root_win32/flzip_user_root_win32_archive_calls.hpp")) + $changedFiles
             Select-FlitzZipCppLintFile -Path $allCppFiles
         } else {
             Select-FlitzZipCppLintFile -Path $changedFiles

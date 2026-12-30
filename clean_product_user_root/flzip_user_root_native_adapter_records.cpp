@@ -194,6 +194,57 @@ NameResult make_names(const Plan& plan, Index i, const DeviceMapping& mapping) n
     return {Outcome::known_ok, names};
 }
 
+NameResult make_archive_names(const ArchivePathPlan& plan, Index i, const DeviceMapping& mapping) noexcept {
+    if (!plan.ready() || i >= plan.count() || !valid_device(mapping.name()))
+        return {refuse(), {}};
+    const auto node = plan.node(i);
+    NamePlan names{};
+    if (i == plan.archive()) {
+        const auto source = plan.node(plan.source()).path;
+        if (!absolute_shape(source) || node.parent != plan.source() ||
+            !append_ascii(names.relative, names.relative_size, source.substr(2U), false) ||
+            !append_ascii(names.relative, names.relative_size, "\\", false) ||
+            !append_ascii(names.relative, names.relative_size, node.path, false) ||
+            !append_ascii(names.object, names.object_size, node.path, false))
+            return {refuse(), {}};
+    } else {
+        if (!absolute_shape(node.path) ||
+            !append_ascii(names.relative, names.relative_size, node.path.substr(2U), false))
+            return {refuse(), {}};
+        if (i == 0U) {
+            if (node.kind != Kind::drive || node.path.size() != 3U || node.parent != no_node ||
+                !append_ascii(names.object, names.object_size, "\\??\\", false) ||
+                !append_ascii(names.object, names.object_size, node.path, false))
+                return {refuse(), {}};
+        } else {
+            const auto last = node.path.find_last_of('\\');
+            if (node.parent != i - 1U || last == std::string_view::npos || last < 2U ||
+                plan.node(node.parent).path != node.path.substr(0U, last == 2U ? 3U : last) ||
+                !append_ascii(names.object, names.object_size, node.path.substr(last + 1U), false))
+                return {refuse(), {}};
+        }
+    }
+    if (names.relative_size == 0U || names.relative_size > volume_name_units ||
+        !append_wide(names.normalized, names.normalized_size, mapping.name()) ||
+        !append_wide(names.normalized, names.normalized_size, names.relative_name()))
+        return {refuse(), {}};
+    return {Outcome::known_ok, names};
+}
+
+RequestResult make_archive_request(const ArchivePathPlan& plan, Index i, std::uint64_t parent_raw,
+                                   const DeviceMapping& mapping) noexcept {
+    if (!plan.ready() || i >= plan.count() || (i == 0U ? parent_raw != 0U : !good_raw(parent_raw)))
+        return {refuse(), {}};
+    const auto names = make_archive_names(plan, i, mapping);
+    if (names.outcome != Outcome::known_ok)
+        return {names.outcome, {}};
+    const auto node = plan.node(i);
+    OpenRequest req{};
+    if (!fill_request(req, names.names.object_name(), parent_raw, directory(node.kind) ? 0x001000a1U : 0x00100081U))
+        return {refuse(), {}};
+    return {Outcome::known_ok, req};
+}
+
 RequestResult make_node_request(const Plan& plan, Index i, std::uint64_t parent_raw,
                                 const DeviceMapping& mapping) noexcept {
     if (!plan.ready() || i >= plan.count())
@@ -262,7 +313,8 @@ Outcome recognize_file_type(std::uint32_t type) noexcept {
     return type == 1U ? Outcome::known_ok : type == 2U || type == 3U ? refuse() : Outcome::unknown;
 }
 
-Observation decode_mark(const MarkInput& in, const NodeWire& w) noexcept {
+namespace {
+[[nodiscard]] Observation decode_mark_impl(const MarkInput& in, const NodeWire& w, bool archive_metadata) noexcept {
     if ((in.kind != Kind::drive && in.kind != Kind::directory && in.kind != Kind::regular) ||
         (in.kind == Kind::drive && in.access != Access::ancestor) ||
         (in.kind == Kind::regular && in.access != Access::source_file) ||
@@ -309,7 +361,7 @@ Observation decode_mark(const MarkInput& in, const NodeWire& w) noexcept {
     const auto pending = byte_at(w.standard.bytes, 20U);
     const auto dir = byte_at(w.standard.bytes, 21U);
     if (extent > signed_max || links == 0U || pending != 0U || dir > 1U || (dir == 1U) != directory(in.kind) ||
-        (directory(in.kind) ? extent != 0U : extent > raw::max_member || links != 1U))
+        (directory(in.kind) ? extent != 0U : (!archive_metadata && extent > raw::max_member) || links != 1U))
         return {refuse(), {}};
     const auto name_length = static_cast<std::size_t>(le32(w.filename.bytes, 0U));
     if (name_length != in.relative_name.size() * 2U || !same_utf16(w.filename.bytes, 4U, in.relative_name) ||
@@ -326,8 +378,10 @@ Observation decode_mark(const MarkInput& in, const NodeWire& w) noexcept {
     const auto stream_result = recognize_query(w.stream.result, stream_kind);
     if (stream_result != Outcome::known_ok)
         return {stream_result, {}};
-    out.streams =
-        records::recognize_stream(in.kind, w.stream.result.value == 1, w.stream.result.error, extent, w.stream.bytes);
+    out.streams = archive_metadata ? records::observe_archive_stream_metadata(
+                                         w.stream.result.value == 1, w.stream.result.error, extent, w.stream.bytes)
+                                   : records::recognize_stream(in.kind, w.stream.result.value == 1,
+                                                               w.stream.result.error, extent, w.stream.bytes);
     const auto expected_stream = directory(in.kind) ? StreamShape::closed_none : StreamShape::closed_unnamed;
     if (out.streams != expected_stream)
         return {refuse(), {}};
@@ -366,6 +420,23 @@ Observation decode_mark(const MarkInput& in, const NodeWire& w) noexcept {
     out.no_reparse = true;
     out.deny_write_delete = true;
     return {Outcome::known_ok, out};
+}
+
+}  // namespace
+
+Observation decode_mark(const MarkInput& in, const NodeWire& w) noexcept {
+    return decode_mark_impl(in, w, false);
+}
+
+ArchiveMarkObservation decode_archive_mark(const MarkInput& in, const NodeWire& w) noexcept {
+    if (in.kind != Kind::regular || in.access != Access::source_file)
+        return {refuse(), {}, false};
+    const auto value = decode_mark_impl(in, w, true);
+    if (value.outcome != Outcome::known_ok)
+        return {value.outcome, {}, false};
+    if (value.mark.extent > raw::max_complete)
+        return {refuse(), {}, true};
+    return {Outcome::known_ok, value.mark, false};
 }
 
 TokenResult decode_token(View user, std::uint64_t base_address, std::uint32_t returned_length, View statistics,
@@ -417,9 +488,8 @@ Outcome admit_read(std::uint64_t expected, std::uint64_t actual, std::size_t req
                ? Outcome::known_ok
                : refuse();
 }
-Read recognize_read(const ReadInput& input) noexcept {
-    if (admit_read(input.expected_cursor, input.actual_before, input.request) != Outcome::known_ok)
-        return {refuse(), 0U};
+namespace {
+[[nodiscard]] Read recognize_admitted_read(const ReadInput& input) noexcept {
     if (input.result.value == 0) {
         if (input.count == 0U && (input.result.error == 5U || input.result.error == 38U))
             return {refuse(), 0U};
@@ -431,6 +501,27 @@ Read recognize_read(const ReadInput& input) noexcept {
     if (input.count != (input.eof ? 0U : input.request))
         return {refuse(), 0U};
     return {Outcome::known_ok, input.count};
+}
+
+}  // namespace
+
+Read recognize_read(const ReadInput& input) noexcept {
+    if (admit_read(input.expected_cursor, input.actual_before, input.request) != Outcome::known_ok)
+        return {refuse(), 0U};
+    return recognize_admitted_read(input);
+}
+
+Outcome admit_archive_read(std::uint64_t expected, std::uint64_t actual, std::size_t request, bool eof) noexcept {
+    return expected <= raw::max_complete && expected == actual && request > 0U && request <= scratch_bytes &&
+                   (eof ? request == 1U : request <= raw::max_complete - expected)
+               ? Outcome::known_ok
+               : refuse();
+}
+
+Read recognize_archive_read(const ReadInput& input) noexcept {
+    if (admit_archive_read(input.expected_cursor, input.actual_before, input.request, input.eof) != Outcome::known_ok)
+        return {refuse(), 0U};
+    return recognize_admitted_read(input);
 }
 
 // Original streaming implementation of the public SHA-256 recurrence,

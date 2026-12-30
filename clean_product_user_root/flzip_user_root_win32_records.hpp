@@ -26,6 +26,12 @@ static_assert((write_access_mask & ~known_access_mask) == 0U);
 [[nodiscard]] StreamShape recognize_stream(Kind kind, bool succeeded, std::uint32_t last_error,
                                            std::uint64_t logical_extent, View allocation) noexcept;
 
+// Only archive metadata, not read admission. The complete held record
+// classifier separately returns a resource refusal above max_complete.
+// This observer never widens the existing member-only stream claim.
+[[nodiscard]] StreamShape observe_archive_stream_metadata(bool succeeded, std::uint32_t last_error,
+                                                          std::uint64_t logical_extent, View allocation) noexcept;
+
 enum class AclShape { static_private, unproved };
 // This checks only ordinary self-relative OWNER/DACL record shape and a
 // conservative direct static write projection. Current SID is borrowed,

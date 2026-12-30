@@ -31,19 +31,19 @@ ROLE_PINS = (
     ),
     (
         "clean_product_user_root/CMakeLists.txt",
-        21946,
-        "4e702f69b037c5a18ff935e34fbbb87982cf1009ec002d40051e3cc21937b8cf",
+        24052,
+        "db54e5a0ba5906af4f39cd53849d7173044d2825ff49417dcde123f01b375d37",
     ),
-    ("clean_product_user_root/README.md", 6686, "48bc910aa19ab9d7f87816be127e88fda284898ee884e0e5192e2eba662ed2a9"),
+    ("clean_product_user_root/README.md", 7404, "57e60eeba7ba1ae83eed618727fb4486771214de9cd24a6242ee2404e2d82406"),
     (
         "clean_product_user_root/flzip_clean_cli.cpp",
-        25152,
-        "47427479eca4ca22a175e95adf0cda9f4564d1fe082e7bd6435cb0d4a21975cc",
+        25431,
+        "0c668e7b614c1ff6954c7c3d85bc9100fbb01950513aa46be97ee2e64d82e220",
     ),
     (
         "clean_product_user_root/flzip_clean_cli.hpp",
-        9336,
-        "04388c20fd529ca2399920bba3b8d05b111477791be84de70cf57aa3e013f06c",
+        9659,
+        "edb5d5fb68091f94f7d6ae178a7b989c67bfa85de7cbefe42b2e37e3d3df4d78",
     ),
     (
         "clean_product_user_root/flzip_clean_cli_contract.cpp",
@@ -107,13 +107,13 @@ ROLE_PINS = (
     ),
     (
         "clean_product_user_root/flzip_user_root_native_adapter_records.cpp",
-        25599,
-        "5acad18505f31ecec90955118ebee667dc6dc0e77961a991ffa464e1c2682890",
+        30088,
+        "91598c7cc44877643e1b31d22d90a17a11a79de6f1a8ac1745c7f56dd6a92570",
     ),
     (
         "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
-        9420,
-        "abbbcf29808afd34a5ab6e388191fc1221bacd0dedac38893b2527b160eed830",
+        10633,
+        "5116ac22663b4fe6fc6e180b46d8c45066c3b46e77e7495f9253fd0b7d00133b",
     ),
     (
         "clean_product_user_root/flzip_user_root_native_adapter_records_contract.cpp",
@@ -137,13 +137,13 @@ ROLE_PINS = (
     ),
     (
         "clean_product_user_root/flzip_user_root_snapshot.cpp",
-        28728,
-        "63230eb8f6223002d2e48d86dca84ecfbe85f7a07d09a72f26a644303dd4ece7",
+        29915,
+        "054d8e92c730fdee7a6c445066166f6dafc5bb0f1b826078dcf8e8da84abebaf",
     ),
     (
         "clean_product_user_root/flzip_user_root_snapshot.hpp",
-        13828,
-        "a9977ff4505a6632fa66ac8469ef5c17a3d31b6c94b0956180c129dfaed6d540",
+        16277,
+        "3f071a72e8c9c1d503b04a259d01a3445e767bd7c568dcd04f47a5478c8d104d",
     ),
     (
         "clean_product_user_root/flzip_user_root_snapshot_contract.cpp",
@@ -212,18 +212,38 @@ ROLE_PINS = (
     ),
     (
         "clean_product_user_root/flzip_user_root_win32_records.cpp",
-        10183,
-        "c7a62acc3e56c93c0f5fd0a21b4f0e5fe546374b17f11a36586e92fd153fbfc1",
+        11019,
+        "d0796165a6359e3cfeec7b9099fc27d23f35c30c483af65cefdfa5831052ae8a",
     ),
     (
         "clean_product_user_root/flzip_user_root_win32_records.hpp",
-        2301,
-        "e6773a6a90d89c3820882831e5506deb075793a76f8c27c44ef824b00812d768",
+        2729,
+        "835b58dc4266151ce3806c55b6e5d9ad67772733211bbfbc2d1b275644b2f256",
     ),
     (
         "clean_product_user_root/flzip_user_root_win32_records_contract.cpp",
         27641,
         "cb617a0b12244ef259fb250919d935c6073f25de720ce4f832dc7374cece6dab",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp",
+        18647,
+        "18fb25bc321e16bd69c90be55c758cc1baca4cbe5b8775565020af02db37479c",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+        30340,
+        "d6acd7b31c0acf7b417276ed6f2dc264fead0086475f8b9daceb805881bc2de1",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader.hpp",
+        6279,
+        "f9b9dae0cbfc765c3ed0a658ee31f3246ce3fde123a58217600115936fed32d8",
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader_contract.cpp",
+        38032,
+        "a1ad0cad8178b6c603cc43f8d4802eaa42b37244d9dd5b5492e8de74840fcd29",
     ),
 )
 
@@ -392,6 +412,28 @@ QUOTE_EDGES = (
         "clean_product_user_root/flzip_user_root_win32_records_contract.cpp",
         ("clean_product_user_root/flzip_user_root_win32_records.hpp",),
     ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp",
+        (
+            "clean_product_user_root/flzip_clean_cli.hpp",
+            "clean_product_user_root/flzip_user_root_native_adapter_records.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader.cpp",
+        ("clean_product_user_root/flzip_user_root_archive_reader.hpp",),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader.hpp",
+        (
+            "clean_product_user_root/flzip_clean_cli.hpp",
+            "clean_product_user_root/flzip_user_root_native_adapter_backend.hpp",
+        ),
+    ),
+    (
+        "clean_product_user_root/flzip_user_root_archive_reader_contract.cpp",
+        ("clean_product_user_root/flzip_user_root_archive_reader.hpp",),
+    ),
 )
 
 STATIC = (
@@ -406,6 +448,7 @@ STATIC = (
     "flitzzip_clean_user_root_raw_create",
     "flitzzip_clean_user_root_join_records",
     "flitzzip_clean_user_root_create_handoff",
+    "flitzzip_clean_user_root_archive_reader",
 )
 CONTRACTS = (
     "flitzzip_clean_user_root_snapshot_contract",
@@ -419,6 +462,8 @@ CONTRACTS = (
     "flitzzip_clean_cli_contract",
     "flitzzip_clean_user_root_join_records_contract",
     "flitzzip_clean_user_root_create_handoff_contract",
+    "flitzzip_clean_user_root_archive_read_profile_contract",
+    "flitzzip_clean_user_root_archive_reader_contract",
 )
 LINKS = (
     ("flitzzip_clean_user_root_win32_records", "PUBLIC", "flitzzip_clean_user_root_snapshot"),
@@ -448,6 +493,23 @@ LINKS = (
     ),
     ("flitzzip_clean_user_root_join_records_contract", "PRIVATE", "flitzzip_clean_user_root_join_records"),
     ("flitzzip_clean_user_root_create_handoff_contract", "PRIVATE", "flitzzip_clean_user_root_create_handoff"),
+    (
+        "flitzzip_clean_user_root_archive_reader",
+        "PUBLIC",
+        "flitzzip_clean_user_root_native_records",
+        "flitzzip_clean_cli_dispatch",
+    ),
+    (
+        "flitzzip_clean_user_root_archive_read_profile_contract",
+        "PRIVATE",
+        "flitzzip_clean_user_root_native_records",
+        "flitzzip_clean_cli_dispatch",
+    ),
+    (
+        "flitzzip_clean_user_root_archive_reader_contract",
+        "PRIVATE",
+        "flitzzip_clean_user_root_archive_reader",
+    ),
 )
 CTEST = (
     ("clean_user_root_snapshot_contract", "flitzzip_clean_user_root_snapshot_contract"),
@@ -461,6 +523,8 @@ CTEST = (
     ("clean_cli_contract", "flitzzip_clean_cli_contract"),
     ("clean_user_root_join_records_contract", "flitzzip_clean_user_root_join_records_contract"),
     ("clean_user_root_create_handoff_contract", "flitzzip_clean_user_root_create_handoff_contract"),
+    ("clean_user_root_archive_read_profile_contract", "flitzzip_clean_user_root_archive_read_profile_contract"),
+    ("clean_user_root_archive_reader_contract", "flitzzip_clean_user_root_archive_reader_contract"),
 )
 GROUP = "clean_product_user_root/"
 CONFIG = GROUP + "CMakeLists.txt"
@@ -550,7 +614,7 @@ def quoted_edges(bodies):
     """Return exact known textual quotes; no includes are executed."""
     sources = {path for path in bodies if path.endswith((".cpp", ".hpp"))}
     bases = {path.rsplit("/", 1)[-1]: path for path in sources}
-    require(len(bases) == len(sources) == 43, "GRAPH_ROSTER")
+    require(len(bases) == len(sources) == 47, "GRAPH_ROSTER")
     result = {}
     for path in sorted(sources):
         includes = re.findall(rb'^[ \t]*#[ \t]*include[ \t]+"([^"]+)"', bodies[path], flags=re.MULTILINE)
@@ -561,7 +625,7 @@ def quoted_edges(bodies):
 
 
 def tu_closure(edges):
-    """Close the fixed quote graph over the 26 translation units."""
+    """Close the fixed quote graph over the 29 translation units."""
     result = {}
     for path in sorted(edges):
         if not path.endswith(".cpp"):
@@ -607,18 +671,18 @@ class CleanUserRootGraphContract(unittest.TestCase):
         cls.bodies = {path: read_fixed_role(root, path) for path in PINS}
 
     def test_exact_frozen_roles(self):
-        self.assertEqual(len(PINS), 45)
-        self.assertEqual(sum(map(len, self.bodies.values())), 1149669)
-        self.assertEqual(sum(path.startswith(GROUP) for path in PINS), 40)
-        self.assertEqual(sum(path.endswith((".cpp", ".hpp")) for path in PINS), 43)
+        self.assertEqual(len(PINS), 49)
+        self.assertEqual(sum(map(len, self.bodies.values())), 1256995)
+        self.assertEqual(sum(path.startswith(GROUP) for path in PINS), 44)
+        self.assertEqual(sum(path.endswith((".cpp", ".hpp")) for path in PINS), 47)
 
     def test_closed_quote_graph(self):
         edges = quoted_edges(self.bodies)
         self.assertEqual(edges, dict(QUOTE_EDGES))
-        self.assertEqual(sum(map(len, edges.values())), 52)
+        self.assertEqual(sum(map(len, edges.values())), 58)
         closures = tu_closure(edges)
-        self.assertEqual(len(closures), 26)
-        self.assertEqual(len(set().union(*closures.values())), 43)
+        self.assertEqual(len(closures), 29)
+        self.assertEqual(len(set().union(*closures.values())), 47)
 
     def test_optional_target_graph(self):
         self.assertEqual(cmake_inventory(self.bodies[CONFIG]), (STATIC, CONTRACTS, LINKS, CTEST))
@@ -668,5 +732,18 @@ class CleanUserRootGraphContract(unittest.TestCase):
         join_needle = b'#include "flzip_user_root_join_records.hpp"'
         self.assertEqual(changed[join_fixture].count(join_needle), 1)
         changed[join_fixture] = changed[join_fixture].replace(join_needle, b'#include "foreign.hpp"')
+        with self.assertRaisesRegex(ValueError, "GRAPH_QUOTE"):
+            quoted_edges(changed)
+
+        reader_link = b"flitzzip_clean_user_root_archive_reader PUBLIC\n  flitzzip_clean_user_root_native_records"
+        wrong_reader = b"flitzzip_clean_user_root_archive_reader PUBLIC\n  flitzzip_clean_user_root_output_stage"
+        self.assertEqual(original.count(reader_link), 1)
+        with self.assertRaisesRegex(ValueError, "GRAPH_CMAKE"):
+            cmake_inventory(original.replace(reader_link, wrong_reader))
+        changed = dict(self.bodies)
+        reader_header = GROUP + "flzip_user_root_archive_reader.hpp"
+        reader_needle = b'#include "flzip_clean_cli.hpp"'
+        self.assertEqual(changed[reader_header].count(reader_needle), 1)
+        changed[reader_header] = changed[reader_header].replace(reader_needle, b'#include "foreign.hpp"')
         with self.assertRaisesRegex(ValueError, "GRAPH_QUOTE"):
             quoted_edges(changed)

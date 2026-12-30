@@ -30,7 +30,7 @@ jobs:
       - name: Parse exact actor and run neutral source controls
         shell: bash
         run: |
-          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==70123 and hashlib.sha256(b).hexdigest()=="842dcf7c4415a5fedc5268e459d6efd68ee2a4cec6274ec8c903b945f514b4c1"; ast.parse(b)'
+          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==73034 and hashlib.sha256(b).hexdigest()=="cc9c4a6db223a3aaf1ba8cfd65ae124fafd81bdf2152a5f713b152a2d159f06e"; ast.parse(b)'
           /usr/bin/python3.12 -I -B -S tools/ci/flitzzip_clean_user_root_hosted.py --neutral
 
   engineering:
@@ -62,6 +62,10 @@ jobs:
             /clean_product_user_root/flzip_clean_cli.hpp
             /clean_product_user_root/flzip_clean_cli_contract.cpp
             /clean_product_user_root/flzip_complete_archive_hash_contract.cpp
+            /clean_product_user_root/flzip_user_root_archive_read_profile_contract.cpp
+            /clean_product_user_root/flzip_user_root_archive_reader.cpp
+            /clean_product_user_root/flzip_user_root_archive_reader.hpp
+            /clean_product_user_root/flzip_user_root_archive_reader_contract.cpp
             /clean_product_user_root/flzip_user_root_create_handoff.cpp
             /clean_product_user_root/flzip_user_root_create_handoff.hpp
             /clean_product_user_root/flzip_user_root_create_handoff_contract.cpp
@@ -105,5 +109,5 @@ jobs:
           FLITZ_OBSERVED_BEFORE: ${{ github.event.before }}
           FLITZ_OBSERVED_AFTER: ${{ github.event.after }}
         run: |
-          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==70123 and hashlib.sha256(b).hexdigest()=="842dcf7c4415a5fedc5268e459d6efd68ee2a4cec6274ec8c903b945f514b4c1"; ast.parse(b)'
+          /usr/bin/python3.12 -I -B -S -c 'import ast, hashlib, pathlib; p=pathlib.Path("tools/ci/flitzzip_clean_user_root_hosted.py"); b=p.read_bytes(); assert len(b)==73034 and hashlib.sha256(b).hexdigest()=="cc9c4a6db223a3aaf1ba8cfd65ae124fafd81bdf2152a5f713b152a2d159f06e"; ast.parse(b)'
           /usr/bin/python3.12 -I -B -S tools/ci/flitzzip_clean_user_root_hosted.py --engineering

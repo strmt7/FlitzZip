@@ -105,10 +105,15 @@ struct TransactionReceipt {
     // byte/digest mismatch can be represented as this integrity refusal.
     bool independent_source_mismatch{};
 };
+enum class ArchiveRefusal { ordinary, resource };
 struct ArchiveReceipt {
     snapshot::Outcome result{snapshot::Outcome::unknown};
     snapshot::Token owner{};
     std::uint64_t extent{};
+    // A validated oversized metadata-only input is separately refused only
+    // after all its held native owners are known retired. No token, extent,
+    // archive allocation or read authority escapes that refusal.
+    ArchiveRefusal refusal{ArchiveRefusal::ordinary};
 };
 class Backend {
   public:
