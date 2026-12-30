@@ -25,7 +25,6 @@ jobs:
   abi_metadata:
     name: Observe fixed source and named stock only; never compile
     if: >-
-      false &&
       github.repository == 'strmt7/FlitzZip' &&
       github.repository_owner == 'strmt7' &&
       github.event_name == 'push' &&
@@ -39,7 +38,7 @@ jobs:
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == 'd8d23ffd1e1a8475001dc4a1add9f0f958e2e8a3' &&
       github.event.after == github.sha &&
       github.event.before != github.event.after &&
       github.workflow_sha == github.sha &&
@@ -51,7 +50,6 @@ jobs:
       - name: Check out exact current event source
         id: checkout_native_abi
         if: >-
-          false &&
           success() &&
           github.repository == 'strmt7/FlitzZip' &&
           github.repository_owner == 'strmt7' &&
@@ -66,7 +64,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == 'd8d23ffd1e1a8475001dc4a1add9f0f958e2e8a3' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -85,7 +83,6 @@ jobs:
       - name: Verify exact source and invented StageA controls only
         id: neutral_abi
         if: >-
-          false &&
           success() &&
           steps.checkout_native_abi.outcome == 'success' &&
           github.repository == 'strmt7/FlitzZip' &&
@@ -101,7 +98,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == 'd8d23ffd1e1a8475001dc4a1add9f0f958e2e8a3' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -116,7 +113,7 @@ jobs:
           FLITZ_ZIP_STOCK_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_STOCK_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_STOCK_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_STOCK_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ZIP_STOCK_REQUIRED_PARENT: 'd8d23ffd1e1a8475001dc4a1add9f0f958e2e8a3'
           FLITZ_ABI_NEUTRAL_SUCCESS: 'not-applicable'
         run: |
           # Exact checkout source gate only; original first-party code, no stock/tool execution here.
@@ -320,7 +317,6 @@ jobs:
       - name: Observe fixed named Windows stock and inert PE metadata only
         id: observe_abi_stagea
         if: >-
-          false &&
           success() &&
           steps.checkout_native_abi.outcome == 'success' &&
           steps.neutral_abi.outcome == 'success' &&
@@ -337,7 +333,7 @@ jobs:
           toJSON(github.event.created) == 'false' &&
           toJSON(github.event.deleted) == 'false' &&
           toJSON(github.event.forced) == 'false' &&
-          github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event.before == 'd8d23ffd1e1a8475001dc4a1add9f0f958e2e8a3' &&
           github.event.after == github.sha &&
           github.event.before != github.event.after &&
           github.workflow_sha == github.sha &&
@@ -352,7 +348,7 @@ jobs:
           FLITZ_ZIP_STOCK_FORCED: ${{ toJSON(github.event.forced) }}
           FLITZ_ZIP_STOCK_AFTER: ${{ github.event.after }}
           FLITZ_ZIP_STOCK_BEFORE: ${{ github.event.before }}
-          FLITZ_ZIP_STOCK_REQUIRED_PARENT: '0000000000000000000000000000000000000000'
+          FLITZ_ZIP_STOCK_REQUIRED_PARENT: 'd8d23ffd1e1a8475001dc4a1add9f0f958e2e8a3'
           FLITZ_ABI_NEUTRAL_SUCCESS: ${{ steps.neutral_abi.outcome }}
         run: |
           # Exact checkout source gate only; original first-party code, no stock/tool execution here.
