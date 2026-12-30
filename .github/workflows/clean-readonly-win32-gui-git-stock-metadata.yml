@@ -57,7 +57,7 @@ jobs:
           $script:GuiG0Enabled = $false
           $script:GuiG0FixedParent = '0000000000000000000000000000000000000000'
           $script:GuiG0BootstrapQualified = $false
-          
+
           function Get-GuiGitG0Guard([object]$Enabled, [object]$Parent, [object]$Bootstrap, [Collections.IDictionary]$Record) {
               $zero = '0000000000000000000000000000000000000000'
               if ($Enabled -isnot [bool] -or $Parent -isnot [string] -or $Bootstrap -isnot [bool]) {
@@ -89,13 +89,13 @@ jobs:
               if (-not $Bootstrap) { return 'BOOTSTRAP_NOT_QUALIFIED' }
               return 'PREENTRY'
           }
-          
+
           if (-not $script:GuiG0Enabled -and $script:GuiG0FixedParent -ceq '0000000000000000000000000000000000000000' -and
               -not $script:GuiG0BootstrapQualified) {
               Write-Output 'FLITZ_GUI_G0_DORMANT noNative=YES noCheckout=YES noManagedCompile=YES'
               exit 0
           }
-          
+
           $eventFields = [ordered]@{
               repository = $env:G0_REPOSITORY; owner = $env:G0_OWNER; event = $env:G0_EVENT_NAME; ref = $env:G0_REF
               refType = $env:G0_REF_TYPE; actor = $env:G0_ACTOR; triggeringActor = $env:G0_TRIGGERING_ACTOR
@@ -116,7 +116,7 @@ jobs:
               Write-Output 'FLITZ_GUI_G0_HOLD MANAGED_HOST noNative=YES noCheckout=YES noManagedCompile=YES'
               exit 78
           }
-          
+
           # The literal bootstrap gate above is independent of the literal event guard.
           # No Add-Type, dynamic managed assembly or native owner may enter on dormant source.
           $nativeSource = @'
@@ -127,7 +127,7 @@ jobs:
           using System.Globalization;
           using System.Runtime.InteropServices;
           using System.Text;
-          
+
           public static class FlitzGuiGitG0
           {
               private const int MaxCalls = 142, MaxOpen = 10, MaxMark = 120, MaxClose = 10, MaxDrive = 2;
@@ -140,20 +140,20 @@ jobs:
               private static readonly object Gate = new object();
               private static Campaign Active;
               private static bool Attempted, AttemptUnknown;
-          
+
               private static void LatchUnknown()
               {
                   AttemptUnknown = true;
                   if (Active != null) Active.Sticky = true;
               }
-          
+
               public sealed class Result
               {
                   public readonly int Code;
                   public readonly string Line;
                   internal Result(int code, string line) { Code = code; Line = line; }
               }
-          
+
               private sealed class Role
               {
                   internal readonly string Path;
@@ -162,7 +162,7 @@ jobs:
                   internal Role(string path, int parent, bool directory, bool optional)
                   { Path = path; Parent = parent; Directory = directory; Optional = optional; }
               }
-          
+
               private static readonly Role[] Roles = {
                   new Role(@"C:\", -1, true, false),
                   new Role(@"C:\Program Files", 0, true, false),
@@ -175,17 +175,17 @@ jobs:
                   new Role(@"C:\Program Files\Git\cmd\git.exe", 4, false, true),
                   new Role(@"C:\Program Files\Git\ucrt64\bin\git.exe", 6, false, false)
               };
-          
+
               [StructLayout(LayoutKind.Sequential)]
               private struct IdInfo { internal ulong Volume, Low, High; }
-          
+
               [StructLayout(LayoutKind.Sequential)]
               private struct BasicInfo
               {
                   internal long Creation, Access, Write, Change;
                   internal uint Attributes;
               }
-          
+
               [StructLayout(LayoutKind.Sequential)]
               private struct StandardInfo
               {
@@ -193,10 +193,10 @@ jobs:
                   internal uint Links;
                   internal byte DeletePending, Directory;
               }
-          
+
               [StructLayout(LayoutKind.Sequential)]
               private struct TagInfo { internal uint Attributes, ReparseTag; }
-          
+
               private static class Native
               {
                   [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
@@ -221,13 +221,13 @@ jobs:
                   [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
                   internal static extern int CloseHandle(IntPtr handle);
               }
-          
+
               private sealed class Unknown : Exception
               {
                   internal readonly string Label;
                   internal Unknown(string label) { Label = label; }
               }
-          
+
               private sealed class Call
               {
                   internal readonly int Ordinal, RoleIndex;
@@ -245,7 +245,7 @@ jobs:
                   internal Call(int ordinal, int roleIndex, string kind)
                   { Ordinal = ordinal; RoleIndex = roleIndex; Kind = kind; }
               }
-          
+
               private sealed class Mark
               {
                   internal IdInfo Id;
@@ -254,7 +254,7 @@ jobs:
                   internal TagInfo Tag;
                   internal uint Serial, MaxComponent, FsFlags;
                   internal string Fs, Name;
-          
+
                   internal bool SamePhysical(Mark other)
                   {
                       return other != null && Id.Volume == other.Id.Volume && Id.Low == other.Id.Low &&
@@ -281,7 +281,7 @@ jobs:
                           String.Equals(Fs, other.Fs, StringComparison.Ordinal);
                   }
               }
-          
+
               private sealed class Slot
               {
                   internal readonly int RoleIndex;
@@ -291,7 +291,7 @@ jobs:
                   internal Mark Before, After;
                   internal Slot(int roleIndex) { RoleIndex = roleIndex; AliasGroup = roleIndex; }
               }
-          
+
               private sealed class Campaign
               {
                   internal bool Sticky, Terminal;
@@ -305,7 +305,7 @@ jobs:
                   private int OpenCalls, MarkCalls, CloseCalls, DriveCalls, ErrorReads, KnownClosures;
                   private bool DriveBeforeKnown, DriveAfterKnown;
                   private uint DriveBefore;
-          
+
                   internal Campaign()
                   {
                       if (Stopwatch.Frequency <= 0 || Stopwatch.Frequency > long.MaxValue / 20 ||
@@ -316,7 +316,7 @@ jobs:
                       LimitTicks = Stopwatch.Frequency * 20;
                       Clock = Stopwatch.StartNew();
                   }
-          
+
                   private bool Late()
                   {
                       long now = Clock.ElapsedTicks;
@@ -336,7 +336,7 @@ jobs:
                       StickyFence();
                   }
                   private void Hold(string label) { if (Reason == "NONE") Reason = label; }
-          
+
                   private Call Enter(int role, string kind)
                   {
                       Continue();
@@ -350,7 +350,7 @@ jobs:
                       StickyFence();
                       return call;
                   }
-          
+
                   private void Returned(Call c, long status)
                   {
                       c.Status = status;
@@ -360,14 +360,14 @@ jobs:
                       c.ErrorRead = true;
                       ++ErrorReads;
                   }
-          
+
                   private void One(Call c, int status)
                   {
                       Returned(c, status);
                       if (status != 1) Fail("MARK_RETURN");
                       Continue();
                   }
-          
+
                   private uint Drive()
                   {
                       var c = Enter(-1, "DRIVE");
@@ -377,7 +377,7 @@ jobs:
                       Continue();
                       return raw;
                   }
-          
+
                   private Mark ReadMark(Slot s)
                   {
                       if (!s.Present || s.Closed) Fail("MARK_OWNER");
@@ -417,7 +417,7 @@ jobs:
                           Name = cn.Text.ToString(), Fs = cv.Text.ToString(), Serial = cv.Serial,
                           MaxComponent = cv.MaxComponent, FsFlags = cv.FsFlags };
                   }
-          
+
                   private void Open(int i)
                   {
                       Role role = Roles[i];
@@ -465,7 +465,7 @@ jobs:
                       else if (i != 0 && !mark.SameVolume(Slots[0].Before))
                           Hold("C_VOLUME");
                   }
-          
+
                   private void RepeatAll()
                   {
                       foreach (Slot s in Slots)
@@ -501,7 +501,7 @@ jobs:
                           }
                       }
                   }
-          
+
                   private void CloseAll()
                   {
                       for (int i = MaxOpen - 1; i >= 0; --i)
@@ -546,7 +546,7 @@ jobs:
                           else if (c.Status != 1) Fail("FINAL_MARK");
                       }
                   }
-          
+
                   private static string IdHex(IdInfo id)
                   {
                       byte[] lo = BitConverter.GetBytes(id.Low), hi = BitConverter.GetBytes(id.High);
@@ -555,7 +555,7 @@ jobs:
                       foreach (byte value in hi) s.Append(value.ToString("x2", Culture));
                       return s.ToString();
                   }
-          
+
                   private Result Receipt(int code, string label, bool includeRoles)
                   {
                       string state = code == 0 ? "PRELIMINARY" : (code == 78 ? "HOLD78" : "UNKNOWN79");
@@ -607,7 +607,7 @@ jobs:
                       foreach (char ch in wire) if (ch > 127) Fail("RECEIPT_ASCII");
                       return new Result(code, wire);
                   }
-          
+
                   internal Result Run()
                   {
                       try
@@ -650,7 +650,7 @@ jobs:
                       }
                   }
               }
-          
+
               public static Result Observe()
               {
                   lock (Gate)
@@ -698,7 +698,7 @@ jobs:
               }
           }
           '@
-          
+
           try {
               Add-Type -TypeDefinition $nativeSource -Language CSharp -ErrorAction Stop
           } catch {
