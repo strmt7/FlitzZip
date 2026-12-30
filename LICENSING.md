@@ -3035,3 +3035,27 @@ ref membership from unknown ownership; it does not determine secret
 validity, resolve a security finding, suppress scanning, authorize rewriting
 history, establish coverage, title, redistribution rights, Store approval,
 signing or fee-free deployment.
+
+### Original second-tier private 100k-file engineering fixture
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in `tools/ci/flitzzip_lean_t2_workload_fixture.py` and the newly
+added exact profile-only controls in `tools/test_native_ci.ps1` is
+designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the
+extent that he holds the applicable rights. The earlier helper primitives,
+source lineage, attribution, independently applicable grants, historical
+licences and third-party notices and terms remain unchanged. Where the
+AGPL applies to a covered modified or combined work, that work as a whole,
+including these changes, remains governed by applicable AGPL terms without
+an additional fee, agreement or restriction on exercise of those rights.
+
+The added source produces and independently checks a closed deterministic
+100,000-file private test tree and its exact manifest. The ordinary route
+only runs the source's pure profile controls, not fixture generation or a
+native archive operation. The previous first-tier CPU qualification is a
+separate result. No new right is asserted in factual measurements, file
+names, system APIs, tools, their implementations or third-party materials.
+This source designation and the fixture-only observation do not establish
+native second-tier archive behavior, GPU execution, timing, retail release,
+exclusive legal title, Store approval, supplier redistribution rights or
+fee-free commercial deployment.
