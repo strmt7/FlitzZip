@@ -342,14 +342,12 @@ def run(base, locator, rows, manifest_sha, *, high_only=False):
         base["need"](base["token_ok"](token), "TOKEN")
         context = base["tls_context"](ssl)
 
-        def connection_factory(host, timeout):
-            base["need"](host == base["API_HOST"], "PATH")
-            return http.client.HTTPSConnection(base["API_HOST"], port=443, timeout=timeout, context=context)
+        connection_factory, connection_check = base["api_connection_policy"](http.client, ssl, context)
 
         def fetch(repo, lane, pagination, remaining, deadline):
             base["need"](repo == REPO and lane == "code", "AUTHORITY")
             return base["fetch_page"](
-                repo, lane, pagination, remaining, deadline, token, connection_factory, time.monotonic
+                repo, lane, pagination, remaining, deadline, token, connection_factory, connection_check, time.monotonic
             )
 
         result = locator["observe"](base, rows, manifest_sha, current, fetch, time.monotonic, high_only=profile)

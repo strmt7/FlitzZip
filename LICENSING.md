@@ -2901,3 +2901,45 @@ Microsoft Store APIs, acquire an entitlement, charge a customer or establish
 native runtime, signing, packaging, distribution, legal title or Store
 approval. Independently applicable standard-library, compiler, Windows SDK,
 Store service and third-party rights remain unaffected.
+
+### Original fixed GitHub read-only transport ownership controls
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following existing source and source-contract changes is
+designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent
+that he holds the applicable rights. The designation is confined to the new
+original changes, not their previously granted bodies:
+
+- `.github/workflows/flitz-code-alert-counts.yml`.
+- `.github/workflows/flitz-zip-high-impact-locators.yml`.
+- `.github/workflows/flitz-zip-high-workflow-locators.yml`.
+- `tools/ci/flitz_code_alert_counts.py`.
+- `tools/ci/flitz_zip_high_impact_receipt.py`.
+- `tools/ci/flitz_zip_high_workflow_receipt.py`.
+- `tools/ci/test_flitz_code_alert_counts.py`.
+
+The changes harden the fixed GitHub API transport admission before any
+request, retaining the exact returned owner through independently checked
+TLS, HTTP object and known terminal close-state predicates. Unknown
+ownership admits no request successor, retry, fallback or inferred cleanup.
+The existing read-only scope, historical observation guards, receipt
+schemas, permissions and all prior review records remain intact. The
+retained test evidence concerns invented fixed transport and authority
+controls; it does not establish a live API request, real token, network
+connection or successful dashboard observation. No scanner alert is
+dismissed, reapproved or suppressed by this designation.
+
+Earlier source lineage, attribution, independently applicable grants,
+historic licences and third-party notices and terms remain unchanged. Where
+the AGPL applies to a covered modified or combined work, that work as a
+whole, including these changes, remains governed by applicable AGPL terms.
+This separate designation adds no fee or restriction to exercise of those
+rights and establishes no separate proprietary shipping entitlement. No
+ownership or new grant is asserted for system interfaces, network and
+TLS implementations, external tools, scanner rules, services, their
+notices or licences.
+
+There is no claim of exclusive legal title, redistribution rights, current
+security coverage, product release, Store approval, Smart App Control
+acceptance, signing or fee-free deployment. Independent runtime, provider,
+tool, publisher and service terms and admission remain applicable.

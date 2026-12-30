@@ -294,7 +294,7 @@ def token_ok(token):
     )
 
 
-def fetch_page(repo, lane, pagination, remaining, deadline, token, connection_factory, clock):
+def fetch_page(repo, lane, pagination, remaining, deadline, token, connection_factory, connection_check, clock):
     # This function is not a generic HTTP client. Endpoint, method, host and
     # query are determined by the fixed repository/lane/typed pagination.
     need(token_ok(token), "TOKEN")
@@ -326,6 +326,7 @@ def fetch_page(repo, lane, pagination, remaining, deadline, token, connection_fa
             graph["connection"] = connection_factory(API_HOST, timeout)
             graph["connectionReturned"] = True
             connection = graph["connection"]
+            connection_check(connection, API_HOST, timeout)
             connection.request(
                 "GET",
                 path,
@@ -400,7 +401,19 @@ def fetch_page(repo, lane, pagination, remaining, deadline, token, connection_fa
                 raise Hold("CLOSE_UNKNOWN")
             graph["closeAttempted"] = True
             try:
-                graph["owner"].close()
+                # A natural close also has an exact Python graph post-state.
+                # getresponse() detaches or retains the response as above;
+                # do not independently close the other owner or infer native FD retirement.
+                need(graph["owner"].close() is None, "CLOSE_UNKNOWN")
+                response = graph["response"]
+                connection = graph["connection"]
+                need(
+                    response.closed is True
+                    and response.isclosed() is True
+                    and connection.sock is None
+                    and connection._HTTPConnection__response is None,
+                    "CLOSE_UNKNOWN",
+                )
             except BaseException:
                 graph["known"] = False
                 raise Hold("CLOSE_UNKNOWN") from None
@@ -552,6 +565,110 @@ def tls_context(ssl_module):
     return context
 
 
+def api_connection_policy(http_client, ssl_module, context):
+    """Fixed stock constructor and separate retained-owner pre-request gate."""
+    try:
+        https_type = http_client.HTTPSConnection
+        response_type = http_client.HTTPResponse
+        socket_module = http_client.socket
+        create_connection = socket_module.create_connection
+        context_type = ssl_module.SSLContext
+        minimum = ssl_module.TLSVersion.TLSv1_2
+        required = ssl_module.CERT_REQUIRED
+        idle = http_client._CS_IDLE
+        need(
+            type(https_type) is type
+            and type(response_type) is type
+            and type(context_type) is type
+            and type(context) is context_type
+            and type(idle) is str
+            and http_client.ssl is ssl_module
+            and https_type.response_class is response_type
+            and callable(create_connection),
+            "TRANSPORT",
+        )
+    except Hold:
+        raise
+    except BaseException:
+        raise Hold("TRANSPORT") from None
+
+    def stock():
+        need(
+            http_client.HTTPSConnection is https_type
+            and http_client.HTTPResponse is response_type
+            and http_client.socket is socket_module
+            and socket_module.create_connection is create_connection
+            and http_client.ssl is ssl_module
+            and ssl_module.SSLContext is context_type
+            and ssl_module.TLSVersion.TLSv1_2 is minimum
+            and ssl_module.CERT_REQUIRED is required
+            and http_client._CS_IDLE is idle
+            and https_type.response_class is response_type
+            and type(context) is context_type
+            and context.minimum_version is minimum
+            and context.verify_mode is required
+            and context.check_hostname is True
+            and context.keylog_filename is None,
+            "TRANSPORT",
+        )
+
+    def endpoint(host, timeout):
+        need(
+            type(host) is str
+            and host == API_HOST
+            and (type(timeout) is float or type(timeout) is int)
+            and 0 < timeout <= 10,
+            "TRANSPORT",
+        )
+        stock()
+
+    def construct(host, timeout):
+        endpoint(host, timeout)
+        # No inspection or retirement here: fetch_page must retain the raw
+        # returned object before any post-constructor validation can fail.
+        return https_type(API_HOST, port=443, timeout=timeout, context=context)
+
+    def check(connection, host, timeout):
+        endpoint(host, timeout)
+        need(type(connection) is https_type, "TRANSPORT")
+        need(
+            type(connection.host) is str
+            and connection.host == API_HOST
+            and type(connection.port) is int
+            and connection.port == 443
+            and type(connection.timeout) is type(timeout)
+            and connection.timeout == timeout
+            and connection._context is context
+            and connection.source_address is None
+            and connection.sock is None
+            and connection._HTTPConnection__response is None
+            and type(connection._HTTPConnection__state) is str
+            and connection._HTTPConnection__state == idle
+            and connection._method is None
+            and type(connection._buffer) is list
+            and not connection._buffer
+            and type(connection.blocksize) is int
+            and connection.blocksize == 8192
+            and connection._tunnel_host is None
+            and connection._tunnel_port is None
+            and type(connection._tunnel_headers) is dict
+            and not connection._tunnel_headers
+            and connection._raw_proxy_headers is None
+            and type(connection.debuglevel) is int
+            and connection.debuglevel == 0
+            and connection.response_class is response_type
+            and connection._create_connection is create_connection
+            and type(connection._http_vsn) is int
+            and connection._http_vsn == 11
+            and type(connection._http_vsn_str) is str
+            and connection._http_vsn_str == "HTTP/1.1",
+            "TRANSPORT",
+        )
+        stock()
+
+    return construct, check
+
+
 def main():
     try:
         repo = job_authority(os.environ)
@@ -561,13 +678,13 @@ def main():
         # retrieval, subprocess, package installation, or API mutation.
         context = tls_context(ssl)
 
-        def connection_factory(host, timeout):
-            need(host == API_HOST, "PATH")
-            return http.client.HTTPSConnection(API_HOST, port=443, timeout=timeout, context=context)
+        connection_factory, connection_check = api_connection_policy(http.client, ssl, context)
 
         def fetch(repo_, lane, pagination, remaining, deadline):
             need(repo_ == repo, "AUTHORITY")
-            return fetch_page(repo, lane, pagination, remaining, deadline, token, connection_factory, time.monotonic)
+            return fetch_page(
+                repo, lane, pagination, remaining, deadline, token, connection_factory, connection_check, time.monotonic
+            )
 
         result = observe(repo, fetch, time.monotonic)
     except Hold as error:

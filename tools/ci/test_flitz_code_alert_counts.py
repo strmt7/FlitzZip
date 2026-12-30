@@ -103,6 +103,273 @@ def verify_tls(actor):
     return 1, 12
 
 
+def verify_connection_policy(actor):
+    """Invented stock-shaped classes; no socket, SSL context or HTTP."""
+    fixture_token = "synthetic-fake-token-only"
+    repo = "strmt7/FlitzZip"
+    host = "api.github.com"
+    required = object()
+    minimum = object()
+
+    class Versions:
+        TLSv1_2 = minimum
+
+    class Context:
+        minimum_version = minimum
+        verify_mode = required
+        check_hostname = True
+        keylog_filename = None
+
+    class SSLModule:
+        SSLContext = Context
+        TLSVersion = Versions
+        CERT_REQUIRED = required
+
+    class Response:
+        will_close = True
+        status = 200
+        closed = False
+
+        def __init__(self, trace):
+            self.trace = trace
+            self.payload = b"[]"
+
+        def getheaders(self):
+            return [("Content-Type", "application/json"), ("Content-Length", "2")]
+
+        def read(self, n):
+            self.trace.append("read")
+            out = self.payload[:n]
+            self.payload = self.payload[n:]
+            return out
+
+        def close(self):
+            self.trace.append("close")
+            self.closed = True
+
+        def isclosed(self):
+            return self.closed
+
+    def fake_create(*_args, **_kwargs):
+        raise AssertionError("no actual socket")
+
+    class SocketModule:
+        create_connection = staticmethod(fake_create)
+
+    def fresh(mode="positive"):
+        trace = []
+        owners = []
+        context = Context()
+        ssl_module = SSLModule()
+        socket_module = SocketModule()
+
+        class Trap:
+            def __getattribute__(self, _name):
+                trace.append("badAttribute")
+                raise AssertionError("wrong class examined")
+
+        class Connection:
+            response_class = Response
+            _http_vsn = 11
+            _http_vsn_str = "HTTP/1.1"
+            debuglevel = 0
+
+            def __new__(cls, *_args, **_kwargs):
+                trace.append("construct")
+                if mode == "returned_type":
+                    owner = Trap()
+                    owners.append(owner)
+                    return owner
+                return object.__new__(cls)
+
+            def __init__(self, host_, *, port, timeout, context):
+                owners.append(self)
+                self.host = host_
+                self.port = port
+                self.timeout = timeout
+                self._context = context
+                self.source_address = None
+                self.sock = None
+                self._HTTPConnection__response = None
+                self._HTTPConnection__state = "Idle"
+                self._method = None
+                self._buffer = []
+                self.blocksize = 8192
+                self._tunnel_host = None
+                self._tunnel_port = None
+                self._tunnel_headers = {}
+                self._raw_proxy_headers = None
+                self._create_connection = socket_module.create_connection
+                changes = {
+                    "host": ("host", "other.invalid"),
+                    "host_type": ("host", True),
+                    "port": ("port", 444),
+                    "port_type": ("port", True),
+                    "timeout": ("timeout", timeout + 1),
+                    "timeout_type": ("timeout", int(timeout)),
+                    "context": ("_context", object()),
+                    "source": ("source_address", ("invented", 0)),
+                    "socket": ("sock", object()),
+                    "response": ("_HTTPConnection__response", object()),
+                    "state": ("_HTTPConnection__state", "Other"),
+                    "method": ("_method", "GET"),
+                    "buffer": ("_buffer", [b"invented"]),
+                    "buffer_type": ("_buffer", ()),
+                    "blocksize": ("blocksize", 4096),
+                    "tunnel_host": ("_tunnel_host", "invented"),
+                    "tunnel_port": ("_tunnel_port", 443),
+                    "tunnel_headers": ("_tunnel_headers", {"invented": "value"}),
+                    "tunnel_headers_type": ("_tunnel_headers", ()),
+                    "proxy": ("_raw_proxy_headers", ()),
+                    "debug": ("debuglevel", 1),
+                    "debug_type": ("debuglevel", False),
+                    "response_class": ("response_class", object),
+                    "socket_factory": ("_create_connection", object()),
+                    "http_number": ("_http_vsn", 10),
+                    "http_version": ("_http_vsn_str", "HTTP/1.0"),
+                }
+                if mode in changes:
+                    key, value = changes[mode]
+                    setattr(self, key, value)
+                if mode == "missing":
+                    del self._context
+                if mode == "tls":
+                    context.check_hostname = False
+                if mode == "stock_class":
+                    module.HTTPSConnection = object
+                if mode == "stock_factory":
+                    socket_module.create_connection = object()
+
+            def request(self, method, _path, headers):
+                assert method == "GET" and headers["Authorization"] == "Bearer " + fixture_token
+                trace.append("request")
+
+            def getresponse(self):
+                trace.append("response")
+                return Response(trace)
+
+            def close(self):
+                trace.append("unexpectedClose")
+                raise AssertionError("wrong owner")
+
+        class HTTPModule:
+            HTTPSConnection = Connection
+            HTTPResponse = Response
+            _CS_IDLE = "Idle"
+            socket = socket_module
+            ssl = ssl_module
+
+        module = HTTPModule()
+        construct, check = actor["api_connection_policy"](module, ssl_module, context)
+        return construct, check, trace, owners, module, ssl_module, context
+
+    def refused(call, reason):
+        try:
+            call()
+        except actor["Hold"] as error:
+            assert error.args == (reason,)
+        else:
+            raise AssertionError("invented refusal was admitted")
+
+    def page(construct, check):
+        return actor["fetch_page"](repo, "code", None, 1024, 240, fixture_token, construct, check, lambda: 0)
+
+    assert actor["RETAINED_TRANSPORT"] is None
+    construct, check, trace, owners, _, _, _ = fresh()
+    assert page(construct, check) == (b"[]", None)
+    assert trace == ["construct", "request", "response", "read", "read", "close"]
+    assert len(owners) == 1 and actor["RETAINED_TRANSPORT"] is None
+
+    constructor_refusals = 0
+    for host_, timeout in (
+        ("other.invalid", 10.0),
+        (True, 10.0),
+        (host, True),
+        (host, 0.0),
+        (host, 10.1),
+        (host, float("nan")),
+        (host, float("inf")),
+    ):
+        construct, _, trace, owners, _, _, _ = fresh()
+        refused(lambda construct=construct, host_=host_, timeout=timeout: construct(host_, timeout), "TRANSPORT")
+        assert trace == owners == []
+        constructor_refusals += 1
+
+    for drift in ("context", "class", "factory"):
+        construct, _, trace, owners, module, _, context = fresh()
+        if drift == "context":
+            context.keylog_filename = "invented"
+        elif drift == "class":
+            module.HTTPSConnection = object
+        else:
+            module.socket.create_connection = object()
+        refused(lambda construct=construct: construct(host, 10.0), "TRANSPORT")
+        assert trace == owners == []
+        constructor_refusals += 1
+
+    sticky = 0
+    for mode in (
+        "returned_type",
+        "host",
+        "host_type",
+        "port",
+        "port_type",
+        "timeout",
+        "timeout_type",
+        "context",
+        "source",
+        "socket",
+        "response",
+        "state",
+        "method",
+        "buffer",
+        "buffer_type",
+        "blocksize",
+        "tunnel_host",
+        "tunnel_port",
+        "tunnel_headers",
+        "tunnel_headers_type",
+        "proxy",
+        "debug",
+        "debug_type",
+        "response_class",
+        "socket_factory",
+        "http_number",
+        "http_version",
+        "missing",
+        "tls",
+        "stock_class",
+        "stock_factory",
+    ):
+        construct, check, trace, owners, _, _, _ = fresh(mode)
+        refused(lambda construct=construct, check=check: page(construct, check), "CLOSE_UNKNOWN")
+        retained = actor["RETAINED_TRANSPORT"]
+        assert type(retained) is dict and retained["known"] is False
+        assert retained["connectionReturned"] is True and retained["connection"] is owners[0]
+        assert retained["response"] is None and retained["responseReturned"] is False
+        assert retained["owner"] is None and retained["closeAttempted"] is False
+        assert retained["retired"] is False and trace == ["construct"] and len(owners) == 1
+        refused(lambda construct=construct, check=check: page(construct, check), "CLOSE_UNKNOWN")
+        assert trace == ["construct"] and actor["RETAINED_TRANSPORT"] is retained
+        # Invented object graph only. Do not retry or retire an actual owner.
+        actor["RETAINED_TRANSPORT"] = None
+        sticky += 1
+
+    # Incorrect context supplied before creating any constructor policy.
+    _, _, trace, owners, module, ssl_module, _ = fresh()
+    refused(lambda: actor["api_connection_policy"](module, ssl_module, object()), "TRANSPORT")
+    assert trace == owners == []
+    return {
+        "positive": 1,
+        "constructorRefusals": constructor_refusals + 1,
+        "retainedRefusals": sticky,
+        "successorRefusals": sticky,
+        "actualHTTP": False,
+        "actualToken": False,
+        "actualSocket": False,
+    }
+
+
 def verify(actor, json, urllib):
     assert verify_tls(actor) == (1, 12)
     hold = actor["Hold"]
@@ -382,13 +649,24 @@ def verify(actor, json, urllib):
     # redirect, URL handoff or actual API query can occur in these controls.
     class Response:
         def __init__(
-            self, status, headers, payload, fail_close=False, will_close=True, fail_read=False, bad_read=False
+            self,
+            status,
+            headers,
+            payload,
+            fail_close=False,
+            will_close=True,
+            fail_read=False,
+            bad_read=False,
+            close_mode="good",
         ):
             self.status = status
             self.headers = headers
             self.payload = payload
             self.reads = 0
-            self.closed = 0
+            self.close_calls = 0
+            self.closed = False
+            self.fp = object()
+            self.close_mode = close_mode
             self.fail_close = fail_close
             self.will_close = will_close
             self.fail_read = fail_read
@@ -408,16 +686,33 @@ def verify(actor, json, urllib):
             return out
 
         def close(self):
-            self.closed += 1
+            self.close_calls += 1
             if self.fail_close:
                 raise RuntimeError("fake close uncertainty")
+            if self.close_mode != "closed_false":
+                self.closed = True
+            if self.close_mode != "fp_retained":
+                self.fp = None
+            if self.close_mode == "wrong_return":
+                return 1
+            return None
+
+        def isclosed(self):
+            if self.close_mode == "isclosed_nonbool":
+                return 1
+            if self.close_mode == "isclosed_raise":
+                raise RuntimeError("fake post-state uncertainty")
+            return self.fp is None
 
     class Connection:
-        def __init__(self, response, fail_request=False, fail_response=False):
+        def __init__(self, response, fail_request=False, fail_response=False, close_mode="good"):
             self.response = response
             self.calls = []
             self.closed = 0
             self.internal_close = 0
+            self.sock = object()
+            self._HTTPConnection__response = None
+            self.close_mode = close_mode
             self.fail_request = fail_request
             self.fail_response = fail_response
 
@@ -431,11 +726,24 @@ def verify(actor, json, urllib):
                 raise RuntimeError("fake uncertain response return")
             if self.response.will_close is True:
                 self.internal_close += 1
+                if self.close_mode != "detach_sock":
+                    self.sock = None
+                if self.close_mode == "detach_response":
+                    self._HTTPConnection__response = self.response
+            elif self.response.will_close is False:
+                self._HTTPConnection__response = self.response
             return self.response
 
         def close(self):
             self.closed += 1
+            if self.close_mode != "sock_retained":
+                self.sock = None
+            if self.close_mode != "response_retained":
+                self._HTTPConnection__response = None
             self.response.close()
+            if self.close_mode == "wrong_return":
+                return 1
+            return None
 
     fixture_token = "synthetic-fake-token-only"
     transport_positives = 0
@@ -449,9 +757,10 @@ def verify(actor, json, urllib):
         fail_request=False,
         fail_response=False,
         fail_constructor=False,
+        connection_close_mode="good",
     ):
         assert actor["RETAINED_TRANSPORT"] is None
-        connection = Connection(response, fail_request, fail_response)
+        connection = Connection(response, fail_request, fail_response, connection_close_mode)
 
         def factory(host, timeout):
             assert host == "api.github.com" and 0 < timeout <= 10
@@ -460,8 +769,11 @@ def verify(actor, json, urllib):
                 raise RuntimeError("fake uncertain constructor return")
             return connection
 
+        def check(returned, host, timeout):
+            assert returned is connection and host == "api.github.com" and 0 < timeout <= 10
+
         try:
-            return actor["fetch_page"](repo, "code", None, remaining, deadline, token_, factory, clock)
+            return actor["fetch_page"](repo, "code", None, remaining, deadline, token_, factory, check, clock)
         finally:
             if connection.calls:
                 assert len(connection.calls) == 1
@@ -472,14 +784,14 @@ def verify(actor, json, urllib):
                 assert headers["X-GitHub-Api-Version"] == "2026-03-10"
                 assert headers["Accept-Encoding"] == "identity" and headers["Connection"] == "close"
                 if fail_request or fail_response:
-                    assert response.closed == connection.closed == connection.internal_close == 0
+                    assert response.close_calls == connection.closed == connection.internal_close == 0
                 elif response.fail_read or response.bad_read or type(response.will_close) is not bool:
-                    assert response.closed == connection.closed == 0
+                    assert response.close_calls == connection.closed == 0
                     assert connection.internal_close == (1 if response.will_close is True else 0)
                 elif response.will_close:
-                    assert response.closed == connection.internal_close == 1 and connection.closed == 0
+                    assert response.close_calls == connection.internal_close == 1 and connection.closed == 0
                 else:
-                    assert response.closed == connection.closed == 1 and connection.internal_close == 0
+                    assert response.close_calls == connection.closed == 1 and connection.internal_close == 0
             graph = actor["RETAINED_TRANSPORT"]
             uncertain = (
                 fail_constructor
@@ -488,6 +800,8 @@ def verify(actor, json, urllib):
                 or response.fail_read
                 or response.bad_read
                 or response.fail_close
+                or response.close_mode != "good"
+                or connection_close_mode != "good"
                 or type(response.will_close) is not bool
             )
             if uncertain:
@@ -504,7 +818,7 @@ def verify(actor, json, urllib):
                 )
                 assert graph["owner"] is expected_owner
                 assert graph["closeAttempted"] is (
-                    response.fail_close
+                    (response.fail_close or response.close_mode != "good" or connection_close_mode != "good")
                     and not response.fail_read
                     and not response.bad_read
                     and returned
@@ -512,7 +826,7 @@ def verify(actor, json, urllib):
                 )
                 before = len(requests)
                 refused(
-                    lambda: actor["fetch_page"](repo, "code", None, 1024, 240, fixture_token, factory, clock),
+                    lambda: actor["fetch_page"](repo, "code", None, 1024, 240, fixture_token, factory, check, clock),
                     "CLOSE_UNKNOWN",
                 )
                 assert len(requests) == before and actor["RETAINED_TRANSPORT"] is graph
@@ -565,6 +879,23 @@ def verify(actor, json, urllib):
     refused(lambda: actual(Response(200, aa, data), fail_constructor=True), "CLOSE_UNKNOWN")
     refused(lambda: actual(Response(200, aa, data, bad_read=True)), "CLOSE_UNKNOWN")
     rejected += 10
+    # Independent fake close return and post-state contradictions. The chosen
+    # owner is called once; the existing sticky graph check refuses any new factory.
+    for mode in ("wrong_return", "closed_false", "fp_retained", "isclosed_nonbool", "isclosed_raise"):
+        refused(lambda mode=mode: actual(Response(200, aa, data, close_mode=mode)), "CLOSE_UNKNOWN")
+        rejected += 1
+    for mode in ("wrong_return", "sock_retained", "response_retained"):
+        refused(
+            lambda mode=mode: actual(Response(200, aa, data, will_close=False), connection_close_mode=mode),
+            "CLOSE_UNKNOWN",
+        )
+        rejected += 1
+    for mode in ("detach_sock", "detach_response"):
+        refused(
+            lambda mode=mode: actual(Response(200, aa, data), connection_close_mode=mode),
+            "CLOSE_UNKNOWN",
+        )
+        rejected += 1
     prev = len(requests)
     refused(lambda: actual(Response(200, aa, data), deadline=0), "DEADLINE")
     refused(lambda: actual(Response(200, aa, data), token_="short"), "TOKEN")
