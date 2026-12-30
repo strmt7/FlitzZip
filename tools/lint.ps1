@@ -112,6 +112,41 @@ function Get-FlitzZipCppFormatBatchPlan {
     return @($batches.ToArray())
 }
 
+# Purpose: Decide the exact default-precedence native path from observed primitives.
+# Inputs: Command identity, canonical path, configured request and exact hosted context.
+# Outputs: Selected executable path or a closed refusal; no filesystem or command access.
+function Confirm-FlitzZipCppFormatIdentity {
+    param(
+        [string]$RequestedPath, [string]$ResolvedPath, [bool]$Application, [bool]$Windows,
+        [bool]$CanonicalAbsolute, [bool]$RequestedRooted, [bool]$Hosted, [string]$Actions,
+        [string]$RunnerEnvironment, [string]$RunnerOS, [string]$RunnerArch, [string]$PythonLocation
+    )
+
+    if (-not $Application) { throw 'COMMAND_TYPE' }
+    if ([string]::IsNullOrWhiteSpace($ResolvedPath) -or -not $CanonicalAbsolute -or
+        $ResolvedPath -match '[\x00-\x1f\x7f"]' -or
+        ($Windows -and -not $ResolvedPath.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase))) {
+        throw 'PATH_IDENTITY'
+    }
+    $comparison = if ($Windows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    if ($RequestedRooted -and -not [string]::Equals($RequestedPath, $ResolvedPath, $comparison)) {
+        throw 'REQUESTED_PATH'
+    }
+    if ($Hosted) {
+        $expectedPython = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+        if (-not $Windows -or $Actions -cne 'true' -or $RunnerEnvironment -cne 'github-hosted' -or
+            $RunnerOS -cne 'Windows' -or $RunnerArch -cne 'X64' -or
+            -not [StringComparer]::OrdinalIgnoreCase.Equals($PythonLocation, $expectedPython)) {
+            throw 'HOSTED_CONTEXT'
+        }
+        $expected = $expectedPython + '\Scripts\clang-format.exe'
+        if (-not [StringComparer]::OrdinalIgnoreCase.Equals($ResolvedPath, $expected)) {
+            throw 'HOSTED_PATH'
+        }
+    }
+    return $ResolvedPath
+}
+
 # Purpose: Run the complete clang-format dry-run selection with bounded direct native argv.
 # Inputs: Existing linter lookup, complete ordered file selection and original step label.
 # Outputs: All known 0/1 batches are checked; any finding or unexpected failure fails the step.
@@ -122,13 +157,40 @@ function Invoke-FlitzZipCppFormatBatchPlan {
         [Parameter(Mandatory = $true)][string]$Label
     )
 
-    $commands = @(Get-Command -Name $FilePath -CommandType Application -ErrorAction Stop)
-    if ($commands.Count -ne 1) { throw 'Clang-format executable resolution is not unique.' }
-    $resolved = $commands[0].Path
-    if ([string]::IsNullOrWhiteSpace($resolved) -or -not [IO.Path]::IsPathRooted($resolved) -or
-        ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT -and
-            [IO.Path]::GetExtension($resolved) -ine '.exe')) {
-        throw 'Clang-format requires a resolved native executable, not a command interpreter.'
+    # Use the actual default command-precedence result (not all matching
+    # Application paths). A shadowing alias/function cannot be substituted.
+    $command = Get-Command -Name $FilePath -ErrorAction Stop
+    $application = $command -is [Management.Automation.ApplicationInfo]
+    $resolved = if ($application) { [string]$command.Path } else { '' }
+    $windows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+    $comparison = if ($windows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $canonical = $false
+    if (-not [string]::IsNullOrWhiteSpace($resolved) -and [IO.Path]::IsPathRooted($resolved)) {
+        $canonical = [string]::Equals($resolved, [IO.Path]::GetFullPath($resolved), $comparison)
+    }
+    $hosted = $env:GITHUB_ACTIONS -ceq 'true' -or $env:RUNNER_ENVIRONMENT -ceq 'github-hosted'
+    $resolved = Confirm-FlitzZipCppFormatIdentity -RequestedPath $FilePath -ResolvedPath $resolved `
+        -Application $application -Windows $windows -CanonicalAbsolute $canonical `
+        -RequestedRooted ([IO.Path]::IsPathRooted($FilePath)) -Hosted $hosted -Actions $env:GITHUB_ACTIONS `
+        -RunnerEnvironment $env:RUNNER_ENVIRONMENT -RunnerOS $env:RUNNER_OS -RunnerArch $env:RUNNER_ARCH `
+        -PythonLocation $env:pythonLocation
+    if ($hosted) {
+        # The hash-locked pip install belongs to this exact setup-python root.
+        # Check only the literal expected directories and executable, no fallback.
+        $pythonRoot = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+        foreach ($directory in @($pythonRoot, ($pythonRoot + '\Scripts'))) {
+            $item = Get-Item -LiteralPath $directory -Force -ErrorAction Stop
+            if ($item -isnot [IO.DirectoryInfo] -or
+                ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+                -not [StringComparer]::OrdinalIgnoreCase.Equals($item.FullName, $directory)) {
+                throw 'Clang-format hosted directory identity is invalid.'
+            }
+        }
+        $item = Get-Item -LiteralPath $resolved -Force -ErrorAction Stop
+        if ($item -isnot [IO.FileInfo] -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or
+            -not [StringComparer]::OrdinalIgnoreCase.Equals($item.FullName, $resolved)) {
+            throw 'Clang-format hosted executable identity is invalid.'
+        }
     }
     # Fully preflight every argument before the first child. A known formatter
     # status 1 reports findings but must not prevent the remaining files being

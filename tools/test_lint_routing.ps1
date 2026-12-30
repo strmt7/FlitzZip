@@ -380,6 +380,164 @@ foreach ($cleanPath in ($cleanCpp + $sharedCpp + @('include/flitz/commerce/store
     }
 }
 
+# Exact neutral resolution controls; no command or formatter is invoked here.
+$resolverRows = @(
+    @{ Id = 'HOSTED_DEFAULT'; Expected = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Refused = $false; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOSTED_EXPLICIT'; Expected = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Refused = $false; Arguments = @{
+        RequestedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $true; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOSTED_WINDOWS_CASE'; Expected = 'c:\hostedtoolcache\windows\python\3.14.8\x64\scripts\clang-format.exe'; Refused = $false; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'c:\hostedtoolcache\windows\python\3.14.8\x64\scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'c:\hostedtoolcache\windows\python\3.14.8\x64'
+    } },
+    @{ Id = 'LOCAL_CONFIGURED'; Expected = 'D:\Flitz\.venv-lint\Scripts\clang-format.exe'; Refused = $false; Arguments = @{
+        RequestedPath = 'D:\Flitz\.venv-lint\Scripts\clang-format.exe'; ResolvedPath = 'D:\Flitz\.venv-lint\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $true; Hosted = $false; Actions = '';
+        RunnerEnvironment = ''; RunnerOS = '';
+        RunnerArch = ''; PythonLocation = ''
+    } },
+    @{ Id = 'LOCAL_DEFAULT'; Expected = 'D:\Flitz\.venv-lint\Scripts\clang-format.exe'; Refused = $false; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'D:\Flitz\.venv-lint\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $false; Actions = '';
+        RunnerEnvironment = ''; RunnerOS = '';
+        RunnerArch = ''; PythonLocation = ''
+    } },
+    @{ Id = 'LOCAL_POSIX'; Expected = '/usr/bin/clang-format'; Refused = $false; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = '/usr/bin/clang-format'; Application = $true;
+        Windows = $false; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $false; Actions = '';
+        RunnerEnvironment = ''; RunnerOS = '';
+        RunnerArch = ''; PythonLocation = ''
+    } },
+    @{ Id = 'NOT_APPLICATION'; Expected = 'COMMAND_TYPE'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $false;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'EMPTY_PATH'; Expected = 'PATH_IDENTITY'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = ''; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'NONCANONICAL'; Expected = 'PATH_IDENTITY'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $false;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'CMD_INTERPRETER'; Expected = 'PATH_IDENTITY'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.cmd'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'LOCAL_ROOTED_MISMATCH'; Expected = 'REQUESTED_PATH'; Refused = $true; Arguments = @{
+        RequestedPath = 'D:\Flitz\.venv-lint\Scripts\clang-format.exe'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $true; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOST_PLATFORM'; Expected = 'HOSTED_CONTEXT'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $false; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOST_ACTIONS'; Expected = 'HOSTED_CONTEXT'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'false';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOST_RUNNER'; Expected = 'HOSTED_CONTEXT'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'self-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOST_OS'; Expected = 'HOSTED_CONTEXT'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Linux';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOST_ARCH'; Expected = 'HOSTED_CONTEXT'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'ARM64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOST_WRONG_ROOT'; Expected = 'HOSTED_CONTEXT'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\other\Python\3.14.8\x64'
+    } },
+    @{ Id = 'HOST_ROOT_TRAILING'; Expected = 'HOSTED_CONTEXT'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64\'
+    } },
+    @{ Id = 'HOST_WRONG_WINNER'; Expected = 'HOSTED_PATH'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = 'D:\Flitz\.venv-lint\Scripts\clang-format.exe'; Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } },
+    @{ Id = 'CONTROL_IN_PATH'; Expected = 'PATH_IDENTITY'; Refused = $true; Arguments = @{
+        RequestedPath = 'clang-format'; ResolvedPath = ('C:\hostedtoolcache\windows\Python\3.14.8\x64\Scripts\clang-format.exe' + [char]10); Application = $true;
+        Windows = $true; CanonicalAbsolute = $true;
+        RequestedRooted = $false; Hosted = $true; Actions = 'true';
+        RunnerEnvironment = 'github-hosted'; RunnerOS = 'Windows';
+        RunnerArch = 'X64'; PythonLocation = 'C:\hostedtoolcache\windows\Python\3.14.8\x64'
+    } }
+)
+foreach ($resolverRow in $resolverRows) {
+    $resolverArguments = $resolverRow.Arguments
+    $resolverResult = ''
+    $resolverError = ''
+    try { $resolverResult = Confirm-FlitzZipCppFormatIdentity @resolverArguments }
+    catch { $resolverError = $_.Exception.Message }
+    if ($resolverRow.Refused) {
+        if ($resolverError -cne $resolverRow.Expected -or $resolverResult -ne '') {
+            throw "Formatter identity refusal changed: $($resolverRow.Id)"
+        }
+    } elseif ($resolverError -ne '' -or $resolverResult -cne $resolverRow.Expected) {
+        throw "Formatter identity admission changed: $($resolverRow.Id)"
+    }
+}
+
 # Exercise the exact production argv planner, without launching a formatter.
 function Assert-FlitzZipCppBatchProjection {
     param([string]$ExecutablePath, [string[]]$ExpectedFiles, [object[]]$Batches)
