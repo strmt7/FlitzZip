@@ -137,8 +137,8 @@ jobs:
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
           "tools/ci/flitz_store_preflight_hosted.py":[89750,
-          "ae9ecc6e3e24a3631fbf615084af735a5575727a02294f8d5d1fdc61f016e2cc","cba55757945a57b0c56d5017084405053714dc83",
-          "793460681ddd7baa056a5ff7257c1370b8c3f0c8e8e1e3e0cc4ca1f38be72ab5"],
+          "d346cea245518e2cc1dc2470ffd6513f1132d27f829e35cdafe300075ca25695","aa07c43e5d46382748c8372e0faac3d95dded951",
+          "b22ee20ff2fe47a7c7f22c9280de2122768d01727df67877d9dad7a87876cb2a"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -423,7 +423,7 @@ jobs:
                    and all(result[k] is False for k in ("scannerExecution","packageExecution","install","sign","submit",
                                                         "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
               shipping_expected={"strmt7/FlitzZip":(24,511117),
-                                 "strmt7/FlitzFS":(14,366513),
+                                 "strmt7/FlitzFS":(14,369312),
                                  "strmt7/FlitzRAM":(41,856730)}
               need(result["repository"]==os.environ["GITHUB_REPOSITORY"]
                    and result["shippingState"]=="SOURCE_RELATION_ONLY"
