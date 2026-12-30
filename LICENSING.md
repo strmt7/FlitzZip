@@ -3013,3 +3013,25 @@ a whole, including these changes, remains governed by applicable AGPL terms;
 this designation adds no fee or restriction on exercise of those rights.
 Independent Windows, SDK, compiler, tool, runtime and service terms remain
 applicable. Nothing here designates supplier or system implementation.
+
+### Original count-only Gitleaks ref-membership diagnostic
+
+Only newly authored copyrightable original expression owned by Efstratios
+Mitridis in the additive ref-membership, direct-child ownership, sticky
+retirement and count-only receipt controls in
+`tools/gitleaks_report_observation.py` and the separate dormant carrier
+`.github/workflows/flitz-gitleaks-history-membership.yml` is designated
+under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he
+holds the applicable rights. The unchanged ordinary report observer,
+scanner workflow, existing tests and prior rights remain unchanged.
+
+No new entitlement or restriction is asserted for Gitleaks, Git, Python,
+Docker, GitHub Actions, their configuration or any independently applicable
+third-party grant, licence, notice or attribution. Where AGPL applies to
+such a modified or combined work, that work as a whole remains subject to
+applicable AGPL terms without an additional fee, agreement or restriction
+on exercise of those rights. The diagnostic distinguishes exact observed
+ref membership from unknown ownership; it does not determine secret
+validity, resolve a security finding, suppress scanning, authorize rewriting
+history, establish coverage, title, redistribution rights, Store approval,
+signing or fee-free deployment.

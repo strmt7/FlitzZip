@@ -9,6 +9,7 @@ completeness/secret validity claim is emitted. A report may be partial.
 import contextlib
 import errno
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -1319,7 +1320,568 @@ def observe(root: Path, lane: str, scanner_rc: int, token: str) -> dict:
     return observe_pair(root, lane, scanner_rc, token)[0]
 
 
+# Additive count-only local all-ref history-membership diagnostic.
+# The ordinary Gitleaks report/locator route above is unchanged.
+MEMBERSHIP_MAX_REFS = 32
+MEMBERSHIP_MAX_REF_BYTES = 16384
+MEMBERSHIP_TOKEN_MAX = 2048
+MEMBERSHIP_REF_ARGS = (
+    "for-each-ref",
+    "--sort=refname",
+    "--format=%(objectname)%00%(refname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00%(symref)",
+)
+MEMBERSHIP_MAIN_REFS = frozenset(("refs/heads/main", "refs/remotes/origin/main", "refs/remotes/origin/HEAD"))
+MEMBERSHIP_REASONS = frozenset(
+    (
+        "REF_EMPTY",
+        "REF_LIMIT",
+        "REF_SHAPE",
+        "REF_OBJECT",
+        "REF_ORDER",
+        "REF_NAME",
+        "REF_TYPE",
+        "REF_ALIAS",
+        "REF_MAIN",
+        "REF_CONTRADICTION",
+        "REF_SUBSET",
+        "ROW",
+        "TREE",
+        "HISTORY",
+        "GIT_ARGS",
+        "GIT_CONTEXT",
+        "GIT_NONZERO",
+        "GIT_OUTPUT",
+        "GIT_TIME",
+        "GIT_RETIRE",
+        "EVENT",
+        "TOKEN",
+        "REPORT",
+        "UNCLASSIFIED",
+    )
+)
+
+
+class MembershipRefusal(ValueError):
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
+class MembershipUnknown(RuntimeError):
+    """A possibly entered Git owner or context retirement is not known closed."""
+
+
+def membership_need(ok: bool, code: str) -> None:
+    if ok is not True:
+        raise MembershipRefusal(code)
+
+
+def membership_native(value: str) -> str:
+    membership_need(
+        type(value) is str and re.fullmatch(r"[0-9a-f]{40}", value) is not None and value != "0" * 40, "REF_OBJECT"
+    )
+    return value
+
+
+def membership_name(value: str) -> bool:
+    if (
+        type(value) is not str
+        or len(value) > 256
+        or re.fullmatch(r"(refs/heads/|refs/remotes/origin/|refs/tags/)[A-Za-z0-9._/-]+", value) is None
+    ):
+        return False
+    return (
+        ".." not in value
+        and not value.endswith(".")
+        and all(part and not part.startswith(".") and not part.endswith(".lock") for part in value.split("/"))
+    )
+
+
+def membership_refs(raw: bytes, event: str, *, allow_empty: bool, full: bool) -> tuple:
+    membership_native(event)
+    membership_need(type(raw) is bytes and type(allow_empty) is bool and type(full) is bool, "REF_SHAPE")
+    membership_need(len(raw) <= MEMBERSHIP_MAX_REF_BYTES, "REF_LIMIT")
+    if not raw:
+        membership_need(allow_empty and not full, "REF_EMPTY")
+        return ()
+    membership_need(raw.endswith(b"\n") and all(x in (0, 10) or 32 <= x <= 126 for x in raw), "REF_SHAPE")
+    lines = raw[:-1].split(b"\n")
+    membership_need(len(lines) <= MEMBERSHIP_MAX_REFS, "REF_LIMIT")
+    rows = []
+    previous = ""
+    for wire in lines:
+        cells = wire.decode("ascii").split("\0")
+        membership_need(len(cells) == 6, "REF_SHAPE")
+        obj, name, kind, peeled, peeled_type, sym = cells
+        membership_native(obj)
+        membership_need(membership_name(name), "REF_NAME")
+        membership_need(previous < name, "REF_ORDER")
+        previous = name
+        if kind == "tag":
+            membership_need(name.startswith("refs/tags/") and peeled_type == "commit" and not sym, "REF_TYPE")
+            membership_native(peeled)
+        else:
+            membership_need(kind == "commit" and not peeled and not peeled_type, "REF_TYPE")
+        if sym:
+            membership_need(
+                name == "refs/remotes/origin/HEAD" and sym == "refs/remotes/origin/main" and kind == "commit",
+                "REF_ALIAS",
+            )
+        else:
+            membership_need(name != "refs/remotes/origin/HEAD", "REF_ALIAS")
+        rows.append(tuple(cells))
+    if full:
+        mapping = {row[1]: row for row in rows}
+        alias = mapping.get("refs/remotes/origin/HEAD")
+        target = mapping.get("refs/remotes/origin/main")
+        if alias is not None:
+            membership_need(target is not None and alias[0] == target[0] and target[2] == "commit", "REF_ALIAS")
+        found = [mapping[name] for name in MEMBERSHIP_MAIN_REFS if name in mapping]
+        membership_need(bool(found) and all(row[0] == event and row[2] == "commit" for row in found), "REF_MAIN")
+    return tuple(rows)
+
+
+def membership_context(call, *args):
+    try:
+        return call(*args)
+    except LocatorRefusal as exc:
+        if exc.code in ("LOCATOR_GIT_RETIRE", "LOCATOR_GIT_CONTEXT_POST_NATURAL"):
+            raise MembershipUnknown() from None
+        raise MembershipRefusal("GIT_CONTEXT") from None
+    except (OSError, subprocess.SubprocessError):
+        # The inherited context reader may have entered a file/owner closure.
+        raise MembershipUnknown() from None
+
+
+def membership_args(args: tuple) -> tuple[str, int]:
+    membership_need(type(args) is tuple and all(type(item) is str for item in args), "GIT_ARGS")
+    if args == MEMBERSHIP_REF_ARGS:
+        return "REFS", MEMBERSHIP_MAX_REF_BYTES
+    if len(args) == 4 and args[:3] == MEMBERSHIP_REF_ARGS and args[3].startswith("--contains="):
+        membership_native(args[3][11:])
+        return "CONTAINS", MEMBERSHIP_MAX_REF_BYTES
+    try:
+        role = git_args(args)
+    except LocatorRefusal:
+        raise MembershipRefusal("GIT_ARGS") from None
+    membership_need(
+        role in ("HEAD_VERIFY", "OBJECT_FORMAT", "SHALLOW_STATE", "HISTORY_VERIFY", "ANCESTRY", "TREE_MEMBER"),
+        "GIT_ARGS",
+    )
+    return role, 1024
+
+
+def membership_qualify(child):
+    if (
+        type(child.pid) is not int
+        or child.pid <= 0
+        or child.stdout is None
+        or child.stderr is None
+        or child.stdout.closed
+        or child.stderr.closed
+    ):
+        raise MembershipUnknown()
+    pidfd = os.pidfd_open(child.pid, 0)
+    descriptors = (child.stdout.fileno(), child.stderr.fileno(), pidfd)
+    if (
+        len(set(descriptors)) != 3
+        or any(fcntl.fcntl(fd, fcntl.F_GETFD) != fcntl.FD_CLOEXEC for fd in descriptors)
+        or any(not stat.S_ISFIFO(os.fstat(fd).st_mode) for fd in descriptors[:2])
+    ):
+        raise MembershipUnknown()
+    witness = os.waitid(os.P_PIDFD, pidfd, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    if witness is not None and witness.si_pid != child.pid:
+        raise MembershipUnknown()
+    return pidfd, descriptors[:2]
+
+
+def membership_collect(child, descriptors, cap, end):
+    pending = set(descriptors)
+    buffers = {fd: bytearray() for fd in descriptors}
+    caps = {descriptors[0]: cap, descriptors[1]: 1024}
+    poller = select.poll()
+    for fd in descriptors:
+        os.set_blocking(fd, False)
+        poller.register(fd, select.POLLIN | select.POLLHUP | select.POLLERR)
+    while pending:
+        remaining = end - time.monotonic()
+        if remaining <= 0:
+            raise MembershipRefusal("GIT_TIME")
+        for fd, events in poller.poll(max(1, min(250, math.ceil(remaining * 1000)))):
+            if fd not in pending or events & select.POLLNVAL:
+                raise MembershipUnknown()
+            try:
+                raw = os.read(fd, min(4096, caps[fd] + 1 - len(buffers[fd])))
+            except BlockingIOError:
+                continue
+            if not raw:
+                poller.unregister(fd)
+                pending.remove(fd)
+            else:
+                buffers[fd].extend(raw)
+                membership_need(len(buffers[fd]) <= caps[fd], "GIT_OUTPUT")
+    remaining = end - time.monotonic()
+    if remaining <= 0:
+        raise MembershipRefusal("GIT_TIME")
+    try:
+        rc = child.wait(timeout=remaining)
+    except subprocess.TimeoutExpired:
+        raise MembershipRefusal("GIT_TIME") from None
+    if type(rc) is not int or child.returncode != rc:
+        raise MembershipUnknown()
+    return rc, bytes(buffers[descriptors[0]]), bytes(buffers[descriptors[1]])
+
+
+def membership_signal_direct(pidfd):
+    try:
+        signal.pidfd_send_signal(pidfd, signal.SIGKILL)
+    except ProcessLookupError:
+        return
+
+
+def membership_retire(child, pidfd, descriptors, *, natural: bool):
+    try:
+        if not natural:
+            if child.returncode is None:
+                membership_signal_direct(pidfd)
+            rc = child.wait(timeout=2)
+            if type(rc) is not int or child.returncode != rc:
+                raise MembershipUnknown()
+        for stream, fd in zip((child.stdout, child.stderr), descriptors, strict=True):
+            if stream.fileno() != fd or stream.close() is not None or not stream.closed or not closed(fd):
+                raise MembershipUnknown()
+        if os.close(pidfd) is not None or not closed(pidfd):
+            raise MembershipUnknown()
+    except Exception:
+        raise MembershipUnknown() from None
+
+
+def membership_transport(root: Path, context: tuple, stock: tuple, args: tuple, deadline: float) -> tuple:
+    role, cap = membership_args(args)
+    membership_need(
+        hasattr(os, "pidfd_open")
+        and hasattr(os, "P_PIDFD")
+        and hasattr(os, "waitid")
+        and hasattr(signal, "pidfd_send_signal")
+        and time.monotonic() < deadline
+        and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL
+        and len(os.listdir("/proc/self/task")) == 1,
+        "GIT_CONTEXT",
+    )
+    membership_need(membership_context(protected_git) == stock, "GIT_CONTEXT")
+    membership_context(git_context_repeat, root, context, "PRE")
+    end = min(deadline, time.monotonic() + 5)
+    membership_need(time.monotonic() < end, "GIT_TIME")
+    # Constructor entry is potentially entered. No cleanup or successor with an
+    # unqualified child, even if a convenient exception would suggest no child.
+    try:
+        child = subprocess.Popen(
+            (str(LOCATOR_GIT), *LOCATOR_BASE, "--git-dir=" + str(root / ".git"), "--work-tree=" + str(root), *args),
+            cwd=root,
+            env=LOCATOR_ENV,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            shell=False,
+            close_fds=True,
+        )
+        pidfd, descriptors = membership_qualify(child)
+    except Exception:
+        raise MembershipUnknown() from None
+    natural = False
+    try:
+        rc, output, error = membership_collect(child, descriptors, cap, end)
+        natural = True
+    except MembershipRefusal:
+        membership_retire(child, pidfd, descriptors, natural=False)
+        raise
+    except Exception:
+        membership_retire(child, pidfd, descriptors, natural=False)
+        raise MembershipUnknown() from None
+    membership_retire(child, pidfd, descriptors, natural=natural)
+    membership_need(error == b"", "GIT_NONZERO")
+    membership_need(time.monotonic() < deadline, "GIT_TIME")
+    membership_need(membership_context(protected_git) == stock, "GIT_CONTEXT")
+    membership_context(git_context_repeat, root, context, "POST")
+    membership_need(type(rc) is int and (rc == 0 or role == "ANCESTRY" and rc == 1), "GIT_NONZERO")
+    return rc, output
+
+
+def membership_query(query, args: tuple) -> tuple:
+    role, cap = membership_args(args)
+    result = query(args)
+    membership_need(type(result) is tuple and len(result) == 2, "GIT_OUTPUT")
+    rc, raw = result
+    membership_need(type(rc) is int and (rc == 0 or role == "ANCESTRY" and rc == 1), "GIT_NONZERO")
+    membership_need(type(raw) is bytes and len(raw) <= cap, "GIT_OUTPUT")
+    if role == "ANCESTRY":
+        membership_need(raw == b"", "GIT_OUTPUT")
+    return rc, raw
+
+
+def membership_snapshot(query, event: str) -> tuple:
+    expected = (event + "\n").encode("ascii")
+    membership_need(
+        membership_query(query, ("rev-parse", "--verify", "HEAD^{commit}")) == (0, expected)
+        and membership_query(query, ("rev-parse", "--show-object-format")) == (0, b"sha1\n")
+        and membership_query(query, ("rev-parse", "--is-shallow-repository")) == (0, b"false\n"),
+        "EVENT",
+    )
+    _, raw = membership_query(query, MEMBERSHIP_REF_ARGS)
+    refs = membership_refs(raw, event, allow_empty=False, full=True)
+    return raw, refs
+
+
+def membership_counts(event: str, rows: list, refs: tuple, query) -> tuple:
+    membership_native(event)
+    membership_need(type(rows) is list and 0 < len(rows) <= MAX_LOCATORS and type(refs) is tuple, "ROW")
+    cache = {event: "main"}
+    counts = {"main": 0, "nonmain": 0, "unknown": 0}
+    distinct = set()
+    for row in rows:
+        membership_need(type(row) is dict and "path" in row and "nativeCommit" in row, "ROW")
+        path, commit = row["path"], row["nativeCommit"]
+        try:
+            membership_need(locator_path(path) == path, "ROW")
+        except LocatorRefusal:
+            raise MembershipRefusal("ROW") from None
+        membership_native(commit)
+        distinct.add(commit)
+        if commit not in cache:
+            membership_need(
+                membership_query(query, ("rev-parse", "--verify", commit + "^{commit}"))
+                == (0, (commit + "\n").encode("ascii")),
+                "HISTORY",
+            )
+            rc, _ = membership_query(query, ("merge-base", "--is-ancestor", commit, event))
+            if rc == 0:
+                cache[commit] = "main"
+            else:
+                _, raw = membership_query(query, (*MEMBERSHIP_REF_ARGS, "--contains=" + commit))
+                matches = membership_refs(raw, event, allow_empty=True, full=False)
+                membership_need(all(row in refs for row in matches), "REF_SUBSET")
+                membership_need(all(row[1] not in MEMBERSHIP_MAIN_REFS for row in matches), "REF_CONTRADICTION")
+                cache[commit] = "nonmain" if matches else "unknown"
+        _, member = membership_query(query, ("ls-tree", "-r", "-z", "--full-tree", commit, "--", path))
+        try:
+            tree_member(member, path)
+        except LocatorRefusal:
+            raise MembershipRefusal("TREE") from None
+        counts[cache[commit]] += 1
+    membership_need(sum(counts.values()) == len(rows), "ROW")
+    return counts["main"], counts["nonmain"], counts["unknown"], len(distinct)
+
+
+def membership_digest(value: object) -> str:
+    def normalize(item):
+        if type(item) is bytes:
+            return ["bytes", len(item), hashlib.sha256(item).hexdigest()]
+        if type(item) is type(Path("/")):
+            return ["path", str(item)]
+        if item is None or type(item) in (str, int, bool):
+            return item
+        membership_need(type(item) in (tuple, list), "GIT_CONTEXT")
+        return [normalize(child) for child in item]
+
+    return hashlib.sha256(canonical_token(normalize(value)).encode("ascii")).hexdigest()
+
+
+def membership_event(root: Path) -> str:
+    membership_need(
+        os.environ.get("GITHUB_REPOSITORY") == LOCATOR_REPOSITORY
+        and os.environ.get("GITHUB_WORKSPACE") == str(root)
+        and os.environ.get("GITHUB_REF") == "refs/heads/main",
+        "EVENT",
+    )
+    return membership_native(os.environ.get("GITHUB_SHA"))
+
+
+def before_membership(root: Path) -> str:
+    event = membership_event(root)
+    base = before(root, "git")
+    stock = membership_context(protected_git)
+    context = membership_context(git_context, root)
+    deadline = time.monotonic() + 20
+
+    def query(args):
+        return membership_transport(root, context, stock, args, deadline)
+
+    raw, refs = membership_snapshot(query, event)
+    membership_need(time.monotonic() < deadline and membership_context(protected_git) == stock, "GIT_CONTEXT")
+    membership_context(git_context_repeat, root, context, "FINAL")
+    token = canonical_token(
+        {
+            "schema": "GITLEAKS_MEMBERSHIP_R1",
+            "baseToken": base,
+            "eventSHA256": hashlib.sha256(event.encode("ascii")).hexdigest(),
+            "stockSHA256": membership_digest(stock),
+            "contextSHA256": membership_digest(context),
+            "refsSHA256": hashlib.sha256(raw).hexdigest(),
+            "refCount": len(refs),
+        }
+    )
+    membership_need(len(token) <= MEMBERSHIP_TOKEN_MAX, "TOKEN")
+    return token
+
+
+def membership_token(token: str) -> dict:
+    membership_need(type(token) is str and 0 < len(token) <= MEMBERSHIP_TOKEN_MAX, "TOKEN")
+    try:
+        row = json.loads(token, object_pairs_hook=strict_pairs, parse_constant=reject_constant)
+    except (ValueError, RecursionError, OverflowError):
+        raise MembershipRefusal("TOKEN") from None
+    keys = {"schema", "baseToken", "eventSHA256", "stockSHA256", "contextSHA256", "refsSHA256", "refCount"}
+    membership_need(
+        type(row) is dict
+        and set(row) == keys
+        and row["schema"] == "GITLEAKS_MEMBERSHIP_R1"
+        and type(row["baseToken"]) is str
+        and canonical_token(row) == token,
+        "TOKEN",
+    )
+    membership_need(type(row["refCount"]) is int and 0 < row["refCount"] <= MEMBERSHIP_MAX_REFS, "TOKEN")
+    membership_need(
+        all(
+            type(row[k]) is str and re.fullmatch(r"[0-9a-f]{64}", row[k]) is not None
+            for k in ("eventSHA256", "stockSHA256", "contextSHA256", "refsSHA256")
+        ),
+        "TOKEN",
+    )
+    return row
+
+
+def membership_receipt(scanner_rc: int, state: str, reason: str, count, classes=None) -> dict:
+    membership_need(
+        type(scanner_rc) is int
+        and 0 <= scanner_rc <= 255
+        and type(state) is str
+        and state in ("HOLD", "UNKNOWN", "MEMBERSHIP_OBSERVED", "MEMBERSHIP_UNRESOLVED")
+        and (reason in MEMBERSHIP_REASONS or reason == "TRACKED_PATH_AND_REF_MEMBERSHIP_ONLY")
+        and (count is None or type(count) is int and 0 <= count <= MAX_FINDINGS),
+        "REPORT",
+    )
+    if state in ("HOLD", "UNKNOWN"):
+        membership_need(classes is None and (state != "UNKNOWN" or reason == "GIT_RETIRE"), "REPORT")
+    else:
+        membership_need(
+            scanner_rc == 1
+            and type(count) is int
+            and 0 < count <= MAX_LOCATORS
+            and type(classes) is tuple
+            and len(classes) == 4
+            and all(type(x) is int and 0 <= x <= count for x in classes)
+            and sum(classes[:3]) == count
+            and 0 < classes[3] <= count
+            and (state == "MEMBERSHIP_UNRESOLVED") == (classes[2] > 0),
+            "REPORT",
+        )
+    main_rows, nonmain, unknown, commits = (None, None, None, None) if classes is None else classes
+    return {
+        "schema": "GITLEAKS_MEMBERSHIP_R1",
+        "scannerRc": scanner_rc,
+        "scannerExitPreserved": True,
+        "state": state,
+        "reason": reason,
+        "reportedCount": count,
+        "mainRows": main_rows,
+        "nonmainRows": nonmain,
+        "unknownRows": unknown,
+        "distinctCommits": commits,
+        "coverage": "UNASSESSED",
+        "secretValidity": "UNASSESSED",
+    }
+
+
+def after_membership(root: Path, scanner_rc: int, token: str) -> dict:
+    count = None
+    sticky_unknown = False
+
+    def sticky(call, *args):
+        nonlocal sticky_unknown
+        try:
+            return call(*args)
+        except MembershipUnknown:
+            sticky_unknown = True
+            raise
+
+    try:
+        membership_need(type(scanner_rc) is int and 0 <= scanner_rc <= 255, "REPORT")
+        record = membership_token(token)
+        event = membership_event(root)
+        membership_need(hashlib.sha256(event.encode("ascii")).hexdigest() == record["eventSHA256"], "EVENT")
+        ident = validate_token(record["baseToken"], "git")
+        with Directories(root) as dirs:
+            membership_need(dirs.identity() == ident, "REPORT")
+            private = private_report(dirs, "git")
+            count = report_count("git", private)
+            dirs.repeat()
+            membership_need(scanner_rc == 1 and 0 < count <= MAX_LOCATORS, "REPORT")
+            rows = locator_rows("git", private, count, event)
+            stock = sticky(membership_context, protected_git)
+            context = sticky(membership_context, git_context, root)
+            membership_need(
+                membership_digest(stock) == record["stockSHA256"]
+                and membership_digest(context) == record["contextSHA256"],
+                "GIT_CONTEXT",
+            )
+            deadline = time.monotonic() + 20
+
+            def query(args):
+                return sticky(membership_transport, root, context, stock, args, deadline)
+
+            raw, refs = membership_snapshot(query, event)
+            membership_need(
+                hashlib.sha256(raw).hexdigest() == record["refsSHA256"] and len(refs) == record["refCount"],
+                "REF_SUBSET",
+            )
+            classes = membership_counts(event, rows, refs, query)
+            membership_need(membership_snapshot(query, event) == (raw, refs), "REF_SUBSET")
+            membership_need(
+                time.monotonic() < deadline and sticky(membership_context, protected_git) == stock, "GIT_CONTEXT"
+            )
+            sticky(membership_context, git_context_repeat, root, context, "FINAL")
+            membership_need(private_report(dirs, "git") == private, "REPORT")
+            dirs.repeat()
+        state = "MEMBERSHIP_UNRESOLVED" if classes[2] else "MEMBERSHIP_OBSERVED"
+        return membership_receipt(scanner_rc, state, "TRACKED_PATH_AND_REF_MEMBERSHIP_ONLY", count, classes)
+    except MembershipUnknown:
+        raise
+    except MembershipRefusal as exc:
+        if sticky_unknown:
+            raise MembershipUnknown() from None
+        return membership_receipt(scanner_rc, "HOLD", exc.code, count)
+    except (Refusal, LocatorRefusal, OSError, ValueError, RecursionError, OverflowError, TypeError, IndexError):
+        if sticky_unknown:
+            raise MembershipUnknown() from None
+        return membership_receipt(scanner_rc, "HOLD", "UNCLASSIFIED", count)
+    except Exception:
+        if sticky_unknown:
+            raise MembershipUnknown() from None
+        raise
+
+
 def main(argv: list[str]) -> int:
+    if argv == ["before-membership", "git"]:
+        try:
+            print(before_membership(Path.cwd()), flush=True)
+            return 0
+        except MembershipUnknown:
+            return 79
+        except Exception:
+            return 78
+    if len(argv) == 4 and argv[:2] == ["after-membership", "git"]:
+        if re.fullmatch(r"0|[1-9][0-9]{0,2}", argv[2]) is None or int(argv[2]) > 255:
+            return 78
+        try:
+            result = after_membership(Path.cwd(), int(argv[2]), argv[3])
+        except MembershipUnknown:
+            result = membership_receipt(int(argv[2]), "UNKNOWN", "GIT_RETIRE", None)
+            print("GITLEAKS_NONMAIN_MEMBERSHIP " + canonical_token(result), flush=True)
+            return 79
+        except Exception:
+            result = membership_receipt(int(argv[2]), "HOLD", "UNCLASSIFIED", None)
+        print("GITLEAKS_NONMAIN_MEMBERSHIP " + canonical_token(result), flush=True)
+        return 0
     if len(argv) == 2 and argv[0] == "before" and argv[1] in REPORTS:
         try:
             print(before(Path.cwd(), argv[1]), flush=True)

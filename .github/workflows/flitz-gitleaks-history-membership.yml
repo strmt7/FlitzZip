@@ -1,0 +1,199 @@
+name: FlitzZip Gitleaks history membership (dormant)
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/flitz-gitleaks-history-membership.yml']
+
+permissions: {}
+
+jobs:
+  exact-history-membership:
+    if: >-
+      false && github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
+      github.ref == 'refs/heads/main' && github.event.after == github.sha &&
+      !github.event.deleted && !github.event.forced
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Exact history membership observation (separate from ordinary security)
+        if: >-
+          false && github.event.before == '0000000000000000000000000000000000000000' &&
+          github.event_name == 'push' && github.repository == 'strmt7/FlitzZip' &&
+          github.ref == 'refs/heads/main' && github.event.after == github.sha &&
+          !github.event.deleted && !github.event.forced
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I -S -B - <<'PY'
+          import errno
+          import hashlib
+          import os
+          import stat
+          from pathlib import Path
+
+          def mark(s):
+              return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink,
+                      s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+
+          for name, size, digest in (
+              ("tools/gitleaks_report_observation.py", 72543,
+               "a05d1122c349ee32b73aea5e8e4e2481f550a24416981edc66b0c7c5cb0e7a42"),
+              (".github/gitleaks.toml", 824, "763678e8329a5bcbf2fb5db18ac29bf44489e30ce0d3d7cd7fd61e0975df6e5b"),
+          ):
+              path = Path(name)
+              path_root = Path.cwd()
+              if path_root.resolve(strict=True) != path_root:
+                  raise SystemExit(78)
+              for parent in path.parents:
+                  s = parent.lstat()
+                  if not stat.S_ISDIR(s.st_mode) or s.st_uid != os.geteuid() or s.st_mode & 0o022:
+                      raise SystemExit(78)
+              row = path.lstat()
+              if (not stat.S_ISREG(row.st_mode) or row.st_uid != os.geteuid() or row.st_mode & 0o022
+                      or row.st_nlink != 1 or row.st_size != size):
+                  raise SystemExit(78)
+              try:
+                  fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+              except OSError:
+                  raise SystemExit(78) from None
+              try:
+                  if mark(os.fstat(fd)) != mark(row) or mark(path.lstat()) != mark(row):
+                      raise SystemExit(79)
+                  first = os.pread(fd, size + 1, 0)
+                  second = os.pread(fd, size + 1, 0)
+                  if mark(os.fstat(fd)) != mark(row) or mark(path.lstat()) != mark(row) or first != second:
+                      raise SystemExit(79)
+                  admitted = len(first) == size and hashlib.sha256(first).hexdigest() == digest
+                  if mark(os.fstat(fd)) != mark(row) or mark(path.lstat()) != mark(row):
+                      raise SystemExit(79)
+                  os.close(fd)
+                  try:
+                      os.fstat(fd)
+                  except OSError as exc:
+                      if exc.errno != errno.EBADF:
+                          raise SystemExit(79) from None
+                  else:
+                      raise SystemExit(79)
+              except OSError:
+                  raise SystemExit(79) from None
+              if not admitted:
+                  raise SystemExit(78)
+          PY
+          if [[ ! -e reports && ! -L reports ]]; then
+            mkdir -m 700 -- reports
+          fi
+          [[ -d reports && ! -L reports ]] || exit 78
+          if [[ ! -e reports/secrets && ! -L reports/secrets ]]; then
+            mkdir -m 700 -- reports/secrets
+          fi
+          [[ -d reports/secrets && ! -L reports/secrets ]] || exit 78
+
+          export LC_ALL=C
+          before_rc=0
+          before="$(python3 -I -S -B tools/gitleaks_report_observation.py before-membership git 2>/dev/null)" || before_rc=$?
+          if [[ "$before_rc" == 78 ]]; then
+            printf '%s\n' 'GITLEAKS_HISTORY_MEMBERSHIP_BEFORE_HOLD'
+            exit 78
+          fi
+          if [[ "$before_rc" != 0 ]]; then
+            printf '%s\n' 'GITLEAKS_HISTORY_MEMBERSHIP_BEFORE_UNKNOWN'
+            exit 79
+          fi
+          if (( ${#before} < 1 || ${#before} > 2048 )); then
+            printf '%s\n' 'GITLEAKS_HISTORY_MEMBERSHIP_BEFORE_HOLD'
+            exit 78
+          fi
+
+          scanner_rc=0
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb git . --config .github/gitleaks.toml --redact --verbose --exit-code 1 --report-format json --report-path reports/secrets/gitleaks-git.json >/dev/null 2>&1 || scanner_rc=$?
+          if [[ "$scanner_rc" != 1 ]]; then
+            printf 'GITLEAKS_HISTORY_MEMBERSHIP_SCANNER_RC=%s POST=NO\n' "$scanner_rc"
+            exit "$scanner_rc"
+          fi
+
+          after_rc=0
+          after="$(python3 -I -S -B tools/gitleaks_report_observation.py after-membership git "$scanner_rc" "$before" 2>/dev/null)" || after_rc=$?
+          if [[ "$after_rc" == 78 ]]; then
+            printf '%s\n' 'GITLEAKS_HISTORY_MEMBERSHIP_AFTER_HOLD SCANNER_RC=1'
+            exit 1
+          fi
+          if [[ "$after_rc" != 0 ]]; then
+            printf '%s\n' 'GITLEAKS_HISTORY_MEMBERSHIP_AFTER_UNKNOWN SCANNER_RC=1'
+            exit 79
+          fi
+          if (( ${#after} < 1 || ${#after} > 2048 )); then
+            printf '%s\n' 'GITLEAKS_HISTORY_MEMBERSHIP_AFTER_HOLD SCANNER_RC=1'
+            exit 1
+          fi
+          if ! python3 -I -S -B - "$after" <<'PY'
+          import json
+          import sys
+
+          def pairs(rows):
+              out = {}
+              for key, value in rows:
+                  if key in out:
+                      raise ValueError
+                  out[key] = value
+              return out
+
+          def reject_constant(_):
+              raise ValueError
+
+          def need(ok):
+              if ok is not True:
+                  raise ValueError
+
+          try:
+              raw = sys.argv[1]
+              prefix = "GITLEAKS_NONMAIN_MEMBERSHIP "
+              need(0 < len(raw) <= 2048 and raw.isascii() and raw.startswith(prefix))
+              text = raw[len(prefix):]
+              row = json.loads(text, object_pairs_hook=pairs, parse_constant=reject_constant)
+              need(type(row) is dict and set(row) == {
+                  "schema", "scannerRc", "scannerExitPreserved", "state", "reason",
+                  "reportedCount", "mainRows", "nonmainRows", "unknownRows",
+                  "distinctCommits", "coverage", "secretValidity"})
+              need(json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                              allow_nan=False) == text)
+              need(row["schema"] == "GITLEAKS_MEMBERSHIP_R1" and
+                   type(row["scannerRc"]) is int and row["scannerRc"] == 1 and
+                   row["scannerExitPreserved"] is True and
+                   row["coverage"] == row["secretValidity"] == "UNASSESSED")
+              state, reason, count = row["state"], row["reason"], row["reportedCount"]
+              need(type(state) is str and type(reason) is str)
+              counts = [row[k] for k in ("mainRows", "nonmainRows", "unknownRows", "distinctCommits")]
+              if state == "HOLD":
+                  need(reason in {
+                      "REF_EMPTY", "REF_LIMIT", "REF_SHAPE", "REF_OBJECT", "REF_ORDER",
+                      "REF_NAME", "REF_TYPE", "REF_ALIAS", "REF_MAIN", "REF_CONTRADICTION",
+                      "REF_SUBSET", "ROW", "TREE", "HISTORY", "GIT_ARGS", "GIT_CONTEXT",
+                      "GIT_NONZERO", "GIT_OUTPUT", "GIT_TIME", "GIT_RETIRE", "EVENT",
+                      "TOKEN", "REPORT", "UNCLASSIFIED"} and
+                      (count is None or type(count) is int and 0 <= count <= 10000) and
+                      all(value is None for value in counts))
+              else:
+                  need(state in ("MEMBERSHIP_OBSERVED", "MEMBERSHIP_UNRESOLVED") and
+                       reason == "TRACKED_PATH_AND_REF_MEMBERSHIP_ONLY" and
+                       type(count) is int and 0 < count <= 16 and
+                       all(type(value) is int and 0 <= value <= count for value in counts) and
+                       sum(counts[:3]) == count and 0 < counts[3] <= count and
+                       (state == "MEMBERSHIP_UNRESOLVED") == (counts[2] > 0))
+          except (ValueError, KeyError, TypeError, RecursionError, OverflowError):
+              raise SystemExit(78) from None
+          print(prefix + text, flush=True)
+          PY
+          then
+            printf '%s\n' 'GITLEAKS_HISTORY_MEMBERSHIP_AFTER_HOLD SCANNER_RC=1'
+          fi
+          exit 1
