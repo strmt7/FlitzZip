@@ -2787,3 +2787,30 @@ hosted source observation and subsequent compiler or link qualification must
 be separately authorized and evidenced. This designation and development
 work do not establish legal title, separate proprietary shipping entitlement,
 third-party commercial redistribution rights or fee-free deployment.
+
+### Original ARC cumulative stored-payload admission and regression changes
+
+Only the newly authored copyrightable original expression owned by Efstratios
+Mitridis in the following narrowly scoped first-party changes is designated
+under `LICENSES/Flitz-Noncommercial-1.0.txt`, solely to the extent that he holds
+the applicable rights:
+
+- `src/arc/arc_adapter.cpp`
+- `tests/cpp/test_arc_compat.cpp`
+
+The designation covers the new ordering of the existing cumulative output
+admission before avoidable stored-payload CRC work, the equivalent explicit
+end-marker initialization and the newly authored structural regression
+expression. Earlier ARC implementation and format lineage, attribution,
+notices and independently applicable grants remain unchanged. This designation
+does not cover factual ARC or CRC information, specifications, algorithms,
+third-party expression, compiler, Windows SDK, runtime or supplier terms.
+Where AGPL applies to a covered modified or combined work, that work as a
+whole, including these changes, remains governed by the applicable AGPL terms
+without a fee, separate agreement or restriction on exercise of those rights.
+
+The bounded invented fixture and portable strict/sanitizer development results
+concern only this source admission and compatible stored-payload behavior.
+They do not establish native Windows or Store qualification, broad security
+coverage, exclusive legal title, separate proprietary shipping entitlement,
+third-party commercial redistribution rights or fee-free deployment.

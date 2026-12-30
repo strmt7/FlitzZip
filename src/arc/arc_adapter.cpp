@@ -245,7 +245,9 @@ ArcHeader read_arc_header(ArcInput& input, std::uint64_t archive_size) {
     }
     const auto method = prefix[1];
     if (method == kArcMethodEnd) {
-        return ArcHeader{.end_marker = true};
+        ArcHeader end_header{};
+        end_header.end_marker = true;
+        return end_header;
     }
 
     if (method == kArcMethodUnpackedOld) {
@@ -277,14 +279,20 @@ ArcHeader read_arc_header(ArcInput& input, std::uint64_t archive_size) {
 }
 
 // Purpose: Validate an unpacked ARC payload before destination writes.
-// Inputs: `input` is positioned at payload data, `header` supplies size/CRC metadata, and `archive_size` bounds reads.
-// Outputs: Leaves `input` after the payload and throws if the data does not match metadata.
-void validate_unpacked_payload(ArcInput& input, const ArcHeader& header, std::uint64_t archive_size,
-                               const ProgressCheckpoint& checkpoint) {
+// Inputs: `input` is positioned at payload data, `header` supplies size/CRC metadata, `archive_size` bounds reads,
+// and `total_file_bytes` is the previously admitted cumulative output.
+// Outputs: Leaves `input` after the validated payload, returns the admitted cumulative output, or throws.
+std::uint64_t validate_unpacked_payload(ArcInput& input, const ArcHeader& header, std::uint64_t archive_size,
+                                        std::uint64_t total_file_bytes, const ProgressCheckpoint& checkpoint) {
     const auto payload_pos = input.position("payload");
     validate_payload_extent(payload_pos, header.compressed_size, archive_size);
     if (header.compressed_size != header.original_size) {
         throw ArchiveError("unpacked ARC entry has mismatched compressed and original sizes");
+    }
+    const auto next_total =
+        checked_add_arc_bytes(total_file_bytes, header.original_size, "ARC extracted byte count overflows");
+    if (next_total > kMaxPipelineMemoryBytes) {
+        throw ArchiveError("ARC extracted payload exceeds FlitzZip resource limits");
     }
 
     std::array<unsigned char, kArcIoBufferBytes> buffer{};
@@ -300,6 +308,7 @@ void validate_unpacked_payload(ArcInput& input, const ArcHeader& header, std::ui
     if (crc != header.crc) {
         throw ArchiveError("ARC unpacked payload CRC mismatch");
     }
+    return next_total;
 }
 
 // Purpose: Scan a full SEA ARC archive and validate metadata plus unpacked payload CRCs before extraction.
@@ -326,12 +335,8 @@ ArcScanResult scan_arc(const PinnedSourceFile& source, const ProgressCheckpoint&
             throw ArchiveError("compressed ARC methods are not supported by this FlitzZip build");
         }
         const auto payload_pos = input.position("payload");
-        validate_unpacked_payload(input, header, archive_size, checkpoint);
         result.total_file_bytes =
-            checked_add_arc_bytes(result.total_file_bytes, header.original_size, "ARC extracted byte count overflows");
-        if (result.total_file_bytes > kMaxPipelineMemoryBytes) {
-            throw ArchiveError("ARC extracted payload exceeds FlitzZip resource limits");
-        }
+            validate_unpacked_payload(input, header, archive_size, result.total_file_bytes, checkpoint);
         validation_entries.push_back(ArchivePathValidationEntry{.path = header.name, .directory = false});
         result.entries.push_back(ArcEntryMetadata{
             .path = header.name,

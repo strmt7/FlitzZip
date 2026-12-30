@@ -798,8 +798,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=135342;rawSha='fc7da05fc807892a56eab942b8b89bc9e9f3a750a3d964ce65306d1269e6f6e2'
-            canonicalBytes=133242;canonicalSha='3623d472c5eff3bca8d4305610c45e3cd445b815022ba764987a4ace9f001261'}
+            rawBytes=135342;rawSha='92bc901b786ac0e9f22ef5a8e181b657bd49e1245e8177105c4802e3b058bb61'
+            canonicalBytes=133242;canonicalSha='b801abd2de8a3484b3548062354b3bdc4eace5e879fb1f2c028c184c31d772ec'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))

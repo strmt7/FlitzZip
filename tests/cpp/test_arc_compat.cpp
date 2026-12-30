@@ -387,7 +387,8 @@ TEST_CASE(arc_held_second_pass_read_refusal_preserves_existing_output) {
 #endif
 
 // Purpose: Exercise ARC framing boundaries before payload parsing or destination publication.
-// Inputs: Empty, partial, mis-marked, truncated, size-inconsistent, nameless, extent-invalid, and trailing fixtures.
+// Inputs: Empty, partial, mis-marked, truncated, size-inconsistent, nameless, extent-invalid, and trailing fixtures,
+// including structural failures with a mismatched payload CRC.
 // Outputs: Each exact malformed archive fails with its structural diagnostic and leaves no output tree.
 TEST_CASE(arc_structural_header_boundaries_fail_before_publication) {
     const auto root = test_temp_dir("arc-structural-boundaries");
@@ -396,6 +397,12 @@ TEST_CASE(arc_structural_header_boundaries_fail_before_publication) {
     auto nameless = make_arc_archive({ArcFixtureEntry{.name = "", .payload = {'x'}}});
     auto oversized = make_arc_archive({ArcFixtureEntry{.name = "extent.txt", .payload = {'x'}}});
     oversized[15] = 32U;
+    auto mismatched_bad_crc =
+        make_arc_archive({ArcFixtureEntry{.name = "size.txt", .payload = {'x'}, .crc_override = 0x1234U}});
+    mismatched_bad_crc[25] = 2U;
+    auto oversized_bad_crc =
+        make_arc_archive({ArcFixtureEntry{.name = "extent.txt", .payload = {'x'}, .crc_override = 0x1234U}});
+    oversized_bad_crc[15] = 32U;
     auto trailing = make_arc_archive({});
     trailing.push_back(0x7FU);
     const std::vector<std::pair<std::vector<unsigned char>, std::string_view>> cases{
@@ -408,6 +415,8 @@ TEST_CASE(arc_structural_header_boundaries_fail_before_publication) {
         {std::move(nameless), "ARC entry name is empty"},
         {std::move(oversized), "payload extends past"},
         {std::move(trailing), "trailing data after the end marker"},
+        {std::move(mismatched_bad_crc), "mismatched compressed and original sizes"},
+        {std::move(oversized_bad_crc), "payload extends past"},
     };
     for (std::size_t index = 0; index < cases.size(); ++index) {
         const auto archive = root / (std::to_string(index) + ".arc");
