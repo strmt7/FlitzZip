@@ -152,7 +152,7 @@ function Invoke-GuiStock8Once {
         return (Get-GuiOnceResult 'KNOWN_REFUSAL78')
     }
     try {
-        $result=Invoke-GuiStock8Metadata
+        $result=Invoke-GuiStock8MetadataProbe
         $valid=$false
         if ($result -is [Collections.IDictionary] -and $result.Contains('state') -and
             $result.Contains('code') -and $result.state -is [string] -and $result.code -is [int]) {
@@ -311,7 +311,7 @@ function Test-GuiHostedMetadataProfile {
         (Exact $env:RUNNER_ARCH 'X64') -and (Exact $env:GITHUB_REPOSITORY 'strmt7/FlitzZip') -and
         (Exact $env:GITHUB_WORKSPACE 'D:\a\FlitzZip\FlitzZip'))
 }
-function Invoke-GuiStock8Metadata {
+function Invoke-GuiStock8MetadataProbe {
     # No stock entry except the independently reserved one-shot owner.
     Need ($script:GuiStock8Sticky -is [bool] -and !$script:GuiStock8Sticky -and
         $script:GuiStock8Owner.phase -is [string] -and (Exact $script:GuiStock8Owner.phase 'ENTERED') -and
