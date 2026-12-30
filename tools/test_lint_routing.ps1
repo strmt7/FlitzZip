@@ -408,7 +408,7 @@ function Assert-FlitzZipCppBatchProjection {
 }
 $batchExecutable = 'C:\Program Files\LLVM\bin\clang-format.exe'
 $shortBatchFiles = @(0..256 | ForEach-Object { "src/lint batch/fixture-$_.cpp" })
-$shortBatches = @(Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files $shortBatchFiles)
+$shortBatches = @(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files $shortBatchFiles)
 Assert-FlitzZipCppBatchProjection -ExecutablePath $batchExecutable -ExpectedFiles $shortBatchFiles -Batches $shortBatches
 if ($shortBatches.Count -ne 3 -or $shortBatches[0].Arguments.Count -ne 130 -or
     $shortBatches[1].Arguments.Count -ne 130 -or $shortBatches[2].Arguments.Count -ne 3) {
@@ -419,22 +419,22 @@ if ($shortBatches.Count -ne 3 -or $shortBatches[0].Arguments.Count -ne 130 -or
 $boundaryFirst = 'src/' + ('a' * 5958) + '.cpp'
 $boundarySecond = 'src/' + ('b' * 5959) + '.cpp'
 $atBudgetFiles = @($boundaryFirst, $boundarySecond)
-$atBudget = @(Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files $atBudgetFiles)
+$atBudget = @(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files $atBudgetFiles)
 Assert-FlitzZipCppBatchProjection -ExecutablePath $batchExecutable -ExpectedFiles $atBudgetFiles -Batches $atBudget
 if ($atBudget.Count -ne 1 -or $atBudget[0].Units -ne 24000) { throw 'Clang-format exact budget edge changed.' }
 $overBudgetFiles = @($boundaryFirst, ('src/' + ('b' * 5960) + '.cpp'))
-$overBudget = @(Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files $overBudgetFiles)
+$overBudget = @(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files $overBudgetFiles)
 Assert-FlitzZipCppBatchProjection -ExecutablePath $batchExecutable -ExpectedFiles $overBudgetFiles -Batches $overBudget
 if ($overBudget.Count -ne 2) { throw 'Clang-format budget-plus-one argument did not start a new batch.' }
 $maxSingle = 'src/' + ('x' * 11926) + '.cpp'
-$one = @(Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files @($maxSingle))
+$one = @(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files @($maxSingle))
 Assert-FlitzZipCppBatchProjection -ExecutablePath $batchExecutable -ExpectedFiles @($maxSingle) -Batches $one
 if ($one.Count -ne 1 -or $one[0].Units -ne 23999) { throw 'Clang-format single-argument boundary changed.' }
 $unicodeFile = 'src/' + [char]0xd83d + [char]0xde00 + '.cpp'
-$unicode = @(Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files @($unicodeFile))
+$unicode = @(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files @($unicodeFile))
 Assert-FlitzZipCppBatchProjection -ExecutablePath $batchExecutable -ExpectedFiles @($unicodeFile) -Batches $unicode
 if ($unicode[0].Units -ne 151) { throw 'Clang-format UTF-16 surrogate accounting changed.' }
-if (@(Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files @()).Count -ne 0) {
+if (@(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files @()).Count -ne 0) {
     throw 'An empty clang-format plan must not launch stdin.'
 }
 $invalidBatchCases = @(
@@ -448,11 +448,11 @@ $invalidBatchCases = @(
 )
 foreach ($invalid in $invalidBatchCases) {
     $rejected = $false
-    try { Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files $invalid.files | Out-Null }
+    try { Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files $invalid.files | Out-Null }
     catch { $rejected = $true }
     if (-not $rejected) { throw 'Clang-format admitted an invalid complete argument plan.' }
 }
-$realBatches = @(Get-FlitzZipCppFormatBatches -ExecutablePath $batchExecutable -Files $allOwnedCpp)
+$realBatches = @(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $batchExecutable -Files $allOwnedCpp)
 Assert-FlitzZipCppBatchProjection -ExecutablePath $batchExecutable -ExpectedFiles $allOwnedCpp -Batches $realBatches
 Write-Output 'Clang-format bounded argv projection retained every owned path and check flag.'
 

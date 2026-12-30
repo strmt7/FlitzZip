@@ -58,7 +58,7 @@ function Invoke-LintCommand {
 # Purpose: Bound exact clang-format argv below the Windows CreateProcessW limit.
 # Inputs: One resolved executable path and the complete ordered, unique file selection.
 # Outputs: All planned nonempty batches, preserving every file and the two check flags.
-function Get-FlitzZipCppFormatBatches {
+function Get-FlitzZipCppFormatBatchPlan {
     param(
         [Parameter(Mandatory = $true)][string]$ExecutablePath,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$Files
@@ -115,7 +115,7 @@ function Get-FlitzZipCppFormatBatches {
 # Purpose: Run the complete clang-format dry-run selection with bounded direct native argv.
 # Inputs: Existing linter lookup, complete ordered file selection and original step label.
 # Outputs: All known 0/1 batches are checked; any finding or unexpected failure fails the step.
-function Invoke-FlitzZipCppFormatBatches {
+function Invoke-FlitzZipCppFormatBatchPlan {
     param(
         [Parameter(Mandatory = $true)][string]$FilePath,
         [Parameter(Mandatory = $true)][string[]]$Files,
@@ -133,7 +133,7 @@ function Invoke-FlitzZipCppFormatBatches {
     # Fully preflight every argument before the first child. A known formatter
     # status 1 reports findings but must not prevent the remaining files being
     # checked. An unexpected exit or launch exception permits no successor.
-    $batches = @(Get-FlitzZipCppFormatBatches -ExecutablePath $resolved -Files $Files)
+    $batches = @(Get-FlitzZipCppFormatBatchPlan -ExecutablePath $resolved -Files $Files)
     if ($batches.Count -eq 0) { throw 'Clang-format received no owned file batch.' }
     $PSNativeCommandUseErrorActionPreference = $false
     $failed = 0
@@ -654,7 +654,7 @@ try {
             Select-FlitzZipCppLintFile -Path $changedFiles
         }
         if ($cppFiles.Count -gt 0) {
-            Invoke-FlitzZipCppFormatBatches -FilePath (Resolve-LintToolPath -Name "clang-format" -VenvPath $LintVenvPath) `
+            Invoke-FlitzZipCppFormatBatchPlan -FilePath (Resolve-LintToolPath -Name "clang-format" -VenvPath $LintVenvPath) `
                 -Files $cppFiles -Label "cpp-clang-format-$CppMode"
         } else {
             Write-Output "lint step=cpp-clang-format-$CppMode skipped=no-owned-cpp-files"
