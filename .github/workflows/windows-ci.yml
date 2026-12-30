@@ -94,7 +94,7 @@ jobs:
       ((false && github.event.before == '0000000000000000000000000000000000000000') ||
       (false && github.event.before == '0000000000000000000000000000000000000000')) &&
       145 || !matrix.coverage && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      (false && github.event.before == '0000000000000000000000000000000000000000') &&
+      (true && github.event.before == '4e84997c1065b3d6c51e4638688ac833bb4534d2') &&
       85 || matrix.coverage && 65 || 30 }}
     permissions:
       contents: read
@@ -249,7 +249,7 @@ jobs:
       - name: Qualify private compact-index v17 read and refusal controls
         id: lean_compact17
         if: >-
-          false && github.event.before == '0000000000000000000000000000000000000000' &&
+          true && github.event.before == '4e84997c1065b3d6c51e4638688ac833bb4534d2' &&
           github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && !matrix.coverage &&
           steps.native_plan.outputs.native_build == 'true' && steps.native_plan.outputs.lean_workload == 'true' &&
           steps.checkout_native.outcome == 'success' && steps.native_build_receipt.outcome == 'success' &&
