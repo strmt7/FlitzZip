@@ -601,3 +601,73 @@ separate internal independent oracle decode were cross-checked against the
 exact independently frozen raw SHA-256 authority. This is stronger than a
 single self-decode, but it does not qualify independent external format
 compatibility or the maintained shipping implementation.
+
+## Byte-exact compression research: four publisher formats (36 MiB, 2026-12-30)
+
+**Scope:** research measurement of a specific private ordinary V1 scalar implementation, not a released Flitz product, default setting, GPU result, official LZBench score, or general compressor ranking. Data and reference executables are not distributed. Results are complete encoded-byte counts, not timings.
+
+### Fixed input and method
+
+Nine disjoint 1 MiB windows per publisher format: one isolated window and eight separately encoded 1 MiB segments (not a contiguous 8 MiB stream). All 36 windows were fixed by content-blind SHA-256 rank of the dataset label and aligned offset before compression, excluding overlap with the earlier 25 fixed samples per source. Rankings used no content, compressed sizes or results. Total 37,748,736 logical bytes. No result-based retuning; earlier whole-source reference runs are acknowledged, so disjointness from the fixed samples is not a claim of wholly unseen data.
+
+| Publisher input | Retained authority SHA-256 | Rights/attribution scope |
+|---|---|---|
+| [DBLP 2026-05-01 XML; decoded 250 MB prefix](https://doi.org/10.4230/dblp.xml.2026-05-01) | 680fd57bfbc0f8156dbc8f41d57009b2a30f032e18a849019b9e152028150427 | CC0 |
+| [T2T-CHM13 v2.0 FASTA (GCA_009914755.4); decoded 250 MB prefix](https://github.com/marbl/CHM13) | 96b93b48f0d1c0393407c01138b0310b8ead168812760d4320960603a717dfa2 | CC0 |
+| [Geofabrik Portugal 2026-12-01 .osm.pbf; opaque 250 MB prefix](https://download.geofabrik.de/europe/portugal.html) | e1e9a8ad13669c13ab0d8af5094b38007fbbae0331ce2aa8044d1027e8733bd6 | OpenStreetMap contributors; ODbL 1.0; [attribution](https://www.openstreetmap.org/copyright) |
+| [NYC TLC Yellow Taxi October 2026 Parquet; 75,037,842-byte file](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page) | c6f2b92a084aaea876f54fe191c0b0059fac657ffa9fc7435289ae96e1318368 | NYC public-use data; [terms/FAQ](https://www.nyc.gov/opendata/get-started/FAQs) |
+
+Selected offsets in MiB from those exact sampling authorities (first isolated, then eight distinct segmented, sorted by offset):
+- DBLP XML: 111; 15, 53, 63, 92, 137, 190, 206, 236.
+- T2T FASTA: 52; 112, 119, 142, 168, 187, 190, 219, 237.
+- OSM PBF: 185; 15, 27, 49, 63, 129, 139, 146, 222.
+- NYC Parquet: 2; 1, 7, 16, 35, 53, 56, 67, 69.
+
+Standalone references were version-checked and exactly recovered an invented known-answer input: Zstandard 1.6.0 levels 3/9/19, one thread and checksum enabled (--single-thread --check --stream-size=individual frame extent -c -); Brotli 1.2.1 qualities 3/6/11 (-q quality -c). Every full decoded frame was byte-identical to the input; three independent full-frame cold decodes each checked the requested 4 KiB slice. Whole 1 MiB offsets: 0, 522240, 1044480; file-local 64 KiB: 0, 30720, 61440. Each restored file was reassembled and SHA-256 checked. Conservative full-frame cold operation, not measured physical storage read latency.
+
+**Complete paid bytes** = actual complete encoded frames + the same canonical per-cohort ASCII manifest including SHA-256 and geometry + eight bytes per frame for the length prefix. Research envelope overhead, not a production archive format claim. Identical common fees across all arms of each mode/cohort.
+
+### Matched file-local 64 KiB frames (complete paid bytes, lower is smaller)
+
+| Input | Logical | Common fee | Zstd 3 | Zstd 9 | Zstd 19 | Brotli 3 | Brotli 6 | Brotli 11 | V1 scalar |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| DBLP XML 1 MiB | 1,048,576 | 2,213 | 259,539 | 231,473 | 222,637 | 253,036 | 227,738 | 195,165 | 211,501 |
+| DBLP XML 8 × 1 MiB | 8,388,608 | 16,249 | 1,956,538 | 1,769,185 | 1,713,433 | 1,912,800 | 1,742,082 | 1,477,515 | 1,612,713 |
+| T2T FASTA 1 MiB | 1,048,576 | 2,210 | 360,627 | 336,335 | 316,040 | 354,589 | 334,782 | 300,924 | 319,847 |
+| T2T FASTA 8 × 1 MiB | 8,388,608 | 16,244 | 2,588,663 | 2,413,017 | 2,249,036 | 2,556,849 | 2,396,674 | 2,149,396 | 2,297,056 |
+| OSM PBF 1 MiB | 1,048,576 | 2,211 | 1,051,011 | 1,051,011 | 1,050,373 | 1,050,469 | 1,050,851 | 1,050,851 | 1,049,495 |
+| OSM PBF 8 × 1 MiB | 8,388,608 | 16,240 | 8,406,640 | 8,406,640 | 8,406,640 | 8,404,342 | 8,405,360 | 8,405,050 | 8,406,362 |
+| NYC Parquet 1 MiB | 1,048,576 | 2,208 | 1,051,008 | 1,051,008 | 1,031,944 | 1,049,598 | 1,049,726 | 1,047,609 | 1,048,468 |
+| NYC Parquet 8 × 1 MiB | 8,388,608 | 16,233 | 8,365,555 | 8,365,125 | 8,180,869 | 8,347,903 | 8,309,234 | 8,177,898 | 8,385,676 |
+| **Fixed 36 MiB total** | 37,748,736 | 73,808 | 24,039,581 | 23,623,794 | 23,170,972 | 23,929,586 | 23,516,447 | 22,804,408 | 23,331,118 |
+
+V1 is 23,331,118 paid bytes (38.194% smaller than the raw 36 MiB input). It is smaller than four of these six matched aggregate reference settings, but **larger than Zstd 19 by 160,146 bytes and Brotli 11 by 526,710 bytes**. This aggregate is only this equal-size four-format cohort; adverse cases are retained. The DBLP and T2T inputs are compressible, while the PBF and Parquet opaque container inputs are much less compressible. No extrapolation to other data.
+
+### Separate whole-segment reference only (complete paid bytes)
+
+Each segment is independently encoded in a single 1 MiB complete frame. Ordinary V1 here is a 64 KiB frame route; **no same-mode V1 comparison or rank is asserted in this table**.
+
+| Input | Logical | Common fee | Zstd 3 | Zstd 9 | Zstd 19 | Brotli 3 | Brotli 6 | Brotli 11 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| DBLP XML 1 MiB | 1,048,576 | 478 | 208,142 | 175,751 | 156,290 | 212,749 | 175,625 | 145,132 |
+| DBLP XML 8 × 1 MiB | 8,388,608 | 2,355 | 1,588,813 | 1,383,731 | 1,265,827 | 1,604,163 | 1,380,326 | 1,166,276 |
+| T2T FASTA 1 MiB | 1,048,576 | 475 | 349,014 | 326,374 | 295,893 | 353,582 | 330,116 | 288,952 |
+| T2T FASTA 8 × 1 MiB | 8,388,608 | 2,350 | 2,479,394 | 2,327,073 | 2,098,731 | 2,538,180 | 2,346,123 | 2,036,955 |
+| OSM PBF 1 MiB | 1,048,576 | 476 | 1,049,092 | 1,049,092 | 1,048,512 | 1,048,778 | 1,049,057 | 1,049,057 |
+| OSM PBF 8 × 1 MiB | 8,388,608 | 2,346 | 8,391,274 | 8,391,274 | 8,391,131 | 8,390,503 | 8,390,994 | 8,390,994 |
+| NYC Parquet 1 MiB | 1,048,576 | 473 | 1,049,089 | 1,049,089 | 1,027,881 | 1,048,777 | 1,049,054 | 1,025,284 |
+| NYC Parquet 8 × 1 MiB | 8,388,608 | 2,339 | 8,358,416 | 8,359,642 | 8,145,888 | 8,362,362 | 8,306,537 | 8,098,230 |
+
+### Verification and limits
+
+- All 96 standalone reference batches reached their exact natural successful terminal: 3,672 encodes, 3,672 full exact restorations, 11,016 independent cold restorations, 432 full file SHA-256 reassemblies, 18,360 direct children and 36,720 attempt/terminal ledger records. Independent receipt review covered all batches.
+- V1 strict: 576 complete frame/full restores, 1,728 cold restores and 36 file SHA-256 reassemblies. A separate ASan/UBSan run reproduced the fixed 108 selected frame strata and 324 cold restores exactly; not full-corpus sanitizer or leak-sanitizer coverage.
+- Independent LZBench v2.5 Zstd-only memcpy/zstd,3,9,19 covered the same 36 segments at 1 MiB and 64 KiB chunk geometries (72 file/mode arms, 288 payload rows). Its payload measurements and internal timings are deliberately not included in the complete-byte tables and are not an official score.
+- No byte-exact comparison against lossy audio/video/model transformations, no semantic Parquet canonicalization, no GPU acceleration proof, no time rank, no product release, no data, model, reference source, binaries, or frame export.
+
+#### Exact research snapshot provenance
+
+- Fixed scalar V1 source body research/common_cpu_block/block_codec_v1.cpp, historical comparison snapshot SHA-256 c8a5ae8e77ea326d8fbf3b2270e1ca9cc3a4f4473634a8f5633ed457424e088f. Current-main and retail equivalence require a separate rebind. Associated with that research lane, not the current product route.
+- Immutable 36-window geometry and source authority receipt SHA-256 2b1fd80f11a52ac47a81c96cae4b306eef8efad81cc802a683cef08e1f23095a.
+- Exact frozen 96-batch method SHA-256 4c7f7a4eca22831b7a31799a96e6b8bfbfdcccae9e1dfe6a4d7ac1e5367841f5; ordered 96 actual receipt SHA-256 list commitment (compact ASCII JSON list, ascending batch ordinal) cf70935f133a4b34b9dfae64b2dde66e95b04570b83ecafe90ac093f33e312d2.
+- V1 strict actual receipt SHA-256 57e9baf675ca2b7f00b6d7473f8e799eb4e362d734a49fa4fbccc30645717a62; fixed SAN receipt SHA-256 fcb33f43ed1e4d7ac5a07215266859269b4d7ca6a28fc6909a56dd355ab374a1. These are provenance identifiers for private retained evidence, not links promising public receipt or corpus distribution.
