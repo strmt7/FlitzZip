@@ -1,4 +1,7 @@
 #include "core/archive_index.hpp"
+#include "core/archive_index_codec.hpp"
+#include "core/file_manifest.hpp"
+#include "core/path_safety.hpp"
 #include "core/archive_history_index.hpp"
 #include "core/archive.hpp"
 #include "core/archive_inspection.hpp"
@@ -760,6 +763,40 @@ TEST_CASE(flzip_late_crc_failure_respects_publication_policy) {
         REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
                    1);
     }
+}
+
+// Purpose: A real late chosen-payload CRC failure leaves the originally missing final directory absent.
+TEST_CASE(flzip_staged_late_crc_leaves_missing_root_absent) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-missing-late-crc")};
+    const auto archive = cleanup.path / "late-crc.flzip";
+    write_raw_test_archive(archive, {{"a.txt", "valid first payload"}, {"b.txt", "invalid second payload"}});
+    const auto index = read_test_archive_index(archive);
+    {
+        std::fstream file(archive, std::ios::binary | std::ios::in | std::ios::out);
+        file.seekp(static_cast<std::streamoff>(index.entries[1].payload_offset));
+        file.put('X');
+        REQUIRE_TRUE(static_cast<bool>(file));
+    }
+    const auto destination = cleanup.path / "missing" / "output";
+    const auto pinned_source = flitzzip::pin_source_file(archive);
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    std::filesystem::path stage;
+    bool rejected = false;
+    try {
+        flitzzip::extract_with_publication_context(
+            {.destination = destination, .validate_before_publish = true, .source = &pinned_source},
+            [&](const flitzzip::ExtractionDestination& target) {
+                stage = target.directory;
+                REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()), flitzzip::PathObject::Missing);
+                static_cast<void>(flitzzip::extract_flzip_in_context(pinned_source.path(), target, options));
+            });
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).find("CRC mismatch") != std::string_view::npos);
+        rejected = true;
+    }
+    REQUIRE_TRUE(rejected);
+    REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+    REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()), flitzzip::PathObject::Missing);
 }
 
 // Purpose: Independently determine the admitted short pattern without using the encoder's prefix test.
@@ -3611,6 +3648,132 @@ TEST_CASE(flzip_extract_member_scopes_readback_and_progress) {
     REQUIRE_TRUE(rejected);
     REQUIRE_TRUE(!std::filesystem::exists(absent));
     std::filesystem::remove_all(root);
+}
+
+// Purpose: A real ordinary or compact native index refusing a directory/missing selector creates no final root.
+TEST_CASE(flzip_staged_member_refusals_leave_missing_root_absent) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-staged-member-refusal")};
+    const auto root = cleanup.path;
+    for (const bool compact : {false, true}) {
+        const auto archive = root / (compact ? "v17.flzip" : "v3.flzip");
+        flitzzip::ArchiveIndex index;
+        index.entries.push_back({.path = "folder/", .directory = true});
+        for (unsigned i = 0U; i < 128U; ++i) {
+            index.entries.push_back({.path = "folder/entry-" + std::to_string(1000U + i) + "/", .directory = true});
+        }
+        {
+            std::ofstream file(archive, std::ios::binary);
+            if (compact) {
+                REQUIRE_TRUE(flitzzip::try_write_compact_archive_index(file, index, {}));
+                REQUIRE_EQ(index.version, flitzzip::kFlitzZipCompactIndexVersion);
+                REQUIRE_EQ(index.decoded_index_size, 6838U);
+            } else {
+                flitzzip::write_archive_index(file, index);
+                REQUIRE_EQ(index.version, flitzzip::kFlitzZipVersion);
+            }
+            const auto size = static_cast<std::uint64_t>(file.tellp());
+            write_test_footer(file, 0U, size, index.version);
+            REQUIRE_TRUE(file.good());
+        }
+        const auto observed = read_test_archive_index(archive);
+        REQUIRE_EQ(observed.version, compact ? flitzzip::kFlitzZipCompactIndexVersion : flitzzip::kFlitzZipVersion);
+        REQUIRE_EQ(observed.entries.size(), 129U);
+        const auto pinned_source = flitzzip::pin_source_file(archive);
+        const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+        for (const bool directory : {false, true}) {
+            const auto destination = root / (std::to_string(compact) + std::to_string(directory)) / "output";
+            std::filesystem::path stage;
+            bool rejected = false;
+            try {
+                flitzzip::extract_with_publication_context(
+                    {.destination = destination, .validate_before_publish = true, .source = &pinned_source},
+                    [&](const flitzzip::ExtractionDestination& target) {
+                        stage = target.directory;
+                        REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()),
+                                   flitzzip::PathObject::Missing);
+                        static_cast<void>(flitzzip::extract_flzip_member_in_context(
+                            pinned_source.path(), target, directory ? "folder/" : "folder/missing", options));
+                    });
+            } catch (const flitzzip::ArchiveError& error) {
+                const std::string_view expected =
+                    directory ? "archive member is a directory: folder" : "archive member not found: folder/missing";
+                REQUIRE_EQ(std::string_view(error.what()), expected);
+                rejected = true;
+            }
+            REQUIRE_TRUE(rejected);
+            REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+            REQUIRE_EQ(flitzzip::inspect_path_object(destination), flitzzip::PathObject::Missing);
+            REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()), flitzzip::PathObject::Missing);
+        }
+    }
+}
+
+// Purpose: A genuine valid zero-member native archive still creates its requested directory on successful publication.
+TEST_CASE(flzip_staged_empty_archive_creates_requested_root) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-staged-empty")};
+    const auto archive = cleanup.path / "empty.flzip";
+    {
+        std::ofstream file(archive, std::ios::binary);
+        const flitzzip::ArchiveIndex index;
+        flitzzip::write_archive_index(file, index);
+        REQUIRE_EQ(file.tellp(), std::streampos(12));
+        write_test_footer(file, 0U, 12U);
+        REQUIRE_TRUE(file.good());
+    }
+    REQUIRE_EQ(std::filesystem::file_size(archive), 36U);
+    REQUIRE_TRUE(read_test_archive_index(archive).entries.empty());
+    const auto destination = cleanup.path / "missing" / "output";
+    const auto pinned_source = flitzzip::pin_source_file(archive);
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    std::filesystem::path stage;
+    flitzzip::extract_with_publication_context(
+        {.destination = destination, .validate_before_publish = true, .source = &pinned_source},
+        [&](const flitzzip::ExtractionDestination& target) {
+            stage = target.directory;
+            REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()), flitzzip::PathObject::Missing);
+            const auto stats = flitzzip::extract_flzip_in_context(pinned_source.path(), target, options);
+            REQUIRE_EQ(stats.entries, 0U);
+            REQUIRE_EQ(stats.output_bytes, 0U);
+        });
+    REQUIRE_EQ(flitzzip::inspect_path_object(destination), flitzzip::PathObject::Directory);
+    REQUIRE_TRUE(std::filesystem::is_empty(destination));
+    REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+}
+
+// Purpose: A valid selected member remains private until one complete staged decode/inspection, then publishes exactly.
+TEST_CASE(flzip_staged_selected_member_preserves_private_boundary) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-staged-selected")};
+    const auto archive = cleanup.path / "input.flzip";
+    write_raw_test_archive(archive, {{"nested/selected.txt", "selected bytes"}, {"unrelated.bin", "unrelated"}});
+    const auto destination = cleanup.path / "missing" / "output";
+    const auto pinned_source = flitzzip::pin_source_file(archive);
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    std::filesystem::path stage;
+    int decodes = 0;
+    int inspections = 0;
+    flitzzip::extract_with_publication_context(
+        {.destination = destination, .validate_before_publish = true, .source = &pinned_source},
+        [&](const flitzzip::ExtractionDestination& target) {
+            ++decodes;
+            stage = target.directory;
+            REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()), flitzzip::PathObject::Missing);
+            const auto stats =
+                flitzzip::extract_flzip_member_in_context(pinned_source.path(), target, "nested/selected.txt", options);
+            REQUIRE_EQ(stats.entries, 1U);
+            REQUIRE_EQ(stats.output_bytes, 14U);
+        },
+        [&](const auto& directory) {
+            ++inspections;
+            REQUIRE_EQ(directory, stage);
+            REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()), flitzzip::PathObject::Missing);
+            REQUIRE_EQ(std::filesystem::file_size(directory / "nested/selected.txt"), 14U);
+        });
+    REQUIRE_EQ(decodes, 1);
+    REQUIRE_EQ(inspections, 1);
+    REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+    REQUIRE_EQ(count_regular_files(destination), 1U);
+    std::ifstream input(destination / "nested/selected.txt", std::ios::binary);
+    REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "selected bytes");
 }
 
 // Purpose: Keep logical native index names distinct from the selected materialization alias policy.

@@ -206,6 +206,41 @@ std::filesystem::path normalized_absolute_path(const std::filesystem::path& path
 #endif
 }
 
+// Normalize equivalent trailing directory spellings without resolving links or changing a drive/UNC root.
+std::filesystem::path normalized_publication_directory(const std::filesystem::path& path) {
+    auto directory = normalized_absolute_path(path);
+#ifdef _WIN32
+    directory = windows_regular_path(directory);
+#endif
+    while (directory.has_relative_path() && directory.filename().empty()) {
+        directory = directory.parent_path();
+    }
+    return normalized_absolute_path(directory);
+}
+
+// Compare exactly one native filename component, using the same case-insensitive Windows namespace semantics.
+bool same_publication_component(const std::filesystem::path& left, const std::filesystem::path& right) {
+    const auto& lhs = left.native();
+    const auto& rhs = right.native();
+    if (lhs.empty() || rhs.empty()) {
+        throw SecurityError("publication directory component is empty");
+    }
+#ifdef _WIN32
+    if (lhs.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)()) ||
+        rhs.size() > static_cast<std::size_t>((std::numeric_limits<int>::max)())) {
+        throw SecurityError("publication directory component exceeds comparison limits");
+    }
+    const auto comparison =
+        CompareStringOrdinal(lhs.data(), static_cast<int>(lhs.size()), rhs.data(), static_cast<int>(rhs.size()), TRUE);
+    if (comparison != CSTR_EQUAL && comparison != CSTR_LESS_THAN && comparison != CSTR_GREATER_THAN) {
+        throw SecurityError("publication directory components cannot be compared safely");
+    }
+    return comparison == CSTR_EQUAL;
+#else
+    return lhs == rhs;
+#endif
+}
+
 struct QuarantineTreeEntry {
     std::filesystem::path source;
     std::string relative_path;
@@ -321,6 +356,29 @@ void validate_quarantine_target(const std::filesystem::path& target, bool direct
     }
     if (source && source->refers_to_same_file(target)) {
         throw SecurityError("extraction publication target is the source archive: " + path_diagnostic_utf8(target));
+    }
+}
+
+// An existing destination's private staging directory may not also be a materialization target.
+void validate_quarantine_not_own_target(const std::filesystem::path& destination,
+                                        const std::filesystem::path& quarantine, const QuarantineTreeEntry& entry) {
+    const auto key = normalize_archive_path_key(entry.relative_path);
+    const auto relative = std::filesystem::path(std::u8string(key.begin(), key.end()));
+    const auto first = relative.begin();
+    if (first == relative.end() || same_publication_component(*first, quarantine.filename())) {
+        throw SecurityError("extraction publication target overlaps its private quarantine");
+    }
+    const auto target = destination / *first;
+    const auto object = inspect_path_object(target);
+    if (object == PathObject::ReparsePoint) {
+        throw SecurityError("extraction publication target is a reparse point: " + path_diagnostic_utf8(target));
+    }
+    if (object == PathObject::Directory) {
+        std::error_code error;
+        const auto same = std::filesystem::equivalent(target, quarantine, error);
+        if (error || same) {
+            throw SecurityError("extraction publication target may overlap its private quarantine");
+        }
     }
 }
 
@@ -522,10 +580,14 @@ std::wstring random_publication_suffix() {
 // Purpose: Create and pin a private staging directory beside the final target.
 // Inputs: `target` is the normalized absolute final path and `state` owns parent locks.
 // Outputs: Populates the exact random directory/file paths and staging handle or throws.
-void create_private_staging_directory(const std::filesystem::path& target, FilePublishReservationState& state) {
+void create_private_staging_directory(const std::filesystem::path& target, FilePublishReservationState& state,
+                                      const std::filesystem::path* excluded_component) {
     const auto descriptor = make_private_directory_security_descriptor();
     for (std::uint32_t attempt = 0; attempt < 128U; ++attempt) {
         auto directory = target.parent_path() / (L".fztmp-" + random_publication_suffix());
+        if (excluded_component && same_publication_component(directory.filename(), *excluded_component)) {
+            continue;
+        }
         auto file = directory / "payload.tmp";
         ScopedHandle staged(
             windows_detail::open_directory_relative(state.parent_handle(), directory.filename().native(),
@@ -930,10 +992,26 @@ void restore_archive_directory_timestamps(const std::filesystem::path& root,
 
 namespace {
 
-// Existing publication uses create_missing_parent=true. Decoded scratch
-// must pin an existing parent and may never create it if it disappears.
+#ifndef _WIN32
+// Observational only: require every component of an existing ordinary directory chain.
+void require_existing_publication_chain(const std::filesystem::path& parent) {
+    auto directory = parent.root_path();
+    if (directory.empty() || inspect_path_object(directory) != PathObject::Directory) {
+        throw SecurityError("decoded archive scratch requires an existing ordinary directory");
+    }
+    for (const auto& component : parent.relative_path()) {
+        directory /= component;
+        if (inspect_path_object(directory) != PathObject::Directory) {
+            throw SecurityError("decoded archive scratch parent chain changed or contains an unsafe object");
+        }
+    }
+}
+#endif
+
+// Existing file publication may create missing parents. Decoded scratch and extraction quarantine may not.
 ReservedFilePublishTarget reserve_file_publish_target_impl(const std::filesystem::path& target,
-                                                           bool create_missing_parent) {
+                                                           bool create_missing_parent,
+                                                           const std::filesystem::path* excluded_component = nullptr) {
     const auto absolute_target = normalized_absolute_path(target);
     if (absolute_target.filename().empty()) {
         throw SecurityError("publication target does not name a file");
@@ -942,26 +1020,19 @@ ReservedFilePublishTarget reserve_file_publish_target_impl(const std::filesystem
     state->target = absolute_target;
 #ifdef _WIN32
     state->directory_handles = pin_directory_chain(absolute_target.parent_path(), create_missing_parent);
-    create_private_staging_directory(absolute_target, *state);
+    create_private_staging_directory(absolute_target, *state, excluded_component);
 #else
     if (create_missing_parent) {
         std::filesystem::create_directories(absolute_target.parent_path());
     } else {
-        const auto parent = absolute_target.parent_path();
-        auto directory = parent.root_path();
-        if (directory.empty() || inspect_path_object(directory) != PathObject::Directory) {
-            throw SecurityError("decoded archive scratch requires an existing ordinary directory");
-        }
-        for (const auto& component : parent.relative_path()) {
-            directory /= component;
-            if (inspect_path_object(directory) != PathObject::Directory) {
-                throw SecurityError("decoded archive scratch parent chain changed or contains an unsafe object");
-            }
-        }
+        require_existing_publication_chain(absolute_target.parent_path());
     }
     for (std::uint32_t attempt = 0; attempt < 128U; ++attempt) {
         auto directory = absolute_target;
         directory += ".fztmp-" + std::to_string(attempt);
+        if (excluded_component && same_publication_component(directory.filename(), *excluded_component)) {
+            continue;
+        }
         if (std::filesystem::create_directory(directory)) {
             state->directory = directory;
             state->file = directory / "payload.tmp";
@@ -1010,6 +1081,47 @@ std::filesystem::path archive_payload_scratch_parent(const std::filesystem::path
         }
         candidate = std::move(parent);
     }
+}
+
+// Return the first missing component beneath the exact ancestor derived by the noncreating lookup.
+std::optional<std::filesystem::path> first_missing_publication_component(const std::filesystem::path& destination,
+                                                                         const std::filesystem::path& ancestor) {
+    auto current = normalized_publication_directory(destination);
+    auto existing = normalized_publication_directory(ancestor);
+    if (current == existing) {
+        return std::nullopt;
+    }
+#ifdef _WIN32
+    current = windows_regular_path(current);
+    existing = windows_regular_path(existing);
+#endif
+    for (;;) {
+        auto parent = current.parent_path();
+        if (parent == existing) {
+            auto component = current.filename();
+            if (component.empty() || component == "." || component == ".." || component.has_parent_path() ||
+                component.has_root_path()) {
+                throw SecurityError("first missing publication component is unsafe");
+            }
+            return component;
+        }
+        if (parent.empty() || parent == current || parent.native().size() >= current.native().size()) {
+            throw SecurityError("publication ancestor does not contain its destination");
+        }
+        current = std::move(parent);
+    }
+}
+
+// Reserve only in an existing ordinary ancestor; an absent final directory is not a staging directory.
+ReservedFilePublishTarget reserve_directory_quarantine(const std::filesystem::path& destination) {
+    const auto ancestor = normalized_publication_directory(archive_payload_scratch_parent(destination));
+    const auto excluded = first_missing_publication_component(destination, ancestor);
+    auto quarantine =
+        reserve_file_publish_target_impl(ancestor / ".flitzzip-quarantine", false, excluded ? &*excluded : nullptr);
+    if (excluded && inspect_path_object(destination) != PathObject::Missing) {
+        throw SecurityError("extraction destination appeared during quarantine reservation");
+    }
+    return quarantine;
 }
 
 }  // namespace
@@ -1161,8 +1273,8 @@ void FilePublishTransaction::commit_checked_payload(bool overwrite, std::optiona
 #endif
 
 DirectoryPublishTransaction::DirectoryPublishTransaction(const std::filesystem::path& destination)
-    : destination_(normalized_absolute_path(destination)),
-      quarantine_(reserve_file_publish_target(destination_ / ".flitzzip-quarantine")) {}
+    : destination_(normalized_publication_directory(destination)),
+      quarantine_(reserve_directory_quarantine(destination_)) {}
 
 DirectoryPublishTransaction::~DirectoryPublishTransaction() {
     if (!published_) {
@@ -1248,9 +1360,44 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
         }
         validate_archive_materialization_paths(paths);
     }
+    // Decoding, inspection, complete quarantine inventory and path admission are now finished.
+    // An observed missing root has no existing member targets; the held final chain below rechecks all physical
+    // targets before the merge, including conflicts if another ordinary destination appears at commit admission.
+    const auto ancestor = normalized_publication_directory(archive_payload_scratch_parent(destination_));
+    const bool missing = ancestor != destination_;
+#ifdef _WIN32
+    std::optional<ScopedDirectoryChain> ancestor_chain;
+    if (missing) {
+        ancestor_chain.emplace(ancestor);
+    }
+#else
+    require_existing_publication_chain(ancestor);
+#endif
+    if (missing) {
+        if (inspect_path_object(destination_) != PathObject::Missing) {
+            throw SecurityError("extraction destination changed before publication");
+        }
+        if (checkpoint)
+            checkpoint();
+    }
+#ifdef _WIN32
+    // Existing roots are opened without creation; absent roots are created only at this commit boundary.
+    // Keep the entire ordinary chain pinned through physical preflight, all moves and timestamp restoration.
+    const ScopedDirectoryChain final_chain(destination_, missing);
+#else
+    if (missing) {
+        create_verified_directories(destination_);
+    }
+    require_existing_publication_chain(destination_);
+#endif
+    const bool quarantine_inside_destination =
+        normalized_publication_directory(quarantine_.directory.parent_path()) == destination_;
     for (const auto& entry : entries) {
         if (checkpoint)
             checkpoint();
+        if (quarantine_inside_destination) {
+            validate_quarantine_not_own_target(destination_, quarantine_.directory, entry);
+        }
         const auto target = safe_join_archive_path(destination_, entry.relative_path, ArchivePathEncoding::Utf8);
         validate_quarantine_target(target, entry.directory, overwrite, source);
     }

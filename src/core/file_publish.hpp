@@ -159,9 +159,9 @@ class ArchivePayloadScratch {
 
 class DirectoryPublishTransaction {
   public:
-    // Purpose: Reserve a private extraction quarantine beneath a verified destination root.
+    // Purpose: Reserve a private extraction quarantine in the nearest existing verified directory.
     // Inputs: `destination` is the final directory into which clean files will be merged.
-    // Outputs: Constructs an active transaction with a protected staging tree or throws before extraction starts.
+    // Outputs: Constructs a protected staging tree without creating missing final directories, or throws.
     explicit DirectoryPublishTransaction(const std::filesystem::path& destination);
     DirectoryPublishTransaction(const DirectoryPublishTransaction&) = delete;
     DirectoryPublishTransaction& operator=(const DirectoryPublishTransaction&) = delete;
@@ -191,8 +191,9 @@ class DirectoryPublishTransaction {
     // Purpose: Merge every verified staged directory and file into the final destination.
     // Inputs: `overwrite` controls replacement. Optional `checkpoint` may cancel work. Optional borrowed `source`
     // identifies the pinned archive that the merge must preserve.
-    // Outputs: Checks known conflicts before merging, publishes files atomically per file, removes staging and
-    // restores registered directory times. Failure after merging starts can leave earlier members in place.
+    // Outputs: After complete quarantine validation, admits the final root and checks physical conflicts before
+    // merging. Publishes atomically per file, removes staging and restores registered directory times. Failure after
+    // final-root admission can leave created directories or earlier completely published members in place.
     void publish(bool overwrite, const std::function<void()>& checkpoint = {},
                  const PinnedSourceFile* source = nullptr);
 

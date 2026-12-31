@@ -325,7 +325,7 @@ TEST_CASE(directory_publish_read_only_alias_keeps_attributes) {
 
 // Purpose: Remove read-only private files when a transaction is abandoned or unwinds after failed inspection.
 // Inputs: Nested Unicode staging files, directory attributes and an exception after complete staging.
-// Outputs: Removes all private bytes while leaving the final destination empty in both lifetime paths.
+// Outputs: Removes all private bytes while leaving the previously absent destination absent in both lifetime paths.
 TEST_CASE(directory_publish_read_only_abandonment_cleans_quarantine) {
     struct InspectionFailure {};
     for (const bool unwind : {false, true}) {
@@ -349,7 +349,7 @@ TEST_CASE(directory_publish_read_only_abandonment_cleans_quarantine) {
         }
         REQUIRE_EQ(unwound, unwind);
         REQUIRE_TRUE(!std::filesystem::exists(quarantine));
-        REQUIRE_TRUE(std::filesystem::is_empty(destination));
+        REQUIRE_EQ(flitzzip::inspect_path_object(destination), flitzzip::PathObject::Missing);
         std::filesystem::remove_all(root);
     }
 }
@@ -1427,6 +1427,276 @@ TEST_CASE(directory_publish_abandonment_removes_quarantine) {
     REQUIRE_TRUE(!std::filesystem::exists(destination / "detected.bin"));
 }
 
+// Purpose: Keep a missing leaf and missing ancestors absent during staging; a valid empty commit still creates them.
+TEST_CASE(directory_publish_defers_missing_root_and_creates_empty_success) {
+    const auto root = test_temp_dir("publish-deferred-empty");
+    for (const bool nested : {false, true}) {
+        for (const bool publish : {false, true}) {
+            const auto leaf = root / (std::to_string(nested) + std::to_string(publish));
+            const auto destination = nested ? leaf / "nested" : leaf;
+            auto spelling = destination;
+            spelling /= "";
+            std::filesystem::path stage;
+            {
+                flitzzip::DirectoryPublishTransaction transaction(spelling);
+                stage = transaction.staging_directory();
+                REQUIRE_EQ(flitzzip::windows_api_path(stage.parent_path()), flitzzip::windows_api_path(root));
+                REQUIRE_EQ(flitzzip::inspect_path_object(leaf), flitzzip::PathObject::Missing);
+                REQUIRE_EQ(flitzzip::inspect_path_object(destination), flitzzip::PathObject::Missing);
+                if (publish) {
+                    transaction.publish(false);
+                } else {
+                    std::ofstream(stage / "private.txt", std::ios::binary) << "not published";
+                }
+            }
+            REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+            REQUIRE_EQ(flitzzip::inspect_path_object(destination),
+                       publish ? flitzzip::PathObject::Directory : flitzzip::PathObject::Missing);
+            if (publish) {
+                REQUIRE_TRUE(std::filesystem::is_empty(destination));
+            } else {
+                REQUIRE_EQ(flitzzip::inspect_path_object(leaf), flitzzip::PathObject::Missing);
+            }
+        }
+    }
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Verify decode, inspection and cancellation failures never create the missing destination or ancestor.
+TEST_CASE(extraction_publication_failures_keep_missing_roots_absent) {
+    const auto root = test_temp_dir("publish-missing-failure");
+    for (const int failure : {0, 1, 2}) {
+        const auto leaf = root / std::to_string(failure);
+        const auto destination = leaf / "output";
+        std::filesystem::path stage;
+        bool cancelled = false;
+        bool rejected = false;
+        int decodes = 0;
+        int inspections = 0;
+        try {
+            flitzzip::extract_with_publication(
+                {.destination = destination, .overwrite = true, .validate_before_publish = true},
+                [&](const auto& directory, bool overwrite) {
+                    ++decodes;
+                    REQUIRE_TRUE(!overwrite);
+                    stage = directory;
+                    REQUIRE_EQ(flitzzip::inspect_path_object(leaf), flitzzip::PathObject::Missing);
+                    std::ofstream(directory / "private.txt", std::ios::binary) << "private";
+                    if (failure == 0) {
+                        throw flitzzip::ArchiveError("test decode refusal");
+                    }
+                },
+                [&](const auto& directory) {
+                    ++inspections;
+                    REQUIRE_EQ(directory, stage);
+                    REQUIRE_EQ(flitzzip::inspect_path_object(leaf), flitzzip::PathObject::Missing);
+                    if (failure == 1) {
+                        throw flitzzip::ArchiveError("test inspection refusal");
+                    }
+                    cancelled = true;
+                },
+                [&] {
+                    if (cancelled) {
+                        throw flitzzip::ArchiveError("test cancellation");
+                    }
+                });
+        } catch (const flitzzip::ArchiveError& error) {
+            const std::string_view expected = failure == 0   ? "test decode refusal"
+                                              : failure == 1 ? "test inspection refusal"
+                                                             : "test cancellation";
+            REQUIRE_EQ(std::string_view(error.what()), expected);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+        REQUIRE_EQ(decodes, 1);
+        REQUIRE_EQ(inspections, failure == 0 ? 0 : 1);
+        REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+        REQUIRE_EQ(flitzzip::inspect_path_object(destination), flitzzip::PathObject::Missing);
+        REQUIRE_EQ(flitzzip::inspect_path_object(leaf), flitzzip::PathObject::Missing);
+    }
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Refuse materializing a member into the transaction's own quarantine, including case and root aliases.
+TEST_CASE(directory_publish_refuses_own_stage_targets) {
+    const auto root = test_temp_dir("publish-self-overlap");
+    for (const bool case_alias : {false, true}) {
+        const auto destination = root / (case_alias ? "case" : "exact");
+        std::filesystem::create_directory(destination);
+        std::ofstream(destination / "keep.txt", std::ios::binary) << "keep";
+        auto spelling = destination;
+        spelling /= "";
+        std::filesystem::path stage;
+        bool rejected = false;
+        {
+            flitzzip::DirectoryPublishTransaction transaction(spelling);
+            stage = transaction.staging_directory();
+            auto name = stage.filename().native();
+            if (case_alias) {
+                for (auto& ch : name) {
+                    if (ch >= L'a' && ch <= L'z') {
+                        ch = static_cast<wchar_t>(ch - L'a' + L'A');
+                    }
+                }
+            }
+            const auto member = stage / name;
+            std::filesystem::create_directory(member);
+            std::ofstream(member / "payload.txt", std::ios::binary) << "private";
+            try {
+                transaction.publish(false);
+            } catch (const flitzzip::SecurityError& error) {
+                REQUIRE_TRUE(std::string_view(error.what()).find("overlaps its private quarantine") !=
+                             std::string_view::npos);
+                rejected = true;
+            }
+        }
+        REQUIRE_TRUE(rejected);
+        REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}), 1);
+        std::ifstream sentinel(destination / "keep.txt", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(sentinel), {}), "keep");
+    }
+    const auto alias_destination = root / "short-alias";
+    std::filesystem::create_directory(alias_destination);
+    {
+        flitzzip::DirectoryPublishTransaction transaction(alias_destination);
+        const auto stage = transaction.staging_directory();
+        std::array<wchar_t, 32768U> short_path{};
+        const auto length = GetShortPathNameW(stage.c_str(), short_path.data(), static_cast<DWORD>(short_path.size()));
+        if (length > 0U && length < short_path.size()) {
+            const auto alias = std::filesystem::path(short_path.data()).filename();
+            if (alias != stage.filename()) {
+                std::error_code error;
+                REQUIRE_TRUE(std::filesystem::equivalent(alias_destination / alias, stage, error));
+                REQUIRE_TRUE(!error);
+                std::filesystem::create_directory(stage / alias);
+                std::ofstream(stage / alias / "payload.txt", std::ios::binary) << "private";
+                bool rejected = false;
+                try {
+                    transaction.publish(false);
+                } catch (const flitzzip::SecurityError&) {
+                    rejected = true;
+                }
+                REQUIRE_TRUE(rejected);
+            }
+        }
+    }
+    REQUIRE_TRUE(std::filesystem::is_empty(alias_destination));
+    const auto destination = root / "prefix-distinct";
+    std::filesystem::create_directory(destination);
+    {
+        flitzzip::DirectoryPublishTransaction transaction(destination);
+        const auto stage = transaction.staging_directory();
+        const auto name = stage.filename().native() + L"-ordinary";
+        std::filesystem::create_directory(stage / name);
+        std::ofstream(stage / name / "payload.txt", std::ios::binary) << "published";
+        transaction.publish(false);
+        REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+        std::ifstream input(destination / name / "payload.txt", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "published");
+    }
+    const auto absent = root / "sibling-stage";
+    {
+        flitzzip::DirectoryPublishTransaction transaction(absent);
+        const auto stage = transaction.staging_directory();
+        const auto name = stage.filename();
+        std::filesystem::create_directory(stage / name);
+        std::ofstream(stage / name / "payload.txt", std::ios::binary) << "published";
+        transaction.publish(false);
+        REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+        std::ifstream input(absent / name / "payload.txt", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "published");
+    }
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Check a destination appearing after private staging; refuse conflict and unsafe new root without publishing.
+TEST_CASE(directory_publish_rechecks_new_destination_identity_and_conflict) {
+    const auto root = test_temp_dir("publish-raced-root");
+    const auto destination = root / "ordinary";
+    std::filesystem::path stage;
+    bool conflicted = false;
+    {
+        flitzzip::DirectoryPublishTransaction transaction(destination);
+        stage = transaction.staging_directory();
+        REQUIRE_EQ(flitzzip::inspect_path_object(destination), flitzzip::PathObject::Missing);
+        std::ofstream(stage / "a.txt", std::ios::binary) << "earlier";
+        std::ofstream(stage / "z.txt", std::ios::binary) << "staged";
+        std::filesystem::create_directory(destination);
+        std::ofstream(destination / "z.txt", std::ios::binary) << "caller";
+        try {
+            transaction.publish(false);
+        } catch (const flitzzip::SecurityError&) {
+            conflicted = true;
+        }
+    }
+    REQUIRE_TRUE(conflicted);
+    REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+    REQUIRE_EQ(flitzzip::inspect_path_object(destination / "a.txt"), flitzzip::PathObject::Missing);
+    {
+        std::ifstream input(destination / "z.txt", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "caller");
+    }
+    const auto junction = root / "junction";
+    const auto outside = root / "outside";
+    std::filesystem::create_directory(outside);
+    std::ofstream(outside / "keep.txt", std::ios::binary) << "outside";
+    bool refused = false;
+    {
+        flitzzip::DirectoryPublishTransaction transaction(junction);
+        stage = transaction.staging_directory();
+        REQUIRE_EQ(flitzzip::inspect_path_object(junction), flitzzip::PathObject::Missing);
+        std::ofstream(stage / "payload.txt", std::ios::binary) << "private";
+        REQUIRE_TRUE(flitzzip_test::try_create_test_directory_junction(junction, outside));
+        try {
+            transaction.publish(false);
+        } catch (const flitzzip::SecurityError&) {
+            refused = true;
+        }
+    }
+    REQUIRE_TRUE(refused);
+    REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+    REQUIRE_EQ(flitzzip::inspect_path_object(outside / "payload.txt"), flitzzip::PathObject::Missing);
+    REQUIRE_EQ(flitzzip::inspect_path_object(junction), flitzzip::PathObject::ReparsePoint);
+    {
+        std::ifstream input(outside / "keep.txt", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "outside");
+    }
+    flitzzip_test::remove_test_directory_junction(junction);
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: New final root is pinned for the complete merge, including the first physical target preflight.
+TEST_CASE(directory_publish_pins_new_root_before_merge) {
+    const auto root = test_temp_dir("publish-pinned-new-root");
+    const auto destination = root / "output";
+    const auto displaced = root / "displaced";
+    bool attempted = false;
+    {
+        flitzzip::DirectoryPublishTransaction transaction(destination);
+        const auto stage = transaction.staging_directory();
+        std::ofstream(stage / "payload.txt", std::ios::binary) << "exact";
+        const auto identity = publication_file_identity(stage / "payload.txt");
+        transaction.publish(false, [&] {
+            if (!attempted && flitzzip::inspect_path_object(destination) == flitzzip::PathObject::Directory) {
+                attempted = true;
+                std::error_code error;
+                std::filesystem::rename(destination, displaced, error);
+                REQUIRE_TRUE(static_cast<bool>(error));
+            }
+        });
+        REQUIRE_TRUE(attempted);
+        REQUIRE_EQ(flitzzip::inspect_path_object(displaced), flitzzip::PathObject::Missing);
+        REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
+        const auto restored = publication_file_identity(destination / "payload.txt");
+        REQUIRE_EQ(restored.dwVolumeSerialNumber, identity.dwVolumeSerialNumber);
+        REQUIRE_EQ(restored.nFileIndexHigh, identity.nFileIndexHigh);
+        REQUIRE_EQ(restored.nFileIndexLow, identity.nFileIndexLow);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify overwrite refusal happens before any quarantined file is published.
 // Inputs: Two staged files and one conflicting final path with overwrite disabled.
 // Outputs: Throws if the existing file changes or a nonconflicting staged file leaks through a partial publication.
@@ -1884,7 +2154,7 @@ TEST_CASE(directory_publish_reparse_cleanup_preserves_outside_tree) {
     }
     REQUIRE_TRUE(rejected);
     REQUIRE_TRUE(!std::filesystem::exists(quarantine));
-    REQUIRE_TRUE(std::filesystem::is_empty(destination));
+    REQUIRE_EQ(flitzzip::inspect_path_object(destination), flitzzip::PathObject::Missing);
     const auto after = publication_file_identity(sentinel);
     const auto attributes = GetFileAttributesW(sentinel.c_str());
     REQUIRE_TRUE(SetFileAttributesW(sentinel.c_str(), FILE_ATTRIBUTE_NORMAL) != 0);
