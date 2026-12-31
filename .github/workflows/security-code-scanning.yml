@@ -5166,7 +5166,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'aca9ef05e34ffbf1b77b62f1d8187f0c9e5570ce'
+          github.event.before == 'e334543c0c42512de35b913d187f15dcbcde222c'
           && github.event.after == github.sha &&
           runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
           runner.debug != '1'
@@ -5368,6 +5368,30 @@ jobs:
                 'ROLE_CAP',
                 'TOTAL_ALIAS',
                 'WALL',
+            )
+
+            ROOT_SITES = (
+                "AUDIT_OPEN",
+                "FILE_MARK",
+                "PROC_MAP",
+                "MODULE_ORIGIN",
+                "MODULE_CACHE_CHECK",
+                "MODULE_CACHE_ROW",
+                "OUTPUT_ROW",
+            )
+            ROOT_CLASSES = (
+                "LOCALE_ARCHIVE",
+                "LINKER_CACHE",
+                "LOADER_USR_LIB64",
+                "LOADER_LIB64",
+                "FIXED_ROOT_NAME",
+                "FIXED_PYTHON_ZIP",
+                "LOCALE_OTHER",
+                "LIB_MULTIARCH",
+                "LIB64_OTHER",
+                "LIB_OTHER",
+                "USR_LIB_OTHER",
+                "OTHER",
             )
 
             class Hold(ValueError):
@@ -5597,7 +5621,7 @@ jobs:
                              and (path in (PYTHON, "/proc/self/status", "/proc/self/maps")
                                   or any(path.startswith(root + "/") for _, root in ROOTS)), "AUDIT")
                         if path not in ("/proc/self/status", "/proc/self/maps"):
-                            role_path(path)
+                            role_path(path, "AUDIT_OPEN")
                             if PHASE == "IMPORTS":
                                 IMPORT_READ_PATHS.add(path)
                                 need(len(IMPORT_READ_PATHS) <= MAX_FILES, "AUDIT_READ_CAP")
@@ -5616,14 +5640,52 @@ jobs:
             def deadline():
                 need(time.monotonic() < DEADLINE and not UNKNOWN and not DENIED, "WALL")
 
-            def role_path(path):
+            def role_root_category(path):
+                # Classify only an already lexical, refused name. No pathname is emitted.
+                if path == "/usr/lib/locale/locale-archive":
+                    return "LOCALE_ARCHIVE"
+                if path == "/etc/ld.so.cache":
+                    return "LINKER_CACHE"
+                if path == "/usr/lib64/ld-linux-x86-64.so.2":
+                    return "LOADER_USR_LIB64"
+                if path == "/lib64/ld-linux-x86-64.so.2":
+                    return "LOADER_LIB64"
+                if any(path == root for _, root in ROOTS):
+                    return "FIXED_ROOT_NAME"
+                if path == FIXED_SYS_PATH[0]:
+                    return "FIXED_PYTHON_ZIP"
+                if path.startswith("/usr/lib/locale/"):
+                    return "LOCALE_OTHER"
+                if path.startswith("/lib/x86_64-linux-gnu/"):
+                    return "LIB_MULTIARCH"
+                if path.startswith(("/usr/lib64/", "/lib64/")):
+                    return "LIB64_OTHER"
+                if path.startswith("/lib/"):
+                    return "LIB_OTHER"
+                if path.startswith("/usr/lib/"):
+                    return "USR_LIB_OTHER"
+                return "OTHER"
+
+
+            def root_hold_detail(error):
+                if (type(error) is Hold and len(error.args) == 3
+                        and all(type(item) is str for item in error.args)
+                        and error.args[0] == "ROLE_ROOT" and error.args[1] in ROOT_SITES
+                        and error.args[2] in ROOT_CLASSES):
+                    return {"rosterReason": "ROLE_ROOT", "rootSite": error.args[1], "rootClass": error.args[2]}
+                return None
+
+
+            def role_path(path, site):
                 need(type(path) is str and 0 < len(path) <= 512 and path.isascii(), "ROLE_TYPE_EXTENT")
                 need(path.startswith("/") and all(re.fullmatch(r"[A-Za-z0-9._+-]{1,128}", p)
                      and p not in (".", "..") for p in path[1:].split("/")), "ROLE_LEXICAL")
                 if path == PYTHON:
                     return ("P", "python3.14")
                 matches = [(kind, path[len(root) + 1:]) for kind, root in ROOTS if path.startswith(root + "/")]
-                need(len(matches) == 1, "ROLE_ROOT")
+                if len(matches) != 1:
+                    raise Hold("ROLE_ROOT", site if type(site) is str and site in ROOT_SITES else "UNCLASSIFIED",
+                               role_root_category(path))
                 kind, rel = matches[0]
                 if kind == "S":
                     need(rel.endswith((".py", ".pyc", ".so"))
@@ -5654,7 +5716,7 @@ jobs:
 
             def file_mark(path):
                 p = pathlib.Path(path)
-                role_path(path)
+                role_path(path, "FILE_MARK")
                 capture_parents(p)
                 row = p.lstat()
                 need(p.resolve(strict=True) == p and stat.S_ISREG(row.st_mode)
@@ -5786,7 +5848,7 @@ jobs:
                         need("x" not in parts[1] or parts[5] in ("[vdso]", "[vsyscall]"), "MAP_ANON_EXEC")
                         continue
                     path = parts[5]
-                    role_path(path)
+                    role_path(path, "PROC_MAP")
                     # No symlink rewrite, path fallback, deleted map, or non-stock root.
                     need(str(pathlib.Path(path).resolve(strict=True)) == path, "MAP_ROLE")
                     names.add(path)
@@ -5815,7 +5877,7 @@ jobs:
                         need(spec.loader is want, "MODULE_LOADER")
                         rows.append([name, spec.name, "B" if origin == "built-in" else "F", None, None])
                         continue
-                    role = role_path(origin)
+                    role = role_path(origin, "MODULE_ORIGIN")
                     need(role[0] == "S" and module.__file__ == origin, "MODULE_ORIGIN")
                     native = origin.startswith(FIXED_SYS_PATH[2] + "/") and origin.endswith(".so")
                     need(type(spec.loader) is (machinery.ExtensionFileLoader if native else machinery.SourceFileLoader)
@@ -5824,9 +5886,9 @@ jobs:
                     cache = getattr(module, "__cached__", None)
                     cache_role = None
                     if not native:
-                        need(type(cache) is str and role_path(cache)[0] == "S" and cache.endswith(".pyc"), "MODULE_CACHE")
+                        need(type(cache) is str and role_path(cache, "MODULE_CACHE_CHECK")[0] == "S" and cache.endswith(".pyc"), "MODULE_CACHE")
                         need(cache == importlib.util.cache_from_source(origin), "MODULE_CACHE")
-                        cache_role = [*role_path(cache), None]
+                        cache_role = [*role_path(cache, "MODULE_CACHE_ROW"), None]
                         cp = pathlib.Path(cache)
                         capture_parents(pathlib.Path(origin))
                         need(cp.parent.parent == pathlib.Path(origin).parent and cp.parent.name == "__pycache__", "MODULE_CACHE")
@@ -5917,7 +5979,7 @@ jobs:
                 need(mods2 == modules and absent2 == absent and IMPORT_READ_PATHS <= paths2 | absent2
                      and paths2 | bounded_proc_maps() == paths and bounded_proc_maps() == mapped, "ROSTER_REPEAT")
                 need(not DENIED and not UNKNOWN and AUDIT_PROBE == 1, "STICKY")
-                rows = [[*role_path(p), marks[p][6], digests[p], stat.S_IMODE(marks[p][2])] for p in sorted(paths)]
+                rows = [[*role_path(p, "OUTPUT_ROW"), marks[p][6], digests[p], stat.S_IMODE(marks[p][2])] for p in sorted(paths)]
                 result = {"modules": modules, "files": rows}
                 encoded = canonical(result)
                 need(len(encoded) <= CAP_OUTPUT, "OUTPUT_CAP")
@@ -5971,8 +6033,12 @@ jobs:
                     if PHASE == "BOOT" and not UNKNOWN and not OWNERS and type(BOOT_SITE) is str and BOOT_SITE in BOOT_SITES:
                         result["bootSite"] = BOOT_SITE
                     if PHASE == "ROSTER" and not UNKNOWN and not OWNERS:
-                        reason = error.args[0] if type(error) is Hold and len(error.args) == 1 and type(error.args[0]) is str else None
-                        result["rosterReason"] = reason if reason in ROSTER_REASONS else "UNCLASSIFIED"
+                        detail = root_hold_detail(error)
+                        if detail is None:
+                            reason = error.args[0] if type(error) is Hold and len(error.args) == 1 and type(error.args[0]) is str else None
+                            result["rosterReason"] = reason if reason in ROSTER_REASONS else "UNCLASSIFIED"
+                        else:
+                            result.update(detail)
                     print("FLITZ_R3_DISTRO_STOCK_V1 " + json.dumps(result, sort_keys=True, separators=(",",":")), flush=True)
                     return 78
 
@@ -6042,9 +6108,9 @@ jobs:
           }
           source_digest(){
           local digest
-          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 29907 ]] || hold source-extent
+          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 32052 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == a4c0f918a4667ba716a452a4e59ce036227f736a1dfcb46f1ad6e95badf6dd9f ]] || hold source-digest
+          [[ "$digest" == 28cb109d78b6b103d47c972264953c7e0c7dcbde4ce6e499d6d34445c30e39b2 ]] || hold source-digest
           [[ "${#FLITZ_R3_DISTRO_FD_OWNER}" == 3330 ]] || hold owner-source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_FD_OWNER" | /usr/bin/gnusha256sum) || hold owner-source-digest
           [[ "$digest" == 36293ef08cc1c8a61911d2ff376a91d6ce4209bf776a0723f7287c5c5c94554d ]] || hold owner-source-digest
