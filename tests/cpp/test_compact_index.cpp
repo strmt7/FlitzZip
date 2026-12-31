@@ -1,3 +1,4 @@
+#include "compact_index_malformed_controls.hpp"
 #include "core/archive.hpp"
 #include "core/archive_index.hpp"
 #include "core/archive_index_codec.hpp"
@@ -109,6 +110,8 @@ TEST_CASE(flzip_compact_index_lane_contract) {
     const auto lanes = encode_compact_index_lanes(original, {});
     REQUIRE_TRUE(lanes.has_value());
     REQUIRE_EQ(decode_compact_index_lanes(*lanes, original.size(), {}), original);
+    REQUIRE_EQ(compact_index_malformed::run(original, *lanes),
+               lanes->size() + compact_index_malformed::kDirectedRefusals);
 
     std::ostringstream compact(std::ios::binary);
     REQUIRE_TRUE(try_write_compact_archive_index(compact, index, {}));
