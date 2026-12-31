@@ -411,6 +411,41 @@ bool restore_controls(const std::vector<Fixture>& f, std::size_t& refused) {
     wrong[1].bytes = x::Output(shared).subspan(2U, 2U);
     if (!all(wrong) || shared != shared0)
         return false;
+    // Full restoration is transactional even if a later member is invalid.
+    // Check the error category, both caller buffers, and the archive itself.
+    const auto typed_all = [&](x::View archive, std::span<const x::OutputMember> roster, Status expected_status) {
+        const Bytes archive_before(archive.begin(), archive.end());
+        if (x::restore_all(archive, roster) != expected_status || left != left0 || right != right0 ||
+            !std::equal(archive.begin(), archive.end(), archive_before.begin(), archive_before.end()))
+            return false;
+        ++refused;
+        return true;
+    };
+    wrong = good;
+    wrong[1].expected_size = 3U;
+    if (!typed_all(two, wrong, Status::extent))
+        return false;
+    wrong = good;
+    wrong[1].bytes = x::Output(right).first(1U);
+    if (!typed_all(two, wrong, Status::extent))
+        return false;
+    wrong = good;
+    wrong[1].bytes = x::Output(two).subspan(1U, 2U);
+    if (!typed_all(two, wrong, Status::overlap))
+        return false;
+    auto bad_footer = two;
+    set_field(bad_footer, bad_footer.size() - 20U, 2U, 4U);
+    if (!typed_all(bad_footer, good, Status::version))
+        return false;
+    auto late_crc = two;
+    late_crc[3U] ^= Byte{1};
+    if (!typed_all(late_crc, good, Status::crc))
+        return false;
+    Bytes selected_first(3U, sentinel);
+    if (x::restore_member(late_crc, "a.txt", selected_first.size(), selected_first) != Status::ok ||
+        !std::equal(selected_first.begin(), selected_first.end(), two.begin(), two.begin() + 3) || left != left0 ||
+        right != right0)
+        return false;
     a[0] ^= Byte{1};
     if (!one("fixture.bin", 5U, out))
         return false;
@@ -437,10 +472,10 @@ int main() {
     const auto f = fixtures();
     std::size_t selected = 0U, encoder = 0U, decoder = 0U, restore = 0U;
     if (!known_cases(f, selected) || !encoder_controls(encoder) || !decoder_controls(f, decoder) ||
-        !restore_controls(f, restore) || selected != 90U || encoder != 31U || decoder != 33U || restore != 12U)
+        !restore_controls(f, restore) || selected != 90U || encoder != 31U || decoder != 33U || restore != 17U)
         return 78;
     if (std::printf("ZIP_CLEAN_RAW_V1_MULTI state=PASS cases=12 roles=90 full=12 selected=90 "
-                    "encoder_refused=31 decoder_refused=33 restore_refused=12 empty=4 max_roles=64 "
+                    "encoder_refused=31 decoder_refused=33 restore_refused=17 empty=4 max_roles=64 "
                     "max_logical=1048576 old_singleton=1 unrelated_crc_scope=1 valid_altered=1 legacy_link=0 native=0 "
                     "store=0\n") < 0 ||
         std::fflush(stdout) != 0)

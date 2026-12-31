@@ -63,9 +63,9 @@ ROLES = {
         "3bbec4ee53eed6b8215e58d3638ddf6d398ff54affdf2259345179d81a399ab7",
     ),
     "flzip_raw_multi_contract.cpp": (
-        17465,
-        "8542f9bdd9301ec1b52cae53a009466ed86df3a3801f329e9f8e86cbb525f525",
-        "f2ce71c4191bb5d20df33f39dd51098456cff1769f1b96012e02cff309bad5a2",
+        19073,
+        "218831d8c78fe772ddfd5d7478f682b639c6be3ad3e68bcd69b3e01492b179a4",
+        "3ccb13e7baeb5bd43ca4202ec6be92daaec20dd9d66e32dd25b4c53f2381e1ca",
     ),
     "flzip_raw_extract.cpp": (
         2085,
