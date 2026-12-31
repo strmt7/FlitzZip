@@ -952,15 +952,15 @@ std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressC
 ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& index,
                                                          const ProgressCheckpoint& checkpoint) {
     ArchiveValidationSummary summary;
-    std::vector<ArchivePathValidationEntry> path_entries;
+    std::vector<BorrowedArchivePathValidationEntry> path_entries;
     path_entries.reserve(index.entries.size());
     std::uint64_t previous_payload_end = 0;
     for (const auto& entry : index.entries) {
         invoke_archive_checkpoint(checkpoint);
         summary.largest_decoded_block_bytes =
             std::max(summary.largest_decoded_block_bytes, validate_entry_metadata(entry, checkpoint, summary));
-        path_entries.push_back(ArchivePathValidationEntry{
-            .path = entry.path,
+        path_entries.push_back(BorrowedArchivePathValidationEntry{
+            .path = std::cref(entry.path),
             .directory = entry.directory,
             .encoding = ArchivePathEncoding::Utf8,
         });
@@ -971,7 +971,7 @@ ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& ind
             previous_payload_end = entry.payload_offset + entry.payload_size;
         }
     }
-    validate_archive_path_set(path_entries);
+    validate_borrowed_archive_path_set(path_entries);
     return summary;
 }
 

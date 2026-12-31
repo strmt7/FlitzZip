@@ -12,6 +12,7 @@
 
 #include <chrono>
 #include <fstream>
+#include <functional>
 #include <iterator>
 #include <string>
 #include <vector>
@@ -583,6 +584,77 @@ TEST_CASE(path_set_rejects_nonadjacent_file_descendants) {
             flitzzip::validate_archive_path_set(permuted);
         } while (std::next_permutation(order.begin(), order.end()));
     }
+}
+
+// Purpose: Keep borrowed native-index path validation identical to the existing owning path validator.
+// Inputs: Stable owning strings covering normal paths, collisions, malformed components, and ordering controls.
+// Outputs: Both synchronous validators agree on acceptance and the exact diagnostic for each refused roster.
+TEST_CASE(path_set_borrowed_matches_owning_entries) {
+    using Entry = flitzzip::ArchivePathValidationEntry;
+    using Ref = flitzzip::BorrowedArchivePathValidationEntry;
+    struct Outcome {
+        bool refused{};
+        std::string diagnostic;
+    };
+    const auto observe = [](const auto& validate) -> Outcome {
+        try {
+            validate();
+            return {};
+        } catch (const flitzzip::SecurityError& error) {
+            return {.refused = true, .diagnostic = error.what()};
+        }
+    };
+    const auto compare = [&](const std::vector<Entry>& entries, bool refused) {
+        std::vector<Ref> borrowed;
+        borrowed.reserve(entries.size());
+        for (const auto& entry : entries) {
+            borrowed.push_back(
+                {.path = std::cref(entry.path), .directory = entry.directory, .encoding = entry.encoding});
+        }
+        const auto owning = observe([&] { flitzzip::validate_archive_path_set(entries); });
+        const auto view = observe([&] { flitzzip::validate_borrowed_archive_path_set(borrowed); });
+        REQUIRE_EQ(owning.refused, refused);
+        REQUIRE_EQ(view.refused, owning.refused);
+        REQUIRE_EQ(view.diagnostic, owning.diagnostic);
+    };
+    const auto file = [](const std::string& path) -> Entry {
+        return {.path = path, .directory = false, .encoding = flitzzip::ArchivePathEncoding::Utf8};
+    };
+    compare({}, false);
+    compare({{.path = "root", .directory = true}, file("root/child.txt")}, false);
+    compare({file("root/second"), file("root/first")}, false);
+    compare({file("root/a"), file("root/a")}, true);
+    compare({file("root\\a"), file("root/a")}, true);
+    compare({file("root/./a"), file("root/a")}, true);
+    compare({file("root/a"), file("root/a"), file("../escape")}, true);
+    for (const auto* invalid : {"", ".", "../escape", "/absolute", "C:drive", "root/CON", "root/trailing.",
+                                "root/trailing ", "root/bad?name"}) {
+        compare({file(invalid)}, true);
+    }
+    for (const auto* sibling : {"root/a-sibling", "root/a.sibling", "root/a sibling", "root/a!sibling"}) {
+        std::array<std::size_t, 3> order{0U, 1U, 2U};
+        const std::array entries{file("root/a"), file(sibling), file("root/a/b.txt")};
+        do {
+            std::vector<Entry> permuted;
+            for (const auto index : order) {
+                permuted.push_back(entries[index]);
+            }
+            compare(permuted, true);
+            for (auto& entry : permuted) {
+                if (entry.path == "root/a") {
+                    entry.directory = true;
+                }
+            }
+            compare(permuted, false);
+        } while (std::next_permutation(order.begin(), order.end()));
+    }
+#ifdef _WIN32
+    constexpr bool case_alias_refused = true;
+#else
+    constexpr bool case_alias_refused = false;
+#endif
+    compare({file("root/A"), file("root/a")}, case_alias_refused);
+    compare({file("\xC3\x84.txt"), file("\xC3\xA4.txt")}, case_alias_refused);
 }
 
 // Purpose: Verify archive path traversal is rejected before extraction.

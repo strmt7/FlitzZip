@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -35,6 +36,15 @@ std::string normalize_archive_path_key(const std::string& archive_path);
 // Inputs: `entries` contains all archive paths, directory/file kinds, and their declared metadata encodings.
 // Outputs: Throws `SecurityError` for duplicate normalized paths or file entries that conflict with descendants.
 void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entries);
+
+// Borrowed native-index path descriptors. The referenced strings must remain alive and unchanged for the synchronous
+// validation call; no path reference is retained. The owning entry type and its existing callers remain unchanged.
+struct BorrowedArchivePathValidationEntry {
+    std::reference_wrapper<const std::string> path;
+    bool directory = false;
+    ArchivePathEncoding encoding = ArchivePathEncoding::HostCodePage;
+};
+void validate_borrowed_archive_path_set(std::span<const BorrowedArchivePathValidationEntry> entries);
 
 struct ArchiveMaterializationPath {
     std::string_view path;

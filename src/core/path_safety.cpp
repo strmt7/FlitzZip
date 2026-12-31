@@ -467,13 +467,17 @@ std::string normalize_archive_path_key(const std::string& archive_path) {
 // Purpose: Validate archive-wide normalized path uniqueness and file/directory conflicts.
 // Inputs: `entries` contains every archive path and whether it represents a directory.
 // Outputs: Returns normally for a safe set or throws `SecurityError` for duplicate/conflicting entries.
-void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entries) {
+namespace {
+
+template <typename Entry, typename GetPath>
+void validate_archive_path_set_impl(std::span<const Entry> entries, GetPath get_path) {
     std::vector<NormalizedArchivePath> paths;
     paths.reserve(entries.size());
     for (const auto& entry : entries) {
+        const std::string& original_path = get_path(entry);
         paths.push_back(NormalizedArchivePath{
-            .key = normalize_archive_collision_key(entry.path, entry.encoding),
-            .original_path = entry.path,
+            .key = normalize_archive_collision_key(original_path, entry.encoding),
+            .original_path = original_path,
             .directory = entry.directory,
         });
     }
@@ -510,6 +514,19 @@ void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entri
                                 render_untrusted_path_diagnostic(path.original_path));
         }
     }
+}
+
+}  // namespace
+
+void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entries) {
+    validate_archive_path_set_impl(
+        entries, [](const ArchivePathValidationEntry& entry) -> const std::string& { return entry.path; });
+}
+
+void validate_borrowed_archive_path_set(std::span<const BorrowedArchivePathValidationEntry> entries) {
+    validate_archive_path_set_impl(entries, [](const BorrowedArchivePathValidationEntry& entry) -> const std::string& {
+        return entry.path.get();
+    });
 }
 
 // Purpose: Reject ambiguous Windows leading-space aliases only among selected materialization paths.
