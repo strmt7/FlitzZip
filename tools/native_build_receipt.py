@@ -400,11 +400,15 @@ def configured_recipe(root: Path, configuration: str) -> tuple[dict, dict]:
     for line in cache_path.read_text(encoding="utf-8").splitlines():
         match = re.fullmatch(r"([^#/:][^:]*):[^=]+=(.*)", line)
         if match:
+            if match[1] == "FLITZZIP_BUILD_CPU_RESEARCH" and match[1] in cache:
+                raise ValueError("duplicate CPU research native build option")
             cache[match[1]] = match[2]
     if cache.get("FLITZZIP_HIP_COVERAGE_MANIFEST"):
         raise ValueError("development HIP coverage builds cannot qualify production packages")
     if cache.get("FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE") != "OFF":
         raise ValueError("classic WIM candidate or unbound builds cannot qualify production packages")
+    if cache.get("FLITZZIP_BUILD_CPU_RESEARCH") != "OFF":
+        raise ValueError("CPU research candidate or unbound builds cannot qualify production packages")
     if any(key not in cache for key in RECIPE_KEYS):
         raise ValueError("CMake cache lacks required native build options")
     recipe = {key: cache[key] for key in RECIPE_KEYS}

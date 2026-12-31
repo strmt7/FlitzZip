@@ -235,6 +235,7 @@ class NativeBuildReceiptTests(unittest.TestCase):
             FLITZZIP_BUILD_GUI="ON",
             FLITZZIP_BUILD_TESTS="ON",
             FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE="OFF",
+            FLITZZIP_BUILD_CPU_RESEARCH="OFF",
             CMAKE_CACHE_MAJOR_VERSION="4",
             CMAKE_CACHE_MINOR_VERSION="4",
             CMAKE_CACHE_PATCH_VERSION="3",
@@ -598,6 +599,58 @@ if ($Mode -eq 'hip') {
         self.write_cache()
         recipe, _ = receipt.configured_recipe(self.root, "Release")
         self.assertNotIn("FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE", recipe)
+
+    # Purpose: Keep opt-in CPU research executables outside ordinary receipt admission.
+    # Inputs: Otherwise valid configured fixture and exact cache mode. Outputs: Only explicit OFF is admissible.
+    def test_cpu_research_candidate_or_unbound_build_cannot_qualify_a_production_package(self):
+        for value in ("ON", "TRUE", "unexpected", "", "FALSE", "0", None):
+            with self.subTest(value=value):
+                if value is None:
+                    self.cache.pop("FLITZZIP_BUILD_CPU_RESEARCH", None)
+                else:
+                    self.cache["FLITZZIP_BUILD_CPU_RESEARCH"] = value
+                self.write_cache()
+                with self.assertRaisesRegex(ValueError, "CPU research candidate or unbound builds"):
+                    receipt.configured_recipe(self.root, "Release")
+        for first in ("ON", "OFF"):
+            with self.subTest(first=first):
+                self.cache["FLITZZIP_BUILD_CPU_RESEARCH"] = first
+                self.write_cache()
+                with (self.build / "CMakeCache.txt").open("a", encoding="utf-8") as stream:
+                    stream.write("\nFLITZZIP_BUILD_CPU_RESEARCH:STRING=OFF")
+                with self.assertRaisesRegex(ValueError, "duplicate CPU research native build option"):
+                    receipt.configured_recipe(self.root, "Release")
+        self.cache["FLITZZIP_BUILD_CPU_RESEARCH"] = "OFF"
+        self.write_cache()
+        recipe, _ = receipt.configured_recipe(self.root, "Release")
+        self.assertNotIn("FLITZZIP_BUILD_CPU_RESEARCH", recipe)
+
+    # Purpose: Enforce the ordinary profile at preparation, completion and current receipt admission.
+    # Inputs: Private successful fixture, changed cache and fresh incomplete transaction. Outputs: No new success.
+    def test_cpu_research_profile_refuses_prepare_finish_and_current_receipt(self):
+        self.successful()
+        completed = (self.build / receipt.RECEIPT).read_bytes()
+        self.assertEqual("Release", receipt.validate_current(self.root, "Release", False)["recipe"]["configuration"])
+        self.cache["FLITZZIP_BUILD_CPU_RESEARCH"] = "ON"
+        self.write_cache()
+        with self.assertRaisesRegex(ValueError, "CPU research candidate or unbound builds"):
+            receipt.validate_current(self.root, "Release", False)
+        token = receipt.begin(self.root, "Release")["transaction_id"]
+        with self.assertRaisesRegex(ValueError, "CPU research candidate or unbound builds"):
+            receipt.prepare(self.root, token, self.cmake)
+        self.assertEqual(completed, (self.build / receipt.RECEIPT).read_bytes())
+        receipt.end_incomplete(self.root, token, "failed")
+        self.cache["FLITZZIP_BUILD_CPU_RESEARCH"] = "OFF"
+        self.write_cache()
+        token = receipt.begin(self.root, "Release")["transaction_id"]
+        prepared = receipt.prepare(self.root, token, self.cmake)
+        self.cache["FLITZZIP_BUILD_CPU_RESEARCH"] = "ON"
+        self.write_cache()
+        with self.assertRaisesRegex(ValueError, "CPU research candidate or unbound builds"):
+            receipt.finish(self.root, token, self.cmake, prepared["clean_first_required"])
+        self.assertEqual(completed, (self.build / receipt.RECEIPT).read_bytes())
+        with self.assertRaisesRegex(ValueError, "active, failed or incomplete"):
+            receipt.validate_current(self.root, "Release", False)
 
     # Purpose: Prevent a receipt from qualifying a build with a different forced-header strategy.
     # Inputs: Successful nonexecutable fixture followed by a changed CMake PCH setting.
