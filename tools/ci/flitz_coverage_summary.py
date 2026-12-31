@@ -132,9 +132,7 @@ def context(env):
     need(matrix == {"include": expected}, "context-matrix")
     actual, inv = source_inventory(root, cfg, env)
     need(actual == head, "context-checkout")
-    maintained = {
-        p: row for p, row in inv.items() if row["class"] == "maintained" and row["language"] == "native"
-    }
+    maintained = {p: row for p, row in inv.items() if row["class"] == "maintained" and row["language"] == "native"}
     need(maintained, "context-maintained")
     return ctx, config_hash, enabled, disabled, inv, maintained
 
@@ -259,8 +257,10 @@ def raw_archives(directory, records):
         observed = path.lstat()
         need(observed.st_nlink == 1 and observed.st_size in {r["bytes"] for r in records}, "archive-file-shape")
         extent, sha, _, raw = regular_read(path, ARCHIVE_CAP, retain=True)
-        need(raw is not None and sha in expected and sha not in seen and extent == expected[sha]["bytes"],
-             "archive-digest-size")
+        need(
+            raw is not None and sha in expected and sha not in seen and extent == expected[sha]["bytes"],
+            "archive-digest-size",
+        )
         seen.add(sha)
         yield expected[sha]["lane"], unpack(raw)
     need(seen == set(expected), "archive-roster")
@@ -272,9 +272,7 @@ def unpack(raw):
     # must satisfy this exact grammar; no generic extraction.
     p = raw.rfind(b"PK\x05\x06", max(0, len(raw) - 65557))
     need(p >= 0 and p + 22 <= len(raw), "zip-eocd")
-    magic, disk, cd_disk, local_count, total_count, cd_size, cd_start, comment = struct.unpack_from(
-        "<4s4H2LH", raw, p
-    )
+    magic, disk, cd_disk, local_count, total_count, cd_size, cd_start, comment = struct.unpack_from("<4s4H2LH", raw, p)
     need(
         magic == b"PK\x05\x06"
         and disk == cd_disk == 0
@@ -599,9 +597,22 @@ def main():
         print(f"COVERAGE_SUMMARY {args.mode.upper()} PASS", flush=True)
         return 0
     except (
-        Refusal, ProducerHold, ValidatorRefusal, OSError, ValueError, TypeError, KeyError, IndexError,
-        AttributeError, OverflowError, subprocess.TimeoutExpired, urllib.error.URLError,
-        zipfile.BadZipFile, zipfile.LargeZipFile, struct.error, zlib.error,
+        Refusal,
+        ProducerHold,
+        ValidatorRefusal,
+        OSError,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+        AttributeError,
+        OverflowError,
+        subprocess.TimeoutExpired,
+        urllib.error.URLError,
+        zipfile.BadZipFile,
+        zipfile.LargeZipFile,
+        struct.error,
+        zlib.error,
     ):
         print(f"COVERAGE_SUMMARY {args.mode.upper()} HOLD", flush=True)
         return 1

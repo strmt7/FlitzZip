@@ -1337,7 +1337,14 @@ def native(root, work, cfg, lane, config_pin, env):
         phase_call(
             "configure",
             command_file,
-            configure, root, env, work / "configure.out", work / "configure.err", min(300, deadline), gate, "configure"
+            configure,
+            root,
+            env,
+            work / "configure.out",
+            work / "configure.err",
+            min(300, deadline),
+            gate,
+            "configure",
         )
         phase_call(
             "build",
@@ -1370,7 +1377,11 @@ def native(root, work, cfg, lane, config_pin, env):
         deps = phase_call(
             "ninja-deps",
             command_capture,
-            [names["ninja"], "-C", str(build), "-t", "deps"], build, env, timeout=120, max_bytes=64 * MIB
+            [names["ninja"], "-C", str(build), "-t", "deps"],
+            build,
+            env,
+            timeout=120,
+            max_bytes=64 * MIB,
         )
         compiled = phase_call("ninja-deps", dependency_closure, deps, build, root, inventory, compiled, default_inputs)
         junit = work / "junit.xml"
