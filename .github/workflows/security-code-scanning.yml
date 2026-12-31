@@ -5166,7 +5166,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '711730f344b0b6aac9091b1bafe6dae0179011af'
+          github.event.before == '5d476025da9b64825b7e20aed363f2fcc04ea8ae'
           && github.event.after == github.sha &&
           runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
           runner.debug != '1'
@@ -5330,6 +5330,38 @@ jobs:
                 'FD_ROSTER_EBADF',
                 'FD_ROSTER_FLAGS_SHAPE',
                 'FD_ROSTER_SET',
+            )
+            ROSTER_REASONS = (
+                'AUDIT',
+                'DIRECT',
+                'FILE',
+                'IMPORT_READ_SCOPE',
+                'MAP',
+                'MAP_ANON_EXEC',
+                'MAP_CAP',
+                'MAP_FD',
+                'MAP_LOADER',
+                'MAP_READ',
+                'MAP_ROLE',
+                'MAP_SPECIAL',
+                'MODULE',
+                'MODULE_CACHE',
+                'MODULE_CAP',
+                'MODULE_LOADER',
+                'MODULE_MAIN',
+                'MODULE_NAME',
+                'MODULE_ORIGIN',
+                'MODULE_PATH',
+                'MODULE_SPEC',
+                'MODULE_STDLIB',
+                'PARENT',
+                'PARENT_CAP',
+                'PARENT_REPEAT',
+                'PY_PIN',
+                'ROLE',
+                'ROLE_CAP',
+                'TOTAL_ALIAS',
+                'WALL',
             )
 
             class Hold(ValueError):
@@ -5917,7 +5949,7 @@ jobs:
                 global UNKNOWN
                 try:
                     return run()
-                except BaseException:
+                except BaseException as error:
                     if OUTPUT_STARTED:
                         return 78  # No second output after an ambiguous published prefix.
                     if not UNKNOWN:
@@ -5931,6 +5963,9 @@ jobs:
                               "candidate":False,"successor":False}
                     if PHASE == "BOOT" and not UNKNOWN and not OWNERS and type(BOOT_SITE) is str and BOOT_SITE in BOOT_SITES:
                         result["bootSite"] = BOOT_SITE
+                    if PHASE == "ROSTER" and not UNKNOWN and not OWNERS:
+                        reason = error.args[0] if type(error) is Hold and len(error.args) == 1 and type(error.args[0]) is str else None
+                        result["rosterReason"] = reason if reason in ROSTER_REASONS else "UNCLASSIFIED"
                     print("FLITZ_R3_DISTRO_STOCK_V1 " + json.dumps(result, sort_keys=True, separators=(",",":")), flush=True)
                     return 78
 
@@ -6000,9 +6035,9 @@ jobs:
           }
           source_digest(){
           local digest
-          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 28872 ]] || hold source-extent
+          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 29690 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == eeb54d338b24f4c474370b42fe6e236e99ff2904a16fc30257eddf8f80ded3b6 ]] || hold source-digest
+          [[ "$digest" == b1fc4a68ced920079b7bfaf0dc80515d7ef735f32be7b77855265de153cd967b ]] || hold source-digest
           [[ "${#FLITZ_R3_DISTRO_FD_OWNER}" == 3330 ]] || hold owner-source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_FD_OWNER" | /usr/bin/gnusha256sum) || hold owner-source-digest
           [[ "$digest" == 36293ef08cc1c8a61911d2ff376a91d6ce4209bf776a0723f7287c5c5c94554d ]] || hold owner-source-digest
