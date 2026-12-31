@@ -397,6 +397,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Setup Python
+        id: flitz_m42_setup_python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14.8"
@@ -5060,6 +5061,87 @@ jobs:
           [[ "$rc" == 0 ]] || hold direct
           stage_source
           hold diagnostic-unexpected-success
+      - name: Observe fixed M42 hosted Python metadata (preliminary only)
+        id: flitz_m42_hosted_metadata
+        if: >-
+          always() && !cancelled() &&
+          steps.flitz_m42_setup_python.outcome == 'success' &&
+          steps.packaging_source_predecessor.outcome == 'success' &&
+          steps.semgrep_scan.outcome == 'success' &&
+          steps.semgrep_exact_review.outcome == 'success' &&
+          steps.semgrep_coverage_audit.outcome == 'success' &&
+          steps.semgrep_coverage_artifact.outcome == 'success' &&
+          steps.semgrep_sarif_upload.outcome == 'success' &&
+          github.event_name == 'push' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.event.repository.private == false &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '2d5533ad4046eb4b91ac3f2d2d8827ca3fd26ccd'
+          && github.event.after == github.sha &&
+          runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
+          runner.debug != '1'
+        timeout-minutes: 1
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          FLITZ_M42_LEXICAL_CLASS: >-
+            ${{ (steps.flitz_m42_setup_python.outputs.python-path == '/opt/hostedtoolcache/Python/3.14.8/x64/bin/python' && 'T') || (steps.flitz_m42_setup_python.outputs.python-path == '/usr/bin/python3.14' && 'U') || (steps.flitz_m42_setup_python.outputs.python-path == '' && 'M') || 'O' }}
+          FLITZ_M42_VERSION_CLASS: >-
+            ${{ (steps.flitz_m42_setup_python.outputs.python-version == '3.14.8' && 'E') || (steps.flitz_m42_setup_python.outputs.python-version == '' && 'M') || 'O' }}
+          LC_ALL: C
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+        run: |
+          set -euo pipefail
+          set +x
+          IFS=,
+          readonly -a paths=('/' '/usr' '/usr/bin' '/usr/bin/bash' '/usr/bin/stat' '/usr/bin/readlink' '/usr/bin/python3.14' '/usr/lib' '/usr/lib/python3.14' '/usr/lib/python3.14/lib-dynload' '/opt' '/opt/hostedtoolcache' '/opt/hostedtoolcache/Python' '/opt/hostedtoolcache/Python/3.14.8' '/opt/hostedtoolcache/Python/3.14.8/x64' '/opt/hostedtoolcache/Python/3.14.8/x64/bin' '/opt/hostedtoolcache/Python/3.14.8/x64/bin/python3.14' '/opt/hostedtoolcache/Python/3.14.8/x64/bin/python' '/opt/hostedtoolcache/Python/3.14.8/x64/lib' '/opt/hostedtoolcache/Python/3.14.8/x64/lib/python3.14' '/opt/hostedtoolcache/Python/3.14.8/x64/lib/python3.14/lib-dynload')
+          readonly -a parents=(-1 0 1 2 2 2 2 1 7 8 0 10 11 12 13 14 15 15 14 18 19)
+          readonly -a types=(D D D F F F F D D D D D D D D D F F D D D)
+          lex=${FLITZ_M42_LEXICAL_CLASS-}
+          ver=${FLITZ_M42_VERSION_CLASS-}
+          case "$lex" in T|U|M|O) ;; *) lex=O ;; esac
+          case "$ver" in E|M|O) ;; *) ver=O ;; esac
+          metadata_pass() {
+            rows=()
+            local i p parent o r w x
+            for ((i=0;i<21;i++)); do
+              p="${paths[i]}"
+              parent="${parents[i]}"
+              if (( parent >= 0 )); then
+                if [[ "${rows[parent]}" != D[01][01][01][01] ]]; then rows+=(X----); continue; fi
+              fi
+              if [[ -L "$p" ]]; then rows+=(L----); continue; fi
+              if [[ "${types[i]}" == D ]]; then
+                if ! [[ -d "$p" ]]; then rows+=(U----); continue; fi
+              else
+                if ! [[ -f "$p" ]]; then rows+=(U----); continue; fi
+              fi
+              o=0; r=0; w=0; x=0
+              if [[ -O "$p" ]]; then o=1; fi
+              if [[ -r "$p" ]]; then r=1; fi
+              if [[ -w "$p" ]]; then w=1; fi
+              if [[ -x "$p" ]]; then x=1; fi
+              if [[ -L "$p" ]]; then rows+=(U----); continue; fi
+              rows+=("${types[i]}${o}${r}${w}${x}")
+            done
+          }
+          metadata_pass
+          first=("${rows[@]}")
+          metadata_pass
+          if [[ "${first[*]}" == "${rows[*]}" ]]; then repeat=R; codes="${rows[*]}"
+          else repeat=U; codes=-
+          fi
+          builtin printf 'FLITZ_M42_HOSTED_SETUP_METADATA_V1 lexical=%s version=%s repeat=%s roles=%s admission=HOLD noBody=1\n' "$lex" "$ver" "$repeat" "$codes"
 
   scanner-dependencies:
     name: Submit verified scanner dependencies
