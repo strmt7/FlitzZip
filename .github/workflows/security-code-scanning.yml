@@ -5166,7 +5166,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '0013712df620cbb64e4b64f97ce318cf1d0ae34f'
+          github.event.before == '97cf9118a5aaa54ed453c0059b8c292b2bdbc4a5'
           && github.event.after == github.sha &&
           runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
           runner.debug != '1'
@@ -5214,6 +5214,53 @@ jobs:
             IMPORT_READ_PATHS = set()
             OUTPUT_STARTED = False
             PHASE = "BOOT"
+            BOOT_SITE = "BOOT_ENTRY"
+            BOOT_SITES = (
+                'BOOT_ENTRY',
+                'LIMIT_CORE',
+                'LIMIT_AS',
+                'LIMIT_FSIZE',
+                'LIMIT_NOFILE_GET',
+                'LIMIT_NOFILE_MIN',
+                'LIMIT_NOFILE_SET',
+                'BOUNDARY_ENTER',
+                'FD_ENTER',
+                'AUDIT_INSTALL',
+                'AUDIT_PROBE_CALL',
+                'AUDIT_PROBE_RESULT',
+                'STOCK_PATH',
+                'IMPORT_HOOKS_ENTER',
+                'IMPORT_CACHE_ENTER',
+                'STOCK_PRELOAD',
+                'STOCK_UID',
+                'PROC_STATUS_READ_CLOSE',
+                'PROC_STATUS_EXTENT',
+                'PROC_CAPABILITIES',
+                'PROC_THREADS',
+                'PROC_TASK_ROSTER',
+                'META_PATH_SETUP',
+                'META_PATH',
+                'PATH_HOOKS',
+                'PATH_HOOK_INDEX',
+                'PATH_HOOK_CODE',
+                'PATH_HOOK_CLOSURE_UNPACK',
+                'PATH_HOOK_CLOSURE_TYPE',
+                'LOADER_ROLES',
+                'LOADER_ROLE_PAIRS',
+                'EXT_SUFFIXES_READ',
+                'EXT_SUFFIXES_SHAPE',
+                'ZIPIMPORT_ORIGIN',
+                'HOOK_SYS_PATH',
+                'IMPORT_CACHE_SNAPSHOT',
+                'IMPORT_CACHE_ENTRY',
+                'ZIP_CACHE_EMPTY',
+                'FD_ROSTER_LIST',
+                'FD_ROSTER_NAMES',
+                'FD_ROSTER_FLAGS_GET',
+                'FD_ROSTER_EBADF',
+                'FD_ROSTER_FLAGS_SHAPE',
+                'FD_ROSTER_SET',
+            )
 
             class Hold(ValueError):
                 pass
@@ -5221,6 +5268,12 @@ jobs:
             def need(ok, reason="SHAPE"):
                 if ok is not True:
                     raise Hold(reason)
+
+
+            def boot_site(value):
+                global BOOT_SITE
+                if PHASE == "BOOT":
+                    BOOT_SITE = value
 
             def initial():
                 need(sys.platform == "linux" and tuple(sys.version_info) == (3, 14, 4, "final", 0)
@@ -5288,30 +5341,41 @@ jobs:
                 return result
 
             def fd_roster(expected):
+                boot_site('FD_ROSTER_LIST')
                 names = bounded_names("/proc/self/fd", len(expected) + 1)
+                boot_site('FD_ROSTER_NAMES')
                 need(all(re.fullmatch(r"0|[1-9][0-9]{0,2}", name) for name in names), "FD_ROSTER")
                 actual = set()
                 gone = 0
                 for name in names:
                     fd = int(name)
                     try:
+                        boot_site('FD_ROSTER_FLAGS_GET')
                         flags = fcntl.fcntl(fd, fcntl.F_GETFD)
                     except OSError as error:
+                        boot_site('FD_ROSTER_EBADF')
                         need(error.errno == errno.EBADF and fd not in expected, "FD_ROSTER")
                         gone += 1
                     else:
+                        boot_site('FD_ROSTER_FLAGS_SHAPE')
                         need(type(flags) is int and (fd < 3 or flags == fcntl.FD_CLOEXEC), "FD_ROSTER")
                         actual.add(fd)
+                boot_site('FD_ROSTER_SET')
                 need(actual == expected and gone <= 1, "FD_ROSTER")
 
             def hook_need(ok):
                 need(ok, "STOCK_HOOKS")
 
             def identity_roster():
+                boot_site('META_PATH_SETUP')
                 expected = (machinery.BuiltinImporter, machinery.FrozenImporter, machinery.PathFinder)
+                boot_site('META_PATH')
                 hook_need(len(sys.meta_path) == 3 and all(a is b for a, b in zip(sys.meta_path, expected, strict=True)))
+                boot_site('PATH_HOOKS')
                 hook_need(len(sys.path_hooks) == 2 and sys.path_hooks[0] is zipimport.zipimporter)
+                boot_site('PATH_HOOK_INDEX')
                 hook = sys.path_hooks[1]
+                boot_site('PATH_HOOK_CODE')
                 hook_need(
                     type(hook) is types.FunctionType
                     and hook.__module__ == "_frozen_importlib_external"
@@ -5321,16 +5385,22 @@ jobs:
                     and hook.__closure__ is not None
                     and len(hook.__closure__) == 2
                 )
+                boot_site('PATH_HOOK_CLOSURE_UNPACK')
                 cls, details = (cell.cell_contents for cell in hook.__closure__)
+                boot_site('PATH_HOOK_CLOSURE_TYPE')
                 hook_need(cls is machinery.FileFinder and type(details) is tuple and len(details) == 3)
+                boot_site('LOADER_ROLES')
                 loader_roles = (
                     (machinery.ExtensionFileLoader, machinery.EXTENSION_SUFFIXES),
                     (machinery.SourceFileLoader, machinery.SOURCE_SUFFIXES),
                     (machinery.SourcelessFileLoader, machinery.BYTECODE_SUFFIXES),
                 )
+                boot_site('LOADER_ROLE_PAIRS')
                 for (loader, suffixes), (want, want_suffixes) in zip(details, loader_roles, strict=True):
                     hook_need(loader is want and suffixes == want_suffixes)
+                boot_site('EXT_SUFFIXES_READ')
                 suffixes = machinery.EXTENSION_SUFFIXES
+                boot_site('EXT_SUFFIXES_SHAPE')
                 hook_need(
                     type(suffixes) is list
                     and suffixes == _imp.extension_suffixes()
@@ -5343,18 +5413,23 @@ jobs:
                     and machinery.SOURCE_SUFFIXES == [".py"]
                     and machinery.BYTECODE_SUFFIXES == [".pyc"]
                 )
+                boot_site('ZIPIMPORT_ORIGIN')
                 hook_need(zipimport.__spec__.origin == "frozen")
+                boot_site('HOOK_SYS_PATH')
                 hook_need(sys.path == STOCK_PATH)
                 return tuple(sys.meta_path), tuple(sys.path_hooks)
 
             def stock_cache():
+                boot_site('IMPORT_CACHE_SNAPSHOT')
                 cache = dict(sys.path_importer_cache)
+                boot_site('IMPORT_CACHE_ENTRY')
                 for path, loader in cache.items():
                     hook_need(
                         type(path) is str
                         and (path == STOCK_PATH[0] or path == STOCK_PATH[1] or path.startswith(STOCK_PATH[1] + "/"))
                         and (loader is None or (type(loader) is machinery.FileFinder and loader.path == path))
                     )
+                boot_site('ZIP_CACHE_EMPTY')
                 hook_need(type(zipimport._zip_directory_cache) is dict and not zipimport._zip_directory_cache)
                 return cache
 
@@ -5364,17 +5439,27 @@ jobs:
                 )
 
             def boundary_repeat():
+                boot_site('STOCK_PATH')
                 need(tuple(sys.path) == FIXED_SYS_PATH and not os.path.lexists(FIXED_SYS_PATH[0]), "STOCK_PATH")
+                boot_site('IMPORT_HOOKS_ENTER')
                 identity_roster()
+                boot_site('IMPORT_CACHE_ENTER')
                 stock_cache()
+                boot_site('STOCK_PRELOAD')
                 need(all(sys.modules.get(name) is module for name, module in PRELOADED), "STOCK_PRELOAD")
+                boot_site('STOCK_UID')
                 need(os.getuid() == os.geteuid() != 0 and os.getgid() == os.getegid(), "STOCK_UID")
+                boot_site('PROC_STATUS_READ_CLOSE')
                 with open("/proc/self/status", "rb") as stream:
                     raw = stream.read(16385)
+                boot_site('PROC_STATUS_EXTENT')
                 need(len(raw) <= 16384, "STOCK_PROCESS")
+                boot_site('PROC_CAPABILITIES')
                 for role in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
                     need(re.findall(rb"^" + role + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16], "STOCK_PROCESS")
+                boot_site('PROC_THREADS')
                 need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"], "STOCK_PROCESS")
+                boot_site('PROC_TASK_ROSTER')
                 need(bounded_names("/proc/self/task", 1) == {str(os.getpid())}, "STOCK_PROCESS")
 
             def audit(event, args):
@@ -5667,16 +5752,27 @@ jobs:
 
             def run():
                 global PHASE, OUTPUT_STARTED
+                boot_site('LIMIT_CORE')
                 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+                boot_site('LIMIT_AS')
                 resource.setrlimit(resource.RLIMIT_AS, (1024**3, 1024**3))
+                boot_site('LIMIT_FSIZE')
                 resource.setrlimit(resource.RLIMIT_FSIZE, (0, 0))
+                boot_site('LIMIT_NOFILE_GET')
                 soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+                boot_site('LIMIT_NOFILE_MIN')
                 need(soft >= 768 and (hard == resource.RLIM_INFINITY or hard >= 768), "FD_CAP")
+                boot_site('LIMIT_NOFILE_SET')
                 resource.setrlimit(resource.RLIMIT_NOFILE, (768, 768))
+                boot_site('BOUNDARY_ENTER')
                 boundary_repeat()
+                boot_site('FD_ENTER')
                 fd_roster({0, 1, 2})
+                boot_site('AUDIT_INSTALL')
                 sys.addaudithook(audit)
+                boot_site('AUDIT_PROBE_CALL')
                 sys.audit("flitz.r3.distro.audit_probe", 1)
+                boot_site('AUDIT_PROBE_RESULT')
                 need(AUDIT_PROBE == 1 and not DENIED, "AUDIT_PROBE")
                 PHASE = "IMPORTS"
                 for name in DIRECT:
@@ -5760,10 +5856,12 @@ jobs:
                         except BaseException:
                             UNKNOWN = True
                     # No new body/read or successor after unknown; never output partial roles.
-                    print("FLITZ_R3_DISTRO_STOCK_V1 " + json.dumps(
-                          {"state":"UNKNOWN" if UNKNOWN else "HOLD","phase":PHASE,
-                           "knownClose":not UNKNOWN and not OWNERS,"stockAdmission":False,
-                           "candidate":False,"successor":False}, sort_keys=True, separators=(",",":")), flush=True)
+                    result = {"state":"UNKNOWN" if UNKNOWN else "HOLD","phase":PHASE,
+                              "knownClose":not UNKNOWN and not OWNERS,"stockAdmission":False,
+                              "candidate":False,"successor":False}
+                    if PHASE == "BOOT" and not UNKNOWN and not OWNERS and type(BOOT_SITE) is str and BOOT_SITE in BOOT_SITES:
+                        result["bootSite"] = BOOT_SITE
+                    print("FLITZ_R3_DISTRO_STOCK_V1 " + json.dumps(result, sort_keys=True, separators=(",",":")), flush=True)
                     return 78
 
             if __name__ == "__main__":
@@ -5832,9 +5930,9 @@ jobs:
           }
           source_digest(){
           local digest
-          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 26099 ]] || hold source-extent
+          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 28872 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == 4a9a38f2ad1edb96fd1b6ad336f7d6f28553fe0444671900e1541bdfbc0e6028 ]] || hold source-digest
+          [[ "$digest" == eeb54d338b24f4c474370b42fe6e236e99ff2904a16fc30257eddf8f80ded3b6 ]] || hold source-digest
           }
           readonly FLITZ_R3_DISTRO_ACTOR
           stock_python
