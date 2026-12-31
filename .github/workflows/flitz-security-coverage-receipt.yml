@@ -2120,7 +2120,7 @@ jobs:
           lds=("${!LD_@}")
           (( ${#lds[@]} == 0 )) || hold loader
           export PATH=/usr/bin:/bin
-          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261220.41.1 &&
+          [[ "$ImageOS" == ubuntu26 && ( "$ImageVersion" == 20261214.36.1 || "$ImageVersion" == 20261220.41.1 ) &&
           "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
           "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REPOSITORY_OWNER" == strmt7 &&
           "$GITHUB_REF" == refs/heads/main && "$GITHUB_REF_TYPE" == branch &&

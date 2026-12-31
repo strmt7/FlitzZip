@@ -5166,7 +5166,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '304fead8a16a5052158e57e1177e2360369d5723'
+          github.event.before == '0013712df620cbb64e4b64f97ce318cf1d0ae34f'
           && github.event.after == github.sha &&
           runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
           runner.debug != '1'
@@ -5779,7 +5779,7 @@ jobs:
           lds=("${!LD_@}")
           (( ${#lds[@]} == 0 )) || hold loader
           export PATH=/usr/bin:/bin
-          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261220.41.1 &&
+          [[ "$ImageOS" == ubuntu26 && ( "$ImageVersion" == 20261214.36.1 || "$ImageVersion" == 20261220.41.1 ) &&
           "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
           "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REPOSITORY_OWNER" == strmt7 &&
           "$GITHUB_REF" == refs/heads/main && "$GITHUB_REF_TYPE" == branch &&
