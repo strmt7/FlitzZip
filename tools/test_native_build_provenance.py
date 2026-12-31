@@ -162,6 +162,62 @@ class NativeBuildInputsTests(unittest.TestCase):
         notice.write_bytes(b"synthetic changed application text\n")
         self.assertNotEqual(first["inputs_sha256"], capture_inputs(self.root)["inputs_sha256"])
 
+    # Purpose: Bind exact build-proof, checkout-policy and active research test dependencies.
+    def test_exact_native_auxiliary_inputs(self):
+        required = (
+            ".gitattributes",
+            ".gitignore",
+            "tools/lz4_git_source_receipt.py",
+            "tools/research/structured_codec_tests.cpp",
+            "tools/research/structured_policy.cpp",
+            "tools/research/numeric_transform_tests.cpp",
+            "tools/research/numeric_decimal_tests.cpp",
+            "tools/research/literal_columns_tests.cpp",
+            "tools/research/palette_codec_tests.cpp",
+            "tools/research/marker_codec_tests.cpp",
+            "tools/research/scratch_archive.cpp",
+            "tools/research/structured_codec_tests.hpp",
+            "tools/research/scratch_archive.hpp",
+            "tools/research/classic_wim_reference/wim_ingress.hpp",
+            "tools/research/classic_wim_reference/wim_legacy_sha1.hpp",
+        )
+        foreign = (
+            "tools/unrelated_native_input.py",
+            "tools/research/unrelated_native_input.cpp",
+            "tools/research/classic_wim_reference/unrelated_native_input.hpp",
+            "docs/unrelated_native_input.md",
+        )
+        original = b"# synthetic native input fixture\n"
+        for name in (*required, *foreign):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(original)
+        first = capture_inputs(self.root)
+        self.assertEqual(set(first["files"]), {"CMakeLists.txt", "src/main.cpp", *required})
+        for name in required:
+            with self.subTest(path=name):
+                path = self.root / name
+                self.assertEqual(first["files"][name], hashlib.sha256(original).hexdigest())
+                path.write_bytes(b"# changed native input fixture\n")
+                changed = capture_inputs(self.root)
+                self.assertNotEqual(first["inputs_sha256"], changed["inputs_sha256"])
+                self.assertEqual(changed["files"][name], hashlib.sha256(path.read_bytes()).hexdigest())
+                path.write_bytes(original)
+                self.assertEqual(first, capture_inputs(self.root))
+        for name in foreign:
+            (self.root / name).write_bytes(b"# unrelated change\n")
+            self.assertEqual(first, capture_inputs(self.root))
+        subprocess.run(
+            ["git", "-C", str(self.root), "add", "--", *required],
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+        self.assertEqual(first, capture_inputs(self.root))
+        (self.root / "tools/research/classic_wim_reference/wim_ingress.hpp").unlink()
+        with self.assertRaises(FileNotFoundError):
+            capture_inputs(self.root)
+
     # Purpose: Reject unsafe or noncanonical names without opening outside the fixture.
     # Inputs: Traversal, absolute, alias and Windows separator forms. Outputs: Requires path rejection.
     def test_unsafe_input_paths(self):

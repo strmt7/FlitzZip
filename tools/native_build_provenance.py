@@ -39,6 +39,21 @@ INPUT_FILES = (
     "tools/native_build_receipt.py",
     "tools/vendor_imports.py",
     "tools/json_input.py",
+    ".gitattributes",
+    ".gitignore",
+    "tools/lz4_git_source_receipt.py",
+    "tools/research/structured_codec_tests.cpp",
+    "tools/research/structured_policy.cpp",
+    "tools/research/numeric_transform_tests.cpp",
+    "tools/research/numeric_decimal_tests.cpp",
+    "tools/research/literal_columns_tests.cpp",
+    "tools/research/palette_codec_tests.cpp",
+    "tools/research/marker_codec_tests.cpp",
+    "tools/research/scratch_archive.cpp",
+    "tools/research/structured_codec_tests.hpp",
+    "tools/research/scratch_archive.hpp",
+    "tools/research/classic_wim_reference/wim_ingress.hpp",
+    "tools/research/classic_wim_reference/wim_legacy_sha1.hpp",
 )
 MAX_INPUT_COUNT = 20000
 MAX_INPUT_BYTES = 8 * 1024**3
