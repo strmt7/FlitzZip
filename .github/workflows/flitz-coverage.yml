@@ -98,7 +98,12 @@ jobs:
           retention-days: 30
   upload:
     needs: [plan, build]
-    if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # A failed matrix member must not suppress a different genuine scoped report.
+    # Each lane still needs its exact same-run artifact; a missing one fails.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+          (needs.build.result == 'success' || needs.build.result == 'failure') &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -136,9 +141,10 @@ jobs:
           assert re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}",lane) and head==os.environ["GITHUB_SHA"]
           repo=os.environ["GITHUB_REPOSITORY"].split("/")[-1]
           assert repo in ("FlitzZip","FlitzFS","FlitzRAM")
-          assert re.fullmatch(r"[a-f0-9]{64}" if repo=="FlitzRAM" else r"[a-f0-9]{40}",head)
-          # The native 64-hex RAM identity remains exact. Its first genuine
-          # association is checked separately against the provider, never truncated.
+          assert re.fullmatch(r"[a-f0-9]{40}",head)
+          assert subprocess.check_output(["git","rev-parse","--show-object-format"],timeout=10).decode().strip()=="sha1"
+          # Current native identities are SHA-1 in all three repositories.
+          # Historical SHA-256 receipts are not relabeled or carried forward.
           root=Path(os.environ["RUNNER_TEMP"])/("flitz-coverage-upload-"+lane)
           names={"coverage.lcov","coverage.receipt.json","coverage-inventory.json","producer.json"}
           assert set(p.name for p in root.iterdir())==names
@@ -196,7 +202,7 @@ jobs:
           tracked={}
           for item in git[:-1].split(b"\0"):
               role,path=item.split(b"\t",1);mode,oid,stage=role.split(b" ")
-              assert stage==b"0" and path not in tracked
+              assert stage==b"0" and path not in tracked and re.fullmatch(rb"[a-f0-9]{40}",oid)
               tracked[path]=(mode,oid)
           def safe(value):
               assert re.fullmatch(rb"[A-Za-z0-9._ +/@-]+",value)
@@ -228,7 +234,7 @@ jobs:
               assert len(raw)==before.st_size and identity(before)==identity(after)==identity(p.lstat())
               def oid(value):
                   blob=b"blob "+str(len(value)).encode("ascii")+b"\0"+value
-                  return hashlib.new("sha256" if repo=="FlitzRAM" else "sha1",blob,usedforsecurity=False).hexdigest().encode("ascii")
+                  return hashlib.new("sha1",blob,usedforsecurity=False).hexdigest().encode("ascii")
               canonical=raw;normalization="raw"
               if oid(raw)!=tracked[path][1]:
                   assert attrs["text"] in ("set","auto") and attrs["eol"]=="crlf"
@@ -366,7 +372,7 @@ jobs:
           print("COVERAGE_UPLOAD_READY",lane,len(seen),receipt["report_sha256"],"mode=line-only-unique-da","native_summary_discrepant_files="+str(len(discrepancies)))
           PY
       - name: Upload this exact validated coverage report with OIDC
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           use_oidc: true
           version: v11.3.1
@@ -381,3 +387,49 @@ jobs:
           flags: ${{ steps.validated.outputs.coverage_flag }}
           name: ${{ steps.validated.outputs.coverage_flag }}
           override_commit: ${{ github.sha }}
+  summarize:
+    needs: [plan, build]
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+          (needs.build.result == 'success' || needs.build.result == 'failure') &&
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          toJSON(github.event.repository.private) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+    env:
+      FLITZ_COVERAGE_HEAD: ${{ github.sha }}
+      FLITZ_COVERAGE_MATRIX: ${{ needs.plan.outputs.matrix }}
+      FLITZ_COVERAGE_BUILD_RESULT: ${{ needs.build.result }}
+    steps:
+      - name: Retain checkout bytes on disposable runner
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+          check-latest: true
+      - name: Validate neutral summary controls
+        run: python -B tools/ci/test_flitz_coverage_summary.py
+      - name: Select this run's exact validated artifact IDs
+        id: artifact_index
+        env:
+          FLITZ_COVERAGE_API_TOKEN: ${{ github.token }}
+        run: python -B tools/ci/flitz_coverage_summary.py --mode index
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.artifact_index.outputs.artifact_ids != ''
+        with:
+          artifact-ids: ${{ steps.artifact_index.outputs.artifact_ids }}
+          path: ${{ runner.temp }}/flitz-coverage-summary/archives
+          merge-multiple: false
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Render deduplicated same-run measured native coverage
+        env:
+          FLITZ_COVERAGE_MANIFEST_SHA256: ${{ steps.artifact_index.outputs.manifest_sha256 }}
+        run: python -B tools/ci/flitz_coverage_summary.py --mode render

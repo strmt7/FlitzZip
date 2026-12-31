@@ -154,7 +154,7 @@ def parse_scope(raw):
     require(scope["schema"] == SCHEMA, "schema")
     require(scope["repo"] in ("FlitzZip", "FlitzFS", "FlitzRAM"), "repo")
     require(isinstance(scope["head"], str) and HEX_HEAD.fullmatch(scope["head"]), "head")
-    require(len(scope["head"]) == (64 if scope["repo"] == "FlitzRAM" else 40), "head-native-width")
+    require(len(scope["head"]) == 40, "head-native-width")
     label(scope["lane"])
     run = scope["run"]
     keys(run, ("id", "attempt", "job"))

@@ -99,9 +99,9 @@ class ScopeTests(unittest.TestCase):
     def test_exact_canonical(self):
         data = fixture()
         self.assertEqual(cv.parse_scope(cv.canonical(data)), data)
-        for repo, width in (("FlitzFS", 40), ("FlitzRAM", 64)):
+        for repo in ("FlitzFS", "FlitzRAM"):
             data = fixture()
-            data.update(repo=repo, head="1" * width)
+            data.update(repo=repo, head="1" * 40)
             self.assertEqual(cv.parse_scope(cv.canonical(data)), data)
 
     def test_invalid_scope_controls(self):
@@ -112,7 +112,7 @@ class ScopeTests(unittest.TestCase):
             ("bad-head", lambda x: x.update(head="x" * 40)),
             ("zip-head-width", lambda x: x.update(head="1" * 64)),
             ("fs-head-width", lambda x: x.update(repo="FlitzFS", head="1" * 64)),
-            ("ram-head-width", lambda x: x.update(repo="FlitzRAM", head="1" * 40)),
+            ("ram-head-width", lambda x: x.update(repo="FlitzRAM", head="1" * 64)),
             ("bool-extent", lambda x: x["source_files"][0].update(bytes=True)),
             ("bad-digest", lambda x: x["source_files"][0].update(sha256="0" * 63)),
             ("uncompiled-missing", lambda x: x.update(uncompiled_sources=[])),
