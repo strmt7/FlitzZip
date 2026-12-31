@@ -5359,6 +5359,12 @@ jobs:
                 'PARENT_REPEAT',
                 'PY_PIN',
                 'ROLE',
+                'ROLE_TYPE_EXTENT',
+                'ROLE_LEXICAL',
+                'ROLE_ROOT',
+                'ROLE_STDLIB',
+                'ROLE_NATIVE',
+                'ROLE_LOCALE',
                 'ROLE_CAP',
                 'TOTAL_ALIAS',
                 'WALL',
@@ -5611,21 +5617,22 @@ jobs:
                 need(time.monotonic() < DEADLINE and not UNKNOWN and not DENIED, "WALL")
 
             def role_path(path):
-                need(type(path) is str and 0 < len(path) <= 512 and path.isascii(), "ROLE")
+                need(type(path) is str and 0 < len(path) <= 512 and path.isascii(), "ROLE_TYPE_EXTENT")
                 need(path.startswith("/") and all(re.fullmatch(r"[A-Za-z0-9._+-]{1,128}", p)
-                     and p not in (".", "..") for p in path[1:].split("/")), "ROLE")
+                     and p not in (".", "..") for p in path[1:].split("/")), "ROLE_LEXICAL")
                 if path == PYTHON:
                     return ("P", "python3.14")
                 matches = [(kind, path[len(root) + 1:]) for kind, root in ROOTS if path.startswith(root + "/")]
-                need(len(matches) == 1, "ROLE")
+                need(len(matches) == 1, "ROLE_ROOT")
                 kind, rel = matches[0]
                 if kind == "S":
                     need(rel.endswith((".py", ".pyc", ".so"))
-                         and not any(part.lower() in ("site-packages", "dist-packages") for part in rel.split("/")), "ROLE")
+                         and not any(part.lower() in ("site-packages", "dist-packages") for part in rel.split("/")), "ROLE_STDLIB")
                 elif kind == "N":
-                    need(re.fullmatch(r"(?:[A-Za-z0-9._+-]+/)?(?:[A-Za-z0-9._+-]+\.so(?:\.[0-9.]+)?|gconv-modules\.cache)", rel) is not None, "ROLE")
+                    need(re.fullmatch(r"(?:[A-Za-z0-9._+-]+/)?(?:[A-Za-z0-9._+-]+\.so(?:\.[0-9.]+)?|gconv-modules\.cache)", rel) is not None, "ROLE_NATIVE")
                 else:
-                    need(re.fullmatch(r"(?:LC_[A-Z_]{1,40}/)?LC_[A-Z_]{1,40}|SYS_LC_MESSAGES", rel) is not None, "ROLE")
+                    need(rel == "LC_MESSAGES/SYS_LC_MESSAGES"
+                         or re.fullmatch(r"(?:LC_[A-Z_]{1,40}/)?LC_[A-Z_]{1,40}|SYS_LC_MESSAGES", rel) is not None, "ROLE_LOCALE")
                 return kind, rel
 
             def capture_parents(path):
@@ -6035,9 +6042,9 @@ jobs:
           }
           source_digest(){
           local digest
-          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 29690 ]] || hold source-extent
+          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 29907 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == b1fc4a68ced920079b7bfaf0dc80515d7ef735f32be7b77855265de153cd967b ]] || hold source-digest
+          [[ "$digest" == a4c0f918a4667ba716a452a4e59ce036227f736a1dfcb46f1ad6e95badf6dd9f ]] || hold source-digest
           [[ "${#FLITZ_R3_DISTRO_FD_OWNER}" == 3330 ]] || hold owner-source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_FD_OWNER" | /usr/bin/gnusha256sum) || hold owner-source-digest
           [[ "$digest" == 36293ef08cc1c8a61911d2ff376a91d6ce4209bf776a0723f7287c5c5c94554d ]] || hold owner-source-digest

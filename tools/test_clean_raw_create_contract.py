@@ -341,15 +341,30 @@ COMPRESSION_ROLES = {
         "126f5f7a4e1283ae37258f5cbc09c85723fcc3335a2a41b92a9812e9ce0da78e",
         "07cbc845f9f2caf9d40699deda1ae8ae97cc27df2edb5eadbdf9b728dfbc27d8",
     ),
+    "flzip_complete_archive.hpp": (
+        6799,
+        "2dc76e1ed8d7e9e81ac515291bb5489699bba082861f4f67964c41752b369c21",
+        "e4bd3413c0f5113b5628787d615752e77ce3d12da3175e4b10a2662fa50868bf",
+    ),
+    "flzip_complete_archive.cpp": (
+        28967,
+        "b6e5e8388fea3b714a4735a70bf3e3c3eeb920d37e71953c2d4114a423b9d9c8",
+        "cfd5c6811ce2aa5cbbc4065c87985c9a41cf8935f72918a065b92e2437818f98",
+    ),
+    "flzip_complete_archive_contract.cpp": (
+        29986,
+        "5df8d2f01b51d03ced813da95349089385888714a1382daec83fca4669970864",
+        "9c4711ede68d11692fe0bde6fd9a55c8f326a2190c3be6e2dc352ad989a732cf",
+    ),
     "CMakeLists.txt": (
-        12115,
-        "ebf8392f9e75cfdcb667a3c78d55d20dd485f83fcbc53bd78357859c46ba8062",
-        "c7c11514d92027cd6a8d2174c43087259c863946add6537004826db6d9f78b3b",
+        14670,
+        "a8d0a61c7c1353348ef339af0a599147c9be24248dbeed260949e2b1857121c2",
+        "d0812f238ed1f3f8a96b010e467f74fe6446218a2d4184f0dad9b1bb55b24bf3",
     ),
     "README.md": (
-        3730,
-        "d4da7aa55a4ff4854e1919419f1c530839a68f8817af92c255ed62e4d499e5c7",
-        "4abe3011faad5d1273547ebb62666ec17762f81ee11041de2c0cc1560e1cd001",
+        5886,
+        "56b43c6c7b31b395998bbf24ee2eebb77cb389681fe85df45b3051de8f7c73a4",
+        "81a452ee2bd4df6103124b83e4ae11d37ce3b1496cd9b636bb89b0b0862e62cb",
     ),
 }
 COMPRESSION_COMMON_ROLES = {
@@ -532,7 +547,7 @@ class CleanArchiveCompressionContracts(unittest.TestCase):
         verify_role_set(self.plan, COMPRESSION_ROLES)
         verify_role_set(self.raw, RAW_ROLES)
         verify_role_set(self.common, COMPRESSION_COMMON_ROLES)
-        self.assertEqual((len(self.plan), len(self.raw), len(self.common)), (5, 2, 33))
+        self.assertEqual((len(self.plan), len(self.raw), len(self.common)), (8, 2, 33))
         for malformed in (
             {**self.plan, "extra.cpp": b""},
             {name: body for name, body in self.plan.items() if name != "README.md"},
@@ -546,6 +561,9 @@ class CleanArchiveCompressionContracts(unittest.TestCase):
             "flzip_compression_plan.hpp": ["flzip_raw_multi.hpp", "block_codec_v1.hpp"],
             "flzip_compression_plan.cpp": ["flzip_compression_plan.hpp"],
             "flzip_compression_plan_contract.cpp": ["flzip_compression_plan.hpp"],
+            "flzip_complete_archive.hpp": ["flzip_raw_multi.hpp", "block_codec_v1.hpp"],
+            "flzip_complete_archive.cpp": ["flzip_complete_archive.hpp", "owned_v2_sha256.hpp"],
+            "flzip_complete_archive_contract.cpp": ["flzip_complete_archive.hpp", "owned_v2_sha256.hpp"],
         }
         for name, edges in expected.items():
             body = self.plan[name].decode("utf-8", "strict")
@@ -572,6 +590,21 @@ class CleanArchiveCompressionContracts(unittest.TestCase):
             ["clean_archive_compression_contract"],
         )
         self.assertIn("option(FLITZ_ENABLE_CLEAN_ARCHIVE_COMPRESSION_DEV\n", graph)
+        self.assertEqual(
+            re.findall(r"^  add_library\((\w+) STATIC$", graph, flags=re.MULTILINE),
+            ["flitzzip_clean_complete_archive"],
+        )
+        self.assertEqual(
+            re.findall(r"^  add_executable\((\w+)$", graph, flags=re.MULTILINE),
+            ["flitzzip_clean_complete_archive_contract"],
+        )
+        self.assertEqual(
+            re.findall(r"^  add_test\(NAME (\w+)$", graph, flags=re.MULTILINE),
+            ["clean_complete_archive_contract"],
+        )
+        self.assertIn("option(FLITZ_ENABLE_CLEAN_COMPLETE_ARCHIVE_DEV\n", graph)
+        self.assertIn('"Admit separate original complete archive wire controls" OFF)', graph)
+        self.assertEqual(graph.count("if(FLITZ_ENABLE_CLEAN_COMPLETE_ARCHIVE_DEV)"), 2)
         self.assertIn('"Admit separate original archive compression planning controls" OFF)', graph)
         self.assertIn("if(CMAKE_HOST_WIN32 OR NOT CMAKE_HOST_SYSTEM_NAME", graph)
         self.assertEqual(graph.count("FLITZ_RAM_CLEAN_PHRASE_PROFILE=1"), 1)
@@ -582,7 +615,7 @@ class CleanArchiveCompressionContracts(unittest.TestCase):
             **{
                 f"research/clean_archive_compression/{name}": pin
                 for name, pin in COMPRESSION_ROLES.items()
-                if name.endswith((".cpp", ".hpp"))
+                if name.startswith("flzip_compression_plan")
             },
             **COMPRESSION_COMMON_ROLES,
         }
@@ -591,6 +624,14 @@ class CleanArchiveCompressionContracts(unittest.TestCase):
             {name: (int(size), digest) for name, size, digest in pins},
             {name: pin[:2] for name, pin in expected.items()},
         )
+        extra_pins = re.findall(r'require_exact_role\(\n    "([^"]+)"\n    (\d+) "([0-9a-f]{64})"\)', graph)
+        extra_expected = {
+            f"research/clean_archive_compression/{name}": pin[:2]
+            for name, pin in COMPRESSION_ROLES.items()
+            if name.startswith("flzip_complete_archive")
+        }
+        self.assertEqual(len(extra_pins), 3)
+        self.assertEqual({name: (int(size), digest) for name, size, digest in extra_pins}, extra_expected)
         for forbidden in (
             "add_subdirectory(",
             "include(",

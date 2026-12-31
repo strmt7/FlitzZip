@@ -25,6 +25,8 @@ if(NOT FLITZ_ENABLE_CLEAN_ARCHIVE_COMPRESSION_DEV)
   message(FATAL_ERROR
     "Explicit standalone opt-in required; not a product mode.")
 endif()
+option(FLITZ_ENABLE_CLEAN_COMPLETE_ARCHIVE_DEV
+    "Admit separate original complete archive wire controls" OFF)
 option(FLITZ_CLEAN_ARCHIVE_COMPRESSION_SANITIZERS
     "Use separate GNU ASan/UBSan correctness profile" OFF)
 if(NOT CMAKE_GENERATOR STREQUAL "Ninja"
@@ -172,6 +174,18 @@ require_exact_role(
   "research/private_app_cpu/owned_clean_phrase/owned_wire_primitives.hpp"
   2199 "9e2cb1dde3919306bb7dedcd53ff7d7bc8517b92964607aead5f2224a94e77e9")
 
+if(FLITZ_ENABLE_CLEAN_COMPLETE_ARCHIVE_DEV)
+  require_exact_role(
+    "research/clean_archive_compression/flzip_complete_archive.hpp"
+    6799 "2dc76e1ed8d7e9e81ac515291bb5489699bba082861f4f67964c41752b369c21")
+  require_exact_role(
+    "research/clean_archive_compression/flzip_complete_archive.cpp"
+    28967 "b6e5e8388fea3b714a4735a70bf3e3c3eeb920d37e71953c2d4114a423b9d9c8")
+  require_exact_role(
+    "research/clean_archive_compression/flzip_complete_archive_contract.cpp"
+    29986 "5df8d2f01b51d03ced813da95349089385888714a1382daec83fca4669970864")
+endif()
+
 project(FlitzZipCleanArchiveCompressionDev LANGUAGES CXX)
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8 OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES
   "^(x86_64|AMD64)$" OR CMAKE_CROSSCOMPILING OR CMAKE_CONFIGURATION_TYPES OR
@@ -241,3 +255,39 @@ if(FLITZ_CLEAN_ARCHIVE_COMPRESSION_SANITIZERS)
 endif()
 add_test(NAME clean_archive_compression_contract
   COMMAND flitzzip_clean_compression_contract)
+
+
+# Experimental complete wire: explicitly independent of the planner-only graph.
+if(FLITZ_ENABLE_CLEAN_COMPLETE_ARCHIVE_DEV)
+  if(FLITZ_CLEAN_ARCHIVE_COMPRESSION_SANITIZERS)
+    # The separately exercised common SAN route avoids a large temporary
+    # assembly file; this does not change planner-only compilation.
+    target_compile_options(flitzzip_clean_compression_common PRIVATE -pipe)
+  endif()
+  add_library(flitzzip_clean_complete_archive STATIC
+    flzip_complete_archive.cpp flzip_complete_archive.hpp)
+  target_include_directories(flitzzip_clean_complete_archive PUBLIC
+    "${SOURCE_DIR}")
+  target_include_directories(flitzzip_clean_complete_archive PRIVATE
+    "${REPO_ROOT}/research/private_app_cpu/owned_clean_phrase")
+  target_link_libraries(flitzzip_clean_complete_archive PUBLIC
+    flitzzip_clean_compression_raw flitzzip_clean_compression_common)
+  plan_compile_profile(flitzzip_clean_complete_archive)
+  target_compile_options(flitzzip_clean_complete_archive PRIVATE -pthread)
+
+  add_executable(flitzzip_clean_complete_archive_contract
+    flzip_complete_archive_contract.cpp)
+  target_include_directories(flitzzip_clean_complete_archive_contract PRIVATE
+    "${REPO_ROOT}/research/private_app_cpu/owned_clean_phrase")
+  target_link_libraries(flitzzip_clean_complete_archive_contract PRIVATE
+    flitzzip_clean_complete_archive)
+  plan_compile_profile(flitzzip_clean_complete_archive_contract)
+  target_compile_options(flitzzip_clean_complete_archive_contract PRIVATE -pthread)
+  target_link_options(flitzzip_clean_complete_archive_contract PRIVATE -fno-lto -pthread)
+  if(FLITZ_CLEAN_ARCHIVE_COMPRESSION_SANITIZERS)
+    target_link_options(flitzzip_clean_complete_archive_contract PRIVATE
+      -fsanitize=address,undefined -no-pie)
+  endif()
+  add_test(NAME clean_complete_archive_contract
+    COMMAND flitzzip_clean_complete_archive_contract)
+endif()

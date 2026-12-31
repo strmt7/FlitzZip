@@ -1899,6 +1899,27 @@ only. Neither incorporates or re-designates supplier components, confers commerc
 default archive format or codec, establishes native filesystem or tool qualification, enables Store packaging, signing,
 installation, submission or release, or asserts new wire-method authority.
 
+### Original development-only complete archive research control
+
+Only newly authored copyrightable original expression owned by Efstratios Mitridis in the three
+research source roles below and the corresponding narrow additions to the existing standalone
+CMake graph, README, source-contract and routing checks is designated under the existing
+Flitz Noncommercial Source License 1.0, solely to the extent he holds the applicable rights.
+
+- `research/clean_archive_compression/flzip_complete_archive.hpp`
+- `research/clean_archive_compression/flzip_complete_archive.cpp`
+- `research/clean_archive_compression/flzip_complete_archive_contract.cpp`
+
+The corresponding new expression in `research/clean_archive_compression/CMakeLists.txt`,
+`research/clean_archive_compression/README.md`, `tools/flitzzip_verification.psm1`,
+`tools/test_verification_selector.ps1`, `tools/lint.ps1`, `tools/test_lint_routing.ps1`,
+`tools/test_ci_tool_contracts.ps1` and `tools/test_clean_raw_create_contract.py` is subject to the same
+conditional designation. The existing Raw and common V1 sources, bounded SHA source, earlier history,
+attribution, existing grants and third-party notices remain unchanged; this does not assert title or
+commercial redistribution rights. FZARCV01 is a separate development-only wire shape, not a native
+FLZIP method or format dispatch. There is no product/default promotion, native filesystem, GPU,
+Store packaging, installation, signing, submission or release authority.
+
 ### Original fixed formatter-wheel identity enrollment
 
 Only the newly authored copyrightable original expression owned by Efstratios Mitridis in
@@ -3059,3 +3080,43 @@ This source designation and the fixture-only observation do not establish
 native second-tier archive behavior, GPU execution, timing, retail release,
 exclusive legal title, Store approval, supplier redistribution rights or
 fee-free commercial deployment.
+
+### Forward engineering-source provenance record (31 December 2026)
+
+The compact-index test control introduced in commit
+`042b9745da40b9596ed46a418a2179a3d64eb297` adds these development test changes:
+
+- `tests/cpp/compact_index_malformed_controls.hpp` (new test helper)
+- `tests/cpp/test_compact_index.cpp` (new include and directed test calls)
+
+The existing compact-index implementation, format, tests and their applicable
+terms remain separate; this record covers no earlier implementation expression.
+
+Commit `5d476025da9b64825b7e20aed363f2fcc04ea8ae` introduced this separate
+shared first-party coverage engineering cohort:
+
+- `.github/workflows/flitz-coverage.yml`
+- `tools/ci/flitz_coverage_config.json`
+- `tools/ci/flitz_coverage_produce.py`
+- `tools/ci/flitz_coverage_validate.py`
+- `tools/ci/test_flitz_coverage_produce.py`
+- `tools/ci/test_flitz_coverage_validate.py`
+
+The source, configuration, validator and synthetic test roles are development
+and analysis infrastructure, not a product payload or a dependency grant.
+Shared-source provenance and repository-specific configuration lineage remain
+separate from any external reporting service or uploader.
+
+This appendix is a forward source-provenance record, not a title or relicensing
+assertion. The existing Flitz Noncommercial Source License 1.0 designation is
+limited to newly contributed copyrightable original expression, if and only to
+the extent the licensor owns and may grant those rights. It does not designate
+existing or derived expression under different terms, replace a license, or
+revoke, narrow or burden any independently applicable earlier grant. Prior
+copies, authorship, notices, rights and obligations remain unchanged.
+
+This record does not extend to standards, interface definitions, generated
+facts, comparison data, external actions, compilers, SDKs, runtimes, drivers,
+services, their licenses or notices, or separately licensed material. It
+establishes no third-party, combined-work, patent, binary redistribution,
+commercial-builder, Store certification, signing or release permission.
