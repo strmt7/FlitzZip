@@ -357,9 +357,9 @@ COMPRESSION_ROLES = {
         "9c4711ede68d11692fe0bde6fd9a55c8f326a2190c3be6e2dc352ad989a732cf",
     ),
     "CMakeLists.txt": (
-        14670,
-        "a8d0a61c7c1353348ef339af0a599147c9be24248dbeed260949e2b1857121c2",
-        "d0812f238ed1f3f8a96b010e467f74fe6446218a2d4184f0dad9b1bb55b24bf3",
+        14678,
+        "0da11e017bec734658c35897e30e63c252c0d9a0c0d9f64a2f5b134850b6b3bd",
+        "cd17963125b4c7de7798e327be95d9156f99dd537f809790a0c7e4a552de368a",
     ),
     "README.md": (
         5886,

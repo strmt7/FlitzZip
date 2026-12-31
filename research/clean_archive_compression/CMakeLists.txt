@@ -282,8 +282,10 @@ if(FLITZ_ENABLE_CLEAN_COMPLETE_ARCHIVE_DEV)
   target_link_libraries(flitzzip_clean_complete_archive_contract PRIVATE
     flitzzip_clean_complete_archive)
   plan_compile_profile(flitzzip_clean_complete_archive_contract)
-  target_compile_options(flitzzip_clean_complete_archive_contract PRIVATE -pthread)
-  target_link_options(flitzzip_clean_complete_archive_contract PRIVATE -fno-lto -pthread)
+  target_compile_options(flitzzip_clean_complete_archive_contract PRIVATE
+    -pthread)
+  target_link_options(flitzzip_clean_complete_archive_contract PRIVATE
+    -fno-lto -pthread)
   if(FLITZ_CLEAN_ARCHIVE_COMPRESSION_SANITIZERS)
     target_link_options(flitzzip_clean_complete_archive_contract PRIVATE
       -fsanitize=address,undefined -no-pie)
