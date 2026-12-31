@@ -1,6 +1,6 @@
 --index-url https://pypi.org/simple
 --only-binary=:all:
-clang-format==23.1.5
+clang-format==23.1.8
 cmakelang==0.6.13
 pymarkdownlnt==0.9.43
 ruff==0.17.8
