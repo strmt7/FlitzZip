@@ -83,3 +83,47 @@ Review provenance: FlitzZip analyzed commit `85abc07261283b70ca3ffe606e427fdae9b
 - Reviewed raw source SHA256: `5096c6e4889b80cc99cb4b8348c11b02321ed4c366e915a3c86f31d0b35dc0d6`; native Git object: `6014a1d8f03dbebc844ef72d92ed7220ebf04fdc`.
 - Historical numbered review: Existing historical ledger reference 18977; not a new dashboard observation.
 - Disposition: intentional native Git object addressing, not a cryptographic security use in this exact source operation. object_id constructs synthetic Git commit/tree/blob object identifiers for exact fixtures. Test evidence only, not a crypto security boundary. The actual call explicitly sets `usedforsecurity=False`. Preserve the exact source and current context checks.
+
+## Current exact raw locator relation after the private transport correction
+
+The genuine Semgrep OSS 1.185.0 scan of `c71e1983cf920f94fdaedce31c9d8095204f0658`
+(run 52898334425, job 163766757994) completed with nine raw blocking locators.
+The previous local exact-ten gate refused this changed roster, and the original
+scanner reports and SARIF upload remain intact. Current sanitized locator receipt
+SHA256: `c559c87b4ba545c0bd68aae3e078f1458ff86326c303b1a75f3dab24e85326c9`.
+The exact prior ten raw locators from
+`2e4c81a15047e3b48b3b3be2d10291df39a5394d` have sanitized locator SHA256
+`8e95c40950c8abc9a96db96602693ebb7845da50f16b6769a8700d899eaf59cf`.
+This observed difference removes only the private generated-file transport
+locator on `tools/ci/flitzzip_lean_real_workload_fixture.py:145:10-145:76`
+(old local ID `c6af7867ac061926e51bb9c05f427d4380ded774ef1f6a1cc0d098d7ff888125`).
+The source correction retains SHA256 extent and framed integrity checks;
+there is no scanner rule suppression, output filtering or alert dismissal.
+If that retired raw locator returns, the current exact local gate refuses it.
+The original ten historical reviews and their four numbered historical
+associations above are preserved; they are not current scan authorization.
+
+Eight surviving raw locators retain their original local IDs. The ninth is
+the unchanged raw coordinate of the tracked Git native-address operation
+at line 80; its source body changed, so its derived local identity changes.
+This is not a new raw scanner row or a GitHub alert number. The new active
+relation checks only this exact nine-row set, after independently joining
+the current scanner reports and exit code and rechecking the current checkout,
+native object metadata, strong source hashes, exact caller context and
+historical associations. This observation
+does not prove a future scan result, overall security or release readiness.
+
+### Local locator 1a8cf21b968680658fc2287bb1aa0565027fab6f6ca16bcc16c6a769b91189e2
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitzzip_lean_real_workload_fixture.py:80:35-80:85`
+- Reviewed current raw source SHA256: `168609daf2b5198437a7faaba8a6fbb1dcb622c434091ac5bf22225ac8975d7e`; native Git object:
+  `e272187be7e4908b2789e09fdb053a374eb0b467`.
+- Replaces prior source-local ID `644920a6cb17a8ae14ac37541817000e9f8c1e64d2dbfd07d533be59c2f0ab3b`; no numbered historical
+  association verified; current raw locator is unchanged.
+- Disposition: intentional native Git object addressing for the tracked checkout
+  donor, not SHA1 as a cryptographic security use. The call explicitly sets
+  `usedforsecurity=False` and remains paired with independent SHA256 source
+  and framed integrity checks. The removed private generated-file transport
+  role no longer uses this native address. Only the exact current context,
+  source and independently joined scan can admit this local relation.

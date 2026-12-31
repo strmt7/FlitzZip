@@ -364,6 +364,49 @@ FIXTURE = (
 )
 
 
+# Separate invented active relation over the unchanged historical fixture above.
+# These precomputed pins and numbers are synthetic only, never repository evidence.
+INVENTED_TRANSITION = {
+    "HISTORICAL_POLICY_BYTES": 16598,
+    "HISTORICAL_POLICY_SHA256": "bd05281b05027d9d05446a4f6e9c81cc352cb118561ed86572006f6c047df326",
+    "CURRENT_OBSERVATION": {
+        "commit": "dddddddddddddddddddddddddddddddddddddddd",
+        "run": 700001,
+        "job": 700002,
+        "count": 9,
+        "locator_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "safe_log_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "safe_log_extent": 1234,
+        "scanner_result": "COMPLETE_RAW_LOCATORS",
+        "prior_local_gate_result": "REFUSED",
+    },
+    "RETIRED_LOCAL_ID": "03f56c44c4019c62e4f597f522a84882f65d5cf7774028c53dbd7b420eb3c455",
+    "RETIRED_KEY": (
+        local.RULE,
+        "tools/local_exact_review_fixture_source_09.py",
+        10,
+        1,
+        10,
+        3,
+    ),
+    "REPLACED_LOCAL_ID": "9639cd959c72f94ba388a356d348b674eb57bab44cfa39668772ebbb3536d70e",
+    "REPLACED_KEY": (
+        local.RULE,
+        "tools/local_exact_review_fixture_source_08.py",
+        9,
+        1,
+        9,
+        3,
+    ),
+    "REPLACEMENT_SOURCE_SHA256": "abe8e894c8607bd62fece38e5238e95534192794e4c0b654eb5d5ca198d360a6",
+    "REPLACEMENT_LOCAL_ID": "aff8cc34afc7d8e10c4d2ce2e4413e8f482a8d4c3053b5bf0cf509717160214a",
+}
+INVENTED_REPLACEMENT_SOURCE = b"invented source fixture 08 strong-only current\n"
+INVENTED_REPLACEMENT_NATIVE = "caacb0711d1ff9f5647078c121d4593c6f16e8be"
+INVENTED_EVIDENCE_NATIVE = "ee7d00cdb636068d579f8aee33c7e60333caa19a"
+INVENTED_DUPLICATE_EVIDENCE_NATIVE = "ed5aff8fa0638c7ecc8f53b40badf3c97a0b1164"
+
+
 def raw_policy(p):
     return local.canonical(p) + b"\n"
 
@@ -374,10 +417,45 @@ class LocalExactReviewTests(unittest.TestCase):
         obs = tuple((*r[:-1], tuple(r[-1])) for r in self.data["observed"])
         self.addCleanup(patch.stopall)
         patch.object(local, "OBSERVED", obs).start()
-        self.policy = self.data["policy"]
-        self.keys = [tuple(k) for k in self.data["keys"]]
+        patch.multiple(local, **INVENTED_TRANSITION).start()
+        self.historical_policy = self.data["policy"]
+        self.historical_keys = [tuple(k) for k in self.data["keys"]]
         self.historic = self.data["historic"]
-        self.records = self.data["records"]
+        self.records = copy.deepcopy(self.data["records"])
+        self.keys = [k for k in self.historical_keys if k != local.RETIRED_KEY]
+        self.records[local.REPLACED_KEY[1]] = [
+            "100644",
+            INVENTED_REPLACEMENT_NATIVE,
+            INVENTED_REPLACEMENT_SOURCE.hex(),
+        ]
+        evidence = bytes.fromhex(self.records[local.EVIDENCE][2])
+        evidence += b"\n### Local locator " + local.REPLACEMENT_LOCAL_ID.encode("ascii") + b"\n"
+        self.records[local.EVIDENCE] = ["100644", INVENTED_EVIDENCE_NATIVE, evidence.hex()]
+        rows = []
+        for existing in self.historical_policy["rows"]:
+            if existing["id"] == local.RETIRED_LOCAL_ID:
+                continue
+            row = copy.deepcopy(existing)
+            if row["id"] == local.REPLACED_LOCAL_ID:
+                row["id"] = local.REPLACEMENT_LOCAL_ID
+                row["source_sha256"] = local.REPLACEMENT_SOURCE_SHA256
+                row["evidence"] = local.EVIDENCE + "#local-" + local.REPLACEMENT_LOCAL_ID
+            pins = {}
+            for name in row["context_paths"]:
+                mode, native, raw = self.record(name)
+                pins[name] = [mode, len(raw), local.strong(raw), native]
+            row["context_pins"] = pins
+            row["context_sha256"] = local.strong(local.canonical(pins))
+            rows.append(row)
+        self.policy = {
+            **self.historical_policy,
+            "schema": local.SCHEMA,
+            "historical_rows": self.historical_policy["rows"],
+            "current_observation": local.CURRENT_OBSERVATION,
+            "retired_local_ids": [local.RETIRED_LOCAL_ID],
+            "replaced_local_id": {"old": local.REPLACED_LOCAL_ID, "new": local.REPLACEMENT_LOCAL_ID},
+            "rows": sorted(rows, key=lambda row: row["id"]),
+        }
 
     def record(self, name, records=None):
         mode, native, raw = (self.records if records is None else records)[name]
@@ -402,19 +480,26 @@ class LocalExactReviewTests(unittest.TestCase):
     def test_exact_local_full_and_unrelated(self):
         self.assertNotEqual(self.data["current_commit"], local.OBSERVED_COMMIT)
         result = self.match()
-        self.assertEqual(len(result), 10)
+        self.assertEqual(len(result), 9)
         self.assertEqual(set(result.values()), {r["id"] for r in self.policy["rows"]})
         self.assertEqual(self.match(keys=[]), {})
+        self.assertEqual(
+            len(local.read_historical_policy(raw_policy(self.historical_policy))),
+            10,
+        )
+        with self.assertRaises(ValueError):
+            local.read_local_policy(raw_policy(self.historical_policy))
+        self.assertEqual(self.match(keys=[("invented-new-rule", "tools/unreviewed.py", 1, 1, 1, 2)]), {})
 
-    def test_policy_exact_refusals(self):
+    def policy_refusal_variants(self, policy):
         def changed(fn):
-            p = copy.deepcopy(self.policy)
+            p = copy.deepcopy(policy)
             fn(p)
             return raw_policy(p)
 
         variants = {
             "schema": changed(lambda p: p.__setitem__("schema", "wrong")),
-            "duplicate-json": raw_policy(self.policy).replace(b'{"category":', b'{"schema":"forged","category":', 1),
+            "duplicate-json": raw_policy(policy).replace(b'{"category":', b'{"schema":"forged","category":', 1),
             "missing-local": changed(lambda p: p["rows"].pop()),
             "extra-local": changed(lambda p: p["rows"].append(copy.deepcopy(p["rows"][0]))),
             "duplicate-id": changed(lambda p: p["rows"][1].__setitem__("id", p["rows"][0]["id"])),
@@ -462,9 +547,84 @@ class LocalExactReviewTests(unittest.TestCase):
                 )
             ),
         }
+        return variants
+
+    def test_policy_exact_refusals(self):
+        for label, raw in self.policy_refusal_variants(self.policy).items():
+            with self.subTest(case=label), self.assertRaises(ValueError):
+                local.read_local_policy(raw)
+        for label, raw in self.policy_refusal_variants(self.historical_policy).items():
+            with self.subTest(case="historical-" + label), self.assertRaises(ValueError):
+                local.read_historical_policy(raw)
+
+    def test_historical_policy_integrity_and_exact_transition(self):
+        old = local.read_historical_policy(raw_policy(self.historical_policy))
+        current = local.read_local_policy(raw_policy(self.policy))
+        self.assertEqual({row["id"] for row in old}, {row["id"] for row in self.policy["historical_rows"]})
+        self.assertEqual(len(old), 10)
+        self.assertEqual(len(current), 9)
+        self.assertEqual(sum(row["historical_ledger_id"] is not None for row in current), 4)
+        self.assertEqual(self.match()[local.REPLACED_KEY], local.REPLACEMENT_LOCAL_ID)
+        self.assertNotIn(local.RETIRED_LOCAL_ID, self.match().values())
+        self.assertNotIn(local.REPLACED_LOCAL_ID, self.match().values())
+
+        def changed(fn):
+            policy = copy.deepcopy(self.policy)
+            fn(policy)
+            return raw_policy(policy)
+
+        variants = {
+            "missing-historic-retired": changed(
+                lambda p: p["historical_rows"].remove(
+                    next(row for row in p["historical_rows"] if row["id"] == local.RETIRED_LOCAL_ID)
+                )
+            ),
+            "mutated-historical-source": changed(lambda p: p["historical_rows"][0].update(source_sha256="0" * 64)),
+            "changed-historical-pin": changed(
+                lambda p: p["historical_rows"][0]["context_pins"][local.EVIDENCE].__setitem__(1, 1)
+            ),
+            "history-count-nine": changed(lambda p: p["observed"].update(count=9)),
+            "retired-id-drift": changed(lambda p: p.update(retired_local_ids=["0" * 64])),
+            "replacement-id-drift": changed(lambda p: p["replaced_local_id"].update(new=local.REPLACED_LOCAL_ID)),
+            "missing-actual-observation": changed(lambda p: p.pop("current_observation")),
+            "extra-actual-observation-field": changed(lambda p: p["current_observation"].update(extra=True)),
+        }
+        for field in ("commit", "run", "job", "count", "locator_sha256", "safe_log_sha256", "safe_log_extent"):
+            variants["current-" + field] = changed(
+                lambda p, selected=field: p["current_observation"].__setitem__(selected, True)
+            )
+        # Even a new internally consistent context hash cannot rewrite the original history pin.
+        altered = copy.deepcopy(self.policy)
+        row = altered["historical_rows"][0]
+        row["context_pins"][local.EVIDENCE][2] = "0" * 64
+        row["context_sha256"] = local.strong(local.canonical(row["context_pins"]))
+        variants["rehashed-historical-context"] = raw_policy(altered)
+        old_id = copy.deepcopy(self.policy)
+        row = next(row for row in old_id["rows"] if row["id"] == local.REPLACEMENT_LOCAL_ID)
+        row["id"] = local.REPLACED_LOCAL_ID
+        row["evidence"] = local.EVIDENCE + "#local-" + local.REPLACED_LOCAL_ID
+        old_id["rows"].sort(key=lambda row: row["id"])
+        variants["active-old-replaced-id-reuse"] = raw_policy(old_id)
         for label, raw in variants.items():
             with self.subTest(case=label), self.assertRaises(ValueError):
                 local.read_local_policy(raw)
+
+    def test_retired_locator_reappearance_and_current_nine_only(self):
+        for keys in (
+            self.historical_keys,
+            [local.RETIRED_KEY],
+            self.keys[:-1],
+            self.keys + [self.keys[0]],
+            self.keys + [("invented-new-rule", "tools/unreviewed.py", 1, 1, 1, 2)],
+        ):
+            with self.subTest(keys=keys), self.assertRaises(ValueError):
+                self.match(keys=keys)
+        for keys in (self.historical_keys, [local.RETIRED_KEY], self.keys[:-1]):
+            report, sarif = self.joined_reports(keys)
+            receipt = []
+            with self.subTest(joined=keys), self.assertRaises(ValueError):
+                self.gate_fake(report, sarif, 1, receipt)
+            self.assertEqual(receipt, [])
 
     def test_current_context_refusals(self):
         source = self.keys[0][1]
@@ -507,6 +667,21 @@ class LocalExactReviewTests(unittest.TestCase):
             row["context_pins"][local.EVIDENCE][1] = len(raw)
             row["context_pins"][local.EVIDENCE][2] = local.strong(raw)
             row["context_sha256"] = local.strong(local.canonical(row["context_pins"]))
+        with self.assertRaises(ValueError):
+            self.match(policy=p, records=records)
+
+        # Rebind exact synthetic native metadata and all active evidence pins.
+        # The policy grammar accepts; the duplicate current heading still refuses.
+        duplicate = self.record(local.EVIDENCE)[2]
+        duplicate += b"\n### Local locator " + local.REPLACEMENT_LOCAL_ID.encode("ascii") + b"\n"
+        records = drift(local.EVIDENCE, 2, duplicate.hex())
+        records[local.EVIDENCE][1] = INVENTED_DUPLICATE_EVIDENCE_NATIVE
+        p = copy.deepcopy(self.policy)
+        mode, native, raw = self.record(local.EVIDENCE, records)
+        for row in p["rows"]:
+            row["context_pins"][local.EVIDENCE] = [mode, len(raw), local.strong(raw), native]
+            row["context_sha256"] = local.strong(local.canonical(row["context_pins"]))
+        self.assertEqual(local.read_local_policy(raw_policy(p)), p["rows"])
         with self.assertRaises(ValueError):
             self.match(policy=p, records=records)
 

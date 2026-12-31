@@ -10,7 +10,8 @@ import re
 
 from tools.scanner_hosted_review import review_path
 
-SCHEMA = "flitz.semgrep-local-exact-reviews/1"
+HISTORICAL_SCHEMA = "flitz.semgrep-local-exact-reviews/1"
+SCHEMA = "flitz.semgrep-local-exact-reviews/2"
 LOCATOR_SCHEMA = "flitz.semgrep-local-locator/1"
 REPOSITORY = "strmt7/FlitzZip"
 TOOL = "Semgrep OSS"
@@ -20,6 +21,26 @@ RULE = "python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sh
 OBSERVED_COMMIT = "85abc07261283b70ca3ffe606e427fdae9bc7eb8"
 OBSERVED_RECEIPT_SHA256 = "b503604cd8daf49271c256f9c50cab94888f4943e89bc75fff864d2e1f46bebc"
 OBSERVED_JOB = 163295771901
+# Exact historical policy bytes and separately observed current raw relation.
+HISTORICAL_POLICY_BYTES = 86125
+HISTORICAL_POLICY_SHA256 = "e8dd70dea4314eaba521c82157d97a208a8843775a8dfb850752e744a7d13072"
+CURRENT_OBSERVATION = {
+    "commit": "c71e1983cf920f94fdaedce31c9d8095204f0658",
+    "run": 52898334425,
+    "job": 163766757994,
+    "count": 9,
+    "locator_sha256": "c559c87b4ba545c0bd68aae3e078f1458ff86326c303b1a75f3dab24e85326c9",
+    "safe_log_sha256": "70f4a0a50958ac35fc45560575bdf571291f595a31dc8233082f47e466d37272",
+    "safe_log_extent": 185350,
+    "scanner_result": "COMPLETE_RAW_LOCATORS",
+    "prior_local_gate_result": "REFUSED",
+}
+RETIRED_LOCAL_ID = "c6af7867ac061926e51bb9c05f427d4380ded774ef1f6a1cc0d098d7ff888125"
+RETIRED_KEY = (RULE, "tools/ci/flitzzip_lean_real_workload_fixture.py", 145, 10, 145, 76)
+REPLACED_LOCAL_ID = "644920a6cb17a8ae14ac37541817000e9f8c1e64d2dbfd07d533be59c2f0ab3b"
+REPLACED_KEY = (RULE, "tools/ci/flitzzip_lean_real_workload_fixture.py", 80, 35, 80, 85)
+REPLACEMENT_SOURCE_SHA256 = "168609daf2b5198437a7faaba8a6fbb1dcb622c434091ac5bf22225ac8975d7e"
+REPLACEMENT_LOCAL_ID = "1a8cf21b968680658fc2287bb1aa0565027fab6f6ca16bcc16c6a769b91189e2"
 POLICY_PATH = ".github/scanner-local-exact-reviews.json"
 EVIDENCE = "docs/security-reviews/semgrep-native-git-sha1-local-exact-2026-12-30.md"
 MAX_POLICY = 1024**2
@@ -607,6 +628,29 @@ def observed_rows():
     return result
 
 
+def active_rows():
+    """Derive only the nine exact current raw keys; history never admits a result."""
+    history = observed_rows()
+    need(RETIRED_LOCAL_ID != REPLACED_LOCAL_ID and RETIRED_LOCAL_ID in history and REPLACED_LOCAL_ID in history)
+    retired = history[RETIRED_LOCAL_ID]
+    replaced = history[REPLACED_LOCAL_ID]
+    need(retired[0] == RETIRED_KEY and retired[2] is None and replaced[0] == REPLACED_KEY and replaced[2] is None)
+    need(
+        replaced[1] != REPLACEMENT_SOURCE_SHA256
+        and local_id(REPLACED_KEY, REPLACEMENT_SOURCE_SHA256) == REPLACEMENT_LOCAL_ID
+        and REPLACEMENT_LOCAL_ID not in history
+    )
+    result = {k: v for k, v in history.items() if k not in (RETIRED_LOCAL_ID, REPLACED_LOCAL_ID)}
+    result[REPLACEMENT_LOCAL_ID] = (REPLACED_KEY, REPLACEMENT_SOURCE_SHA256, replaced[2], replaced[3])
+    need(
+        len(result) == 9
+        and len({v[0] for v in result.values()}) == 9
+        and RETIRED_KEY not in {v[0] for v in result.values()}
+        and sum(v[2] is not None for v in result.values()) == 4
+    )
+    return result
+
+
 ROW_FIELDS = {
     "id",
     "rule",
@@ -629,7 +673,8 @@ def key_of(row):
     return tuple(row[k] for k in ("rule", "path", "start_line", "start_column", "end_line", "end_column"))
 
 
-def read_local_policy(raw):
+def read_historical_policy(raw):
+    """Validate historical grammar only; never use its rows for current admission."""
     need(type(raw) is bytes and 0 < len(raw) <= MAX_POLICY)
     try:
         value = json.loads(raw.decode("ascii"), object_pairs_hook=unique, parse_float=reject, parse_constant=reject)
@@ -639,7 +684,7 @@ def read_local_policy(raw):
         type(value) is dict
         and set(value) == {"schema", "repository", "tool", "version", "category", "observed", "rows"}
         and canonical(value) + b"\n" == raw
-        and value["schema"] == SCHEMA
+        and value["schema"] == HISTORICAL_SCHEMA
         and value["repository"] == REPOSITORY
         and value["tool"] == TOOL
         and value["version"] == VERSION
@@ -656,8 +701,10 @@ def read_local_policy(raw):
         and type(history["count"]) is int
         and history["count"] == 10
     )
-    expected = observed_rows()
-    rows = value["rows"]
+    return validate_rows(value["rows"], observed_rows())
+
+
+def validate_rows(rows, expected):
     need(
         type(rows) is list
         and len(rows) == len(expected)
@@ -703,25 +750,80 @@ def read_local_policy(raw):
     return rows
 
 
+def read_local_policy(raw):
+    need(type(raw) is bytes and 0 < len(raw) <= MAX_POLICY)
+    try:
+        value = json.loads(raw.decode("ascii"), object_pairs_hook=unique, parse_float=reject, parse_constant=reject)
+    except (ValueError, UnicodeError, RecursionError):
+        raise ValueError("Semgrep local exact locator review refused") from None
+    need(
+        type(value) is dict
+        and set(value)
+        == {
+            "schema",
+            "repository",
+            "tool",
+            "version",
+            "category",
+            "observed",
+            "historical_rows",
+            "current_observation",
+            "retired_local_ids",
+            "replaced_local_id",
+            "rows",
+        }
+        and canonical(value) + b"\n" == raw
+        and value["schema"] == SCHEMA
+        and value["repository"] == REPOSITORY
+        and value["tool"] == TOOL
+        and value["version"] == VERSION
+        and value["category"] == CATEGORY
+    )
+    history = {
+        "schema": HISTORICAL_SCHEMA,
+        "repository": value["repository"],
+        "tool": value["tool"],
+        "version": value["version"],
+        "category": value["category"],
+        "observed": value["observed"],
+        "rows": value["historical_rows"],
+    }
+    historical_raw = canonical(history) + b"\n"
+    need(len(historical_raw) == HISTORICAL_POLICY_BYTES and strong(historical_raw) == HISTORICAL_POLICY_SHA256)
+    read_historical_policy(historical_raw)
+    observation = value["current_observation"]
+    need(
+        type(observation) is dict
+        and observation == CURRENT_OBSERVATION
+        and all(type(observation[k]) is int for k in ("run", "job", "count", "safe_log_extent"))
+        and type(value["retired_local_ids"]) is list
+        and value["retired_local_ids"] == [RETIRED_LOCAL_ID]
+        and type(value["replaced_local_id"]) is dict
+        and value["replaced_local_id"] == {"old": REPLACED_LOCAL_ID, "new": REPLACEMENT_LOCAL_ID}
+    )
+    return validate_rows(value["rows"], active_rows())
+
+
 def compare_local_scope(rows, keys, historic_rows, read_record, checkout_digest, current_commit):
     """No old receipt is future scan evidence. Call only after exact current joined JSON/SARIF and exit."""
     need(
         hexid(current_commit, 40)
         and type(rows) is list
-        and len(rows) == 10
+        and len(rows) == 9
         and type(keys) is list
         and len(keys) <= 10000
         and all(type(k) is tuple and len(k) == 6 for k in keys)
         and len(set(keys)) == len(keys)
         and type(historic_rows) is list
     )
-    expected = observed_rows()
+    expected = active_rows()
+    need(RETIRED_KEY not in keys)
     by_key = {v[0]: ident for ident, v in expected.items()}
     active = [k for k in keys if k in by_key]
     if not active:
         # No local authorization on an unrelated/zero-finding result.
         return {}
-    need(len(active) == len(expected) and set(active) == set(by_key))
+    need(len(active) == len(expected) and set(keys) == set(active) == set(by_key))
     cache = {}
     total = 0
     selected = {}
