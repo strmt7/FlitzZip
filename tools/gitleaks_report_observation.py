@@ -1860,6 +1860,156 @@ def after_membership(root: Path, scanner_rc: int, token: str) -> dict:
         raise
 
 
+def public_locator_counts(lane: str, scanner_rc: int, report: object, locator: object, *, event: object = None) -> dict:
+    """Summarize already-qualified private locators without printing or retaining their identities."""
+    need(type(lane) is str and lane in REPORTS, "LANE")
+    need(type(scanner_rc) is int and 0 <= scanner_rc <= 255, "SCANNER_RC")
+    result = {
+        "schema": "GITLEAKS_LOCATOR_PUBLIC_COUNTS_R2",
+        "lane": lane,
+        "scannerRc": scanner_rc,
+        "scannerExitPreserved": True,
+        "reportedCount": None,
+        "metadataEligibleCount": None,
+        "distinctCommitCount": None,
+        "distinctRuleCount": None,
+        "distinctPathDigestCount": None,
+        "distinctPrivateGroupCount": None,
+        "state": "HOLD",
+        "reason": "METADATA_SCHEMA",
+        "coverage": "UNASSESSED",
+        "credentialValidity": "UNASSESSED",
+    }
+
+    def exact_fields(value: object, fields: set[str]) -> bool:
+        return type(value) is dict and all(type(key) is str for key in value) and value.keys() == fields
+
+    def joined(value: dict) -> bool:
+        return (
+            type(value["lane"]) is str
+            and value["lane"] == lane
+            and type(value["scannerRc"]) is int
+            and value["scannerRc"] == scanner_rc
+            and value["scannerExitPreserved"] is True
+            and type(value["state"]) is str
+            and type(value["reason"]) is str
+            and type(value["coverage"]) is str
+            and value["coverage"] == "UNASSESSED"
+        )
+
+    def hold_counts(reason: str) -> dict:
+        return dict(result, reason=reason)
+
+    common = {"lane", "scannerRc", "scannerExitPreserved", "reportedCount", "state", "reason", "coverage"}
+    if not exact_fields(report, common | {"reportPresence"}) or not joined(report):
+        return result
+    if type(report["reportPresence"]) is not str:
+        return result
+    count = report["reportedCount"]
+    if report["state"] != "REPORT_OBSERVED":
+        if report["state"] == "HOLD" and count is None:
+            return hold_counts("REPORT_UNASSESSED")
+        return result
+    if report["reportPresence"] != "PRESENT" or type(count) is not int or not 0 <= count <= MAX_FINDINGS:
+        return result
+    relation = (
+        "RC0_COUNT0"
+        if scanner_rc == 0 and count == 0
+        else "RC0_POSITIVE_UNEXPECTED"
+        if scanner_rc == 0
+        else "RC1_REPORTED_MATCHES"
+        if scanner_rc == 1 and count
+        else "RC1_NO_REPORTED_MATCHES"
+        if scanner_rc == 1
+        else "OTHER_EXIT"
+    )
+    if report["reason"] != relation:
+        return result
+    result["reportedCount"] = count
+    if not (scanner_rc == 0 and count == 0 or scanner_rc == 1 and count > 0):
+        return hold_counts("RC_COUNT_NOT_EXACT")
+    if not exact_fields(locator, common | {"rows"}) or not joined(locator):
+        return result
+    if type(locator["reportedCount"]) is not int or locator["reportedCount"] != count:
+        return result
+    rows = locator["rows"]
+    if type(rows) is not list:
+        return result
+    if count == 0:
+        if locator["state"] != "NO_ROWS" or locator["reason"] != "NO_REPORTED_ROWS" or rows:
+            return hold_counts("LOCATOR_NOT_QUALIFIED")
+        return dict(
+            result,
+            metadataEligibleCount=0,
+            distinctCommitCount=0,
+            distinctRuleCount=0,
+            distinctPathDigestCount=0,
+            distinctPrivateGroupCount=0,
+            state="NO_REPORTED_ROWS",
+            reason="NO_REPORTED_ROWS",
+        )
+    if (
+        count > MAX_LOCATORS
+        or locator["state"] != "LOCATORS_OBSERVED"
+        or locator["reason"] != "TRACKED_PATH_METADATA_ONLY"
+        or len(rows) != count
+    ):
+        return hold_counts("LOCATOR_NOT_QUALIFIED")
+
+    # The existing private owner has already proved same-event tracked ordinary-path membership.
+    # These groups are transient; neither the keys nor the canonical path or coordinates are returned.
+    groups: dict[tuple[str, str, str], int] = {}
+    paths_by_digest: dict[str, str] = {}
+    seen = set()
+    try:
+        if lane == "dir":
+            event = native_commit(event)
+        fields = {"ruleId", "path", "nativeCommit", "startLine", "endLine", "startColumn", "endColumn"}
+        for row in rows:
+            if not exact_fields(row, fields):
+                return result
+            rule = row["ruleId"]
+            if type(rule) is not str or rule not in RULE_IDS:
+                return result
+            path = locator_path(row["path"])
+            commit = native_commit(row["nativeCommit"])
+            if path != row["path"] or lane == "dir" and commit != event:
+                return result
+            positions = tuple(row[key] for key in ("startLine", "endLine", "startColumn", "endColumn"))
+            if not all(type(value) is int and 1 <= value <= 2147483647 for value in positions):
+                return result
+            start, end, left, right = positions
+            if start > end or start == end and left > right:
+                return result
+            raw_key = (commit, rule, path, *positions)
+            if raw_key in seen:
+                return hold_counts("LOCATOR_NOT_QUALIFIED")
+            seen.add(raw_key)
+            digest = hashlib.sha256(path.encode("ascii")).hexdigest()
+            if type(digest) is not str or re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+                return result
+            if digest in paths_by_digest and paths_by_digest[digest] != path:
+                return result
+            paths_by_digest[digest] = path
+            key = (commit, rule, digest)
+            groups[key] = groups.get(key, 0) + 1
+    except (LocatorRefusal, ValueError, TypeError, OverflowError):
+        return result
+    if sum(groups.values()) != count:
+        return result
+    summary = dict(
+        result,
+        metadataEligibleCount=count,
+        distinctCommitCount=len({key[0] for key in groups}),
+        distinctRuleCount=len({key[1] for key in groups}),
+        distinctPathDigestCount=len(paths_by_digest),
+        distinctPrivateGroupCount=len(groups),
+        state="METADATA_COUNTS_OBSERVED",
+        reason="TRACKED_PATH_METADATA_ONLY",
+    )
+    return summary if len(canonical_token(summary)) <= 2048 else result
+
+
 def main(argv: list[str]) -> int:
     if argv == ["before-membership", "git"]:
         try:
@@ -1901,14 +2051,14 @@ def main(argv: list[str]) -> int:
             locator = locator_receipt(argv[1], int(argv[2]), None, "HOLD", "REPORT_UNASSESSED") if locators else None
         print("GITLEAKS_REPORT_OBSERVATION " + canonical_token(result), flush=True)
         if locators:
-            if type(locator) is not dict:
-                locator = locator_receipt(argv[1], int(argv[2]), None, "HOLD", "REPORT_UNASSESSED")
-            rendered = canonical_token(locator)
-            if len(rendered) > 32768:
-                rendered = canonical_token(
-                    locator_receipt(argv[1], int(argv[2]), result["reportedCount"], "HOLD", "LOCATOR_COUNT")
-                )
-            print("GITLEAKS_LOCATOR_OBSERVATION " + rendered, flush=True)
+            counts = public_locator_counts(
+                argv[1],
+                int(argv[2]),
+                result,
+                locator,
+                event=os.environ.get("GITHUB_SHA") if argv[1] == "dir" else None,
+            )
+            print("GITLEAKS_LOCATOR_OBSERVATION " + canonical_token(counts), flush=True)
         return 0
     return 78
 

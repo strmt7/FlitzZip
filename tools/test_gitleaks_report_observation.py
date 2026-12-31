@@ -574,6 +574,167 @@ class GitleaksLocatorTests(unittest.TestCase):
                 with self.assertRaises(observer.LocatorRefusal):
                     observer.prove_rows(lane, self.EVENT, rows, changed.__getitem__, lambda path: path)
 
+    def _public_count_expected(
+        self, lane, rc, count, eligible, state, reason, commits=None, rules=None, paths=None, groups=None
+    ):
+        return {
+            "schema": "GITLEAKS_LOCATOR_PUBLIC_COUNTS_R2",
+            "lane": lane,
+            "scannerRc": rc,
+            "scannerExitPreserved": True,
+            "reportedCount": count,
+            "metadataEligibleCount": eligible,
+            "distinctCommitCount": commits,
+            "distinctRuleCount": rules,
+            "distinctPathDigestCount": paths,
+            "distinctPrivateGroupCount": groups,
+            "state": state,
+            "reason": reason,
+            "coverage": "UNASSESSED",
+            "credentialValidity": "UNASSESSED",
+        }
+
+    def _public_count_rows(self, lane):
+        first, second = sorted(observer.RULE_IDS)[:2]
+        row = {
+            "ruleId": first,
+            "path": "tests/invented-a.txt",
+            "nativeCommit": "a" * 40,
+            "startLine": 1,
+            "endLine": 1,
+            "startColumn": 1,
+            "endColumn": 2,
+        }
+        return [
+            row,
+            dict(row, startLine=2, endLine=2),
+            dict(
+                row,
+                ruleId=second,
+                path="tools/invented-b.py",
+                nativeCommit=("a" if lane == "dir" else "b") * 40,
+            ),
+        ]
+
+    def test_public_locator_count_positive_and_no_reported_rows(self):
+        for lane in ("git", "dir"):
+            with self.subTest(lane=lane, case="three_rows_two_groups"):
+                rows = self._public_count_rows(lane)
+                report = observer.receipt(lane, 1, "REPORT_OBSERVED", 3, "RC1_REPORTED_MATCHES")
+                locator = observer.locator_receipt(lane, 1, 3, "LOCATORS_OBSERVED", "TRACKED_PATH_METADATA_ONLY", rows)
+                actual = observer.public_locator_counts(lane, 1, report, locator, event="a" * 40)
+                self.assertEqual(
+                    actual,
+                    self._public_count_expected(
+                        lane,
+                        1,
+                        3,
+                        3,
+                        "METADATA_COUNTS_OBSERVED",
+                        "TRACKED_PATH_METADATA_ONLY",
+                        1 if lane == "dir" else 2,
+                        2,
+                        2,
+                        2,
+                    ),
+                )
+                rendered = observer.canonical_token(actual)
+                for row in rows:
+                    for key in ("path", "ruleId", "nativeCommit"):
+                        self.assertNotIn(row[key], rendered)
+                    self.assertNotIn(observer.hashlib.sha256(row["path"].encode("ascii")).hexdigest(), rendered)
+            with self.subTest(lane=lane, case="zero"):
+                report = observer.receipt(lane, 0, "REPORT_OBSERVED", 0, "RC0_COUNT0")
+                locator = observer.locator_receipt(lane, 0, 0, "NO_ROWS", "NO_REPORTED_ROWS")
+                self.assertEqual(
+                    observer.public_locator_counts(lane, 0, report, locator),
+                    self._public_count_expected(lane, 0, 0, 0, "NO_REPORTED_ROWS", "NO_REPORTED_ROWS", 0, 0, 0, 0),
+                )
+
+    def test_public_locator_count_refusals_never_publish_private_fields(self):
+        cases = [
+            ("rc0-positive", 0, 1, "RC_COUNT_NOT_EXACT"),
+            ("rc1-zero", 1, 0, "RC_COUNT_NOT_EXACT"),
+            ("unexpected-rc", 78, 2, "RC_COUNT_NOT_EXACT"),
+            ("report-unassessed", 1, None, "REPORT_UNASSESSED"),
+            ("locator-cap-17", 1, 17, "LOCATOR_NOT_QUALIFIED"),
+            ("locator-nonancestor", 1, 1, "LOCATOR_NOT_QUALIFIED"),
+            ("locator-invalid-tree", 1, 1, "LOCATOR_NOT_QUALIFIED"),
+            ("locator-unknown-retirement", 1, 1, "LOCATOR_NOT_QUALIFIED"),
+            ("locator-repeat-close-unknown", 1, 1, "LOCATOR_NOT_QUALIFIED"),
+            ("locator-duplicate-coordinates", 1, 2, "LOCATOR_NOT_QUALIFIED"),
+            ("extra-key", 1, 1, "METADATA_SCHEMA"),
+            ("wrong-type-bool-count", 1, None, "METADATA_SCHEMA"),
+            ("bad-rule", 1, 1, "METADATA_SCHEMA"),
+            ("bad-commit", 1, 1, "METADATA_SCHEMA"),
+            ("noncanonical-path", 1, 1, "METADATA_SCHEMA"),
+            ("wrong-coordinates", 1, 1, "METADATA_SCHEMA"),
+            ("wrong-lane", 1, None, "METADATA_SCHEMA"),
+            ("worktree-event-mismatch", 1, 1, "METADATA_SCHEMA"),
+            ("report-locator-count-mismatch", 1, 1, "METADATA_SCHEMA"),
+            ("digest-collision-distinct-canonical-path", 1, 2, "METADATA_SCHEMA"),
+        ]
+        for name, rc, expected_count, reason in cases:
+            with self.subTest(case=name):
+                lane = "dir" if name == "worktree-event-mismatch" else "git"
+                rows = self._public_count_rows(lane)
+                count = 1 if expected_count is None else expected_count
+                relation = {
+                    (0, 1): "RC0_POSITIVE_UNEXPECTED",
+                    (1, 0): "RC1_NO_REPORTED_MATCHES",
+                    (78, 2): "OTHER_EXIT",
+                }.get((rc, count), "RC1_REPORTED_MATCHES")
+                report = observer.receipt(lane, rc, "REPORT_OBSERVED", count, relation)
+                locator = observer.locator_receipt(
+                    lane, rc, count, "LOCATORS_OBSERVED", "TRACKED_PATH_METADATA_ONLY", rows[:count]
+                )
+                event = "a" * 40
+                if name == "report-unassessed":
+                    report = observer.receipt(lane, rc, "HOLD", None, "REPORT_ABSENT")
+                elif name in {
+                    "locator-cap-17",
+                    "locator-nonancestor",
+                    "locator-invalid-tree",
+                    "locator-unknown-retirement",
+                    "locator-repeat-close-unknown",
+                }:
+                    locator = observer.locator_receipt(lane, rc, count, "HOLD", "LOCATOR_UNCLASSIFIED")
+                elif name == "locator-duplicate-coordinates":
+                    locator["rows"] = [rows[0], dict(rows[0])]
+                elif name == "extra-key":
+                    locator["rows"][0]["unexpected"] = "invented"
+                elif name == "wrong-type-bool-count":
+                    report["reportedCount"] = True
+                elif name == "bad-rule":
+                    locator["rows"][0]["ruleId"] = "not-in-the-closed-roster"
+                elif name == "bad-commit":
+                    locator["rows"][0]["nativeCommit"] = "0" * 40
+                elif name == "noncanonical-path":
+                    locator["rows"][0]["path"] = "./tests/invented-a.txt"
+                elif name == "wrong-coordinates":
+                    locator["rows"][0]["endColumn"] = 0
+                elif name == "wrong-lane":
+                    report["lane"] = "dir"
+                elif name == "worktree-event-mismatch":
+                    event = "b" * 40
+                elif name == "report-locator-count-mismatch":
+                    locator["reportedCount"] = 2
+                elif name == "digest-collision-distinct-canonical-path":
+                    locator["rows"] = [rows[0], rows[2]]
+                collision = name == "digest-collision-distinct-canonical-path"
+                patch = (
+                    mock.patch.object(
+                        observer.hashlib, "sha256", return_value=SimpleNamespace(hexdigest=lambda: "f" * 64)
+                    )
+                    if collision
+                    else contextlib.nullcontext()
+                )
+                with patch:
+                    actual = observer.public_locator_counts(lane, rc, report, locator, event=event)
+                self.assertEqual(actual, self._public_count_expected(lane, rc, expected_count, None, "HOLD", reason))
+                self.assertNotIn("tests/invented-a.txt", observer.canonical_token(actual))
+                self.assertNotIn("tools/invented-b.py", observer.canonical_token(actual))
+
     def test_locator_gate_preserves_count_and_scanner_exit(self) -> None:
         with tempfile.TemporaryDirectory() as name:
             root = Path(name).resolve(strict=True)
@@ -599,7 +760,28 @@ class GitleaksLocatorTests(unittest.TestCase):
                 json.loads(lines[0].removeprefix("GITLEAKS_REPORT_OBSERVATION ")),
                 observer.receipt("git", 1, "REPORT_OBSERVED", 1, "RC1_REPORTED_MATCHES"),
             )
-            self.assertEqual(json.loads(lines[1].removeprefix("GITLEAKS_LOCATOR_OBSERVATION ")), accepted)
+            self.assertEqual(
+                json.loads(lines[1].removeprefix("GITLEAKS_LOCATOR_OBSERVATION ")),
+                {
+                    "schema": "GITLEAKS_LOCATOR_PUBLIC_COUNTS_R2",
+                    "lane": "git",
+                    "scannerRc": 1,
+                    "scannerExitPreserved": True,
+                    "reportedCount": 1,
+                    "metadataEligibleCount": 1,
+                    "distinctCommitCount": 1,
+                    "distinctRuleCount": 1,
+                    "distinctPathDigestCount": 1,
+                    "distinctPrivateGroupCount": 1,
+                    "state": "METADATA_COUNTS_OBSERVED",
+                    "reason": "TRACKED_PATH_METADATA_ONLY",
+                    "coverage": "UNASSESSED",
+                    "credentialValidity": "UNASSESSED",
+                },
+            )
+            self.assertNotIn(approved[0]["path"], out.getvalue())
+            self.assertNotIn(approved[0]["nativeCommit"], out.getvalue())
+            self.assertNotIn(approved[0]["ruleId"], out.getvalue())
             for value in ("REDACTED", "not-a-real-fingerprint", token, "synthetic"):
                 self.assertNotIn(value, out.getvalue())
             with mock.patch.dict(os.environ, {}, clear=True):
