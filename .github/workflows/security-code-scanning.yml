@@ -5166,7 +5166,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '97cf9118a5aaa54ed453c0059b8c292b2bdbc4a5'
+          github.event.before == '711730f344b0b6aac9091b1bafe6dae0179011af'
           && github.event.after == github.sha &&
           runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
           runner.debug != '1'
@@ -5179,6 +5179,76 @@ jobs:
           LD_AUDIT: ''
           BASH_ENV: ''
           ENV: ''
+          FLITZ_R3_DISTRO_FD_OWNER: |2
+            """Fixed one-child descriptor isolation for first-party stock observation only."""
+            import os
+            import sys
+
+            PYTHON = "/usr/bin/python3.14"
+            ENV = {"PATH": "/usr/bin:/bin", "HOME": "/nonexistent", "TMPDIR": "/nonexistent",
+                   "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
+            ARGV = (PYTHON, "-I", "-S", "-B", "-u", "-")
+            SYS_PATH = ("/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload")
+
+
+            def emit(message, rc):
+                try:
+                    print("FLITZ_R3_DISTRO_STOCK_FD_PARENT_V1 " + message, flush=True)
+                except BaseException:
+                    os._exit(79)
+                return rc
+
+
+            def main():
+                try:
+                    if not (sys.platform == "linux" and tuple(sys.version_info) == (3, 14, 4, "final", 0)
+                            and sys.executable == PYTHON and os.readlink("/proc/self/exe") == PYTHON
+                            and sys.implementation.name == "cpython" and sys.implementation.cache_tag == "cpython-314"
+                            and sys.abiflags == "" and sys.flags.isolated == sys.flags.no_site == 1
+                            and sys.flags.ignore_environment == sys.flags.dont_write_bytecode == 1
+                            and sys.flags.optimize == 0 and sys.argv == ["-c"]
+                            and tuple(sys.path) == SYS_PATH and not os.path.lexists(SYS_PATH[0])
+                            and os.uname().machine == "x86_64" and os.getcwd() == "/"
+                            and os.getuid() == os.geteuid() > 0 and os.getgid() == os.getegid() > 0
+                            and dict(os.environ) == ENV and os.__spec__.origin == "frozen"
+                            and sys.__spec__.origin == "built-in"
+                            and all(os.get_inheritable(fd) is True for fd in (0, 1, 2))):
+                        return emit("HOLD phase=pre successor=NO", 78)
+                    action = getattr(os, "POSIX_SPAWN_CLOSEFROM", None)
+                    if not (type(action) is int and action >= 0
+                            and all(type(fn) is type(os.getpid) and fn.__module__ == "posix"
+                                    for fn in (os.posix_spawn, os.waitpid, os.WIFEXITED, os.WEXITSTATUS))):
+                        return emit("HOLD phase=closefrom-support successor=NO", 78)
+                except BaseException:
+                    return emit("HOLD phase=pre successor=NO", 78)
+                # File actions apply only to the new child; no parent descriptor scan/close.
+                # Preserve the source pipe and existing stdout/stderr. Do not read stdin.
+                try:
+                    pid = os.posix_spawn(PYTHON, ARGV, ENV, file_actions=((action, 3),))
+                except BaseException:
+                    return emit("UNKNOWN phase=spawn successor=NO", 79)
+                if type(pid) is not int or pid <= 0:
+                    return emit("UNKNOWN phase=spawn successor=NO", 79)
+                try:
+                    result = os.waitpid(pid, 0)
+                    if not (type(result) is tuple and len(result) == 2 and type(result[0]) is int
+                            and result[0] == pid and type(result[1]) is int and 0 <= result[1] <= 65535
+                            and os.WIFEXITED(result[1]) is True):
+                        return emit("UNKNOWN phase=wait successor=NO", 79)
+                    rc = os.WEXITSTATUS(result[1])
+                except BaseException:
+                    return emit("UNKNOWN phase=wait successor=NO", 79)
+                if type(rc) is not int:
+                    return emit("UNKNOWN phase=terminal successor=NO", 79)
+                if rc == 0:
+                    return emit("KNOWN rc=0 successor=NO", 0)
+                if rc == 78:
+                    return emit("KNOWN rc=78 successor=NO", 78)
+                return emit("UNKNOWN phase=terminal successor=NO", 79)
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
           FLITZ_R3_DISTRO_ACTOR: |2
             """Fixed distro-only R3 stock observation; never candidate, wheel, or scanner."""
             import os
@@ -5933,12 +6003,15 @@ jobs:
           [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 28872 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
           [[ "$digest" == eeb54d338b24f4c474370b42fe6e236e99ff2904a16fc30257eddf8f80ded3b6 ]] || hold source-digest
+          [[ "${#FLITZ_R3_DISTRO_FD_OWNER}" == 3330 ]] || hold owner-source-extent
+          read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_FD_OWNER" | /usr/bin/gnusha256sum) || hold owner-source-digest
+          [[ "$digest" == 36293ef08cc1c8a61911d2ff376a91d6ce4209bf776a0723f7287c5c5c94554d ]] || hold owner-source-digest
           }
-          readonly FLITZ_R3_DISTRO_ACTOR
+          readonly FLITZ_R3_DISTRO_ACTOR FLITZ_R3_DISTRO_FD_OWNER
           stock_python
           source_digest
           rc=0
-          builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - || rc=$?
+          builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u -c "$FLITZ_R3_DISTRO_FD_OWNER" || rc=$?
           source_digest
           stock_python
           shell_maps
