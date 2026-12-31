@@ -46,8 +46,12 @@ class CoverageDeltaTests(unittest.TestCase):
         self.head = self.commit("candidate")
         expected = {
             p.relative_to(self.root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in [*self.src.iterdir(), script]
+            for p in [*self.src.iterdir(), script, self.root / ".gitattributes"]
         }
+        without_checkout_policy = {path: digest for path, digest in expected.items() if path != ".gitattributes"}
+        self.digest_without_checkout_policy = hashlib.sha256(
+            json.dumps(without_checkout_policy, sort_keys=True, separators=(",", ":")).encode("ascii")
+        ).hexdigest()
         manifest = json.dumps(expected, sort_keys=True, separators=(",", ":")).encode("ascii")
         self.file.write_text("int unrelated_working_copy;\n", encoding="utf-8", newline="\n")
         self.name = self.file.relative_to(self.root).as_posix()
@@ -126,6 +130,11 @@ class CoverageDeltaTests(unittest.TestCase):
         self.assertEqual(
             (result["workflowHead"], result["source"], result["changedCovered"]), (self.base, self.head, 1)
         )
+
+    def test_checkout_attributes_must_be_in_measured_native_inputs(self):
+        self.summary["native_inputs_sha256"] = self.digest_without_checkout_policy
+        with self.assertRaisesRegex(ValueError, "measured native inputs"):
+            compare(self.root, self.base, self.artifact, self.pack(), details=False)
 
     def test_mismatched_download_xml_and_counts_are_reported(self):
         metadata = self.pack()
