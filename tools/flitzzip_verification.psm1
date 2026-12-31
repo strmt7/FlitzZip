@@ -545,7 +545,8 @@ function Get-FlitzZipVerificationScope {
     $touchesProductionSource = Test-FlitzZipAnyPath -Path $paths -Pattern @('^src/', '^CMakeLists\.txt$', '^cmake/', '^third_party/(?!upstream/)')
     $touchesArchiveParser = Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^src/(ar|arc|arj|base64|bzip2|cab|cpio|gzip|hqx|iso|lha|lzip|lzma|macbinary|rpm|sevenzip|tar|unix_compress|uue|wim|xar|xxe|xz|zip|zstd)/',
-        '^src/core/(archive|archive_format|archive_index|archive_inspection|archive_input_range|archive_name_encoding|archive_stream_progress|file_manifest|file_publish|path_safety|pinned_archive_input|result|progress)\.'
+        '^src/core/(archive|archive_format|archive_index|archive_inspection|archive_input_range|archive_name_encoding|archive_stream_progress|file_manifest|file_publish|path_safety|pinned_archive_input|result|progress)\.',
+        '\A(?-i:src/core/archive_index_codec\.(?:cpp|hpp))\z'
     )
     $touchesSecurityBoundary = $touchesArchiveParser -or $touchesCleanRawSeed -or $touchesSharedCpuBlockResearch -or $touchesCleanUserRoot -or $touchesCleanWin32ReadOnly -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^fuzz/',

@@ -449,6 +449,51 @@ foreach ($path in @('fuzz/flitzzip.dict', 'fuzz/flitzzip_ar_fuzzer.options', '.c
 $mixedFuzz = Get-FlitzZipHostedNativePlan -Paths @('fuzz/flitzzip.dict', 'src/ar/ar_adapter.cpp')
 Assert-NativeCi ($mixedFuzz.build -and $mixedFuzz.testMode -eq 'full' -and $mixedFuzz.formatMatrix) `
     'mixed parser and fuzz inputs retain product compilation, tests and interoperability'
+# Compact index codec is a product parser boundary, not just generic native input.
+foreach ($codecPath in @('src/core/archive_index_codec.cpp', 'src/core/archive_index_codec.hpp')) {
+    $codecScope = Get-FlitzZipVerificationScope -ChangedPath @($codecPath)
+    Assert-NativeCi (
+        $codecScope.touchesArchiveParser -and $codecScope.touchesSecurityBoundary -and
+        $codecScope.touchesProductionSource -and -not $codecScope.requiresClassificationReview
+    ) "compact index codec retains its parser and security boundary: $codecPath"
+    $codecPlan = Get-FlitzZipVerificationPlan -ChangedPath @($codecPath) -Checkpoint intermediate
+    $codecIds = @($codecPlan.requiredLocalCommands | ForEach-Object id)
+    foreach ($requiredId in @('release-build', 'unit-tests', 'compatibility-interop-smoke',
+            'format-matrix-smoke', 'short-fuzz-smoke', 'security-scan')) {
+        Assert-NativeCi (@($codecIds | Where-Object { $_ -ceq $requiredId }).Count -eq 1) "compact index exact consumer: $codecPath $requiredId"
+    }
+    $codecWorkflow = Get-FlitzZipHostedWorkflowSelection -Paths @($codecPath)
+    $codecHeader = $codecPath -ceq 'src/core/archive_index_codec.hpp'
+    Assert-NativeCi (
+        $codecWorkflow.windows -and ($codecWorkflow.rocm -eq $codecHeader) -and
+        (Test-NativeCiWorkflowPath windows-ci $codecPath) -and
+        ((Test-NativeCiWorkflowPath rocm-qualification $codecPath) -eq $codecHeader) -and
+        (Test-NativeCiWorkflowPath cpu-package-validation $codecPath)
+    ) "compact index codec keeps existing workflow path filters: $codecPath"
+    $codecRelease = Get-FlitzZipHostedNativePlan -Paths @($codecPath) -Configuration Release
+    Assert-NativeCi (
+        $codecRelease.build -and $codecRelease.testMode -ceq 'full' -and
+        $codecRelease.formatMatrix -and $codecRelease.securityPolicy -and $codecRelease.leanWorkload -and
+        -not $codecRelease.coverage -and -not $codecRelease.gpuExecutionQualified
+    ) "compact index codec keeps full Release tests and its affected format/real-file route: $codecPath"
+    $codecDebug = Get-FlitzZipHostedNativePlan -Paths @($codecPath) -Configuration Debug
+    Assert-NativeCi (
+        $codecDebug.build -and $codecDebug.testMode -ceq 'full' -and
+        $codecDebug.formatMatrix -and $codecDebug.securityPolicy -and $codecDebug.coverage -and
+        -not $codecDebug.leanWorkload -and -not $codecDebug.gpuExecutionQualified
+    ) "compact index codec keeps full Debug coverage without duplicate workload: $codecPath"
+}
+foreach ($codecNear in @('src/core/archive_index_codec_extra.cpp', 'src/core/archive_index_codec.cpp.bak',
+        'src/core/archive_index_codec.hpp.bak', 'src/core/Archive_index_codec.cpp')) {
+    $codecNearScope = Get-FlitzZipVerificationScope -ChangedPath @($codecNear)
+    $codecNearPlan = Get-FlitzZipVerificationPlan -ChangedPath @($codecNear) -Checkpoint intermediate
+    $codecNearIds = @($codecNearPlan.requiredLocalCommands | ForEach-Object id)
+    Assert-NativeCi (
+        -not $codecNearScope.touchesArchiveParser -and -not $codecNearScope.touchesSecurityBoundary -and
+        'compatibility-interop-smoke' -notin $codecNearIds -and 'format-matrix-smoke' -notin $codecNearIds -and
+        'short-fuzz-smoke' -notin $codecNearIds -and 'security-scan' -notin $codecNearIds
+    ) "no newly broadened parser route for a neighbouring path: $codecNear"
+}
 $orphanRejected = & (Get-Module flitzzip_verification) {
     # Purpose: Supply an invalid consumer-only plan to the actual hosted projection.
     # Inputs: The actual README-only, non-full intermediate projection. Outputs: An invalid matrix-only plan.
