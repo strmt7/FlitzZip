@@ -5166,7 +5166,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == 'e334543c0c42512de35b913d187f15dcbcde222c'
+          github.event.before == '22a53273fd08de142079010eae9df9299e16ac93'
           && github.event.after == github.sha &&
           runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
           runner.debug != '1'
@@ -5263,6 +5263,7 @@ jobs:
                         "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8"}
             ROOTS = (("S", "/usr/lib/python3.14"), ("N", "/usr/lib/x86_64-linux-gnu"),
                      ("L", "/usr/lib/locale/C.utf8"))
+            LOCALE_ARCHIVE = "/usr/lib/locale/locale-archive"
             NON_STDLIB = frozenset(("semgrep", "wcmatch", "bracex", "crawl4ai", "pip", "setuptools", "wheel", "packaging",
                                     "semgrep_active_wcmatch_qualification", "semgrep_active_wcmatch_qualification_pure_tests",
                                     "semgrep_active_wcmatch_held", "r3_pair_owner", "r3_pair_direct"))
@@ -5594,6 +5595,23 @@ jobs:
                 boot_site('PROC_TASK_ROSTER')
                 need(bounded_names("/proc/self/task", 1) == {str(os.getpid())}, "STOCK_PROCESS")
 
+            def locale_archive_open_allowed(path, mode, flags):
+                # The sole new audit role is the current pending, read-only held stock open.
+                return (type(path) is str and path == LOCALE_ARCHIVE and mode is None
+                        and type(flags) is int and flags == (os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                        and PHASE == "HELD" and UNKNOWN is False and DENIED is False
+                        and type(OWNERS) is list and 0 < len(OWNERS) <= MAX_FILES
+                        and type(OWNERS[-1]) is list and len(OWNERS[-1]) == 4
+                        and type(OWNERS[-1][0]) is str and OWNERS[-1][0] == LOCALE_ARCHIVE
+                        and OWNERS[-1][1] is None and type(OWNERS[-1][2]) is tuple
+                        and len(OWNERS[-1][2]) == 9 and all(type(value) is int for value in OWNERS[-1][2])
+                        and OWNERS[-1][3] is None)
+
+
+            def locale_archive_map_allowed(perms):
+                return type(perms) is str and perms in ("r--p", "r--s")
+
+
             def audit(event, args):
                 global DENIED, AUDIT_PROBE
                 try:
@@ -5619,7 +5637,8 @@ jobs:
                         need((mode is None or mode in ("r", "rb")) and flags & os.O_ACCMODE == os.O_RDONLY
                              and not flags & (os.O_CREAT | os.O_TRUNC | os.O_APPEND | os.O_EXCL)
                              and (path in (PYTHON, "/proc/self/status", "/proc/self/maps")
-                                  or any(path.startswith(root + "/") for _, root in ROOTS)), "AUDIT")
+                                  or any(path.startswith(root + "/") for _, root in ROOTS)
+                                  or locale_archive_open_allowed(path, mode, flags)), "AUDIT")
                         if path not in ("/proc/self/status", "/proc/self/maps"):
                             role_path(path, "AUDIT_OPEN")
                             if PHASE == "IMPORTS":
@@ -5682,6 +5701,9 @@ jobs:
                      and p not in (".", "..") for p in path[1:].split("/")), "ROLE_LEXICAL")
                 if path == PYTHON:
                     return ("P", "python3.14")
+                if (path == LOCALE_ARCHIVE and type(site) is str
+                        and site in ("PROC_MAP", "FILE_MARK", "AUDIT_OPEN", "OUTPUT_ROW")):
+                    return ("A", "locale-archive")
                 matches = [(kind, path[len(root) + 1:]) for kind, root in ROOTS if path.startswith(root + "/")]
                 if len(matches) != 1:
                     raise Hold("ROLE_ROOT", site if type(site) is str and site in ROOT_SITES else "UNCLASSIFIED",
@@ -5849,6 +5871,8 @@ jobs:
                         continue
                     path = parts[5]
                     role_path(path, "PROC_MAP")
+                    if path == LOCALE_ARCHIVE:
+                        need(locale_archive_map_allowed(parts[1]), "MAP_ROLE")
                     # No symlink rewrite, path fallback, deleted map, or non-stock root.
                     need(str(pathlib.Path(path).resolve(strict=True)) == path, "MAP_ROLE")
                     names.add(path)
@@ -6108,9 +6132,9 @@ jobs:
           }
           source_digest(){
           local digest
-          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 32052 ]] || hold source-extent
+          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 33360 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == 28cb109d78b6b103d47c972264953c7e0c7dcbde4ce6e499d6d34445c30e39b2 ]] || hold source-digest
+          [[ "$digest" == d8e596a7fa344a80c684f8d74b53df7a1910c1d9076f59034a5bb32af48e8433 ]] || hold source-digest
           [[ "${#FLITZ_R3_DISTRO_FD_OWNER}" == 3330 ]] || hold owner-source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_FD_OWNER" | /usr/bin/gnusha256sum) || hold owner-source-digest
           [[ "$digest" == 36293ef08cc1c8a61911d2ff376a91d6ce4209bf776a0723f7287c5c5c94554d ]] || hold owner-source-digest
