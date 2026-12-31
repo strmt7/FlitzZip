@@ -235,15 +235,17 @@ ArchiveIndex read_compact_archive_index(std::istream& input, std::uint64_t store
     if (reserve > safe_host_memory_growth_bytes(query_host_memory_snapshot())) {
         throw ArchiveError("compact index exceeds FlitzZip memory budget");
     }
-    std::string frame(static_cast<std::size_t>(stored_bytes - kCompactIndexEnvelopeBytes), '\0');
-    input.read(frame.data(), static_cast<std::streamsize>(frame.size()));
-    if (!input) {
-        throw ArchiveError("compact index frame is incomplete");
-    }
-    auto decoded = decode_index_frame(frame, header.decoded_bytes);
-    invoke_archive_checkpoint(checkpoint);
-    auto raw = header.representation == kLaneIndex ? decode_compact_index_lanes(decoded, header.raw_bytes, checkpoint)
+    auto raw = [&] {
+        std::string frame(static_cast<std::size_t>(stored_bytes - kCompactIndexEnvelopeBytes), '\0');
+        input.read(frame.data(), static_cast<std::streamsize>(frame.size()));
+        if (!input) {
+            throw ArchiveError("compact index frame is incomplete");
+        }
+        auto decoded = decode_index_frame(frame, header.decoded_bytes);
+        invoke_archive_checkpoint(checkpoint);
+        return header.representation == kLaneIndex ? decode_compact_index_lanes(decoded, header.raw_bytes, checkpoint)
                                                    : std::move(decoded);
+    }();
     if (raw.size() != header.raw_bytes || index_crc(raw) != header.crc) {
         throw ArchiveError("compact index CRC differs");
     }
