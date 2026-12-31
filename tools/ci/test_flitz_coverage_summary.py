@@ -58,8 +58,7 @@ def zipped(files):
 
 def bundle(lane, report):
     inv = {
-        p: {"path": p, "class": "maintained", "language": "native", "lines": row["lines"]}
-        for p, row in ALLOWED.items()
+        p: {"path": p, "class": "maintained", "language": "native", "lines": row["lines"]} for p, row in ALLOWED.items()
     }
     run = {"id": str(CTX["run"]), "attempt": CTX["attempt"], "job": "build"}
     identity = {"repo": "FlitzRAM", "head": CTX["head"], "lane": lane}
