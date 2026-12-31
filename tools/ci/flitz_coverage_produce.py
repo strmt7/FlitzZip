@@ -85,6 +85,7 @@ SAFE_HOLD_REASONS = frozenset(
         "config-schema",
         "configuration",
         "coverage-exclusion-marker",
+        "coverage-flag-roster",
         "ctest-count",
         "ctest-roster",
         "ctest-schema",
@@ -98,6 +99,7 @@ SAFE_HOLD_REASONS = frozenset(
         "direct-dep-spelling",
         "direct-duplicate-target",
         "direct-empty",
+        "direct-enabled-single-target",
         "direct-flags",
         "direct-link",
         "direct-macro",
@@ -663,7 +665,8 @@ def config_read(path, admitted_raw=None):
         safe_name(prefix[:-1] if prefix.endswith("/") else prefix)
         require(prefix not in prefixes, "duplicate-class")
         prefixes.add(prefix)
-    require(type(cfg["native_lanes"]) is dict and 1 <= len(cfg["native_lanes"]) <= 12, "native-lanes")
+    require(type(cfg["native_lanes"]) is dict and 1 <= len(cfg["native_lanes"]) <= 64, "native-lanes")
+    enabled_flags = set()
     for lane, options in cfg["native_lanes"].items():
         require(re.fullmatch(r"[a-z0-9][a-z0-9-]{0,62}", lane) is not None, "lane")
         keyset(
@@ -672,6 +675,10 @@ def config_read(path, admitted_raw=None):
             "source_dir expected_skip_patterns min_free_gib timeout_seconds direct_targets",
         )
         require(options["platform"] in ("linux", "win32") and type(options["enabled"]) is bool, "lane-platform")
+        if options["enabled"]:
+            flag = lane if lane.endswith("-line-only") else lane + "-line-only"
+            require(len(flag) <= 45 and flag not in enabled_flags, "coverage-flag-roster")
+            enabled_flags.add(flag)
         require(options["compiler"] in ("clang", "clang-cl") and options["kind"] in ("cmake", "direct"), "compiler")
         require(type(options["direct_targets"]) is list and len(options["direct_targets"]) <= 64, "direct-targets")
         require(
@@ -679,6 +686,8 @@ def config_read(path, admitted_raw=None):
             or (options["kind"] == "direct" and (options["direct_targets"] or not options["enabled"])),
             "target-kind",
         )
+        if options["kind"] == "direct" and options["enabled"]:
+            require(len(options["direct_targets"]) == 1, "direct-enabled-single-target")
         for target in options["direct_targets"]:
             keyset(target, "name sources link_flags arguments")
             require(re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,62}", target["name"]) is not None, "direct-name")

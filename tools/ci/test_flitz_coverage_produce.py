@@ -26,8 +26,8 @@ from flitz_coverage_produce import (
     graph,
     junit_results,
     ninja_default_inputs,
-    os_diagnostic,
     observed_version,
+    os_diagnostic,
     parse_attributes,
     safe_name,
     source_inventory,
@@ -92,6 +92,43 @@ class ProducerControls(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             p = self.write(Path(td), "config.json", wire(config()))
             self.assertEqual(config_read(p)[0], config())
+
+    def test_native_lane_cap_and_one_enabled_direct_binary(self):
+        c = config()
+        opt = c["native_lanes"]["linux-direct"]
+        c["native_lanes"] = {f"lane-{i:02}": copy.deepcopy(opt) for i in range(64)}
+        self.assertEqual(config_read(Path("invented"), wire(c))[0], c)
+        c["native_lanes"]["lane-64"] = copy.deepcopy(opt)
+        with self.assertRaisesRegex(Hold, "native-lanes"):
+            config_read(Path("invented"), wire(c))
+        c = config()
+        opt = c["native_lanes"]["linux-direct"]
+        opt["direct_targets"].append(dict(opt["direct_targets"][0], name="second"))
+        with self.assertRaisesRegex(Hold, "direct-enabled-single-target"):
+            config_read(Path("invented"), wire(c))
+        self.assertEqual(diagnostic_reason(Hold("direct-enabled-single-target")), "direct-enabled-single-target")
+        opt["enabled"] = False
+        self.assertEqual(config_read(Path("invented"), wire(c))[0], c)
+        # Existing CMake compatibility lane remains a separate explicit scope.
+        opt["kind"] = "cmake"
+        opt["direct_targets"] = []
+        opt["enabled"] = True
+        self.assertEqual(config_read(Path("invented"), wire(c))[0], c)
+
+    def test_enabled_flag_width_and_alias_roster(self):
+        c = config()
+        opt = c["native_lanes"]["linux-direct"]
+        c["native_lanes"] = {"a" * 35: copy.deepcopy(opt), "scope-line-only": copy.deepcopy(opt)}
+        self.assertEqual(config_read(Path("invented"), wire(c))[0], c)
+        c["native_lanes"]["scope"] = copy.deepcopy(opt)
+        with self.assertRaisesRegex(Hold, "coverage-flag-roster"):
+            config_read(Path("invented"), wire(c))
+        c["native_lanes"]["scope"]["enabled"] = False
+        self.assertEqual(config_read(Path("invented"), wire(c))[0], c)
+        c["native_lanes"]["b" * 36] = copy.deepcopy(opt)
+        with self.assertRaisesRegex(Hold, "coverage-flag-roster"):
+            config_read(Path("invented"), wire(c))
+        self.assertEqual(diagnostic_reason(Hold("coverage-flag-roster")), "coverage-flag-roster")
 
     def test_compiled_export_keeps_uncompiled_denominator(self):
         inv = {
@@ -393,7 +430,11 @@ class ProducerControls(unittest.TestCase):
         name = "src/codec.cpp"
         body = b"int x;\n"
         head = "1" * 40
-        native = hashlib.sha1(b"blob 7\x00" + body, usedforsecurity=False).hexdigest()
+        self.assertEqual(len(body), 7)
+        self.assertEqual(
+            hashlib.sha256(body).hexdigest(), "7c725f30854a46033dd94f728ac6b08caf10845993cd3ed48e40079cdb0a76a6"
+        )
+        native = "6d1a0d47b7f73eacb962f3711df06b21ed11f7ca"
         attrs = {name: {"text": "auto", "eol": "lf"}}
         role = f"100644 {native} 0\t{name}\x00".encode("ascii")
         module = "flitz_coverage_produce."
@@ -447,8 +488,11 @@ class ProducerControls(unittest.TestCase):
         root = Path("invented")
         name = "tools/ci/flitz_coverage_config.json"
         body = wire(config())
-        prefix = b"blob " + str(len(body)).encode("ascii") + b"\x00"
-        native = hashlib.sha1(prefix + body, usedforsecurity=False).hexdigest()
+        self.assertEqual(len(body), 1026)
+        self.assertEqual(
+            hashlib.sha256(body).hexdigest(), "a74d3fa138bcb8064afbe98addfb5a7a8d7555207adf90c1be57d8d40798c04c"
+        )
+        native = "c36622e1729a49555ff649c771e76f79d7d51955"
         role = f"100644 {native} 0\t{name}\x00".encode("ascii")
         attrs = {name: {"text": "auto", "eol": "lf"}}
         module = "flitz_coverage_produce."

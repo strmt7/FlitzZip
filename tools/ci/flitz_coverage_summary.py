@@ -236,9 +236,7 @@ def raw_archives(directory, records):
     need(not directory.is_symlink(), "archive-directory")
     if directory.exists():
         need(directory.resolve(strict=True) == directory and directory.is_dir(), "archive-directory")
-        count_entries = 0
-        for entry in directory.iterdir():
-            count_entries += 1
+        for count_entries, entry in enumerate(directory.iterdir(), start=1):
             need(count_entries <= len(expected), "archive-count")
             need(entry.resolve(strict=True) == entry and not entry.is_symlink(), "archive-path")
             if entry.is_file():
