@@ -20,8 +20,10 @@
 namespace flitzzip {
 namespace {
 
+#ifdef _WIN32
 constexpr int kDefenderUnavailableExitCode = -1;
 constexpr int kDefenderTimeoutExitCode = -2;
+#endif
 
 // Purpose: Quote one admitted Windows argument without turning trailing backslashes into quote escapes.
 // Inputs: A null-free argument within the process command-line limit.
@@ -150,6 +152,7 @@ std::optional<std::filesystem::path> defender_executable_path() {
 }
 #endif
 
+#ifdef _WIN32
 // Purpose: Build a result for Defender being unavailable before a scan starts.
 // Inputs: `exit_code` identifies the unavailable/error condition.
 // Outputs: Returns a non-clean, non-attempted scan result.
@@ -161,6 +164,7 @@ DefenderScanResult defender_unavailable_result(int exit_code) {
         .exit_code = exit_code,
     };
 }
+#endif
 
 // Purpose: Validate the user-selected scan target before invoking any scanner.
 // Inputs: `path` is the file or directory requested by the caller.
