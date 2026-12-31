@@ -6,6 +6,7 @@
 #include "core/checksum.hpp"
 #include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
+#include "core/path_safety.hpp"
 #include "core/result.hpp"
 #include "test_flzip_helpers.hpp"
 #include "test_util.hpp"
@@ -791,9 +792,13 @@ void check_long_staged_restore(const std::filesystem::path& archive, std::filesy
         const auto count = std::min<std::size_t>(64U, 204U - root.native().size());
         root /= std::string(count, 'a');
     }
+    create_verified_directories(root);
     const auto relative = std::filesystem::path(member).make_preferred();
     for (const bool selected : {false, true}) {
-        DirectoryPublishTransaction transaction(root / (selected ? "one" : "full"));
+        const auto destination = root / (selected ? "one" : "full");
+        REQUIRE_EQ(inspect_path_object(destination), PathObject::Missing);
+        DirectoryPublishTransaction transaction(destination);
+        REQUIRE_EQ(inspect_path_object(destination), PathObject::Missing);
         const ExtractionDestination output{.directory = transaction.staging_directory(), .staging = &transaction};
         REQUIRE_TRUE((output.directory / relative).native().size() > 264U);
         {
@@ -805,6 +810,7 @@ void check_long_staged_restore(const std::filesystem::path& archive, std::filesy
             REQUIRE_EQ(stats.entries, 1U);
         }
         REQUIRE_EQ(read_original(output.directory / relative), expected);
+        REQUIRE_EQ(inspect_path_object(destination), PathObject::Missing);
     }
 }
 

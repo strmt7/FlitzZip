@@ -3766,13 +3766,13 @@ TEST_CASE(flzip_staged_selected_member_preserves_private_boundary) {
             ++inspections;
             REQUIRE_EQ(directory, stage);
             REQUIRE_EQ(flitzzip::inspect_path_object(destination.parent_path()), flitzzip::PathObject::Missing);
-            REQUIRE_EQ(std::filesystem::file_size(directory / "nested/selected.txt"), 14U);
+            REQUIRE_EQ(std::filesystem::file_size(directory / "nested" / "selected.txt"), 14U);
         });
     REQUIRE_EQ(decodes, 1);
     REQUIRE_EQ(inspections, 1);
     REQUIRE_EQ(flitzzip::inspect_path_object(stage), flitzzip::PathObject::Missing);
     REQUIRE_EQ(count_regular_files(destination), 1U);
-    std::ifstream input(destination / "nested/selected.txt", std::ios::binary);
+    std::ifstream input(destination / "nested" / "selected.txt", std::ios::binary);
     REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "selected bytes");
 }
 
