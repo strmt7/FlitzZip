@@ -541,6 +541,7 @@ IntegrityResult hash_directory(const std::filesystem::path& path, IntegrityObjec
 // Outputs: Returns lowercase hexadecimal or throws ArchiveError; all CNG resources are released.
 std::string sha256_bytes(std::span<const std::byte> bytes) {
 #ifndef _WIN32
+    static_cast<void>(bytes);
     throw ArchiveError("SHA-256 integrity hashing is currently implemented through Windows CNG");
 #else
     Sha256Hasher hasher;
@@ -666,6 +667,8 @@ IntegrityResult hash_file(const std::filesystem::path& path, IntegrityMode mode,
         return {};
     }
 #ifndef _WIN32
+    static_cast<void>(path);
+    static_cast<void>(checkpoint);
     throw ArchiveError("SHA-256 integrity hashing is currently implemented through Windows CNG");
 #else
     auto object = open_integrity_object(path);
@@ -706,6 +709,7 @@ IntegrityResult hash_path(const std::filesystem::path& path, IntegrityMode mode)
         return {};
     }
 #ifndef _WIN32
+    static_cast<void>(path);
     throw ArchiveError("SHA-256 integrity hashing is currently implemented through Windows CNG");
 #else
     std::filesystem::path absolute;
