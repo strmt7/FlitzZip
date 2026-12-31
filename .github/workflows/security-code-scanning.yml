@@ -5166,7 +5166,7 @@ jobs:
           github.event.created == false &&
           github.event.deleted == false &&
           github.event.forced == false &&
-          github.event.before == '22a53273fd08de142079010eae9df9299e16ac93'
+          github.event.before == 'e91a4d2cc1affb33604fd51633214e072ed7034f'
           && github.event.after == github.sha &&
           runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
           runner.debug != '1'
@@ -5269,7 +5269,7 @@ jobs:
                                     "semgrep_active_wcmatch_held", "r3_pair_owner", "r3_pair_direct"))
             # Exactly the maintained R3 direct standard-library import cohort. Pathlib is
             # separately needed by this observer and is historical nested test-main only.
-            DIRECT = ('__future__', 'base64', 'csv', 'email.parser', 'errno', 'fcntl', 'hashlib', 'importlib.machinery', 'importlib.util', 'io', 'json', 'os', 'py_compile', 're', 'resource', 'selectors', 'signal', 'stat', 'struct', 'subprocess', 'sys', 'time', 'types', 'typing', 'unittest', 'zipfile', 'zipimport', 'zlib')
+            DIRECT = ('__future__', 'base64', 'csv', 'email._encoded_words', 'email.iterators', 'email.message', 'email.parser', 'encodings.cp437', 'errno', 'fcntl', 'hashlib', 'importlib.machinery', 'importlib.util', 'io', 'json', 'os', 'py_compile', 're', 'resource', 'selectors', 'signal', 'stat', 'struct', 'subprocess', 'sys', 'time', 'types', 'typing', 'unittest', 'zipfile', 'zipimport', 'zlib')
             MAX_FILES = 512
             MAX_MODULES = 512
             MAX_PARENTS = 128
@@ -6132,9 +6132,9 @@ jobs:
           }
           source_digest(){
           local digest
-          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 33360 ]] || hold source-extent
+          [[ "${#FLITZ_R3_DISTRO_ACTOR}" == 33439 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_ACTOR" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == d8e596a7fa344a80c684f8d74b53df7a1910c1d9076f59034a5bb32af48e8433 ]] || hold source-digest
+          [[ "$digest" == 54ba2a381a796c538f6d9c981bb983533fc3369a8a481d70038c8b27acc8c436 ]] || hold source-digest
           [[ "${#FLITZ_R3_DISTRO_FD_OWNER}" == 3330 ]] || hold owner-source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_DISTRO_FD_OWNER" | /usr/bin/gnusha256sum) || hold owner-source-digest
           [[ "$digest" == 36293ef08cc1c8a61911d2ff376a91d6ce4209bf776a0723f7287c5c5c94554d ]] || hold owner-source-digest
