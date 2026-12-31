@@ -80,6 +80,26 @@ def fourpins(body):
     return [len(body), sha(body), hashlib.sha1(header + body, usedforsecurity=False).hexdigest(), sha(header + body)]
 
 
+def strong_pin(body):
+    framed = hashlib.sha256(f"blob {len(body)}\0".encode("ascii"))
+    framed.update(body)
+    return [len(body), sha(body), framed.hexdigest()]
+
+
+def native_strong_projection(value):
+    need(
+        type(value) is list
+        and len(value) == 4
+        and type(value[0]) is int
+        and 0 <= value[0] <= FILE_CAP
+        and all(type(value[i]) is str and re.fullmatch(r"[0-9a-f]{64}", value[i]) is not None for i in (1, 3))
+        and type(value[2]) is str
+        and re.fullmatch(r"[0-9a-f]{40}", value[2]) is not None,
+        "OWN_SOURCE_DONOR_PIN_SHAPE",
+    )
+    return [value[0], value[1], value[3]]
+
+
 def fields(info):
     named = (
         "st_dev",
@@ -142,7 +162,6 @@ def read_pin(path, cap, retain=False):
     certain(plain(first, False) and cross_mark(named, held) and fields(path.lstat()) == named, "FILE_MARK")
     n = initial.st_size
     digest = hashlib.sha256()
-    g1 = hashlib.sha1(f"blob {n}\0".encode("ascii"), usedforsecurity=False)
     g2 = hashlib.sha256(f"blob {n}\0".encode("ascii"))
     remaining = n
     while remaining:
@@ -151,7 +170,6 @@ def read_pin(path, cap, retain=False):
         slot["pending"] = block
         certain(type(block) is bytes and 0 < len(block) <= req, "FILE_READ")
         digest.update(block)
-        g1.update(block)
         g2.update(block)
         if retain:
             slot["kept"].extend(block)
@@ -166,7 +184,7 @@ def read_pin(path, cap, retain=False):
     slot["pending"] = None
     result = bytes(slot["kept"]) if retain else None
     slot["kept"] = None
-    return [n, digest.hexdigest(), g1.hexdigest(), g2.hexdigest()], named, result
+    return [n, digest.hexdigest(), g2.hexdigest()], named, result
 
 
 def new_dir(path):
@@ -208,7 +226,7 @@ def write_new(path, body):
     slot["fd"] = None
     slot["body"] = None
     observed, _, _ = read_pin(path, FILE_CAP)
-    certain(observed == fourpins(body), "WRITE_READBACK")
+    certain(observed == strong_pin(body), "WRITE_READBACK")
 
 
 def directory_names(path, cap):
@@ -245,7 +263,7 @@ def closed_json(body):
 
 
 def model_from_body(body):
-    need(tuple(fourpins(body)[:2]) == MANIFEST_PIN, "MANIFEST_PIN")
+    need((len(body), sha(body)) == MANIFEST_PIN, "MANIFEST_PIN")
     model = closed_json(body)
     need(
         model["schema"] == "ZIP_LEAN_SIX_R1_CONTINUITY_RECOVERY"
@@ -347,8 +365,9 @@ def expected_body(case, row):
         )
         body = mixed(index, 87381 + (index < 32))
     else:
+        expected = native_strong_projection(row["originFourPins"])
         pins, _, body = read_pin(relative(BASE / "real-donor", path), FILE_CAP, True)
-        need(pins == row["originFourPins"], "OWN_SOURCE_DONOR")
+        need(pins == expected, "OWN_SOURCE_DONOR")
     need(type(body) is bytes and len(body) == n and sha(body) == row["sha256"], "FIXTURE_BODY")
     return body
 
@@ -445,7 +464,7 @@ def hosted_input_check(arena, create):
     need(
         b"\r" not in canonical
         and canonical.replace(b"\n", b"\r\n") == raw
-        and tuple(fourpins(canonical)[:2]) == MANIFEST_PIN,
+        and (len(canonical), sha(canonical)) == MANIFEST_PIN,
         "HOST_MANIFEST_INVERSE",
     )
     real = model_from_body(canonical)["cases"][-1]
@@ -465,12 +484,13 @@ def hosted_input_check(arena, create):
     else:
         chain(arena)
         staged_pin, _, staged = read_pin(arena / "manifest-prereg.json", FILE_CAP, True)
-        need(staged == canonical and staged_pin == fourpins(canonical), "HOST_STAGED_MANIFEST")
+        need(staged == canonical and staged_pin == strong_pin(canonical), "HOST_STAGED_MANIFEST")
         staged_pin, _, staged = read_pin(arena / "workload_fixture.py", FILE_CAP, True)
         need(staged == own and staged_pin == ownpins, "HOST_STAGED_FIXTURE")
     for row in real["files"]:
+        expected = native_strong_projection(row["originFourPins"])
         observed, _, body = read_pin(relative(checkout, row["path"]), FILE_CAP, True)
-        need(observed == row["originFourPins"], "HOST_DONOR_PIN")
+        need(observed == expected and fourpins(body) == row["originFourPins"], "HOST_DONOR_PIN")
         target = relative(arena / "real-donor", row["path"])
         if create:
             write_new(target, body)
@@ -690,6 +710,7 @@ def main():
     if mode != "verify-source":
         pins, _, _ = read_pin(path / "archive.flzip", ARCHIVE_CAP)
         need(pins[0] > 0, "ARCHIVE_EMPTY")
+        result["archivePinSchema"] = "ZIP_LEAN_PRIVATE_ARCHIVE_STRONG_R2"
         result["archive"] = pins
     if mode == "verify-extract":
         need(re.fullmatch(r"[0-9a-f]{64}", sys.argv[5]) is not None and pins[1] == sys.argv[5], "ARCHIVE_PRE_POST")

@@ -16,7 +16,7 @@ $script:state = [ordered]@{
     compactDocument = $null; compactFile = $null; compactBody = $null; compactErr = $null; compactExpected = $null
     compactReadKnown = 0; compactReadBytes = 0L; compactReadCalls = 0L
 }
-$script:fixtureStrong = '83de555ba1f434a46d09ff1cb9fa2a49da804bc4177914609d070370a211c055'
+$script:fixtureStrong = '168609daf2b5198437a7faaba8a6fbb1dcb622c434091ac5bf22225ac8975d7e'
 $script:t2Enabled = $false
 $script:t2Parent = '0000000000000000000000000000000000000000'
 $script:studyEnabled = $false
@@ -24,7 +24,7 @@ $script:studyParent = '0000000000000000000000000000000000000000'
 $script:compactEnabled = $false
 $script:compactParent = '0000000000000000000000000000000000000000'
 $script:compactStrong = '3829341fd92924cbab214e95fb4444c21c808cc2776c6e58ee6144ffce1bc217'
-$script:studyRepeatStrong = '2002dddef56824603edbb0b5892db449d2102a094fab5b93882ffad735673346'
+$script:studyRepeatStrong = '0ff2a4536eca67eab2df30c42dcc2e3dba6a9a648cac54cbea30c6b9d28e362a'
 $script:t2Strong = '5d2a9ca6d63a3d9120b5f3e4f082190d39db5c3a2ed8650a4e14237eee9c995b'
 $script:t2Wire = '4a5a2bbfa59803af44fe153d014ffa9bc0ca8d12f6a5b0ae76eee4e2bcc0282e'
 $script:t2Sizes = @(0, 1, 7, 31, 63, 255, 512, 1024, 2048, 4096)
@@ -2347,12 +2347,12 @@ function Assert-LeanStudySource($Source, [string]$Label) {
         $Source.sameViewMarkSha256 -is [string] -and $Source.sameViewMarkSha256 -cmatch '\A[0-9a-f]{64}\z') 'STUDY_SOURCE'
 }
 
-function Assert-LeanStudyArchive($Archive) {
-    Assert-LeanCondition ($Archive -is [array] -and $Archive.Count -eq 4 -and
+function Assert-LeanStudyArchive($Archive, $Schema, [string]$Reason = 'STUDY_ARCHIVE') {
+    Assert-LeanCondition ((Test-LeanExact $Schema 'ZIP_LEAN_PRIVATE_ARCHIVE_STRONG_R2') -and
+        $Archive -is [array] -and $Archive.Count -eq 3 -and
         (Test-LeanT2Integer $Archive[0]) -and [decimal]$Archive[0] -gt 0 -and [decimal]$Archive[0] -le 134217728L -and
         $Archive[1] -is [string] -and $Archive[1] -cmatch '\A[0-9a-f]{64}\z' -and
-        $Archive[2] -is [string] -and $Archive[2] -cmatch '\A[0-9a-f]{40}\z' -and
-        $Archive[3] -is [string] -and $Archive[3] -cmatch '\A[0-9a-f]{64}\z') 'STUDY_ARCHIVE'
+        $Archive[2] -is [string] -and $Archive[2] -cmatch '\A[0-9a-f]{64}\z') $Reason
 }
 
 function Confirm-LeanStudyStage([string]$Label, [string]$Name) {
@@ -2375,8 +2375,8 @@ function Enter-LeanStudyPhase([long]$Ordinal, [string]$Name, [long]$Milliseconds
     Assert-LeanCondition ($script:state.elapsed.ElapsedMilliseconds -lt $script:state.stageLimit) 'DEADLINE'
 }
 
-function Invoke-LeanStudyPrice([string]$Name, [string]$StudyKind, [string]$ArchivePath, $ArchivePin) {
-    Assert-LeanStudyArchive $ArchivePin
+function Invoke-LeanStudyPrice([string]$Name, [string]$StudyKind, [string]$ArchivePath, $ArchivePin, $ArchivePinSchema) {
+    Assert-LeanStudyArchive $ArchivePin $ArchivePinSchema
     $slot = Invoke-LeanChild -Program $script:cli -Argument @('inspect', '--json', '--summary', '--expect-sha256',
         $ArchivePin[1], '--', $ArchivePath) -OutputCap 4096
     Assert-LeanCondition ($slot.capture[1].used -eq 0 -and $slot.capture[0].used -gt 0 -and
@@ -2413,13 +2413,13 @@ function Invoke-LeanStudyNative([string]$Fixture, $Build, $Staged, $StockBefore,
         $row = $script:state.studyBaseline[$i]
         Assert-LeanCondition (Test-LeanExact $row.label $label) 'STUDY_BASELINE_ORDER'
         Assert-LeanStudySource $row.source $label
-        Assert-LeanStudyArchive $row.archive
+        Assert-LeanStudyArchive $row.archive $row.archivePinSchema
         $shape = Get-LeanStudyShape $label
         Assert-LeanCondition ($row.archive[0] -eq $shape.priorArchive -and
             $row.stage -cmatch ('\Acase-' + [regex]::Escape($label) + '-[a-z0-9_]{8}\z')) 'STUDY_BASELINE_PRICE'
         Enter-LeanStudyPhase (45L + $i) 'STUDY_BASELINE_INSPECT' 60000L
         $archivePath = $script:arena + '\' + $row.stage + '\archive.flzip'
-        $price = Invoke-LeanStudyPrice $label 'BASE' $archivePath $row.archive
+        $price = Invoke-LeanStudyPrice $label 'BASE' $archivePath $row.archive $row.archivePinSchema
         $baselinePrice.Add($price)
         Write-LeanStudyPrice 'BASE' ($i + 1) $label 'BASE' $price
     }
@@ -2462,10 +2462,10 @@ function Invoke-LeanStudyNative([string]$Fixture, $Build, $Staged, $StockBefore,
         Assert-LeanStage $checked 'check-archive' $generated.stage @('archive.flzip', 'receipt.json', 'source') `
             $generated.source $case
         Assert-LeanStudySource $checked.source $label
-        Assert-LeanStudyArchive $checked.archive
+        Assert-LeanStudyArchive $checked.archive $checked.archivePinSchema
         $digest = $checked.archive[1]
         Enter-LeanStudyPhase ($child + 4L) 'STUDY_INSPECT' 60000L
-        $price = Invoke-LeanStudyPrice $label $StudyKind $archivePath $checked.archive
+        $price = Invoke-LeanStudyPrice $label $StudyKind $archivePath $checked.archive $checked.archivePinSchema
         Enter-LeanStudyPhase ($child + 5L) 'STUDY_VERIFY' 180000L
         Invoke-LeanProduct @('verify', '--force-cpu', '--workers', '2', '--inflight', '2',
             '--sha256', '--expect-sha256', $digest, '--', $archivePath)
@@ -2478,7 +2478,7 @@ function Invoke-LeanStudyNative([string]$Fixture, $Build, $Staged, $StockBefore,
             $generated.source $case
         Assert-LeanStudySource $after.source $label
         Assert-LeanStudySource $after.extract $label
-        Assert-LeanStudyArchive $after.archive
+        Assert-LeanStudyArchive $after.archive $after.archivePinSchema
         Assert-LeanCondition ((Test-LeanExact ($after.archive -join '|') ($checked.archive -join '|')) -and
             (Test-LeanExact $after.extract.wireSha256 $generated.source.wireSha256) -and
             (Test-LeanExact $script:state.studyBaseline[$baseIndex].label $label) -and
@@ -5862,10 +5862,7 @@ try {
         $checked = Invoke-LeanReceipt -Argument ($base + 'check-archive' + $suffix)
         $archiveEntries = @('archive.flzip', 'receipt.json', 'source')
         Assert-LeanStage $checked 'check-archive' $generated.stage $archiveEntries $generated.source $case
-        Assert-LeanCondition ($checked.archive.Count -eq 4 -and $checked.archive[0] -gt 0 -and
-            $checked.archive[0] -le 134217728L -and $checked.archive[1] -cmatch '\A[0-9a-f]{64}\z' -and
-            $checked.archive[2] -cmatch '\A[0-9a-f]{40}\z' -and
-            $checked.archive[3] -cmatch '\A[0-9a-f]{64}\z') 'ARCHIVE_SCHEMA'
+        Assert-LeanStudyArchive $checked.archive $checked.archivePinSchema 'ARCHIVE_SCHEMA'
         $digest = $checked.archive[1]
         $script:state.phase = 'VERIFY'
         Invoke-LeanProduct @('verify', '--force-cpu', '--workers', '2', '--inflight', '2',
@@ -5878,6 +5875,7 @@ try {
         $extractEntries = @('archive.flzip', 'extract', 'receipt.json', 'source')
         Assert-LeanStage $after 'verify-extract' $generated.stage $extractEntries $generated.source $case
         Assert-LeanSource $after.extract $case
+        Assert-LeanStudyArchive $after.archive $after.archivePinSchema 'ARCHIVE_SCHEMA'
         Assert-LeanCondition ((Test-LeanExact ($after.archive -join '|') ($checked.archive -join '|')) -and
             (Test-LeanExact $after.extract.wireSha256 $generated.source.wireSha256)) 'EXTRACT_MISMATCH'
         if ($script:state.ordinal -eq 6) {
@@ -5891,9 +5889,9 @@ try {
             if ($script:state.ordinal -in @(2, 3, 4)) {
                 Assert-LeanCondition ($script:state.studyBaseline.Count -eq $script:state.ordinal - 2) 'STUDY_BASELINE_ORDER'
                 Assert-LeanStudySource $generated.source $label
-                Assert-LeanStudyArchive $checked.archive
+                Assert-LeanStudyArchive $checked.archive $checked.archivePinSchema
                 $script:state.studyBaseline.Add([pscustomobject]@{ label = $label; stage = $generated.stage
-                    source = $generated.source; archive = $checked.archive })
+                    source = $generated.source; archive = $checked.archive; archivePinSchema = $checked.archivePinSchema })
             }
         }
         $totalFiles += $case[1]
