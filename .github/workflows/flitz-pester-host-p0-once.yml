@@ -20,7 +20,7 @@ jobs:
       github.triggering_actor == 'strmt7' &&
       github.actor_id == '28989754' &&
       github.run_attempt == '1' &&
-      github.event.before == 'c0b2652230bd347cc29e5dbf3d034c6fd493c431' &&
+      github.event.before == 'a53ebd89e5b6abc858043251ba7a229966b32cd6' &&
       github.event.after == github.sha &&
       github.workflow_sha == github.sha &&
       github.event.head_commit.id == github.sha &&
@@ -132,7 +132,8 @@ jobs:
               }
               return $row
           }
-          $rc=78
+          $rc=78;$ownerReceipt=$null;$phase='inbox-bootstrap'
+          [Console]::WriteLine('FLITZ_PESTER_P0_OUTER_ENTRY PASS phase=script_entry no_candidate=YES')
           $oldPath=$env:PSModulePath;$oldAuto=$PSModuleAutoLoadingPreference
           try {
               $who=[System.Diagnostics.Process]::GetCurrentProcess()
@@ -143,36 +144,51 @@ jobs:
                           $PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -eq 1 -and
                           [Environment]::Is64BitProcess)
               } finally {$who.Dispose()}
+              $phase='inbox-command'
               $argv=[Environment]::GetCommandLineArgs()
               W-Need ($argv -ccontains '-NoProfile' -and $argv -ccontains '-NonInteractive' -and $argv -ccontains '-File' -and
-                      -not ($argv -icontains '-ExecutionPolicy') -and $env:ImageOS -ceq 'win25' -and
-                      $env:ImageVersion -ceq '20261213.363.1' -and
-                      $null -eq $env:GH_TOKEN -and $null -eq $env:GITHUB_TOKEN)
+                      -not ($argv -icontains '-ExecutionPolicy'))
+              $phase='image-authority'
+              W-Need ($env:ImageOS -ceq 'win25' -and $env:ImageVersion -ceq '20261213.340.1')
+              $phase='credential-absence'
+              W-Need ($null -eq $env:GH_TOKEN -and $null -eq $env:GITHUB_TOKEN)
+              $phase='inbox-no-pester'
               $env:PSModulePath='C:\Windows\System32\WindowsPowerShell\v1.0\Modules'
               $PSModuleAutoLoadingPreference='None'
               W-Need (@(Get-Module -Name Pester -All).Count -eq 0)
               $root=$env:GITHUB_WORKSPACE
               $p0Path=$root+'\tools\ci\flitz_pester_host_p0.ps1'
               $ownerPath=$root+'\tools\ci\flitz_pester_host_owner.ps1'
-              $p0Args=@{path=$p0Path;lfBytes=15045;lfSha='216faa062932a467367c98d0100b1daf81052319a8ea01b178b364be20a05da6';
-                  crlfBytes=15277;crlfSha='cd326b7aadc330eeb68bfbb8604f986e0639fd9c45f0d5ef98a40d948a994c11';
-                  expectedFunctions=@('P0-Need','P0-Hex','P0-HashBytes','P0-PlainPath','P0-Stamp','P0-Same','P0-ReadDigest','P0-Observe','Invoke-FlitzPester590HostP0')}
-              $ownerArgs=@{path=$ownerPath;lfBytes=19685;lfSha='9562145889ff3c1510096073c87e409b4131a83de6b487ee838a778a75f05398';
-                  crlfBytes=19979;crlfSha='c1a33e2e16586453cf992ea5ec306beee9a420a376f1874a0edad49e4a59c367';
-                  expectedFunctions=@('P0O-Need','P0O-Sha','P0O-Plain','P0O-Stamp','P0O-Same','P0O-ReadPass','P0O-Read','P0O-Rejoin',
-                    'P0O-Roster','P0O-Ascii','P0O-Unknown','P0O-Pipes','P0O-Event','P0O-Receipt','Invoke-FlitzPester590HostedOwner')}
+              $p0Args=@{path=$p0Path;lfBytes=15481;lfSha='6a73d0254f4d3b1a07a8248a2581764b0d8f58aa3471f3b719cb6a5219794252';
+                  crlfBytes=15713;crlfSha='4c634fcabe63363b8c6937c5b3b19c92b5244fa5e26c425063daf4d3d5f0b4e3';
+                  expectedFunctions=@('Assert-P0Gate','ConvertTo-P0Hex','Get-P0Digest','Assert-P0Path','Get-P0Stamp','Confirm-P0Stamp','Read-P0Digest','Get-P0Role','Invoke-FlitzPester590HostP0')}
+              $ownerArgs=@{path=$ownerPath;lfBytes=21195;lfSha='0af84baf47d5bf860355cebdceda55c2a6c697bb13d95bfbeba8620554f3b2af';
+                  crlfBytes=21498;crlfSha='6e0842601436b1c14d1faeeb84023a2c75ed619dfa6497e85946e4f91035b823';
+                  expectedFunctions=@('Assert-P0OGate','Get-P0ODigest','Assert-P0OPath','Get-P0OStamp','Confirm-P0OStamp','Read-P0OPass','Read-P0OFile','Confirm-P0OFile',
+                    'Confirm-P0ORoster','ConvertTo-P0OAscii','Stop-P0OUnknown','Read-P0OChildPipe','Confirm-P0OEvent','Read-P0OReceipt','Invoke-FlitzPester590HostedOwner')}
+              $phase='p0-source-parser'
               $p0=W-Role @p0Args
+              $phase='owner-source-parser'
               $owner=W-Role @ownerArgs
+              $phase='source-preinvoke-rejoin'
               W-Rejoin $p0;W-Rejoin $owner
               [Console]::WriteLine(('FLITZ_PESTER_P0_INBOX_PARSE PASS roles=2 functions=9,15 source_sha256={0} owner_sha256={1} imports=NO candidate=NO' -f $p0.sha,$owner.sha))
               # Dot-source the verified real local file under ordinary execution
               # policy, never compile/execute its text as a bypass. Both exact
               # source handles remain read-sharing only through invocation.
+              $phase='owner-dotsource'
               . $ownerPath
-              $invokeArgs=@{ExpectedRepo='strmt7/FlitzZip';ExpectedParent='c0b2652230bd347cc29e5dbf3d034c6fd493c431';
-                  ExpectedImage='20261213.363.1';ExpectedOwnerBytes=$owner.length;ExpectedOwnerSha=$owner.sha}
-              $rc=Invoke-FlitzPester590HostedOwner @invokeArgs
+              $phase='owner-invoke'
+              $invokeArgs=@{ExpectedRepo='strmt7/FlitzZip';ExpectedParent='a53ebd89e5b6abc858043251ba7a229966b32cd6';
+                  ExpectedImage='20261213.340.1';ExpectedOwnerBytes=$owner.length;ExpectedOwnerSha=$owner.sha}
+              $ownerReceipt=Invoke-FlitzPester590HostedOwner @invokeArgs
+              W-Need ($ownerReceipt -is [System.Collections.Specialized.OrderedDictionary] -and $ownerReceipt.rc -is [int] -and $ownerReceipt.lines -is [string[]])
+              $rc=$ownerReceipt.rc
+              W-Need (($rc -eq 0 -and $ownerReceipt.lines.Count -eq 22) -or ($rc -eq 78 -and $ownerReceipt.lines.Count -eq 1))
+              foreach ($line in $ownerReceipt.lines) {W-Need ($line.Length -le 1024 -and $line -notmatch '[\r\n]')}
+              if ($rc -eq 0) {$phase='owner-returned-pass'} else {$phase='owner-returned-hold'}
               W-Need ($rc -is [int] -and $rc -in @(0,78))
+              if ($rc -eq 0) {$phase='source-postinvoke-rejoin'}
               W-Rejoin $owner;W-Rejoin $p0
               W-Need (@(Get-Module -Name Pester -All).Count -eq 0)
           } catch {
@@ -181,10 +197,17 @@ jobs:
               for ($i=$held.Count-1;$i -ge 0;$i--) {
                   $row=$held[$i]
                   $row.stream.Dispose()
-                  try {W-Same $row.stamp (W-Stamp $row.path)} catch {$rc=78}
+                  try {W-Same $row.stamp (W-Stamp $row.path)} catch {$rc=78;$phase='source-close'}
               }
               $env:PSModulePath=$oldPath;$PSModuleAutoLoadingPreference=$oldAuto
           }
-          if ($rc -eq 0) {[Console]::WriteLine('FLITZ_PESTER_P0_OUTER PASS exact_parser_and_sources=YES no_provider_upload=YES')}
-          else {[Console]::WriteLine('FLITZ_PESTER_P0_OUTER HOLD no_successor=YES')}
+          if ($rc -eq 0) {
+              foreach ($line in $ownerReceipt.lines) {$line}
+              [Console]::WriteLine('FLITZ_PESTER_P0_OUTER PASS exact_parser_and_sources=YES no_provider_upload=YES')
+          }
+          else {
+              if ($phase -ceq 'owner-returned-hold' -and $null -ne $ownerReceipt -and $ownerReceipt.lines.Count -eq 1 -and $ownerReceipt.lines[0] -ceq 'FLITZ_PESTER_P0_OWNER HOLD no_successor=YES') {$ownerReceipt.lines[0]}
+              [Console]::WriteLine(('FLITZ_PESTER_P0_OUTER_DIAG HOLD stage={0} no_successor=YES' -f $phase))
+              [Console]::WriteLine('FLITZ_PESTER_P0_OUTER HOLD no_successor=YES')
+          }
           exit $rc
