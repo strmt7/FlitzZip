@@ -90,7 +90,7 @@ function ConvertTo-P0OAscii([byte[]]$Bytes) {
     foreach ($b in $Bytes) {Assert-P0OGate ($b -gt 0 -and $b -lt 128) 'ascii-wire'}
     return [System.Text.Encoding]::ASCII.GetString($Bytes)
 }
-function Stop-P0OUnknown {
+function Exit-P0OUnknown {
     # Never signal/kill an ambiguous child or launch a successor.
     # Hosted outer job deadline owns eventual containment; no retry.
     try {Microsoft.PowerShell.Utility\Write-Information -MessageData 'FLITZ_PESTER_P0_OWNER UNKNOWN no_successor=YES' -InformationAction Continue -ErrorAction Stop}
@@ -106,24 +106,24 @@ function Read-P0OChildPipe([System.Diagnostics.Process]$Process) {
         $ot=$outStream.ReadAsync($outBuf,0,$outBuf.Length)
         $et=$errStream.ReadAsync($errBuf,0,$errBuf.Length)
         while (-not ($outDone -and $errDone -and $Process.HasExited)) {
-            if ($watch.ElapsedMilliseconds -ge 180000) {Stop-P0OUnknown}
+            if ($watch.ElapsedMilliseconds -ge 180000) {Exit-P0OUnknown}
             if (-not $outDone -and $ot.IsCompleted) {
                 $n=$ot.GetAwaiter().GetResult()
-                if ($n -lt 0 -or $n -gt $outBuf.Length -or $outMem.Length+$n -gt 16384) {Stop-P0OUnknown}
+                if ($n -lt 0 -or $n -gt $outBuf.Length -or $outMem.Length+$n -gt 16384) {Exit-P0OUnknown}
                 if ($n -eq 0) {$outDone=$true} else {
                     $outMem.Write($outBuf,0,$n);$ot=$outStream.ReadAsync($outBuf,0,$outBuf.Length)
                 }
             }
             if (-not $errDone -and $et.IsCompleted) {
                 $n=$et.GetAwaiter().GetResult()
-                if ($n -lt 0 -or $n -gt $errBuf.Length -or $errMem.Length+$n -gt 4096) {Stop-P0OUnknown}
+                if ($n -lt 0 -or $n -gt $errBuf.Length -or $errMem.Length+$n -gt 4096) {Exit-P0OUnknown}
                 if ($n -eq 0) {$errDone=$true} else {
                     $errMem.Write($errBuf,0,$n);$et=$errStream.ReadAsync($errBuf,0,$errBuf.Length)
                 }
             }
             [System.Threading.Thread]::Sleep(10)
         }
-        if ($watch.ElapsedMilliseconds -ge 180000) {Stop-P0OUnknown}
+        if ($watch.ElapsedMilliseconds -ge 180000) {Exit-P0OUnknown}
         Assert-P0OGate ($Process.WaitForExit(0) -and $outDone -and $errDone) 'process-terminal'
         return [ordered]@{rc=$Process.ExitCode;stdout=$outMem.ToArray();stderr=$errMem.ToArray();eof=2}
     } finally {$watch.Stop();$outMem.Dispose();$errMem.Dispose()}
@@ -295,7 +295,7 @@ function Invoke-FlitzPester590HostedOwner {
             $result.stdout.Length,$receipt.sha,$childSha))
         return [ordered]@{rc=0;lines=$lines.ToArray()}
     } catch {
-        if ($attempted -and -not $closed) {Stop-P0OUnknown}
+        if ($attempted -and -not $closed) {Exit-P0OUnknown}
         return [ordered]@{rc=78;lines=[string[]]@('FLITZ_PESTER_P0_OWNER HOLD no_successor=YES')}
     } finally {
         $env:PSModulePath=$originalModulePath;$PSModuleAutoLoadingPreference=$originalAutoload
