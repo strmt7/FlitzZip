@@ -547,7 +547,7 @@ class Controls(unittest.TestCase):
             [".github/scanner-local-exact-reviews.json", ".github/workflows/security-code-scanning.yml"],
         )
         self.assertEqual(
-            q.EXPECTED_CHANGED_PATHS,
+            q.QUALIFICATION_AUTHORITY_PATHS,
             [
                 ".github/scanner-local-exact-reviews.json",
                 ".github/workflows/flitz-zip-native-direct-qualification.yml",
@@ -557,19 +557,33 @@ class Controls(unittest.TestCase):
                 "tools/ci/test_disabled_direct_qualification.py",
             ],
         )
-        bodies = {path: ("invented " + path).encode() for path in q.EXPECTED_CHANGED_PATHS}
+        self.assertEqual(
+            q.EXPECTED_CHANGED_PATHS,
+            [
+                ".github/scanner-local-exact-reviews.json",
+                ".github/workflows/flitz-zip-native-direct-qualification.yml",
+                ".github/workflows/security-code-scanning.yml",
+                "tools/ci/flitz_disabled_native_direct_qualification.py",
+                "tools/ci/test_disabled_direct_qualification.py",
+            ],
+        )
+        bodies = {path: ("invented " + path).encode() for path in q.QUALIFICATION_AUTHORITY_PATHS}
+        strong = {path: q.pin4(bodies[path])[:2] for path in q.QUALIFICATION_PATHS[1:]}
+        strong_raw = q.wire(strong)[:-1].decode("ascii")
+        workflow_line = ("      FLITZ_QUALIFICATION_STRONG_PINS: '" + strong_raw + "'\n").encode("ascii")
+        bodies[q.QUALIFICATION_PATHS[0]] = workflow_line
         pins = {path: q.pin4(body) for path, body in bodies.items()}
         index = b"".join(
-            ("100644 " + pins[path][2] + " 0\t" + path).encode() + b"\0" for path in q.EXPECTED_CHANGED_PATHS
+            ("100644 " + pins[path][2] + " 0\t" + path).encode() + b"\0" for path in q.QUALIFICATION_AUTHORITY_PATHS
         )
         tree = b"".join(
-            ("100644 blob " + pins[path][2] + "\t" + path).encode() + b"\0" for path in q.EXPECTED_CHANGED_PATHS
+            ("100644 blob " + pins[path][2] + "\t" + path).encode() + b"\0" for path in q.QUALIFICATION_AUTHORITY_PATHS
         )
 
         def gitout(*args):
-            if args == ("ls-files", "--stage", "-z", "--", *q.EXPECTED_CHANGED_PATHS):
+            if args == ("ls-files", "--stage", "-z", "--", *q.QUALIFICATION_AUTHORITY_PATHS):
                 return index
-            if args == ("ls-tree", "-z", "HEAD", "--", *q.EXPECTED_CHANGED_PATHS):
+            if args == ("ls-tree", "-z", "HEAD", "--", *q.QUALIFICATION_AUTHORITY_PATHS):
                 return tree
             raise AssertionError(args)
 
@@ -578,7 +592,7 @@ class Controls(unittest.TestCase):
             q, "held_bytes", side_effect=lambda path, cap: bodies[path.relative_to(root).as_posix()]
         ) as read:
             self.assertEqual(
-                q.current_qualification_sources(gitout, root),
+                q.current_qualification_sources(gitout, root, strong_raw),
                 {
                     "body": {path: pins[path] for path in q.QUALIFICATION_PATHS},
                     "context_native": {path: {"mode": "100644", "git": pins[path][2]} for path in q.CONTEXT_ONLY_PATHS},
@@ -596,6 +610,48 @@ class Controls(unittest.TestCase):
             with mock.patch.object(q, "held_bytes") as read:
                 with self.assertRaises(ValueError):
                     q.current_qualification_sources(
-                        lambda *args, bad=bad: bad if args[0] == "ls-tree" else gitout(*args), root
+                        lambda *args, bad=bad: bad if args[0] == "ls-tree" else gitout(*args), root, strong_raw
                     )
                 read.assert_not_called()
+        for bad in (
+            "{}",
+            strong_raw + " ",
+            strong_raw.replace(strong[q.QUALIFICATION_PATHS[1]][1], "g" * 64),
+            q.wire({**strong, "foreign.py": [1, "0" * 64]})[:-1].decode("ascii"),
+            q.wire({**strong, q.QUALIFICATION_PATHS[1]: [True, "0" * 64]})[:-1].decode("ascii"),
+            strong_raw[:-1] + ',"' + q.QUALIFICATION_PATHS[1] + '":[1,"' + "0" * 64 + '"]}',
+        ):
+            with mock.patch.object(q, "held_bytes") as read:
+                with self.assertRaises(ValueError):
+                    q.current_qualification_sources(gitout, root, bad)
+                read.assert_not_called()
+        changed = {**strong, q.QUALIFICATION_PATHS[1]: [strong[q.QUALIFICATION_PATHS[1]][0], "0" * 64]}
+        changed_raw = q.wire(changed)[:-1].decode("ascii")
+        with mock.patch.object(
+            q, "held_bytes", side_effect=lambda path, cap: bodies[path.relative_to(root).as_posix()]
+        ) as read:
+            # Canonical but different ambient authority cannot replace the
+            # exact workflow literal; only workflow body can be observed first.
+            with self.assertRaises(ValueError):
+                q.current_qualification_sources(gitout, root, changed_raw)
+            self.assertEqual(read.call_count, 1)
+        victim = q.QUALIFICATION_PATHS[1]
+        wrong_body = b"X" + bodies[victim][1:]
+        native_only = q.pin4(wrong_body)
+        native_only[2] = pins[victim][2]
+        real_pin = q.pin4
+
+        def changed_body(path, cap):
+            return wrong_body if path == root / victim else bodies[path.relative_to(root).as_posix()]
+
+        # Model native-address equality despite changed strong bytes without
+        # constructing or claiming an actual Git collision.
+        with (
+            mock.patch.object(q, "held_bytes", side_effect=changed_body) as read,
+            mock.patch.object(
+                q, "pin4", side_effect=lambda body: native_only if body == wrong_body else real_pin(body)
+            ),
+        ):
+            with self.assertRaises(ValueError):
+                q.current_qualification_sources(gitout, root, strong_raw)
+            self.assertEqual(read.call_count, 2)

@@ -19,13 +19,12 @@ import sys
 import tempfile
 from pathlib import Path
 
-EXPECTED_PARENT = "206f6e13f0b61920b23542025914ae2d5ba6229d"
+EXPECTED_PARENT = "fcb9f61add7131399b6671f4f5536065118a1c8b"
 EXPECTED_CHANGED = [
     ".github/scanner-local-exact-reviews.json",
     ".github/workflows/flitz-zip-native-direct-qualification.yml",
     ".github/workflows/security-code-scanning.yml",
     "tools/ci/flitz_disabled_native_direct_qualification.py",
-    "tools/ci/flitz_python_static_roles.json",
     "tools/ci/test_disabled_direct_qualification.py",
 ]
 QUALIFICATION_PATHS = [
@@ -35,19 +34,19 @@ QUALIFICATION_PATHS = [
     "tools/ci/test_disabled_direct_qualification.py",
 ]
 CONTEXT_ONLY_PATHS = [".github/scanner-local-exact-reviews.json", ".github/workflows/security-code-scanning.yml"]
+QUALIFICATION_AUTHORITY_PATHS = sorted(QUALIFICATION_PATHS + CONTEXT_ONLY_PATHS)
 EXPECTED_CHANGED_PATHS = [
     ".github/scanner-local-exact-reviews.json",
     ".github/workflows/flitz-zip-native-direct-qualification.yml",
     ".github/workflows/security-code-scanning.yml",
     "tools/ci/flitz_disabled_native_direct_qualification.py",
-    "tools/ci/flitz_python_static_roles.json",
     "tools/ci/test_disabled_direct_qualification.py",
 ]
 CONFIG_PIN4 = [
-    21609,
-    "c5346feb5ef9c76f5d613dc89a4488bcc3c831b679527285f5c27de4577b4508",
-    "7bad52d818157307168c1a7b1613aceec9ef49a2",
-    "108ec61109b1575a26617521556d096855f49cc8f41355232f868db6f65785f3",
+    29590,
+    "0dc0d3afd3636914bdd418e8b488b148a715992ec7d7c937fc4166d0c79493c8",
+    "f41a98253c940bdfd7f57e1500282a9ee0a2bfb6",
+    "1cc07d13d9a7f9be7d94931d113024e193f4c2bcaf06ba445d9c8e6a249a532d",
 ]
 EXACT_DONOR_PIN4 = {
     "tools/ci/flitz_coverage_produce.py": [
@@ -1663,10 +1662,38 @@ def event_identity(environ):
     return head, {"event": event, "id": str(runid), "attempt": attempt, "job": "qualify"}
 
 
-def current_qualification_sources(gitout, root):
+def strong_source_roster(raw):
+    # The reviewed launcher owns this exact canonical three-body strong roster.
+    # It is not a user/dispatch input or arbitrary path list; the event's own
+    # workflow is independently joined by native identity and exact literal.
+    need(type(raw) is str and raw.isascii() and 0 < len(raw) <= 1024)
+
+    def pairs(items):
+        result = {}
+        for name, value in items:
+            need(name not in result)
+            result[name] = value
+        return result
+
+    roster = json.loads(raw, object_pairs_hook=pairs)
+    need(type(roster) is dict and list(roster) == QUALIFICATION_PATHS[1:] and wire(roster)[:-1] == raw.encode("ascii"))
+    for value in roster.values():
+        need(
+            type(value) is list
+            and len(value) == 2
+            and type(value[0]) is int
+            and 0 < value[0] <= 1024 * 1024
+            and type(value[1]) is str
+            and re.fullmatch(r"[0-9a-f]{64}", value[1])
+        )
+    return roster
+
+
+def current_qualification_sources(gitout, root, strong_raw):
     # Exact immutable HEAD and index rows must agree before reading any body.
-    raw = gitout("ls-files", "--stage", "-z", "--", *EXPECTED_CHANGED_PATHS)
-    tree = gitout("ls-tree", "-z", "HEAD", "--", *EXPECTED_CHANGED_PATHS)
+    strong = strong_source_roster(strong_raw)
+    raw = gitout("ls-files", "--stage", "-z", "--", *QUALIFICATION_AUTHORITY_PATHS)
+    tree = gitout("ls-tree", "-z", "HEAD", "--", *QUALIFICATION_AUTHORITY_PATHS)
     need(raw.endswith(b"\0") and tree.endswith(b"\0"))
     index_rows = {}
     tree_rows = {}
@@ -1677,18 +1704,27 @@ def current_qualification_sources(gitout, root):
             path = path_raw.decode("ascii")
             mode, native, kind = (first, second, third) if expected_type == "0" else (first, third, second)
             need(
-                path in EXPECTED_CHANGED_PATHS
+                path in QUALIFICATION_AUTHORITY_PATHS
                 and path not in rows
                 and mode == "100644"
                 and kind == expected_type
                 and re.fullmatch(r"[0-9a-f]{40}", native)
             )
             rows[path] = native
-    need(list(index_rows) == list(tree_rows) == EXPECTED_CHANGED_PATHS and index_rows == tree_rows)
+    need(list(index_rows) == list(tree_rows) == QUALIFICATION_AUTHORITY_PATHS and index_rows == tree_rows)
     out = {}
     for path in QUALIFICATION_PATHS:
-        actual = pin4(held_bytes(root / path, 1024 * 1024))
+        raw_body = held_bytes(root / path, 1024 * 1024)
+        actual = pin4(raw_body)
         need(actual[2] == tree_rows[path])
+        if path == QUALIFICATION_PATHS[0]:
+            # Workflow cannot self-pin its strong hash: this joins its exact
+            # immutable event-native identity and the independent literal, not
+            # an external assertion of the workflow's own SHA256.
+            line = ("      FLITZ_QUALIFICATION_STRONG_PINS: '" + strong_raw + "'").encode("ascii")
+            need(raw_body.splitlines().count(line) == 1)
+        else:
+            need(actual[:2] == strong[path])
         out[path] = actual
     return {
         "body": out,
@@ -1772,6 +1808,8 @@ def main():
         and sys.flags.optimize == 0
     )
     head, run_identity = event_identity(os.environ)
+    strong_raw = os.environ.get("FLITZ_QUALIFICATION_STRONG_PINS")
+    strong_source_roster(strong_raw)
     root = Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
     temp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     need(
@@ -1822,7 +1860,7 @@ def main():
     )
     tree_id = gitout("rev-parse", "HEAD^{tree}").decode("ascii").strip()
     need(re.fullmatch(r"[0-9a-f]{40}", tree_id))
-    qualification_sources = current_qualification_sources(gitout, root)
+    qualification_sources = current_qualification_sources(gitout, root, strong_raw)
     changed = gitout("diff-tree", "--no-commit-id", "--name-only", "-r", "-z", EXPECTED_PARENT, head)
     need(
         changed.endswith(b"\0")
@@ -2089,7 +2127,7 @@ def main():
         prod.tracked_config(root, "tools/ci/flitz_coverage_config.json", env) == raw
         and gitout("rev-parse", "HEAD").decode("ascii").strip() == head
         and gitout("rev-parse", "HEAD^{tree}").decode("ascii").strip() == tree_id
-        and current_qualification_sources(gitout, root) == qualification_sources
+        and current_qualification_sources(gitout, root, strong_raw) == qualification_sources
     )
     rows = [
         {"path": path, "native": EXACT_SOURCE[path]["pin4"][2], "lines": sorted(v[0]), "hit": sorted(v[1])}

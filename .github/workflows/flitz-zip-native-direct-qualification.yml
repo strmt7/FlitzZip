@@ -25,12 +25,13 @@ jobs:
       github.repository == 'strmt7/FlitzZip' && github.repository_id == '1269047288' &&
       github.repository_owner_id == '28989754' && github.event.repository.id == 1269047288 &&
       github.ref == 'refs/heads/main' && github.workflow_sha == github.sha && github.run_attempt == '1' &&
-      ((github.event_name == 'push' && toJSON(github.event.forced) == 'false' && github.event.before == '206f6e13f0b61920b23542025914ae2d5ba6229d') ||
+      ((github.event_name == 'push' && toJSON(github.event.forced) == 'false' && github.event.before == 'fcb9f61add7131399b6671f4f5536065118a1c8b') ||
       (github.event_name == 'workflow_dispatch' && inputs.expected_commit == github.sha)) }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     env:
       FLITZ_QUALIFICATION_EXPECTED_COMMIT: ${{ inputs.expected_commit || '' }}
+      FLITZ_QUALIFICATION_STRONG_PINS: '{"tools/ci/flitz_disabled_native_direct_qualification.py":[86241,"e24ad7c2320846bd53c13f871d4de55578036671d2103bc49cb1c0084a88abf9"],"tools/ci/flitz_python_static_roles.json":[22775,"1eb71b9e41745c1b00f8aab748133db3f88658a17b25fcf1e033514da5510de1"],"tools/ci/test_disabled_direct_qualification.py":[27036,"1282a77c8f18349fbaa2189fcc4511512f499d2e8c29a8eaf1806d3c67ee6a15"]}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,7 +69,7 @@ jobs:
           format="$(/usr/bin/git rev-parse --show-object-format)"
           status="$(/usr/bin/git status --porcelain --untracked-files=no)"
           test "$head" = "$GITHUB_SHA"
-          test "$parent" = 206f6e13f0b61920b23542025914ae2d5ba6229d
+          test "$parent" = fcb9f61add7131399b6671f4f5536065118a1c8b
           test "$format" = sha1
           test -z "$status"
           for role in .github/workflows/flitz-zip-native-direct-qualification.yml tools/ci/flitz_disabled_native_direct_qualification.py tools/ci/flitz_python_static_roles.json tools/ci/test_disabled_direct_qualification.py; do
@@ -80,6 +81,21 @@ jobs:
             observed="$(/usr/bin/git hash-object --no-filters -- "$role")"
             test "$observed" = "$expected"
           done
+          test -f 'tools/ci/flitz_disabled_native_direct_qualification.py'
+          test ! -L 'tools/ci/flitz_disabled_native_direct_qualification.py'
+          test "$(/usr/bin/realpath -- 'tools/ci/flitz_disabled_native_direct_qualification.py')" = "$GITHUB_WORKSPACE/tools/ci/flitz_disabled_native_direct_qualification.py"
+          test "$(/usr/bin/stat -c %s -- 'tools/ci/flitz_disabled_native_direct_qualification.py')" = '86241'
+          test "$(/usr/bin/sha256sum -- 'tools/ci/flitz_disabled_native_direct_qualification.py')" = 'e24ad7c2320846bd53c13f871d4de55578036671d2103bc49cb1c0084a88abf9  tools/ci/flitz_disabled_native_direct_qualification.py'
+          test -f 'tools/ci/flitz_python_static_roles.json'
+          test ! -L 'tools/ci/flitz_python_static_roles.json'
+          test "$(/usr/bin/realpath -- 'tools/ci/flitz_python_static_roles.json')" = "$GITHUB_WORKSPACE/tools/ci/flitz_python_static_roles.json"
+          test "$(/usr/bin/stat -c %s -- 'tools/ci/flitz_python_static_roles.json')" = '22775'
+          test "$(/usr/bin/sha256sum -- 'tools/ci/flitz_python_static_roles.json')" = '1eb71b9e41745c1b00f8aab748133db3f88658a17b25fcf1e033514da5510de1  tools/ci/flitz_python_static_roles.json'
+          test -f 'tools/ci/test_disabled_direct_qualification.py'
+          test ! -L 'tools/ci/test_disabled_direct_qualification.py'
+          test "$(/usr/bin/realpath -- 'tools/ci/test_disabled_direct_qualification.py')" = "$GITHUB_WORKSPACE/tools/ci/test_disabled_direct_qualification.py"
+          test "$(/usr/bin/stat -c %s -- 'tools/ci/test_disabled_direct_qualification.py')" = '27036'
+          test "$(/usr/bin/sha256sum -- 'tools/ci/test_disabled_direct_qualification.py')" = '1282a77c8f18349fbaa2189fcc4511512f499d2e8c29a8eaf1806d3c67ee6a15  tools/ci/test_disabled_direct_qualification.py'
           /usr/bin/python3.14 -I -S -B - <<'PY'
           import importlib.util, io, os, sys, unittest
           from pathlib import Path
@@ -114,6 +130,21 @@ jobs:
           export PATH=/usr/bin:/bin
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_OPTIONAL_LOCKS=0
           export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          test -f 'tools/ci/flitz_disabled_native_direct_qualification.py'
+          test ! -L 'tools/ci/flitz_disabled_native_direct_qualification.py'
+          test "$(/usr/bin/realpath -- 'tools/ci/flitz_disabled_native_direct_qualification.py')" = "$GITHUB_WORKSPACE/tools/ci/flitz_disabled_native_direct_qualification.py"
+          test "$(/usr/bin/stat -c %s -- 'tools/ci/flitz_disabled_native_direct_qualification.py')" = '86241'
+          test "$(/usr/bin/sha256sum -- 'tools/ci/flitz_disabled_native_direct_qualification.py')" = 'e24ad7c2320846bd53c13f871d4de55578036671d2103bc49cb1c0084a88abf9  tools/ci/flitz_disabled_native_direct_qualification.py'
+          test -f 'tools/ci/flitz_python_static_roles.json'
+          test ! -L 'tools/ci/flitz_python_static_roles.json'
+          test "$(/usr/bin/realpath -- 'tools/ci/flitz_python_static_roles.json')" = "$GITHUB_WORKSPACE/tools/ci/flitz_python_static_roles.json"
+          test "$(/usr/bin/stat -c %s -- 'tools/ci/flitz_python_static_roles.json')" = '22775'
+          test "$(/usr/bin/sha256sum -- 'tools/ci/flitz_python_static_roles.json')" = '1eb71b9e41745c1b00f8aab748133db3f88658a17b25fcf1e033514da5510de1  tools/ci/flitz_python_static_roles.json'
+          test -f 'tools/ci/test_disabled_direct_qualification.py'
+          test ! -L 'tools/ci/test_disabled_direct_qualification.py'
+          test "$(/usr/bin/realpath -- 'tools/ci/test_disabled_direct_qualification.py')" = "$GITHUB_WORKSPACE/tools/ci/test_disabled_direct_qualification.py"
+          test "$(/usr/bin/stat -c %s -- 'tools/ci/test_disabled_direct_qualification.py')" = '27036'
+          test "$(/usr/bin/sha256sum -- 'tools/ci/test_disabled_direct_qualification.py')" = '1282a77c8f18349fbaa2189fcc4511512f499d2e8c29a8eaf1806d3c67ee6a15  tools/ci/test_disabled_direct_qualification.py'
           /usr/bin/python3.14 -I -S -B tools/ci/flitz_disabled_native_direct_qualification.py
       - name: Retain only exact complete qualification mapping metadata (no profiles or binaries)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
