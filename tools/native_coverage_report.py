@@ -574,7 +574,321 @@ def verify_native_blob_wire(tree: dict[str, str], names: list[str], raw: bytes) 
         raise ValueError("Physical native source differs from its current Git blob")
 
 
-def verify_hosted_native_run() -> None:
+NATIVE_PROVIDER_FLAG = "native_cpu_unique_line_v2"
+NATIVE_VERIFIED_SCHEMA = "flitz-native-cpu-same-run-unique-line-verification-v1"
+NATIVE_VERIFIED_SCOPE = "legacy CPU Debug src-only, unique measured lines; no GUI scenario or device coverage"
+_NATIVE_RECEIPT_KEYS = {
+    "schema",
+    "head",
+    "run_id",
+    "run_attempt",
+    "native_inputs_sha256",
+    "native_receipt_sha256",
+    "summary_sha256",
+    "source_roster",
+    "src_git_tree_wire_sha256",
+    "src_git_blob_wire_sha256",
+    "tracked_src_nonline_roles",
+    "other_native_build_input_source_files",
+    "scope",
+    "files",
+    "lines_valid",
+    "lines_covered",
+    "uncovered_lines",
+    "unmeasured_source_files",
+    "report_sha256",
+    "raw_report_sha256",
+    "unique_line_lcov_sha256",
+    "raw_line_records",
+    "duplicate_line_records",
+    "branch_coverage",
+    "compiled_or_uncompiled",
+}
+
+
+def _provider_source_name(value: str) -> str:
+    name = _verify_name(value)
+    if not name.startswith("src/") or PurePosixPath(name).suffix not in NATIVE_SOURCE_SUFFIXES:
+        raise ValueError("Provider projection source is outside the native line roster")
+    return name
+
+
+def _provider_hash(value: object, size: int = 64) -> bool:
+    return type(value) is str and re.fullmatch(r"[a-f0-9]{" + str(size) + r"}", value) is not None
+
+
+def _provider_nonnegative(value: object, maximum: int = MAX_VERIFY_ROWS) -> bool:
+    return type(value) is int and 0 <= value <= maximum
+
+
+def verify_unique_line_provider_projection(lcov: bytes, receipt: dict) -> dict:
+    """Independently parse the full canonical line-only wire and exact same-run receipt."""
+    if type(receipt) is not dict or set(receipt) != _NATIVE_RECEIPT_KEYS:
+        raise ValueError("Provider projection receipt shape")
+    if (
+        receipt["schema"] != NATIVE_VERIFIED_SCHEMA
+        or receipt["scope"] != NATIVE_VERIFIED_SCOPE
+        or receipt["branch_coverage"] is not None
+        or receipt["compiled_or_uncompiled"] != "not established by legacy line collector"
+        or not _provider_hash(receipt["head"], 40)
+        or type(receipt["run_id"]) is not str
+        or re.fullmatch(r"[1-9][0-9]{0,19}", receipt["run_id"]) is None
+        or type(receipt["run_attempt"]) is not str
+        or re.fullmatch(r"[1-9][0-9]{0,9}", receipt["run_attempt"]) is None
+        or any(
+            not _provider_hash(receipt[key])
+            for key in (
+                "native_inputs_sha256",
+                "native_receipt_sha256",
+                "summary_sha256",
+                "src_git_tree_wire_sha256",
+                "src_git_blob_wire_sha256",
+                "report_sha256",
+                "raw_report_sha256",
+                "unique_line_lcov_sha256",
+            )
+        )
+    ):
+        raise ValueError("Provider projection receipt identity")
+    roster = receipt["source_roster"]
+    if type(roster) is not dict or not 0 < len(roster) <= 20000:
+        raise ValueError("Provider projection source roster")
+    for name, row in roster.items():
+        _provider_source_name(name)
+        if (
+            type(row) is not dict
+            or set(row) != {"sha256", "native_git_blob", "lines"}
+            or not _provider_hash(row["sha256"])
+            or not _provider_hash(row["native_git_blob"], 40)
+            or not _provider_nonnegative(row["lines"], MAX_VERIFY_SOURCE_BYTES)
+        ):
+            raise ValueError("Provider projection source row")
+    if len({name.casefold() for name in roster}) != len(roster):
+        raise ValueError("Provider projection source alias")
+    for key in (
+        "files",
+        "unmeasured_source_files",
+        "tracked_src_nonline_roles",
+        "other_native_build_input_source_files",
+    ):
+        values = receipt[key]
+        if type(values) is not list or any(type(name) is not str or _verify_name(name) != name for name in values):
+            raise ValueError("Provider projection role roster")
+        if values != sorted(set(values)):
+            raise ValueError("Provider projection role order")
+    if any(
+        not name.startswith("src/") or PurePosixPath(name).suffix in NATIVE_SOURCE_SUFFIXES
+        for name in receipt["tracked_src_nonline_roles"]
+    ):
+        raise ValueError("Provider projection nonline role")
+    if any(
+        name.startswith("src/") or PurePosixPath(name).suffix not in NATIVE_SOURCE_SUFFIXES
+        for name in receipt["other_native_build_input_source_files"]
+    ):
+        raise ValueError("Provider projection other native role")
+    uncovered = receipt["uncovered_lines"]
+    if type(uncovered) is not dict or any(
+        name not in roster
+        or type(values) is not list
+        or not values
+        or any(type(value) is not int or not 0 < value <= roster[name]["lines"] for value in values)
+        or values != sorted(set(values))
+        for name, values in uncovered.items()
+    ):
+        raise ValueError("Provider projection uncovered line roster")
+    if (
+        type(lcov) is not bytes
+        or not 0 < len(lcov) <= MAX_REPORT_BYTES
+        or not lcov.endswith(b"\n")
+        or b"\r" in lcov
+        or b"\x00" in lcov
+        or hashlib.sha256(lcov).hexdigest() != receipt["unique_line_lcov_sha256"]
+    ):
+        raise ValueError("Provider projection wire identity")
+    lines = lcov[:-1].split(b"\n")
+    mapped = []
+    observed_uncovered = {}
+    valid = covered = offset = 0
+    while offset < len(lines):
+        line = lines[offset]
+        if not line.startswith(b"SF:"):
+            raise ValueError("Provider projection expected source record")
+        name = _provider_source_name(line[3:].decode("ascii"))
+        if name not in roster or (mapped and name <= mapped[-1]):
+            raise ValueError("Provider projection duplicate or unbound source")
+        mapped.append(name)
+        offset += 1
+        previous = count = hits = 0
+        misses = []
+        while offset < len(lines) and lines[offset].startswith(b"DA:"):
+            match = re.fullmatch(rb"DA:([1-9][0-9]{0,7}),(0|1)", lines[offset])
+            if not match:
+                raise ValueError("Provider projection noncanonical line detail")
+            ordinal = int(match[1])
+            if not previous < ordinal <= roster[name]["lines"]:
+                raise ValueError("Provider projection line extent or duplicate")
+            count += 1
+            if match[2] == b"1":
+                hits += 1
+            else:
+                misses.append(ordinal)
+            previous = ordinal
+            offset += 1
+            if valid + count > MAX_VERIFY_ROWS:
+                raise ValueError("Provider projection too many lines")
+        if not count or lines[offset : offset + 3] != [
+            f"LF:{count}".encode("ascii"),
+            f"LH:{hits}".encode("ascii"),
+            b"end_of_record",
+        ]:
+            raise ValueError("Provider projection summary/detail mismatch")
+        if misses:
+            observed_uncovered[name] = misses
+        valid += count
+        covered += hits
+        offset += 3
+    if (
+        any(
+            not _provider_nonnegative(receipt[key])
+            for key in ("lines_valid", "lines_covered", "raw_line_records", "duplicate_line_records")
+        )
+        or not covered
+        or valid != receipt["lines_valid"]
+        or covered != receipt["lines_covered"]
+        or receipt["raw_line_records"] != valid + receipt["duplicate_line_records"]
+        or mapped != receipt["files"]
+        or sorted(set(roster) - set(mapped)) != receipt["unmeasured_source_files"]
+        or observed_uncovered != uncovered
+    ):
+        raise ValueError("Provider projection full line or scope mismatch")
+    return {
+        "native_unique_provider_verified": True,
+        "flag": NATIVE_PROVIDER_FLAG,
+        "head": receipt["head"],
+        "run_id": receipt["run_id"],
+        "run_attempt": receipt["run_attempt"],
+        "lcov_bytes": len(lcov),
+        "lcov_sha256": receipt["unique_line_lcov_sha256"],
+        "source_roster_count": len(roster),
+        "mapped": len(mapped),
+        "unmeasured": len(roster) - len(mapped),
+        "lines_valid": valid,
+        "lines_covered": covered,
+        "branches_uploaded": False,
+    }
+
+
+def verify_native_provider_readback(root: Path, output: Path, lcov: bytes, receipt: dict) -> dict:
+    """Require the actual owned output pair to match newly verified native evidence before upload."""
+    receipt_raw = (json.dumps(receipt, sort_keys=True, ensure_ascii=True) + "\n").encode("ascii")
+    actual_receipt = _verified_read(root, output / "native-verified.json", MAX_REPORT_BYTES)
+    actual_lcov = _verified_read(root, output / "native-unique-lines.lcov", MAX_REPORT_BYTES)
+    if actual_receipt != receipt_raw or actual_lcov != lcov or _verified_json(actual_receipt) != receipt:
+        raise ValueError("Native provider output pair differs from current verified evidence")
+    result = verify_unique_line_provider_projection(actual_lcov, _verified_json(actual_receipt))
+    if (
+        _verified_read(root, output / "native-verified.json", MAX_REPORT_BYTES) != actual_receipt
+        or _verified_read(root, output / "native-unique-lines.lcov", MAX_REPORT_BYTES) != actual_lcov
+    ):
+        raise ValueError("Native provider output pair changed during verification")
+    return {**result, "verified_receipt_sha256": hashlib.sha256(actual_receipt).hexdigest()}
+
+
+def reconcile_provider_line_report(report: dict, evidence: dict, *, queried_head: str, queried_flag: str) -> dict:
+    """Pure independent equality check for a same-SHA, same-versioned-flag provider API report."""
+    if (
+        type(evidence) is not dict
+        or evidence.get("native_unique_provider_verified") is not True
+        or evidence.get("flag") != NATIVE_PROVIDER_FLAG
+        or evidence.get("branches_uploaded") is not False
+        or not _provider_hash(evidence.get("head"), 40)
+        or queried_head != evidence["head"]
+        or queried_flag != NATIVE_PROVIDER_FLAG
+        or not _provider_hash(evidence.get("lcov_sha256"))
+        or not _provider_nonnegative(evidence.get("lcov_bytes"), MAX_REPORT_BYTES)
+        or any(
+            not _provider_nonnegative(evidence.get(key))
+            for key in ("mapped", "unmeasured", "source_roster_count", "lines_valid", "lines_covered")
+        )
+        or evidence["source_roster_count"] != evidence["mapped"] + evidence["unmeasured"]
+        or not 0 < evidence["lines_covered"] <= evidence["lines_valid"]
+        or type(report) is not dict
+        or type(report.get("files")) is not list
+        or type(report.get("totals")) is not dict
+        or len(report["files"]) > 20000
+    ):
+        raise ValueError("Provider API report authority")
+    files = {}
+    valid = covered = 0
+    for row in report["files"]:
+        if type(row) is not dict or type(row.get("totals")) is not dict or type(row.get("line_coverage")) is not list:
+            raise ValueError("Provider API file row")
+        name = _provider_source_name(row.get("name"))
+        if name in files or not row["line_coverage"]:
+            raise ValueError("Provider API duplicate or empty file")
+        values = {}
+        for pair in row["line_coverage"]:
+            if (
+                type(pair) is not list
+                or len(pair) != 2
+                or type(pair[0]) is not int
+                or not 0 < pair[0] <= MAX_VERIFY_SOURCE_BYTES
+                or type(pair[1]) is not int
+                or pair[1] not in (0, 1)
+                or pair[0] in values
+            ):
+                raise ValueError("Provider API non-line-only or duplicate detail")
+            # Codecov report status 0 is hit, 1 is miss; LCOV DA uses the opposite bool.
+            values[pair[0]] = int(pair[1] == 0)
+            if valid + len(values) > MAX_VERIFY_ROWS:
+                raise ValueError("Provider API line bound")
+        count = len(values)
+        hits = sum(values.values())
+        expected = {"lines": count, "hits": hits, "misses": count - hits, "partials": 0, "branches": 0}
+        if any(
+            type(row["totals"].get(key)) is not int or row["totals"][key] != value for key, value in expected.items()
+        ):
+            raise ValueError("Provider API file totals differ")
+        files[name] = values
+        valid += count
+        covered += hits
+    expected = {
+        "files": len(files),
+        "lines": valid,
+        "hits": covered,
+        "misses": valid - covered,
+        "partials": 0,
+        "branches": 0,
+    }
+    if any(
+        type(report["totals"].get(key)) is not int or report["totals"][key] != value for key, value in expected.items()
+    ):
+        raise ValueError("Provider API aggregate totals differ")
+    records = []
+    for name, values in sorted(files.items()):
+        records.append(f"SF:{name}\n")
+        records.extend(f"DA:{ordinal},{hit}\n" for ordinal, hit in sorted(values.items()))
+        records.extend((f"LF:{len(values)}\n", f"LH:{sum(values.values())}\n", "end_of_record\n"))
+    lcov = "".join(records).encode("ascii")
+    if (
+        len(lcov) > MAX_REPORT_BYTES
+        or len(lcov) != evidence.get("lcov_bytes")
+        or hashlib.sha256(lcov).hexdigest() != evidence["lcov_sha256"]
+        or len(files) != evidence.get("mapped")
+        or valid != evidence.get("lines_valid")
+        or covered != evidence.get("lines_covered")
+    ):
+        raise ValueError("Provider API canonical unique-line report differs")
+    return {
+        "provider_exact_native_unique_lines": True,
+        **expected,
+        "lcov_bytes": len(lcov),
+        "lcov_sha256": hashlib.sha256(lcov).hexdigest(),
+        "flag": NATIVE_PROVIDER_FLAG,
+    }
+
+
+def verify_hosted_native_run(*, provider_check: bool = False) -> None:
     # Import the existing actual build/measurement identity gates, not the
     # collector execution path. These independently revalidate the same run.
     from tools.native_build_receipt import validate_current
@@ -686,6 +1000,9 @@ def verify_hosted_native_run() -> None:
     }
     lcov_path = owned_path(root, output / "native-unique-lines.lcov")
     receipt_path = owned_path(root, output / "native-verified.json")
+    if provider_check:
+        print(json.dumps(verify_native_provider_readback(root, output, lcov, receipt), sort_keys=True))
+        return
     if lcov_path.exists() or receipt_path.exists():
         raise ValueError("Native coverage verification output already exists")
     with lcov_path.open("xb") as stream:
@@ -709,6 +1026,9 @@ def verify_hosted_native_run() -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 1:
-        raise SystemExit("Native coverage verification accepts no command arguments")
-    verify_hosted_native_run()
+    if sys.argv[1:] == ["--verify-provider-unique-lines-v2"]:
+        verify_hosted_native_run(provider_check=True)
+    elif len(sys.argv) == 1:
+        verify_hosted_native_run()
+    else:
+        raise SystemExit("Native coverage verification accepts only its exact provider verification option")

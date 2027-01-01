@@ -571,12 +571,18 @@ Assert-NativeCi ([regex]::Matches($workflow, 'DISPATCH_BASE: \$\{\{ inputs\.comp
 Assert-NativeCi ($workflow.Contains('tools/security_scan.ps1') -and $workflow.Contains("matrix.os == 'windows-2022'")) 'selected policy checks remain without duplicating compiler-independent scans'
 Assert-NativeCi ($workflow.Contains("!(matrix.coverage && steps.native_plan.outputs.native_coverage == 'true')")) 'the matrix runs inside Debug coverage or standalone, never both'
 Assert-NativeCi ($workflow.Contains('python -B -m tools.native_coverage_report') -and
+    $workflow.Contains('python -B -m tools.native_coverage_report --verify-provider-unique-lines-v2') -and
     $workflow.Contains("steps.native_coverage_verify.outcome == 'success'") -and
+    $workflow.Contains("steps.native_coverage_provider_verify.outcome == 'success'") -and
     ($workflow.IndexOf('- name: Measure native CPU coverage') -lt $workflow.IndexOf('- name: Verify native CPU coverage evidence')) -and
-    ($workflow.IndexOf('- name: Verify native CPU coverage evidence') -lt $workflow.IndexOf('- name: Upload measured coverage to Codecov')) -and
+    ($workflow.IndexOf('- name: Verify native CPU coverage evidence') -lt $workflow.IndexOf('- name: Verify native CPU provider projection')) -and
+    ($workflow.IndexOf('- name: Verify native CPU provider projection') -lt $workflow.IndexOf('- name: Upload measured coverage to Codecov')) -and
     $workflow.Contains('codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32') -and
-    $workflow.Contains('files: out/coverage/native.xml') -and $workflow.Contains('flags: native_cpu') -and
-    $workflow.Contains('out/coverage/*.lcov')) 'actual native coverage verification precedes unchanged legacy provider scope and retains unique-line proof'
+    $workflow.Contains('files: out/coverage/native-unique-lines.lcov') -and
+    $workflow.Contains('flags: native_cpu_unique_line_v2') -and $workflow.Contains('disable_file_fixes: true') -and
+    -not $workflow.Contains('files: out/coverage/native.xml') -and
+    -not [regex]::IsMatch($workflow, '(?m)^\s*flags:\s*native_cpu\s*$') -and
+    $workflow.Contains('out/coverage/*.lcov')) 'actual native coverage verification and exact versioned canonical provider gate precede the sole line-only upload'
 $hipWorkflow = Get-Content -LiteralPath (Join-Path $root '.github/workflows/rocm-qualification.yml') -Raw
 Assert-NativeCi ($hipWorkflow.Contains('--require-hip') -and $hipWorkflow.Contains("inputs.runner || 'windows-2025-vs2026'")) 'automatic HIP compilation uses an explicit runner and actual required-HIP receipt'
 Assert-NativeCi (Test-NativeCiCompleteCheckout $hipWorkflow) 'HIP correctness requires exact historical fixtures from a complete checkout'

@@ -275,17 +275,27 @@ jobs:
           steps.native_coverage.outcome == 'success'
         shell: pwsh
         run: python -B -m tools.native_coverage_report
+      - name: Verify native CPU provider projection
+        id: native_coverage_provider_verify
+        if: >-
+          matrix.coverage && steps.native_plan.outputs.native_coverage == 'true' &&
+          steps.native_coverage.outcome == 'success' &&
+          steps.native_coverage_verify.outcome == 'success'
+        shell: pwsh
+        run: python -B -m tools.native_coverage_report --verify-provider-unique-lines-v2
       - name: Upload measured coverage to Codecov
         if: >-
           matrix.coverage && steps.native_plan.outputs.native_coverage == 'true' &&
           steps.native_coverage_verify.outcome == 'success' &&
+          steps.native_coverage_provider_verify.outcome == 'success' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           cleanup: true
-          files: out/coverage/native.xml
-          flags: native_cpu
+          files: out/coverage/native-unique-lines.lcov
+          flags: native_cpu_unique_line_v2
           disable_search: true
+          disable_file_fixes: true
           fail_ci_if_error: true
           use_oidc: true
           version: v11.3.1

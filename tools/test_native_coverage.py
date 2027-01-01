@@ -1787,6 +1787,193 @@ class NativeSameRunEvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reports._verified_read(self.root, path, 6)
 
+    def provider_fixture(self):
+        lcov, details = self.verify()
+        roster = {
+            name: {**row, "native_git_blob": letter * 40}
+            for (name, row), letter in zip(self.roster.items(), "abc", strict=True)
+        }
+        receipt = {
+            "schema": reports.NATIVE_VERIFIED_SCHEMA,
+            "head": "a" * 40,
+            "run_id": "17",
+            "run_attempt": "1",
+            "native_inputs_sha256": "b" * 64,
+            "native_receipt_sha256": "c" * 64,
+            "summary_sha256": "d" * 64,
+            "source_roster": roster,
+            "src_git_tree_wire_sha256": "e" * 64,
+            "src_git_blob_wire_sha256": "f" * 64,
+            "tracked_src_nonline_roles": ["src/app.rc"],
+            "other_native_build_input_source_files": ["tools/probe.cpp"],
+            "scope": reports.NATIVE_VERIFIED_SCOPE,
+            **details,
+        }
+        return lcov, receipt
+
+    def test_versioned_provider_projection_exact_complete_unique_line_scope(self):
+        lcov, receipt = self.provider_fixture()
+        observed = reports.verify_unique_line_provider_projection(lcov, receipt)
+        self.assertEqual(
+            observed,
+            {
+                "native_unique_provider_verified": True,
+                "flag": "native_cpu_unique_line_v2",
+                "head": "a" * 40,
+                "run_id": "17",
+                "run_attempt": "1",
+                "lcov_bytes": len(lcov),
+                "lcov_sha256": hashlib.sha256(lcov).hexdigest(),
+                "source_roster_count": 3,
+                "mapped": 2,
+                "unmeasured": 1,
+                "lines_valid": 3,
+                "lines_covered": 2,
+                "branches_uploaded": False,
+            },
+        )
+
+    def test_versioned_provider_projection_rejects_rehashed_malformed_line_wire(self):
+        lcov, receipt = self.provider_fixture()
+        cases = (
+            lcov[:-1],
+            lcov.replace(b"\n", b"\r\n"),
+            lcov + b"\n",
+            lcov + lcov,
+            lcov.replace(b"SF:src/a.cpp", b"SF:src/./a.cpp"),
+            lcov.replace(b"SF:src/a.cpp", b"SF:src/c.cpp"),
+            lcov.replace(b"SF:src/a.cpp", b"SF:other/a.cpp"),
+            lcov.replace(b"DA:2,0\n", b"DA:1,0\n"),
+            lcov.replace(b"DA:1,1", b"DA:0,1"),
+            lcov.replace(b"DA:1,1", b"DA:01,1"),
+            lcov.replace(b"DA:2,0", b"DA:4,0"),
+            lcov.replace(b"DA:2,0", b"DA:2,2"),
+            lcov.replace(b"DA:2,0", b"DA:2,0,deadbeef"),
+            lcov.replace(b"DA:2,0\n", b"DA:2,0\nBRDA:2,0,0,1\n"),
+            lcov.replace(b"LF:2", b"LF:02"),
+            lcov.replace(b"LH:1", b"LH:2"),
+            lcov.replace(b"end_of_record\n", b"end_of_record\nTN:foreign\n"),
+            lcov.replace(b"DA:1,1\nDA:2,0", b"DA:2,0\nDA:1,1"),
+            lcov.split(b"end_of_record\n")[1]
+            + b"end_of_record\n"
+            + lcov.split(b"end_of_record\n")[0]
+            + b"end_of_record\n",
+        )
+        for changed in cases:
+            candidate = {**receipt, "unique_line_lcov_sha256": hashlib.sha256(changed).hexdigest()}
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                reports.verify_unique_line_provider_projection(changed, candidate)
+
+    def test_versioned_provider_projection_rejects_roster_native_and_summary_substitution(self):
+        lcov, receipt = self.provider_fixture()
+        for change in (
+            {"schema": "wrong"},
+            {"head": "g" * 40},
+            {"run_id": "01"},
+            {"run_attempt": True},
+            {"branch_coverage": 0},
+            {"compiled_or_uncompiled": True},
+            {"lines_covered": True},
+            {"raw_line_records": 3},
+            {"duplicate_line_records": -1},
+            {"files": ["src/a.cpp"]},
+            {"unmeasured_source_files": []},
+            {"uncovered_lines": {}},
+            {"uncovered_lines": {"src/a.cpp": [True]}},
+            {"tracked_src_nonline_roles": ["src/a.cpp"]},
+            {"other_native_build_input_source_files": ["src/a.cpp"]},
+            {"source_roster": {name: row for name, row in receipt["source_roster"].items() if name != "src/c.cpp"}},
+            {"source_roster": {**receipt["source_roster"], "src/A.cpp": receipt["source_roster"]["src/a.cpp"]}},
+            {"source_roster": {**receipt["source_roster"], "src/a.cpp": {"lines": 3, "sha256": "a" * 64}}},
+            {"summary_sha256": "x" * 64},
+            {"unique_line_lcov_sha256": "0" * 64},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                reports.verify_unique_line_provider_projection(lcov, {**receipt, **change})
+
+    def test_versioned_provider_same_run_pair_readback_and_refuse_changed_output(self):
+        lcov, receipt = self.provider_fixture()
+        output = self.root / "output"
+        output.mkdir()
+        target = output / "native-unique-lines.lcov"
+        marker = output / "native-verified.json"
+        raw = (json.dumps(receipt, sort_keys=True, ensure_ascii=True) + "\n").encode("ascii")
+        target.write_bytes(lcov)
+        marker.write_bytes(raw)
+        result = reports.verify_native_provider_readback(self.root, output, lcov, receipt)
+        self.assertEqual(result["verified_receipt_sha256"], hashlib.sha256(raw).hexdigest())
+        target.write_bytes(lcov.replace(b"DA:1,1", b"DA:1,0"))
+        with self.assertRaisesRegex(ValueError, "output pair differs"):
+            reports.verify_native_provider_readback(self.root, output, lcov, receipt)
+        target.write_bytes(lcov)
+        marker.write_bytes(raw.replace(b'"run_id": "17"', b'"run_id": "18"'))
+        with self.assertRaisesRegex(ValueError, "output pair differs"):
+            reports.verify_native_provider_readback(self.root, output, lcov, receipt)
+
+    @staticmethod
+    def provider_api_fixture():
+        def row(name, values):
+            hits = sum(status == 0 for _, status in values)
+            return {
+                "name": name,
+                "line_coverage": values,
+                "totals": {
+                    "lines": len(values),
+                    "hits": hits,
+                    "misses": len(values) - hits,
+                    "partials": 0,
+                    "branches": 0,
+                },
+            }
+
+        return {
+            "files": [row("src/b.hpp", [[2, 0]]), row("src/a.cpp", [[2, 1], [1, 0]])],
+            "totals": {"files": 2, "lines": 3, "hits": 2, "misses": 1, "partials": 0, "branches": 0},
+        }
+
+    def test_versioned_provider_api_exact_canonical_hash_not_rounded_percentage(self):
+        lcov, receipt = self.provider_fixture()
+        evidence = reports.verify_unique_line_provider_projection(lcov, receipt)
+        result = reports.reconcile_provider_line_report(
+            self.provider_api_fixture(),
+            evidence,
+            queried_head=receipt["head"],
+            queried_flag=reports.NATIVE_PROVIDER_FLAG,
+        )
+        self.assertTrue(result["provider_exact_native_unique_lines"])
+        self.assertEqual((result["lcov_bytes"], result["lcov_sha256"]), (len(lcov), hashlib.sha256(lcov).hexdigest()))
+        self.assertEqual((result["files"], result["lines"], result["hits"], result["misses"]), (2, 3, 2, 1))
+
+    def test_versioned_provider_api_rejects_partial_duplicate_and_same_total_different_lines(self):
+        lcov, receipt = self.provider_fixture()
+        evidence = reports.verify_unique_line_provider_projection(lcov, receipt)
+        cases = []
+        partial = self.provider_api_fixture()
+        partial["files"][1]["line_coverage"][0][1] = 2
+        cases.append(partial)
+        duplicate = self.provider_api_fixture()
+        duplicate["files"][1]["line_coverage"][1][0] = 2
+        cases.append(duplicate)
+        changed = self.provider_api_fixture()
+        changed["files"][1]["line_coverage"][0][0] = 3
+        cases.append(changed)
+        foreign = self.provider_api_fixture()
+        foreign["files"][1]["name"] = "tools/foreign.cpp"
+        cases.append(foreign)
+        wrong_total = self.provider_api_fixture()
+        wrong_total["totals"]["hits"] = 1
+        cases.append(wrong_total)
+        for report in cases:
+            with self.subTest(report=report), self.assertRaises(ValueError):
+                reports.reconcile_provider_line_report(
+                    report, evidence, queried_head=receipt["head"], queried_flag=reports.NATIVE_PROVIDER_FLAG
+                )
+        for head, flag in (("b" * 40, reports.NATIVE_PROVIDER_FLAG), (receipt["head"], "native_cpu")):
+            with self.assertRaises(ValueError):
+                reports.reconcile_provider_line_report(
+                    self.provider_api_fixture(), evidence, queried_head=head, queried_flag=flag
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
