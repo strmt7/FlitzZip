@@ -135,7 +135,7 @@ function Invoke-FlitzPester590HostP0 {
                  $env:GITHUB_SHA -cmatch '^[a-f0-9]{40}$' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                  $null -eq $env:GH_TOKEN -and $null -eq $env:GITHUB_TOKEN) 'bootstrap-event'
         Assert-P0Gate (@('20261213.363.1','20261213.394.1','20261213.340.1') -ccontains $env:ImageVersion) 'bootstrap-image'
-        $image=if ($env:ImageVersion -ceq '20261213.394.1') {'win22'} else {'win25'}
+        $image=if ($env:ImageVersion -ceq '20261213.394.1') {'win22'} elseif ($env:ImageVersion -ceq '20261213.340.1') {'win25-vs2026'} else {'win25'}
         Assert-P0Gate ($env:ImageOS -ceq $image) 'bootstrap-image-os'
         $inbox='C:\Windows\System32\WindowsPowerShell\v1.0'
         $process=[System.Diagnostics.Process]::GetCurrentProcess()
