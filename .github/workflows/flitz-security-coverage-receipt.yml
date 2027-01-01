@@ -4258,3 +4258,140 @@ jobs:
           exec(compile(body, "<flitz-ruff-crawl-direct-fixed2-http-body-r3>", "exec", dont_inherit=True, optimize=0),
                {"__name__": "__main__"})
           FLITZ_RUFF_CRAWL_DIRECT_FIXED2_HTTP_BODY_R3
+
+  r5-profile-36-stock-fingerprint:
+    name: "Exact Ubuntu 26.04 .36.1 stock fingerprint observation (no GH or Python)"
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.event.before == '15405e77bf50cf51e8f629ddc688bcc79cce2a71' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed provider stock and CA fingerprints without checkout or target execution
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        timeout-minutes: 4
+        env:
+          FLITZ_EXPECTED_BEFORE: '15405e77bf50cf51e8f629ddc688bcc79cce2a71'
+          FLITZ_OBSERVED_BEFORE: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          export LC_ALL=C LANG=C PATH=/usr/bin:/bin
+          phase=provider
+          hold(){ builtin printf 'FLITZ_R5_PROFILE36_METADATA HOLD phase=%s ordinal=%s successor=NO\n' "$phase" "$ordinal"; exit 78; }
+          unknown(){ builtin printf 'FLITZ_R5_PROFILE36_METADATA UNKNOWN phase=%s ordinal=%s successor=NO\n' "$phase" "$ordinal"; exit 79; }
+          ordinal=0
+          [[ -z "${LD_LIBRARY_PATH-}${LD_PRELOAD-}${LD_AUDIT-}${BASH_ENV-}${ENV-}${GLIBC_TUNABLES-}" ]] || hold
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV GLIBC_TUNABLES PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
+          lds=("${!LD_@}"); (( ${#lds[@]} == 0 )) || hold
+          [[ "$EUID" != 0 && "${ImageOS-}" == ubuntu26 && "${ImageVersion-}" == 20261214.36.1 &&
+             "${GITHUB_ACTIONS-}" == true && "${RUNNER_ENVIRONMENT-}" == github-hosted && "${RUNNER_OS-}" == Linux && "${RUNNER_ARCH-}" == X64 &&
+             "${GITHUB_REPOSITORY-}" == strmt7/FlitzZip && "${GITHUB_REPOSITORY_ID-}" == 1269047288 && "${GITHUB_REPOSITORY_OWNER_ID-}" == 28989754 &&
+             "${GITHUB_REF-}" == refs/heads/main && "${GITHUB_REF_TYPE-}" == branch && "${GITHUB_EVENT_NAME-}" == push &&
+             "${GITHUB_RUN_ATTEMPT-}" == 1 && "${GITHUB_ACTOR-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR-}" == strmt7 &&
+             "${GITHUB_WORKFLOW_REF-}" == strmt7/FlitzZip/.github/workflows/flitz-security-coverage-receipt.yml@refs/heads/main &&
+             "${GITHUB_WORKFLOW_SHA-}" == "${GITHUB_SHA-}" && "${GITHUB_SHA-}" =~ ^[0-9a-f]{40}$ && "${GITHUB_SHA-}" =~ [1-9a-f] &&
+             "${GITHUB_RUN_ID-}" =~ ^[1-9][0-9]{0,31}$ && "${FLITZ_EXPECTED_BEFORE-}" == "${FLITZ_OBSERVED_BEFORE-}" &&
+             "${FLITZ_EXPECTED_BEFORE-}" =~ ^[0-9a-f]{40}$ && "${FLITZ_EXPECTED_BEFORE-}" =~ [1-9a-f] ]] || hold
+          # Observation only on the provider-owned ephemeral image. This is not a
+          # self-authentication of the bootstrap stock or an approval to execute GH/Python/Git.
+          phase=bootstrap
+          [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat && ! -w /usr/bin/gnustat &&
+             -f /usr/bin/gnusha256sum && ! -L /usr/bin/gnusha256sum && -x /usr/bin/gnusha256sum && ! -w /usr/bin/gnusha256sum ]] || hold
+          # Both commands are the provider's fixed metadata bootstrap, never PATH lookup.
+          # Full original named and held marks are compared within this trusted-root
+          # observation, not a hostile mutable namespace claim.
+          chain(){
+            local parent="$1" info u g m mark
+            parent="${parent%/*}"; [[ -n "$parent" ]] || parent=/
+            while :; do
+              [[ -d "$parent" && ! -L "$parent" && ! -w "$parent" ]] || return 1
+              info=$(/usr/bin/gnustat -c '%u %g %a' -- "$parent") || return 1
+              read -r u g m <<< "$info" || return 1
+              [[ "$u" == 0 && "$g" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || return 1
+              mark=$(/usr/bin/gnustat -c '%d:%i:%f:%h:%u:%g:%s:%y:%z' -- "$parent") || return 1
+              builtin printf '%s\n' "$mark"
+              [[ "$parent" == / ]] && break
+              parent="${parent%/*}"; [[ -n "$parent" ]] || parent=/
+            done
+          }
+          file_mark(){ /usr/bin/gnustat -c '%d:%i:%f:%h:%u:%g:%s:%y:%z' -- "$1"; }
+          held_mark(){ /usr/bin/gnustat -Lc '%d:%i:%f:%h:%u:%g:%s:%y:%z' -- "$1"; }
+          close_original(){
+            local prior_fd="$fd" close_fd="$fd"
+            fd=''
+            if ! exec {close_fd}<&-; then unknown; fi
+            [[ ! -e "/proc/$$/fd/$prior_fd" && ! -L "/proc/$$/fd/$prior_fd" ]] || unknown
+          }
+          # Exact closed role roster: bootstrap, other observed stock tools, no execution
+          # of the candidate GH/Git/Python, and the canonical CA file. No alternate paths.
+          roles=(gnustat gnusha256sum gnureadlink gnurealpath bash gnuenv python3.14 git gh ca-certificates)
+          paths=(/usr/bin/gnustat /usr/bin/gnusha256sum /usr/bin/gnureadlink /usr/bin/gnurealpath /usr/bin/bash /usr/bin/gnuenv /usr/bin/python3.14 /usr/bin/git /usr/bin/gh /etc/ssl/certs/ca-certificates.crt)
+          [[ ${#roles[@]} == 10 && ${#paths[@]} == 10 ]] || hold
+          rows=(); total=0; fd=''
+          for ((i=0;i<10;i++)); do
+            ordinal=$((i+1)); phase=named
+            path="${paths[i]}"; role="${roles[i]}"
+            [[ -f "$path" && ! -L "$path" && ! -w "$path" ]] || hold
+            ancestor_before=$(chain "$path") || hold
+            [[ -n "$ancestor_before" ]] || hold
+            if (( i < 9 )); then [[ -x "$path" ]] || hold; fi
+            info=$(/usr/bin/gnustat -c '%u %g %a %h %s' -- "$path") || hold
+            read -r u g m links extent <<< "$info" || hold
+            [[ "$u" == 0 && "$g" == 0 && "$links" == 1 && "$m" =~ ^[0-7]{3,4}$ && "$extent" =~ ^[1-9][0-9]{0,8}$ ]] || hold
+            (( (8#$m & 8#7022) == 0 && extent <= 67108864 && total <= 134217728-extent )) || hold
+            total=$((total+extent))
+            before=$(file_mark "$path") || hold
+            phase=open
+            [[ -z "$fd" ]] || unknown
+            if ! exec {fd}< "$path"; then unknown; fi
+            [[ "$fd" =~ ^[0-9]+$ ]] && (( fd >= 3 )) || unknown
+            proc="/proc/$$/fd/$fd"
+            original=$(held_mark "$proc") || unknown
+            named=$(file_mark "$path") || unknown
+            ancestor_now=$(chain "$path") || unknown
+            [[ -f "$proc" && "$before" == "$original" && "$original" == "$named" && "$ancestor_now" == "$ancestor_before" ]] || unknown
+            phase=fingerprint
+            # Two full reads through the original held descriptor, regular pre/post
+            # extent and protected ancestry. No bytes emitted, no runtime admission.
+            first=$(/usr/bin/gnusha256sum -- "$proc") || unknown
+            [[ "$first" =~ ^([0-9a-f]{64})[[:space:]][[:space:]]/proc/[0-9]+/fd/[0-9]+$ ]] || unknown
+            digest="${BASH_REMATCH[1]}"
+            original2=$(held_mark "$proc") || unknown; named2=$(file_mark "$path") || unknown
+            ancestor_now=$(chain "$path") || unknown
+            [[ "$original2" == "$before" && "$named2" == "$before" && "$first" == "$digest  $proc" && "$ancestor_now" == "$ancestor_before" ]] || unknown
+            second=$(/usr/bin/gnusha256sum -- "$proc") || unknown
+            [[ "$second" == "$first" ]] || unknown
+            original3=$(held_mark "$proc") || unknown; named3=$(file_mark "$path") || unknown
+            ancestor_now=$(chain "$path") || unknown
+            [[ "$original3" == "$before" && "$named3" == "$before" && "$ancestor_now" == "$ancestor_before" ]] || unknown
+            phase=close
+            close_original
+            named4=$(file_mark "$path") || unknown
+            ancestor_now=$(chain "$path") || unknown
+            [[ "$named4" == "$before" && "$ancestor_now" == "$ancestor_before" ]] || unknown
+            rows+=("$ordinal $role $extent $digest")
+          done
+          phase=complete; ordinal=0
+          [[ ${#rows[@]} == 10 && "$fd" == '' && "$total" =~ ^[1-9][0-9]*$ ]] || unknown
+          builtin printf 'FLITZ_R5_PROFILE36_METADATA_ROW %s\n' "${rows[@]}"
+          builtin printf 'FLITZ_R5_PROFILE36_METADATA OBSERVED image=20261214.36.1 roles=10 bytes=%s stock_closure=UNASSESSED crypto=NO gh=NO python=NO git=NO network=NO successor=NO\n' "$total"
