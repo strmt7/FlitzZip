@@ -264,8 +264,8 @@ jobs:
                32f819223b347f3fd6c9e72254de7ddc67f2b4d0 29852 \
                02a6e9fbd4385eea3356003406b7bb0137a9f7e027c0f80ecfbfcebec0b13998 &&
              admit_label_body "$known_invented_git_label_path" \
-               988ad6c80a657744bfb12bb3b3ee3479148e4d2e 88874 \
-               0ed5020e6952f3777f01b2a3b648c93575df9221a724514b89a3ae7175e2a57a; then
+               3feb3cd6e7f9d1c190f84e54ebd6d34ede457dc9 88645 \
+               ccc332e30578609f65d5516eb11101d2b4951669742a756c9dc92ceb7c2c4566; then
             label_admitted=true
           fi
           if [[ "$label_admitted" != true ]]; then
