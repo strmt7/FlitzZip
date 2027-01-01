@@ -1196,6 +1196,70 @@ def private_metadata_observed_shape(path, mark, directory, cap, expected_extent)
     return flags
 
 
+def private_metadata_service_identity(passwd, group):
+    # Local files only; never NSS or getpwnam/getgrnam. No other account field leaves this function.
+    def records(raw, count):
+        need(type(raw) is bytes and 0 < len(raw) <= 65536)
+        need(raw.endswith(b"\n") and b"\r" not in raw and b"\0" not in raw)
+        rows = [line.split(b":") for line in raw[:-1].split(b"\n")]
+        need(0 < len(rows) <= 2048 and all(len(row) == count and row[0] for row in rows))
+        return rows
+
+    def number(field):
+        need(re.fullmatch(rb"(?:0|[1-9][0-9]{0,9})", field) is not None)
+        value = int(field)
+        need(0 <= value < 2**32 - 1)
+        return value
+
+    users = records(passwd, 7)
+    groups = records(group, 4)
+    name = b"systemd-resolve"
+    user = [row for row in users if row[0] == name]
+    named_group = [row for row in groups if row[0] == name]
+    need(len(user) == len(named_group) == 1)
+    uid, gid = number(user[0][2]), number(user[0][3])
+    need(number(named_group[0][2]) == gid and 0 < uid < 1000 and 0 < gid < 1000)
+    need(sum(number(row[2]) == uid for row in users) == 1)
+    need(sum(number(row[2]) == gid for row in groups) == 1)
+    return uid, gid
+
+
+def private_metadata_account_body(path, fd, mark, rejoin):
+    # This is the entire bounded account-metadata-body exception; never read CA, resolver or any other body.
+    need(path in (Path("/etc/passwd"), Path("/etc/group")) and type(fd) is int and fd >= 0)
+    need(type(mark) is tuple and len(mark) == 9 and all(type(n) is int for n in mark))
+    need(all(private_metadata_shape(mark, False, 65536, None, False).values()))
+    rejoin()
+    need(tool.identity(os.fstat(fd)) == mark == tool.identity(path.lstat()))
+    need(not private_metadata_access(path, mark, False))
+    raw = os.pread(fd, mark[6] + 1, 0)
+    need(len(raw) == mark[6] and os.pread(fd, 1, mark[6]) == b"")
+    need(tool.identity(os.fstat(fd)) == mark == tool.identity(path.lstat()))
+    rejoin()
+    need(os.pread(fd, mark[6] + 1, 0) == raw and os.pread(fd, 1, mark[6]) == b"")
+    need(tool.identity(os.fstat(fd)) == mark == tool.identity(path.lstat()))
+    rejoin()
+    return raw
+
+
+def private_metadata_service_directory_shape(path, mark, owner):
+    # Exact observed .36 role ONLY, never a generic root-owner exception or live verifier admission.
+    need(path == Path("/run/systemd/resolve"))
+    need(type(owner) is tuple and len(owner) == 2 and all(type(n) is int for n in owner))
+    need(owner == (989, 989))
+    need(type(mark) is tuple and len(mark) == 9 and all(type(n) is int for n in mark))
+    flags = {
+        "type_ok": stat.S_ISDIR(mark[2]),
+        "owner_ok": (mark[4], mark[5]) == owner,
+        "mode_ok": stat.S_IMODE(mark[2]) == 0o755,
+        "link_ok": mark[3] == 2,
+    }
+    admitted = all(flags.values())
+    flags["nonwrite"] = admitted and not private_metadata_access(path, mark, True)
+    flags["canonical"] = admitted and flags["nonwrite"] and path.resolve(strict=True) == path
+    return flags
+
+
 def private_metadata_resolver_target(target, alias_mark, link, observe, rejoin, emit):
     # The caller already admitted the exact fixed parents and lexical alias.
     # Admit and rejoin the ordinary held target before any alias resolution.
@@ -1212,11 +1276,13 @@ def private_metadata_resolver_target(target, alias_mark, link, observe, rejoin, 
 
 
 def private_metadata_diagnostic(work):
-    # This one-shot source diagnostic never reads a CA/resolver body, starts a child, or loads a certificate.
-    # A refused ancestor is not traversed. Only the two exact documented resolver alias targets are considered.
+    # This one-shot diagnostic never reads a CA/resolver body, starts a child, or loads a certificate.
+    # Only the two bounded local account files are read, solely for the fixed systemd-resolve identity.
+    # A refused ancestor is not traversed. Only two exact documented resolver alias targets are considered.
     need(os.environ.get(IMAGE_VERSION_ENV) == IMAGE_PRIVATE and image36_profile_admitted())
     held_roles = {}
     observed_rows = []
+    account_metadata_body_reads = 0
     alias = None
 
     def emit(role, checks, mark=None):
@@ -1233,7 +1299,8 @@ def private_metadata_diagnostic(work):
         print("FLITZ_PRIVATE_METADATA_ROW " + wire(row).decode("ascii").rstrip("\n"), flush=True)
         return all(checks.values())
 
-    def observe(role, path, directory, cap=0, expected_extent=None):
+    def observe(role, path, directory, cap=0, expected_extent=None, service_owner=None):
+        rejoin()
         if not path.is_absolute():
             raise ValueError("metadata-path")
         try:
@@ -1244,7 +1311,11 @@ def private_metadata_diagnostic(work):
         except OSError:
             emit(role, {"metadata_read": False})
             raise
-        flags = private_metadata_observed_shape(path, mark, directory, cap, expected_extent)
+        if service_owner is not None:
+            need(role == "run-resolve" and directory is True and cap == 0 and expected_extent is None)
+            flags = private_metadata_service_directory_shape(path, mark, service_owner)
+        else:
+            flags = private_metadata_observed_shape(path, mark, directory, cap, expected_extent)
         if not emit(role, flags, mark):
             raise PrivateMetadataDiagnosticStop()
         if path in held_roles:
@@ -1336,12 +1407,28 @@ def private_metadata_diagnostic(work):
             target_role = "stub" if target == tool.RESOLVER_TARGETS[0] else "uplink"
             if not emit("resolver-alias-" + target_role, checks | {"lexical_target": True}, alias_mark):
                 raise PrivateMetadataDiagnosticStop()
-            for role, path in (
-                ("run", Path("/run")),
-                ("run-systemd", Path("/run/systemd")),
-                ("run-resolve", Path("/run/systemd/resolve")),
-            ):
+            for role, path in (("run", Path("/run")), ("run-systemd", Path("/run/systemd"))):
                 observe(role, path, True)
+            account_raw = []
+            for role, path in (("local-passwd", Path("/etc/passwd")), ("local-group", Path("/etc/group"))):
+                observe(role, path, False, 65536)
+                fd, mark = held_roles[path]
+                account_raw.append(private_metadata_account_body(path, fd, mark, rejoin))
+                account_metadata_body_reads += 1
+            try:
+                owner = private_metadata_service_identity(*account_raw)
+            except ValueError:
+                emit("resolver-service-account", {"unique_local_user_group": False})
+                raise PrivateMetadataDiagnosticStop() from None
+            finally:
+                account_raw.clear()
+            if not emit(
+                "resolver-service-account",
+                {"unique_local_user_group": True, "matches_observed_tuple": owner == (989, 989)},
+            ):
+                raise PrivateMetadataDiagnosticStop()
+            observe("run-resolve", Path("/run/systemd/resolve"), True, service_owner=owner)
+            rejoin()
             alias = private_metadata_resolver_target(target, alias_mark, link, observe, rejoin, emit)
         else:
             observe("resolver-file", tool.RESOLVER_ALIAS, False, 65536)
@@ -1382,6 +1469,8 @@ def private_metadata_diagnostic(work):
                 "rows": len(observed_rows),
                 "all_shape_checks": all(all(r["checks"].values()) for r in observed_rows),
                 "body": False,
+                "body_scope": "CA_RESOLVER",
+                "account_metadata_body_reads": account_metadata_body_reads,
                 "crypto": False,
                 "cli": False,
                 "network": False,
