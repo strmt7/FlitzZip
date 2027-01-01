@@ -1,0 +1,44 @@
+name: Flitz whole Python coverage tool qualification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/flitz-python-coverage-qualification.yml'
+      - 'tools/ci/flitz_python_coverage_qualify.py'
+      - 'tools/ci/flitz_python_coverage_projection.py'
+      - 'tools/ci/flitz_python_coverage_observe.py'
+      - 'tools/ci/test_flitz_python_coverage_projection.py'
+      - 'tools/ci/test_flitz_python_coverage_neutral.py'
+permissions:
+  contents: read
+jobs:
+  plan:
+    if: ${{ toJSON(github.event.repository.private) == 'false' && (github.repository == 'strmt7/FlitzZip' || github.repository == 'strmt7/FlitzFS' || github.repository == 'strmt7/FlitzRAM') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - name: Emit exact qualification runner matrix
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'matrix=%s\n' '{"include":[{"os":"ubuntu-26.04"}]}' >> "$GITHUB_OUTPUT"
+  qualify:
+    needs: plan
+    strategy:
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify pure coverage.py wheel and whole-source neutral
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f /usr/bin/python3.14 && test ! -L /usr/bin/python3.14 && test ! -w /usr/bin/python3.14
+          test "$(stat -c %u /usr/bin/python3.14)" = 0
+          /usr/bin/python3.14 -I -S -B tools/ci/flitz_python_coverage_qualify.py
