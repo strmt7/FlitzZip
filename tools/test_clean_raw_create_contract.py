@@ -658,8 +658,8 @@ RAW_FILL_ROOT = REPO / "research" / "clean_raw_fill"
 RAW_FILL_ROLES = {
     "CMakeLists.txt": (
         5800,
-        "b2231021132f0909d71f1f485c6691f1832171ccc1588073433e272a4036c0bf",
-        "52dd3adce48236b80bd19b6063eb2f6e70c1b70bb39f87f7b9ce8f9035c71a3e",
+        "8f2226e5afebbf1c0cea4e9ab12e4e1672d5062f1b25c70c9b9b236f56b4ae8b",
+        "397943ca10f5c0c99914fdc3ffce11e39cf9153cc176343229cc41375a84245f",
     ),
     "README.md": (
         3611,
@@ -677,9 +677,9 @@ RAW_FILL_ROLES = {
         "3bdb943e53d7bb96c0eac78561ca11df7dc3fcb95c9a4d2fac036d4114eda511",
     ),
     "flzip_raw_fill_contract.cpp": (
-        22958,
-        "dcc3119dfb4f79f93051c8dad96064d87f950dd25442eaddf9c73ddcc0eb296a",
-        "11aae592fcbc5e3848846c5b385352b5ac081f3fcd7286bd00963a01b053bd03",
+        25609,
+        "ee281082c84ac6de56bf2af7d283961d94f6f75cb77005317fecb8d94d9d9299",
+        "bab8175f390ba0d632bcdb8009441bd76325c82f49e11d508b0668f1685f0651",
     ),
 }
 

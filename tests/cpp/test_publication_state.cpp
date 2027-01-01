@@ -5,14 +5,19 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <system_error>
 #include <windows.h>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -504,4 +509,207 @@ TEST_CASE(publication_state_staged_file_date_and_attributes) {
     REQUIRE_EQ(publication_bytes(destination / "keep.txt"), "unrelated");
     REQUIRE_TRUE(std::filesystem::is_directory(destination / "empty"));
     REQUIRE_TRUE(!std::filesystem::exists(staging));
+}
+
+namespace {
+
+struct PublicationSnapshot128 {
+    std::uint64_t volume;
+    std::array<std::uint8_t, 16> file_id;
+    std::int64_t write_ticks;
+
+    bool operator==(const PublicationSnapshot128&) const = default;
+};
+
+// Compare the full native file identity, not a possibly narrower legacy file index.
+PublicationSnapshot128 publication_snapshot_128(const std::filesystem::path& path, bool directory = false) {
+    const auto flags = FILE_FLAG_OPEN_REPARSE_POINT | (directory ? FILE_FLAG_BACKUP_SEMANTICS : 0U);
+    flitzzip::windows_detail::HandleOwner handle(CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+                                                             FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                                             nullptr, OPEN_EXISTING, flags, nullptr));
+    REQUIRE_TRUE(handle != nullptr && handle.get() != INVALID_HANDLE_VALUE);
+    FILE_ID_INFO id{};
+    FILE_BASIC_INFO basic{};
+    REQUIRE_TRUE(GetFileInformationByHandleEx(handle.get(), FileIdInfo, &id, sizeof(id)) != 0);
+    REQUIRE_TRUE(GetFileInformationByHandleEx(handle.get(), FileBasicInfo, &basic, sizeof(basic)) != 0);
+    REQUIRE_TRUE((basic.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0U);
+    REQUIRE_EQ((basic.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0U, directory);
+    PublicationSnapshot128 result{
+        static_cast<std::uint64_t>(id.VolumeSerialNumber), {}, static_cast<std::int64_t>(basic.LastWriteTime.QuadPart)};
+    for (std::size_t i = 0; i < result.file_id.size(); ++i)
+        result.file_id[i] = id.FileId.Identifier[i];
+    return result;
+}
+
+}  // namespace
+
+// Purpose: Verify lower/upper Windows timestamp boundaries and POSIX sub-tick precision without filesystem effects.
+TEST_CASE(publication_timestamp_exact_epoch_and_precision_boundaries) {
+    constexpr std::int64_t epoch_seconds = 11'644'473'600LL;
+    constexpr std::int64_t epoch_ticks = 116'444'736'000'000'000LL;
+    constexpr std::int64_t ticks_per_second = 10'000'000LL;
+    constexpr auto maximum = (std::numeric_limits<std::int64_t>::max)();
+    constexpr auto last_second = maximum / ticks_per_second - epoch_seconds;
+    constexpr auto last_fraction = static_cast<std::int32_t>((maximum % ticks_per_second) * 100LL);
+
+    const auto exact = [](const std::optional<flitzzip::ArchiveTimestamp>& observed, std::int64_t expected) {
+        REQUIRE_TRUE(observed.has_value());
+        REQUIRE_EQ(observed->time_since_epoch().count(), expected);
+    };
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_windows_ticks(0U));
+    exact(flitzzip::archive_timestamp_from_windows_ticks(1U), 1LL - epoch_ticks);
+    exact(flitzzip::archive_timestamp_from_windows_ticks(epoch_ticks), 0LL);
+    exact(flitzzip::archive_timestamp_from_windows_ticks(static_cast<std::uint64_t>(maximum)), maximum - epoch_ticks);
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_windows_ticks(static_cast<std::uint64_t>(maximum) + 1U));
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_windows_ticks((std::numeric_limits<std::uint64_t>::max)()));
+
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_posix(-epoch_seconds - 1LL, 999'999'999));
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_posix(-epoch_seconds, 99));
+    exact(flitzzip::archive_timestamp_from_posix(-epoch_seconds, 100), 1LL - epoch_ticks);
+    exact(flitzzip::archive_timestamp_from_posix(-epoch_seconds, 199), 1LL - epoch_ticks);
+    exact(flitzzip::archive_timestamp_from_posix(0, 0), 0LL);
+    exact(flitzzip::archive_timestamp_from_posix(0, 999'999'999), ticks_per_second - 1LL);
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_posix(0, -1));
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_posix(0, 1'000'000'000));
+    exact(flitzzip::archive_timestamp_from_posix(last_second, last_fraction), maximum - epoch_ticks);
+    exact(flitzzip::archive_timestamp_from_posix(last_second, last_fraction + 99), maximum - epoch_ticks);
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_posix(last_second, last_fraction + 100));
+    REQUIRE_TRUE(!flitzzip::archive_timestamp_from_posix(last_second + 1LL, 0));
+}
+
+// Purpose: Invalid archive timestamps must not replace the original or consume the private publication transaction.
+TEST_CASE(publication_state_invalid_timestamp_refusal_preserves_payload_and_retry) {
+    const auto owned = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                             "flitzzip-publication-timestamp-contract");
+    const auto target = owned.directory / "final.txt";
+    const auto sentinel = owned.directory / "unrelated.txt";
+    std::ofstream(target, std::ios::binary) << "original complete bytes";
+    std::ofstream(sentinel, std::ios::binary) << "unrelated canary";
+    const auto original = publication_snapshot_128(target);
+    const auto other = publication_snapshot_128(sentinel);
+
+    flitzzip::FilePublishTransaction transaction(target);
+    const auto stage = transaction.staging_path();
+    std::ofstream(stage, std::ios::binary) << "verified replacement bytes";
+    const auto staged = publication_snapshot_128(stage);
+
+    constexpr std::int64_t epoch_ticks = 116'444'736'000'000'000LL;
+    constexpr auto maximum = (std::numeric_limits<std::int64_t>::max)();
+    for (const auto invalid_ticks : std::array<std::int64_t, 2>{-epoch_ticks, maximum - epoch_ticks + 1LL}) {
+        const auto invalid = flitzzip::ArchiveTimestamp{flitzzip::ArchiveTimestamp::duration{invalid_ticks}};
+        bool refused = false;
+        try {
+            transaction.commit(true, invalid);
+        } catch (const flitzzip::ArchiveError& error) {
+            refused = std::string_view(error.what()) == "archive timestamp is outside the Windows file time range";
+        }
+        REQUIRE_TRUE(refused);
+        REQUIRE_EQ(publication_bytes(target), "original complete bytes");
+        REQUIRE_EQ(publication_snapshot_128(target), original);
+        REQUIRE_EQ(publication_bytes(stage), "verified replacement bytes");
+        REQUIRE_EQ(publication_snapshot_128(stage), staged);
+        REQUIRE_EQ(publication_bytes(sentinel), "unrelated canary");
+        REQUIRE_EQ(publication_snapshot_128(sentinel), other);
+    }
+
+    const auto modified = flitzzip::archive_timestamp_from_posix(1'704'067'200LL, 0);
+    REQUIRE_TRUE(modified.has_value());
+    transaction.commit(true, modified);
+    REQUIRE_TRUE(!std::filesystem::exists(stage.parent_path()));
+    REQUIRE_EQ(publication_bytes(target), "verified replacement bytes");
+    auto published = staged;
+    published.write_ticks = 133'485'408'000'000'000LL;
+    REQUIRE_EQ(publication_snapshot_128(target), published);
+    bool terminal_refused = false;
+    try {
+        transaction.commit(true, modified);
+    } catch (const flitzzip::SecurityError&) {
+        terminal_refused = true;
+    }
+    REQUIRE_TRUE(terminal_refused);
+    REQUIRE_EQ(publication_snapshot_128(target), published);
+    REQUIRE_EQ(publication_bytes(sentinel), "unrelated canary");
+    REQUIRE_EQ(publication_snapshot_128(sentinel), other);
+}
+
+// Purpose: Refuse wrong or retired staging capabilities before writing, without affecting distinct private owners.
+TEST_CASE(publication_state_directory_capability_refusal_preserves_independent_owners) {
+    const auto owned = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                             "flitzzip-publication-capability-contract");
+    const auto left = owned.directory / "left";
+    const auto right = owned.directory / "right";
+    std::filesystem::create_directory(left);
+    std::filesystem::create_directory(right);
+    std::ofstream(left / "keep.txt", std::ios::binary) << "left canary";
+    std::ofstream(right / "keep.txt", std::ios::binary) << "right canary";
+    const auto left_keep = publication_snapshot_128(left / "keep.txt");
+    const auto right_keep = publication_snapshot_128(right / "keep.txt");
+    flitzzip::DirectoryPublishTransaction first(left);
+    flitzzip::DirectoryPublishTransaction second(right);
+    const auto first_root = first.staging_directory();
+    const auto second_root = second.staging_directory();
+    std::filesystem::create_directory(first_root / "child");
+    std::ofstream(first_root / "child" / "value.txt", std::ios::binary) << "first complete bytes";
+    std::ofstream(second_root / "value.txt", std::ios::binary) << "second complete bytes";
+    const auto first_payload = publication_snapshot_128(first_root / "child" / "value.txt");
+    const auto second_payload = publication_snapshot_128(second_root / "value.txt");
+    const auto modified = flitzzip::archive_timestamp_from_posix(1'704'067'200LL, 0);
+    REQUIRE_TRUE(modified.has_value());
+    const std::vector<flitzzip::ArchiveDirectoryTimestamp> timestamps{{"child", *modified}};
+
+    const auto refuse_output = [&](const flitzzip::ExtractionDestination& output) {
+        bool refused = false;
+        try {
+            flitzzip::ExtractionFileTransaction invalid(output, "must-not-appear.txt");
+        } catch (const flitzzip::ArchiveError& error) {
+            refused = std::string_view(error.what()) ==
+                      "extraction output must use its active private directory without overwrite";
+        }
+        REQUIRE_TRUE(refused);
+    };
+    const auto refuse_timestamps = [&](const std::filesystem::path& root) {
+        bool refused = false;
+        try {
+            first.set_directory_timestamps(root, timestamps);
+        } catch (const flitzzip::ArchiveError& error) {
+            refused = std::string_view(error.what()) ==
+                      "directory timestamps require their active extraction staging directory";
+        }
+        REQUIRE_TRUE(refused);
+    };
+    refuse_output({second_root, false, &first});
+    refuse_output({left, false, &first});
+    refuse_output({first_root, true, &first});
+    refuse_timestamps(second_root);
+    refuse_timestamps(left);
+    REQUIRE_TRUE(first.owns_staging_directory(first_root));
+    REQUIRE_TRUE(second.owns_staging_directory(second_root));
+    for (const auto& directory : {first_root, second_root, left, right})
+        REQUIRE_TRUE(!std::filesystem::exists(directory / "must-not-appear.txt"));
+    REQUIRE_TRUE(!std::filesystem::exists(left / "child"));
+    REQUIRE_TRUE(!std::filesystem::exists(right / "value.txt"));
+    REQUIRE_EQ(publication_snapshot_128(first_root / "child" / "value.txt"), first_payload);
+    REQUIRE_EQ(publication_snapshot_128(second_root / "value.txt"), second_payload);
+    REQUIRE_EQ(publication_bytes(first_root / "child" / "value.txt"), "first complete bytes");
+    REQUIRE_EQ(publication_bytes(second_root / "value.txt"), "second complete bytes");
+
+    flitzzip::validate_extraction_destination({first_root, false, &first});
+    first.set_directory_timestamps(first_root, timestamps);
+    first.publish(false);
+    REQUIRE_TRUE(!first.owns_staging_directory(first_root));
+    REQUIRE_TRUE(!std::filesystem::exists(first_root));
+    refuse_output({first_root, false, &first});
+    refuse_timestamps(first_root);
+    REQUIRE_EQ(publication_bytes(left / "child" / "value.txt"), "first complete bytes");
+    REQUIRE_EQ(publication_snapshot_128(left / "child", true).write_ticks, 133'485'408'000'000'000LL);
+    REQUIRE_TRUE(second.owns_staging_directory(second_root));
+    REQUIRE_EQ(publication_snapshot_128(second_root / "value.txt"), second_payload);
+    REQUIRE_TRUE(!std::filesystem::exists(right / "value.txt"));
+    second.publish(false);
+    REQUIRE_TRUE(!std::filesystem::exists(second_root));
+    REQUIRE_EQ(publication_bytes(right / "value.txt"), "second complete bytes");
+    REQUIRE_EQ(publication_bytes(left / "keep.txt"), "left canary");
+    REQUIRE_EQ(publication_bytes(right / "keep.txt"), "right canary");
+    REQUIRE_EQ(publication_snapshot_128(left / "keep.txt"), left_keep);
+    REQUIRE_EQ(publication_snapshot_128(right / "keep.txt"), right_keep);
 }

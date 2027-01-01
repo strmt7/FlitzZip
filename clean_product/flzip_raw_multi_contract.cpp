@@ -466,6 +466,55 @@ bool restore_controls(const std::vector<Fixture>& f, std::size_t& refused) {
     return x::verify_all(a) == Status::ok && x::restore_member(a, "fixture.bin", 5U, out) == Status::ok &&
            out[0] == a[0] && out[0] != Byte{0x10U};
 }
+// Truncate one exact record while rebuilding the envelope to its new extent.
+// Typed metadata rejection and both restoration APIs must preserve caller bytes.
+bool framing_boundary_controls(const std::vector<Fixture>& f) {
+    const auto original = oracle(f[0]);
+    if (original.size() != 105U)
+        return false;
+    std::size_t refused = 0U;
+    const auto index_prefix = [&](std::size_t length, bool trailing = false) {
+        Bytes result(original.begin(), original.begin() + static_cast<std::ptrdiff_t>(5U + length));
+        if (trailing)
+            result.push_back(Byte{0});
+        append_text(result, "SUZF");
+        append(result, 1U, 4U);
+        append(result, 5U, 8U);
+        append(result, length + (trailing ? 1U : 0U), 8U);
+        return result;
+    };
+    const auto reject = [&](x::View archive, Status expected_status) {
+        const Bytes archive_before(archive.begin(), archive.end());
+        Bytes selected(5U, sentinel), full(5U, sentinel);
+        const Bytes unchanged(5U, sentinel);
+        const std::array<x::OutputMember, 1U> roster{{{"fixture.bin", 5U, full}}};
+        const auto meta = x::inspect_metadata(archive);
+        if (meta.status != expected_status || meta.manifest.count != 0U || x::verify_all(archive) != expected_status ||
+            x::restore_member(archive, "fixture.bin", selected.size(), selected) != expected_status ||
+            x::restore_all(archive, roster) != expected_status || selected != unchanged || full != unchanged ||
+            !std::equal(archive.begin(), archive.end(), archive_before.begin(), archive_before.end()))
+            return false;
+        ++refused;
+        return true;
+    };
+    for (std::size_t cut = 48U; cut < 76U; ++cut)
+        if (!reject(index_prefix(cut), Status::framing))
+            return false;
+    auto long_name = index_prefix(48U);
+    set_field(long_name, 17U, 240U, 2U);
+    auto non_ascii = original;
+    non_ascii[19U] = Byte{0x80};
+    if (!reject(long_name, Status::framing) || !reject(non_ascii, Status::path) ||
+        !reject(index_prefix(76U, true), Status::framing) || !reject({}, Status::framing))
+        return false;
+    Bytes wrong_extent(4U, sentinel);
+    if (x::restore_member(original, "fixture.bin", wrong_extent.size(), wrong_extent) != Status::extent ||
+        wrong_extent != Bytes(4U, sentinel))
+        return false;
+    ++refused;
+    return refused == 33U;
+}
+
 }  // namespace
 
 int main() {
@@ -478,6 +527,11 @@ int main() {
                     "encoder_refused=31 decoder_refused=33 restore_refused=17 empty=4 max_roles=64 "
                     "max_logical=1048576 old_singleton=1 unrelated_crc_scope=1 valid_altered=1 legacy_link=0 native=0 "
                     "store=0\n") < 0 ||
+        std::fflush(stdout) != 0)
+        return 78;
+    if (!framing_boundary_controls(f) ||
+        std::printf("ZIP_RAW_MULTI_FRAMING_BOUNDARY_SUPPLEMENT cuts=28 typed_refused=33 "
+                    "outputs_unchanged=YES new_wire=NO default=NO\n") < 0 ||
         std::fflush(stdout) != 0)
         return 78;
     return 0;

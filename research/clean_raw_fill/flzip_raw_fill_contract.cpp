@@ -409,6 +409,51 @@ void maximum_roster() {
     ++positive;
 }
 
+// Preserve the independent golden payload and rebuild only internally consistent
+// index extents. Malformed third-record cuts must never modify caller output.
+void framing_boundary_controls(View wire) {
+    require(wire.size() == 182U);
+    const auto index_prefix = [&](std::size_t length, bool trailing = false) {
+        require(length >= 120U && length <= 156U);
+        Bytes result(wire.begin(), wire.begin() + static_cast<std::ptrdiff_t>(2U + length));
+        if (trailing) {
+            result.push_back(Byte{0});
+        }
+        ascii(result, "SUZF");
+        little(result, 1U, 4U);
+        little(result, 2U, 8U);
+        little(result, length + (trailing ? 1U : 0U), 8U);
+        return result;
+    };
+    const auto rejected = [&](View bad, Status expected) {
+        require(f::inspect_metadata(bad, f::inspect_named, live).status == expected);
+        require(f::verify_all(bad, f::inspect_named, live) == expected);
+        Targets target;
+        require(f::restore_all(bad, target.roster, f::restore_named, live) == expected && target.unchanged());
+    };
+    for (std::size_t cut = 120U; cut < 156U; ++cut) {
+        rejected(index_prefix(cut), Status::framing);
+    }
+    auto long_path = index_prefix(120U);
+    long_path[104U] = Byte{240};
+    long_path[105U] = Byte{0};
+    rejected(long_path, Status::shape);
+    Bytes non_ascii(wire.begin(), wire.end());
+    non_ascii[16U] = Byte{0x80};
+    rejected(non_ascii, Status::shape);
+    rejected(index_prefix(156U, true), Status::framing);
+    require(f::inspect_metadata(wire, f::inspect_named - 1U, live).status == Status::budget);
+    require(f::verify_all(wire, f::inspect_named - 1U, live) == Status::budget);
+    require(f::inspect_metadata({}, f::inspect_named, live).status == Status::framing);
+    require(f::verify_all({}, f::inspect_named, live) == Status::framing);
+    Bytes output(3U, Byte{0xd5});
+    require(f::restore_member(wire, "b", 2U, output, f::restore_named, live) == Status::roster &&
+            output == Bytes(3U, Byte{0xd5}));
+    require(f::restore_all(wire, {}, f::restore_named, live) == Status::roster);
+    const std::array<OutputMember, raw::max_members + 1U> too_many{};
+    require(f::restore_all(wire, too_many, f::restore_named, live) == Status::roster);
+}
+
 }  // namespace
 
 int main() {
@@ -461,6 +506,13 @@ int main() {
                   << " plan_refused=" << plan_refused << " restore_refused=" << restore_refused << " checks=" << checks
                   << " golden=182 raw=185 maximum=2756 logical_max=1048576"
                   << " named=" << f::pack_named << "/" << f::restore_named << " new_wire=NO default=NO\n";
+        const std::size_t baseline_checks = checks;
+        framing_boundary_controls(wire);
+        if (checks - baseline_checks != 277U) {
+            return 1;
+        }
+        std::cout << "RAW_FILL_FRAMING_BOUNDARY_SUPPLEMENT checks=" << checks - baseline_checks
+                  << " field_cuts=36 malformed_names=2 trailing_index=1 outputs_unchanged=YES new_wire=NO\n";
         return 0;
     } catch (const std::exception&) {
         return 1;
