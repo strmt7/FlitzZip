@@ -7,7 +7,6 @@ unknown child. Each child has its own hard outer deadline and finite capture.
 import hashlib
 import json
 import os
-import pathlib
 import re
 import resource
 import selectors
@@ -35,11 +34,11 @@ ROLE_PINS = {
     ),
     "tools/ci/flitz_r5_metadata_collect.py": (
         "flitz_r5_metadata_collect.py",
-        (17911, "1f01e24dd11447630db0c8a9a74190fc6a3e0cf7c4e52dbf33d5055c86b71717"),
+        (24323, "1b201438bff802c3e04782ad7eae341947a3f1e40d7c0e4224f20c137c23c91b"),
     ),
     "tools/ci/flitz_r5_tls_stock.py": (
         "flitz_r5_tls_stock.py",
-        (36362, "e9c9dff1875d135fb026faf25b25570ed5ea1bd33628175c3e82d7e3447bcc74"),
+        (39821, "903aeedf741951a5e742d24c181d383a0af8dc24dd0361ed83d10a6f16458742"),
     ),
     "tools/ci/flitz_wheel_inert.py": (
         "flitz_wheel_inert.py",
@@ -422,20 +421,31 @@ def rejoin_file(stage_fd, name, expected, known=None):
     return m
 
 
-def own_run(stage, argv, seconds, cap):
-    global UNKNOWN
-    need(type(seconds) is int and seconds in (40, 100) and type(cap) is int and cap in (CAPTURE_CAP, 16384))
+def child_vector(name, raw, profile=None):
+    # CPython consults a script filename in path_importer_cache even under -I.
+    # Run only the exact previously held and staged source, without a filename importer.
+    need(type(name) is str and name in ("flitz_r5_tls_stock.py", "flitz_r5_metadata_collect.py"))
+    leaf, expected = ROLE_PINS["tools/ci/" + name]
     need(
-        argv[:6]
-        == [
-            PYTHON,
-            "-I",
-            "-S",
-            "-B",
-            "-u",
-            str(pathlib.Path(stage) / ("flitz_r5_tls_stock.py" if seconds == 40 else "flitz_r5_metadata_collect.py")),
-        ]
+        leaf == name
+        and type(raw) is bytes
+        and 0 < len(raw) <= 65536
+        and (len(raw), sha(raw)) == expected
+        and b"\0" not in raw
     )
+    command = raw.decode("utf-8")
+    need(command.encode("utf-8") == raw)
+    argv = [PYTHON, "-I", "-S", "-B", "-u", "-c", command]
+    if name == "flitz_r5_tls_stock.py":
+        need(profile is None)
+        return argv, 40, CAPTURE_CAP
+    need(type(profile) is bytes and 0 < len(profile) <= PROFILE_CAP)
+    return argv + [str(len(profile)), sha(profile)], 100, 16384
+
+
+def own_run(stage, name, raw, profile=None):
+    global UNKNOWN
+    argv, seconds, cap = child_vector(name, raw, profile)
     p = None
     sel = selectors.DefaultSelector()
     deadline = time.monotonic() + seconds
@@ -853,7 +863,7 @@ def main():
     PHASE = "STOCK"
     py_gate()
     repeat_sources()
-    rc, out, err = own_run(stage, [PYTHON, "-I", "-S", "-B", "-u", stage + "/flitz_r5_tls_stock.py"], 40, CAPTURE_CAP)
+    rc, out, err = own_run(stage, "flitz_r5_tls_stock.py", bodies["flitz_r5_tls_stock.py"])
     if rc == 78 and not err:
         STOCK_HOLD = stock_hold(out)
         UNKNOWN = STOCK_HOLD["stockState"] == "UNKNOWN"
@@ -870,12 +880,7 @@ def main():
     py_gate()
     repeat_sources()
     PHASE = "METADATA"
-    rc, out, err = own_run(
-        stage,
-        [PYTHON, "-I", "-S", "-B", "-u", stage + "/flitz_r5_metadata_collect.py", str(len(profile)), sha(profile)],
-        100,
-        16384,
-    )
+    rc, out, err = own_run(stage, "flitz_r5_metadata_collect.py", bodies["flitz_r5_metadata_collect.py"], profile)
     if rc == 78 and not err:
         METADATA_HOLD = metadata_hold(out)
     need(rc == 0 and not err)

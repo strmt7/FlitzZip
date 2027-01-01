@@ -2194,7 +2194,7 @@ jobs:
       - name: Observe fixed R5 public metadata only after same-job stock and CA closure
         if: >-
           github.event_name == 'push' &&
-          github.event.before == '4b130eb627fd0c98ec7541246019ea24eb2e6094' &&
+          github.event.before == 'f01b414c2271527d9b31717e068143e965aa5033' &&
           github.event.after == github.sha &&
           github.run_attempt == '1' &&
           github.workflow_sha == github.sha &&
@@ -2208,7 +2208,7 @@ jobs:
         working-directory: /
         timeout-minutes: 3
         env:
-          FLITZ_EXPECTED_BEFORE: '4b130eb627fd0c98ec7541246019ea24eb2e6094'
+          FLITZ_EXPECTED_BEFORE: 'f01b414c2271527d9b31717e068143e965aa5033'
           FLITZ_OBSERVED_BEFORE: ${{ github.event.before }}
           LD_LIBRARY_PATH: ''
           LD_PRELOAD: ''
@@ -2280,8 +2280,8 @@ jobs:
           [[ "$FLITZ_EXPECTED_BEFORE" =~ ^[0-9a-f]{40}$ && "$FLITZ_EXPECTED_BEFORE" =~ [1-9a-f] && "$FLITZ_OBSERVED_BEFORE" == "$FLITZ_EXPECTED_BEFORE" ]] || hold parent
           export LC_ALL=C
           owner_path="$GITHUB_WORKSPACE/tools/ci/flitz_r5_metadata_owner.py"
-          owner_expected_bytes=31193
-          owner_expected_sha=f0566529a950158cb3131f4e9d7310558a6ce47f72d3ef1f76cfaaee5529a0fb
+          owner_expected_bytes=31672
+          owner_expected_sha=8a73316992ce70e1c1d7733f77f3f254649ccdf5c15a55d4f1a93bc0adf7d01d
           readonly owner_path owner_expected_bytes owner_expected_sha
           owner_mark() {
           local p="$owner_path" u m h n

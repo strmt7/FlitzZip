@@ -5,10 +5,13 @@ the separately owned first child may supply the exact current measured profile.
 """
 
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import stat
 import sys
+import types
 
 BASE = {
     "PATH": "/usr/bin:/bin",
@@ -19,7 +22,7 @@ BASE = {
 }
 SOURCE_PINS = {
     "authority.json": (3257, "899b8fec2701d308ff81b5061eab0e9a6240db0ca9641625a86ff7e82e7c5a8e"),
-    "flitz_r5_tls_stock.py": (36362, "e9c9dff1875d135fb026faf25b25570ed5ea1bd33628175c3e82d7e3447bcc74"),
+    "flitz_r5_tls_stock.py": (39821, "903aeedf741951a5e742d24c181d383a0af8dc24dd0361ed83d10a6f16458742"),
     "flitz_wheel_inert.py": (23462, "7bf0fdb90592fc6d48cb4a72cbb63af7e82e370c7025a954b988bc17bb382a3e"),
     "flitz_wheel_metadata.py": (6368, "38419fd02b9a06a401f86e7973d7e244b59b4333e251980779ceaea0befbd590"),
 }
@@ -32,6 +35,14 @@ PHASE = "BOOT"
 DENIED = False
 STOCK = None
 STAGE_FD = None
+STOCK_MODULE = "flitz_r5_tls_stock_rejoin"
+MODULE_LEAVES = {
+    STOCK_MODULE: "flitz_r5_tls_stock.py",
+    "flitz_wheel_inert": "flitz_wheel_inert.py",
+    "flitz_wheel_metadata": "flitz_wheel_metadata.py",
+}
+ACTIVE_LOADER = None
+AUDIT_PROBE = 0
 
 
 class Hold(ValueError):
@@ -149,9 +160,7 @@ def verify_registry(stock, reference, registry, hooks, caches):
 
 
 def prejoin(profile, stock):
-    for name in stock["DIRECT"]:
-        need(stock["stock_module_name"](name))
-        stock["importlib"].import_module(name)
+    stock["load_direct"]()
     tls = sys.modules["ssl"]
     context = tls.create_default_context(cafile=stock["TLS_CA"])
     need(context.check_hostname is True and context.verify_mode == tls.CERT_REQUIRED)
@@ -195,9 +204,42 @@ def make_audit(paths, registry, metadata_names):
     socket = registry["socket"]
 
     def audit(event, args):
-        global DENIED
+        global DENIED, AUDIT_PROBE
         try:
-            if event == "import":
+            if event == "flitz.r5.metadata.load_audit_probe":
+                need(PHASE == "STOCK" and args == (1,) and AUDIT_PROBE == 0 and ACTIVE_LOADER is None)
+                AUDIT_PROBE = 1
+            elif event == "compile":
+                owner = ACTIVE_LOADER
+                need(
+                    PHASE == "STOCK"
+                    and type(owner) is HeldRoleLoader
+                    and owner.fixed_name in metadata_names
+                    and owner.preparing
+                    and not owner.compile_seen
+                    and owner.code is None
+                    and type(args) is tuple
+                    and len(args) == 2
+                    and type(args[0]) is bytes
+                    and args[0] == owner.raw
+                    and args[1] == owner.leaf
+                )
+                owner.compile_seen = True
+            elif event == "exec":
+                owner = ACTIVE_LOADER
+                need(
+                    PHASE == "STOCK"
+                    and type(owner) is HeldRoleLoader
+                    and owner.fixed_name in metadata_names
+                    and owner.compile_seen
+                    and not owner.preparing
+                    and not owner.exec_seen
+                    and type(args) is tuple
+                    and len(args) == 1
+                    and args[0] is owner.code
+                )
+                owner.exec_seen = True
+            elif event == "import":
                 need(type(args) is tuple and len(args) >= 1 and args[0] in registry.keys() | metadata_names)
             elif event == "urllib.Request":
                 need(
@@ -273,6 +315,11 @@ def make_audit(paths, registry, metadata_names):
                 "os.removexattr",
                 "os.mknod",
                 "sys.addaudithook",
+                "code.__new__",
+                "function.__new__",
+                "marshal.load",
+                "marshal.loads",
+                "marshal.dumps",
             ):
                 raise Hold()
             elif event == "open":
@@ -304,15 +351,138 @@ def make_audit(paths, registry, metadata_names):
 metadata_names_by_url = {}
 
 
-def first_party(name, raw, types):
-    need(name not in sys.modules)
-    module = types.ModuleType(name)
-    module.__file__ = name + ".py"
-    sys.modules[name] = module
+class HeldRoleLoader(importlib.machinery.SourceFileLoader):
+    """Three fixed first-party identities; no path search or source file reopen."""
+
+    def __init__(self, name, raw):
+        need(type(name) is str and name in MODULE_LEAVES)
+        leaf = MODULE_LEAVES[name]
+        need(type(raw) is bytes and 0 < len(raw) <= 65536 and (len(raw), sha(raw)) == SOURCE_PINS[leaf])
+        super().__init__(name, leaf)
+        self.fixed_name = name
+        self.leaf = leaf
+        self.raw = raw
+        self.code = None
+        self.module = None
+        self.spec = None
+        self.used = False
+        self.preparing = False
+        self.compile_seen = False
+        self.exec_seen = False
+
+    def get_filename(self, fullname):
+        need(fullname == self.fixed_name and self.name == fullname and self.path == self.leaf)
+        return self.leaf
+
+    def is_package(self, fullname):
+        self.get_filename(fullname)
+        return False
+
+    def get_data(self, path):
+        raise Hold()
+
+    def get_source(self, fullname):
+        raise Hold()
+
+    def path_stats(self, path):
+        raise Hold()
+
+    def set_data(self, path, data, *args, **kwargs):
+        raise Hold()
+
+    def get_code(self, fullname):
+        need(
+            ACTIVE_LOADER is self
+            and not self.used
+            and self.code is None
+            and self.get_filename(fullname) == MODULE_LEAVES[fullname]
+            and (len(self.raw), sha(self.raw)) == SOURCE_PINS[self.leaf]
+        )
+        self.used = True
+        self.preparing = True
+        try:
+            self.code = compile(self.raw, self.leaf, "exec", dont_inherit=True, optimize=0)
+        finally:
+            self.preparing = False
+        return self.code
+
+
+def prepare_pinned(name, raw):
+    need(type(name) is str and name in MODULE_LEAVES and name not in sys.modules)
+    loader = HeldRoleLoader(name, raw)
+    # A logical origin, not a local path advertised to the import search path.
+    spec = importlib.machinery.ModuleSpec(name, loader, origin=loader.leaf, is_package=False)
+    module = importlib.util.module_from_spec(spec)
+    need(
+        type(module) is types.ModuleType
+        and module.__name__ == name
+        and module.__spec__ is spec
+        and module.__loader__ is loader
+        and spec.name == name
+        and spec.origin == loader.leaf
+        and not spec.has_location
+        and spec.submodule_search_locations is None
+        and name not in sys.modules
+    )
+    loader.module = module
+    loader.spec = spec
+    return module, loader
+
+
+def execute_pinned(module, loader):
+    global ACTIVE_LOADER
+    need(type(loader) is HeldRoleLoader and type(module) is types.ModuleType and ACTIVE_LOADER is None)
+    name = loader.fixed_name
+    spec = module.__spec__
+    register = name != STOCK_MODULE
+    need(
+        name in MODULE_LEAVES
+        and name not in sys.modules
+        and type(spec) is importlib.machinery.ModuleSpec
+        and loader.module is module
+        and loader.spec is spec
+        and spec.name == module.__name__ == name
+        and spec.loader is module.__loader__ is loader
+        and spec.origin == loader.get_filename(name) == MODULE_LEAVES[name]
+        and not spec.has_location
+        and spec.submodule_search_locations is None
+        and not loader.used
+        and (AUDIT_PROBE == 1 if register else AUDIT_PROBE == 0)
+    )
+    old_path, old_meta, old_hooks = tuple(sys.path), tuple(sys.meta_path), tuple(sys.path_hooks)
+    if register:
+        sys.modules[name] = module
+    ACTIVE_LOADER = loader
     try:
-        exec(compile(raw, name + ".py", "exec", dont_inherit=True, optimize=0), module.__dict__)
+        # Standard named-module semantics with this exact one-shot source loader.
+        # Its inherited exec_module is dynamic execution: only the pinned code
+        # object is allowed, and for leaf roles the installed audit hook joins it.
+        loader.exec_module(module)
+        need(
+            loader.used
+            and loader.code is not None
+            and (
+                loader.compile_seen and loader.exec_seen
+                if register
+                else not loader.compile_seen and not loader.exec_seen
+            )
+        )
     except BaseException:
         raise Hold() from None
+    finally:
+        ACTIVE_LOADER = None
+    need(
+        module.__name__ == name
+        and module.__spec__ is spec is loader.spec
+        and module is loader.module
+        and module.__loader__ is loader
+        and (sys.modules.get(name) is module if register else name not in sys.modules)
+        and tuple(sys.path) == old_path
+        and len(sys.meta_path) == len(old_meta)
+        and all(a is b for a, b in zip(sys.meta_path, old_meta, strict=True))
+        and len(sys.path_hooks) == len(old_hooks)
+        and all(a is b for a, b in zip(sys.path_hooks, old_hooks, strict=True))
+    )
     return module
 
 
@@ -360,11 +530,10 @@ def main():
     profile = exact_json(profile_raw)
     need(type(profile) is dict and profile.keys() == {"files", "modules"})
     PHASE = "STOCK"
-    stock = {"__name__": "flitz_r5_tls_stock_rejoin"}
+    stock_module, stock_loader = prepare_pinned(STOCK_MODULE, bodies["flitz_r5_tls_stock.py"])
+    stock = vars(stock_module)
     STOCK = stock
-    exec(
-        compile(bodies["flitz_r5_tls_stock.py"], "flitz_r5_tls_stock.py", "exec", dont_inherit=True, optimize=0), stock
-    )
+    execute_pinned(stock_module, stock_loader)
     resource = stock["resource"]
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     need(soft >= 768 and (hard == resource.RLIM_INFINITY or hard >= 768))
@@ -378,8 +547,12 @@ def main():
         metadata_names_by_url[row["provenance_url"]] = "application/vnd.pypi.integrity.v1+json"
     need(len(metadata_names_by_url) == 6)
     sys.addaudithook(make_audit(paths, registry, names))
-    first_party("flitz_wheel_inert", bodies["flitz_wheel_inert.py"], stock["types"])
-    transport = first_party("flitz_wheel_metadata", bodies["flitz_wheel_metadata.py"], stock["types"])
+    sys.audit("flitz.r5.metadata.load_audit_probe", 1)
+    need(AUDIT_PROBE == 1 and not DENIED)
+    inert, inert_loader = prepare_pinned("flitz_wheel_inert", bodies["flitz_wheel_inert.py"])
+    execute_pinned(inert, inert_loader)
+    transport, transport_loader = prepare_pinned("flitz_wheel_metadata", bodies["flitz_wheel_metadata.py"])
+    execute_pinned(transport, transport_loader)
     need(set(sys.modules) == set(registry) | names and set(transport.FIXED_METADATA_URLS) == set(metadata_names_by_url))
     verify_registry(stock, profile, registry, hooks, caches)
     stock["repeat_held"]()
