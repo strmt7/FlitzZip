@@ -294,6 +294,44 @@ jobs:
                    and m.BYTECODE_SUFFIXES==[".pyc"] and zipimport.__spec__.origin=="frozen")
               return tuple(sys.meta_path),tuple(sys.path_hooks)
 
+          def shipping_source_totals(reviewed,expected):
+              need(type(reviewed) is dict and type(expected) is dict and set(reviewed)==set(expected))
+              actual={}
+              for repo,rows in reviewed.items():
+                  want=expected[repo]
+                  need(type(repo) is str and type(rows) is dict and rows and type(want) is tuple and len(want)==2
+                       and all(type(v) is int and v>0 for v in want))
+                  total=0
+                  for path,role in rows.items():
+                      need(type(path) is str and path.isascii() and len(path)<=1024 and "\\" not in path
+                           and not path.startswith("/") and all(x not in ("",".","..") for x in path.split("/"))
+                           and type(role) is list and len(role)==4 and type(role[0]) is int and 0<role[0]<=16777216
+                           and all(type(v) is str and re.fullmatch(r"[a-f0-9]{"+str(n)+r"}",v) is not None
+                                   for v,n in zip(role[1:],(64,40,64))))
+                      total+=role[0]
+                  actual[repo]=(len(rows),total)
+              need(actual==expected)
+              return actual
+
+          def shipping_totals_controls():
+              key="strmt7/FlitzZip"
+              a=[4,"1"*64,"2"*40,"3"*64]
+              b=[6,"4"*64,"5"*40,"6"*64]
+              good={key:{"a.txt":a,"b.txt":b}}
+              want={key:(2,10)}
+              need(shipping_source_totals(good,want)==want)
+              adverse=((good,{key:(2,9)}),({key:{"a.txt":a}},want),
+                       ({**good,"strmt7/Other":{"a.txt":a}},want),
+                       ({key:{"a.txt":[True,*a[1:]],"b.txt":b}},{key:(2,7)}),
+                       ({key:{"a.txt":[4,"bad",*a[2:]],"b.txt":b}},want))
+              for rows,expected in adverse:
+                  refused=False
+                  try:
+                      shipping_source_totals(rows,expected)
+                  except ValueError:
+                      refused=True
+                  need(refused)
+
           def open_held(p,q,stock=False):
               canonical(p)
               fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
@@ -412,6 +450,12 @@ jobs:
                    and all(sys.path_importer_cache[k] is v for k,v in cached.items()) and stock_snapshot()==stock)
               sealed_repeat(fd,z,raw)
               repeat_held(actor_path,actor_fd,actor_mark,body)
+              phase="bootstrap-shipping-authority"
+              shipping_expected={"strmt7/FlitzZip":(24,517153),
+                                 "strmt7/FlitzFS":(14,371883),
+                                 "strmt7/FlitzRAM":(41,859932)}
+              shipping_totals_controls()
+              need(shipping_source_totals(actor.SHIPPING_REVIEWED,shipping_expected)==shipping_expected)
               delegated=True
               phase="actor"
               result=actor.run(PINS,str(actor_path))
@@ -421,9 +465,6 @@ jobs:
                    and result["actualCoverage"]=="UNASSESSED" and not sticky
                    and all(result[k] is False for k in ("scannerExecution","packageExecution","install","sign","submit",
                                                         "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
-              shipping_expected={"strmt7/FlitzZip":(24,517100),
-                                 "strmt7/FlitzFS":(14,371883),
-                                 "strmt7/FlitzRAM":(41,859932)}
               need(result["repository"]==os.environ["GITHUB_REPOSITORY"]
                    and result["shippingState"]=="SOURCE_RELATION_ONLY"
                    and result["shippingRelease"]=="HOLD" and result["shippingTitle"]=="UNASSESSED"
