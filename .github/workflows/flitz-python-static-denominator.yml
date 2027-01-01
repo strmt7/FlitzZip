@@ -35,41 +35,87 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          phase=SHELL_INIT
+          trap 'rc=$?; trap - EXIT; if (( rc != 0 )); then printf "FLITZ_PYTHON_STATIC_PREFLIGHT HOLD phase=%s rc=%s\n" "$phase" "$rc"; fi; exit "$rc"' EXIT
+          phase=PYTHON_FILE
           test -f /usr/bin/python3.14
+          phase=PYTHON_NOT_SYMLINK
           test ! -L /usr/bin/python3.14
+          phase=PYTHON_NONWRITABLE
           test ! -w /usr/bin/python3.14
+          phase=PYTHON_UID_READ
           python_uid="$(/usr/bin/stat -c %u /usr/bin/python3.14)"
+          phase=PYTHON_UID_MATCH
           test "$python_uid" = 0
+          phase=PYTHON_STOCK_READ
           python_stock="$(/usr/bin/sha256sum /usr/bin/python3.14)"
+          phase=GIT_STOCK_READ
           git_stock="$(/usr/bin/sha256sum /usr/bin/git)"
+          phase=STOCK_DIGEST_FORMAT
+          python_digest="${python_stock%% *}"
+          git_digest="${git_stock%% *}"
+          [[ "$python_digest" =~ ^[0-9a-f]{64}$ && "$git_digest" =~ ^[0-9a-f]{64}$ ]]
+          printf 'FLITZ_PYTHON_STATIC_STOCK_OBSERVED python_sha256=%s git_sha256=%s\n' "$python_digest" "$git_digest"
+          phase=PYTHON_STOCK_MATCH
           test "$python_stock" = "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd  /usr/bin/python3.14"
+          phase=GIT_STOCK_MATCH
           test "$git_stock" = "8fb7c4c2a0e5ec847626098c2a375ff01d6a9e5f81352e3ae56f30b41ec850cd  /usr/bin/git"
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0
           export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          phase=HOSTED_EVENT
           test "$RUNNER_ENVIRONMENT" = github-hosted
+          phase=SAME_WORKFLOW_SHA
           test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          phase=MAIN_REF
           test "$GITHUB_REF" = refs/heads/main
+          phase=FIRST_ATTEMPT
           test "$GITHUB_RUN_ATTEMPT" = 1
+          phase=WORKSPACE_RESOLVE
           workspace="$(/usr/bin/realpath -- "$GITHUB_WORKSPACE")"
+          phase=GIT_UID_READ
           git_uid="$(/usr/bin/stat -Lc %u /usr/bin/git)"
+          phase=WORKSPACE_EXACT
           test "$workspace" = "$GITHUB_WORKSPACE"
+          phase=GIT_UID_MATCH
           test "$git_uid" = 0
+          phase=GIT_NONWRITABLE
           test ! -w /usr/bin/git
+          phase=HEAD_READ
           head="$(/usr/bin/git rev-parse --verify HEAD)"
+          phase=FORMAT_READ
           format="$(/usr/bin/git rev-parse --show-object-format)"
+          phase=STATUS_READ
           status="$(/usr/bin/git status --porcelain --untracked-files=no)"
+          phase=HEAD_MATCH
           test "$head" = "$GITHUB_SHA"
+          phase=FORMAT_MATCH
           test "$format" = sha1
+          phase=CLEAN_TRACKED
           test -z "$status"
+          role_number=0
+          phase=ROLE_ROSTER
           for role in tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json; do
+            role_number=$((role_number + 1))
+            phase="ROLE_${role_number}_FILE"
             test -f "$role"
+            phase="ROLE_${role_number}_NOT_SYMLINK"
             test ! -L "$role"
+            phase="ROLE_${role_number}_RESOLVE"
             resolved="$(/usr/bin/realpath -- "$role")"
+            phase="ROLE_${role_number}_PATH_MATCH"
             test "$resolved" = "$GITHUB_WORKSPACE/$role"
+            phase="ROLE_${role_number}_NATIVE_READ"
             expected="$(/usr/bin/git rev-parse --verify "$GITHUB_SHA:$role")"
+            phase="ROLE_${role_number}_WORKTREE_HASH"
             observed="$(/usr/bin/git hash-object --no-filters -- "$role")"
+            phase="ROLE_${role_number}_HASH_MATCH"
             test "$observed" = "$expected"
           done
+          phase=ROLE_COUNT
+          test "$role_number" = 4
+          phase=PREFLIGHT_CLOSED
+          printf 'FLITZ_PYTHON_STATIC_PREFLIGHT PASS roles=4\n'
+          trap - EXIT
           /usr/bin/python3.14 -I -S -B tools/ci/flitz_python_static_coverage.py produce
       - name: Retain complete static report and exact current scope receipt (not test execution)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -128,32 +174,64 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          phase=SHELL_INIT
+          trap 'rc=$?; trap - EXIT; if (( rc != 0 )); then printf "FLITZ_PYTHON_STATIC_PREFLIGHT HOLD phase=%s rc=%s\n" "$phase" "$rc"; fi; exit "$rc"' EXIT
           export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0
           export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          phase=HOSTED_EVENT
           test "$RUNNER_ENVIRONMENT" = github-hosted
+          phase=SAME_WORKFLOW_SHA
           test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          phase=MAIN_REF
           test "$GITHUB_REF" = refs/heads/main
+          phase=FIRST_ATTEMPT
           test "$GITHUB_RUN_ATTEMPT" = 1
+          phase=WORKSPACE_RESOLVE
           workspace="$(/usr/bin/realpath -- "$GITHUB_WORKSPACE")"
+          phase=GIT_UID_READ
           git_uid="$(/usr/bin/stat -Lc %u /usr/bin/git)"
+          phase=WORKSPACE_EXACT
           test "$workspace" = "$GITHUB_WORKSPACE"
+          phase=GIT_UID_MATCH
           test "$git_uid" = 0
+          phase=GIT_NONWRITABLE
           test ! -w /usr/bin/git
+          phase=HEAD_READ
           head="$(/usr/bin/git rev-parse --verify HEAD)"
+          phase=FORMAT_READ
           format="$(/usr/bin/git rev-parse --show-object-format)"
+          phase=STATUS_READ
           status="$(/usr/bin/git status --porcelain --untracked-files=no)"
+          phase=HEAD_MATCH
           test "$head" = "$GITHUB_SHA"
+          phase=FORMAT_MATCH
           test "$format" = sha1
+          phase=CLEAN_TRACKED
           test -z "$status"
+          role_number=0
+          phase=ROLE_ROSTER
           for role in tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json; do
+            role_number=$((role_number + 1))
+            phase="ROLE_${role_number}_FILE"
             test -f "$role"
+            phase="ROLE_${role_number}_NOT_SYMLINK"
             test ! -L "$role"
+            phase="ROLE_${role_number}_RESOLVE"
             resolved="$(/usr/bin/realpath -- "$role")"
+            phase="ROLE_${role_number}_PATH_MATCH"
             test "$resolved" = "$GITHUB_WORKSPACE/$role"
+            phase="ROLE_${role_number}_NATIVE_READ"
             expected="$(/usr/bin/git rev-parse --verify "$GITHUB_SHA:$role")"
+            phase="ROLE_${role_number}_WORKTREE_HASH"
             observed="$(/usr/bin/git hash-object --no-filters -- "$role")"
+            phase="ROLE_${role_number}_HASH_MATCH"
             test "$observed" = "$expected"
           done
+          phase=ROLE_COUNT
+          test "$role_number" = 4
+          phase=PREFLIGHT_CLOSED
+          printf 'FLITZ_PYTHON_STATIC_PREFLIGHT PASS roles=4\n'
+          trap - EXIT
           /usr/bin/python3 -I -S -B tools/ci/flitz_python_static_coverage.py verify
       - name: Upload real mapped Python static denominator (zero observed hits, no test execution)
         uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
