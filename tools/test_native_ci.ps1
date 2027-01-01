@@ -147,6 +147,57 @@ Assert-NativeCi $nullArgumentRejected 'embedded null is rejected before command 
 
 $script:NativeCiWorkflowRules = @{}
 
+
+# Purpose: Verify the actual Windows unfiltered push/ordinary PR path list separately from other shared aliases.
+# Inputs: Fixed workflow identity and source text. Outputs: The exact ordered path-list match or a typed refusal.
+function Get-NativeCiWorkflowPathFilter {
+    param([string]$Workflow, [string]$Text)
+    if ($Workflow -ceq 'windows-ci') {
+        $filter = [regex]::Match($Text, '(?m)^  push:\r?\n  pull_request:\r?\n    paths:\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
+        Assert-NativeCi ($filter.Success -and -not $Text.Contains('&native-inputs') -and
+            -not $Text.Contains('*native-inputs')) 'Windows push is unfiltered and PR retains the exact affected path roster without an unused anchor'
+    } else {
+        $filter = [regex]::Match($Text, '(?m)^    paths: &(?<anchor>[\w-]+)\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
+        Assert-NativeCi $filter.Success "owned affected PR path filter: $Workflow"
+        Assert-NativeCi ($Text.Contains("    paths: *$($filter.Groups['anchor'].Value)")) "shared event path filter: $Workflow"
+    }
+    return $filter
+}
+
+$nativePrFixture = "  push:`n  pull_request:`n    paths:`n      - src/**`n      - '!src/dev/**'`n"
+foreach ($newLine in @("`n", "`r`n")) {
+    $fixture = $nativePrFixture.Replace("`n", $newLine)
+    $found = Get-NativeCiWorkflowPathFilter windows-ci $fixture
+    Assert-NativeCi ($found.Groups['paths'].Value -ceq ("      - src/**" + $newLine + "      - '!src/dev/**'" + $newLine)) 'ordinary Windows PR path list keeps exact order and exclusions'
+}
+foreach ($invalid in @(
+    $nativePrFixture.Replace('    paths:', '    paths: &native-inputs'),
+    $nativePrFixture.Replace('    paths:', '    paths: *native-inputs'),
+    $nativePrFixture.Replace("  push:`n", "  push:`n    paths:`n      - src/**`n"),
+    $nativePrFixture.Replace("      - src/**`n      - '!src/dev/**'`n", ''),
+    ($nativePrFixture + "# Unexpected alias *native-inputs`n")
+)) {
+    $refused = $false
+    try { $null = Get-NativeCiWorkflowPathFilter windows-ci $invalid }
+    catch {
+        if ($_.Exception.Message -cne 'Native CI contract failed: Windows push is unfiltered and PR retains the exact affected path roster without an unused anchor') { throw }
+        $refused = $true
+    }
+    Assert-NativeCi $refused 'invalid Windows push/PR path-list fixture refused'
+}
+
+$sharedFilterFixture = "  push:`n    paths: &shared-inputs`n      - src/**`n  pull_request:`n    paths: *shared-inputs`n"
+$sharedFound = Get-NativeCiWorkflowPathFilter rocm-qualification $sharedFilterFixture
+Assert-NativeCi ($sharedFound.Groups['anchor'].Value -ceq 'shared-inputs' -and
+    $sharedFound.Groups['paths'].Value -ceq "      - src/**`n") 'other workflow retains shared push/PR alias path list'
+$sharedRefused = $false
+try { $null = Get-NativeCiWorkflowPathFilter rocm-qualification ($sharedFilterFixture.Replace('*shared-inputs', '*foreign-inputs')) }
+catch {
+    if ($_.Exception.Message -cne 'Native CI contract failed: shared event path filter: rocm-qualification') { throw }
+    $sharedRefused = $true
+}
+Assert-NativeCi $sharedRefused 'other workflow still rejects a missing matching alias'
+
 # Purpose: Apply the actual owned affected PR filters, including ordered exclusions.
 # Inputs: Workflow and Path are checkout-relative fixtures with literal/star path syntax.
 # Outputs: Returns affected filter admission; Windows main push coverage has its own unconditional route.
@@ -156,14 +207,7 @@ function Test-NativeCiWorkflowPath {
     if (-not $script:NativeCiWorkflowRules.ContainsKey($Workflow)) {
         $root = Split-Path -Parent $PSScriptRoot
         $text = Get-Content -LiteralPath (Join-Path $root ".github/workflows/$Workflow.yml") -Raw
-        $filter = [regex]::Match($text, '(?m)^    paths: &(?<anchor>[\w-]+)\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
-        Assert-NativeCi $filter.Success "owned affected PR path filter: $Workflow"
-        if ($Workflow -ceq 'windows-ci') {
-            Assert-NativeCi ($text -cmatch '(?m)^  push:\r?\n  pull_request:\r?\n    paths: &native-inputs\r?$' -and
-                -not $text.Contains("    paths: *$($filter.Groups['anchor'].Value)")) 'Windows push is unfiltered and PR retains the exact affected path roster'
-        } else {
-            Assert-NativeCi ($text.Contains("    paths: *$($filter.Groups['anchor'].Value)")) "shared event path filter: $Workflow"
-        }
+        $filter = Get-NativeCiWorkflowPathFilter $Workflow $text
         $script:NativeCiWorkflowRules[$Workflow] = @(
             foreach ($line in ($filter.Groups['paths'].Value -split '\r?\n')) {
                 if (-not $line) { continue }
@@ -622,7 +666,8 @@ try {
     foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name], 'Process') }
 }
 $workflow = Get-Content -LiteralPath (Join-Path $root '.github/workflows/windows-ci.yml') -Raw
-Assert-NativeCi ($workflow -cmatch '(?m)^  push:\r?\n  pull_request:\r?\n    paths: &native-inputs\r?$' -and
+Assert-NativeCi ($workflow -cmatch '(?m)^  push:\r?\n  pull_request:\r?\n    paths:\r?$' -and
+    -not $workflow.Contains('&native-inputs') -and -not $workflow.Contains('*native-inputs') -and
     $workflow.Contains('if: ${{ toJSON(github.event.repository.private) == ''false'' }}') -and
     $workflow.Contains("matrix.coverage && github.event_name == 'push' && github.ref == 'refs/heads/main'") -and
     $workflow.Contains("github.repository == 'strmt7/FlitzZip' && toJSON(github.event.repository.private) == 'false'") -and

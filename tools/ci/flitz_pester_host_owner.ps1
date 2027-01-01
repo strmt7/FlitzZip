@@ -181,8 +181,8 @@ function Read-P0OReceipt([byte[]]$Stdout,[string]$Version,[string]$Image) {
 }
 function Invoke-FlitzPester590HostedOwner {
     param([string]$ExpectedRepo,[string]$ExpectedParent,[string]$ExpectedImage,
-        [int]$ExpectedOwnerBytes,[string]$ExpectedOwnerSha)
-    $ErrorActionPreference='Stop';$attempted=$false;$closed=$false;$ownerProcess=$null
+        [int]$ExpectedOwnerBytes,[string]$ExpectedOwnerSha,[string]$ExpectedOuterCommand,[string]$ExpectedNamedScript)
+    $ErrorActionPreference='Stop';$attempted=$false;$closed=$false;$ownerProcess=$null;$ownerStage='owner-bootstrap'
     $originalModulePath=$env:PSModulePath;$originalAutoload=$PSModuleAutoLoadingPreference
     try {
         $inbox='C:\Windows\System32\WindowsPowerShell\v1.0';$exe=$inbox+'\powershell.exe'
@@ -191,9 +191,20 @@ function Invoke-FlitzPester590HostedOwner {
                   [Environment]::Is64BitProcess -and $PSHOME -ceq $inbox) 'owner-bootstrap'
         $proc=[System.Diagnostics.Process]::GetCurrentProcess()
         try {Assert-P0OGate ($proc.MainModule.FileName -ceq $exe) 'owner-executable'} finally {$proc.Dispose()}
+        $ownerStage='owner-command'
         $argv=[Environment]::GetCommandLineArgs()
-        Assert-P0OGate ($argv -ccontains '-NoProfile' -and $argv -ccontains '-NonInteractive' -and
-                  $argv -ccontains '-File' -and -not ($argv -icontains '-ExecutionPolicy')) 'owner-command'
+        Assert-P0OGate ($ExpectedOuterCommand.Length -gt 0 -and $ExpectedOuterCommand.Length -le 16384 -and
+                  $argv.Count -eq 6 -and $argv[0] -ceq $exe -and $argv[1] -ceq '-NoLogo' -and
+                  $argv[2] -ceq '-NoProfile' -and $argv[3] -ceq '-NonInteractive' -and
+                  $argv[4] -ceq '-Command' -and $argv[5] -ceq $ExpectedOuterCommand) 'owner-command'
+        Assert-P0OGate ($ExpectedNamedScript.EndsWith('.ps1',[StringComparison]::Ordinal) -and
+                  [System.IO.Path]::GetDirectoryName($ExpectedNamedScript) -ceq $env:RUNNER_TEMP) 'owner-named-script'
+        $original=$ExpectedNamedScript.Substring(0,$ExpectedNamedScript.Length-4)
+        Assert-P0OGate ([System.IO.Path]::GetDirectoryName($original) -ceq $env:RUNNER_TEMP -and
+                  [System.IO.Path]::GetFileName($original) -cmatch '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' -and
+                  $ExpectedOuterCommand.EndsWith((" '"+$original+"'"),[StringComparison]::Ordinal)) 'owner-named-argv'
+        Assert-P0OPath $ExpectedNamedScript $false;Assert-P0OPath $original $false
+        $ownerStage='owner-authority'
         Assert-P0OGate ($ExpectedParent -cmatch '^[a-f0-9]{40}$' -and $ExpectedParent -cne ('0'*40) -and
                   $ExpectedOwnerBytes -gt 0 -and $ExpectedOwnerBytes -le 65536 -and
                   $ExpectedOwnerSha -cmatch '^[a-f0-9]{64}$') 'owner-literal'
@@ -214,6 +225,7 @@ function Invoke-FlitzPester590HostedOwner {
                   $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:ImageVersion -ceq $ExpectedImage -and $env:ImageOS -ceq $image -and
                   $null -eq $env:GH_TOKEN -and $null -eq $env:GITHUB_TOKEN) 'owner-provider'
+        $ownerStage='owner-inbox'
         Assert-P0OPath $exe $false;Assert-P0OPath ($inbox+'\Modules') $true
         $env:PSModulePath=$inbox+'\Modules';$PSModuleAutoLoadingPreference='All'
         Assert-P0OGate (@(Get-Module -Name Pester -All).Count -eq 0) 'owner-no-pester'
@@ -221,15 +233,18 @@ function Invoke-FlitzPester590HostedOwner {
         Assert-P0OPath $work $true;Assert-P0OPath $temp $true
         Assert-P0OGate ($work -cne $temp -and -not $temp.StartsWith($work+'\',[StringComparison]::OrdinalIgnoreCase) -and
                   -not $work.StartsWith($temp+'\',[StringComparison]::OrdinalIgnoreCase)) 'owner-separate-temp'
+        $ownerStage='owner-event'
         $eventPath=$temp+'\_github_workflow\event.json'
         Assert-P0OGate ($env:GITHUB_EVENT_PATH -ceq $eventPath) 'owner-event-path'
         $eventRecord=Read-P0OFile $eventPath 1048576
         Confirm-P0OEvent $eventRecord.data $ExpectedRepo $repoId $ExpectedParent $env:GITHUB_SHA
         $PSModuleAutoLoadingPreference='None'
+        $ownerStage='owner-source'
         $ownerPath=$work+'\tools\ci\flitz_pester_host_owner.ps1';$sourcePath=$work+'\tools\ci\flitz_pester_host_p0.ps1'
         $owner=Read-P0OFile $ownerPath 65536
         Assert-P0OGate ($owner.bytes -eq $ExpectedOwnerBytes -and $owner.sha -ceq $ExpectedOwnerSha) 'owner-source-pin'
         $source=Read-P0OFile $sourcePath 16384
+        $ownerStage='owner-child-source'
         $suffixLines=[string[]]@(
             '$r=Invoke-FlitzPester590HostP0',
             'if ($r -isnot [System.Collections.Specialized.OrderedDictionary] -or $r.rc -isnot [int] -or $r.rc -notin @(0,78) -or $r.lines -isnot [string[]]) {exit 78}',
@@ -250,18 +265,21 @@ function Invoke-FlitzPester590HostedOwner {
         $payload=[byte[]]::new($source.bytes+$tail.Length)
         [Array]::Copy($source.data,0,$payload,0,$source.bytes);[Array]::Copy($tail,0,$payload,$source.bytes,$tail.Length)
         Assert-P0OGate ($payload.Length -eq $childBytes -and (Get-P0ODigest $payload) -ceq $childSha) 'P0-child-pin'
+        $ownerStage='owner-stage-create'
         $stage=$temp+'\flitz-pester-host-p0-'+[Guid]::NewGuid().ToString('N')
         # Fresh GUID, provider-owned namespace; not a hostile namespace claim.
         Assert-P0OGate (-not [System.IO.Directory]::Exists($stage) -and -not [System.IO.File]::Exists($stage)) 'stage-new'
         $null=[System.IO.Directory]::CreateDirectory($stage)
         Assert-P0OPath $stage $true
         Confirm-P0ORoster $stage $false
+        $ownerStage='owner-child-create'
         $child=$stage+'\invoke.ps1'
         $stream=[System.IO.FileStream]::new($child,[System.IO.FileMode]::CreateNew,[System.IO.FileAccess]::Write,
             [System.IO.FileShare]::None,65536,[System.IO.FileOptions]::WriteThrough)
         try {$stream.Write($payload,0,$payload.Length);$stream.Flush($true)} finally {$stream.Dispose()}
         $created=Read-P0OFile $child 16384
         Assert-P0OGate ($created.bytes -eq $childBytes -and $created.sha -ceq $childSha) 'child-readback'
+        $ownerStage='owner-child-plan'
         $psi=[System.Diagnostics.ProcessStartInfo]::new();$psi.FileName=$exe
         $psi.Arguments='-NoLogo -NoProfile -NonInteractive -File "'+$child+'"'
         $psi.UseShellExecute=$false;$psi.CreateNoWindow=$true
@@ -278,17 +296,21 @@ function Invoke-FlitzPester590HostedOwner {
         $psi.EnvironmentVariables['TEMP']=$stage;$psi.EnvironmentVariables['TMP']=$stage
         Confirm-P0OFile $ownerPath 65536 $owner;Confirm-P0OFile $sourcePath 16384 $source
         Confirm-P0OFile $eventPath 1048576 $eventRecord;Confirm-P0OFile $child 16384 $created
+        $ownerStage='owner-child-launch'
         $ownerProcess=[System.Diagnostics.Process]::new();$ownerProcess.StartInfo=$psi
         $attempted=$true;Assert-P0OGate ($ownerProcess.Start()) 'child-start'
         $ownerProcess.StandardInput.Close()
         $result=Read-P0OChildPipe $ownerProcess
         Assert-P0OGate ($result.eof -eq 2 -and $ownerProcess.HasExited) 'child-terminal'
+        $ownerStage='owner-child-closed'
         $closed=$true;$ownerProcess.Dispose();$ownerProcess=$null
         Confirm-P0OFile $ownerPath 65536 $owner;Confirm-P0OFile $sourcePath 16384 $source
         Confirm-P0OFile $eventPath 1048576 $eventRecord;Confirm-P0OFile $child 16384 $created
         Confirm-P0ORoster $stage $true
         Assert-P0OGate (@(Get-Module -Name Pester -All).Count -eq 0) 'owner-post'
+        $ownerStage='owner-child-result'
         Assert-P0OGate ($result.rc -eq 0 -and $result.stderr.Length -eq 0) 'child-refused'
+        $ownerStage='owner-child-receipt'
         $receipt=Read-P0OReceipt $result.stdout $ExpectedImage $image
         $lines=[System.Collections.Generic.List[string]]::new()
         for ($i=0;$i -lt 21;$i++) {$lines.Add($receipt.lines[$i])}
@@ -297,7 +319,7 @@ function Invoke-FlitzPester590HostedOwner {
         return [ordered]@{rc=0;lines=$lines.ToArray()}
     } catch {
         if ($attempted -and -not $closed) {Exit-P0OUnknown}
-        return [ordered]@{rc=78;lines=[string[]]@('FLITZ_PESTER_P0_OWNER HOLD no_successor=YES')}
+        return [ordered]@{rc=78;lines=[string[]]@(('FLITZ_PESTER_P0_OWNER HOLD stage={0} no_successor=YES' -f $ownerStage))}
     } finally {
         $env:PSModulePath=$originalModulePath;$PSModuleAutoLoadingPreference=$originalAutoload
     }
