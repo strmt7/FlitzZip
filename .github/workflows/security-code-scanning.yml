@@ -6151,6 +6151,292 @@ jobs:
           builtin printf '%s\n' 'FLITZ_R3_DISTRO_STOCK_OUTER_V1 OBSERVATION_COMPLETE stockAdmission=NO candidate=NO successor=NO'
 
 
+      - name: Verify fixed R4 distro reference after ordinary scan (no candidate)
+        id: flitz_r4_distro_reference
+        if: >-
+          always() && !cancelled() &&
+          steps.flitz_m42_setup_python.outcome == 'success' &&
+          steps.packaging_source_predecessor.outcome == 'success' &&
+          steps.dependency_artifact.outcome == 'success' &&
+          steps.dependency_artifact.outputs.artifact-id != '' &&
+          (steps.semgrep_scan.outputs.scanner_status == '0' || steps.semgrep_scan.outputs.scanner_status == '1') &&
+          steps.semgrep_scan.outcome == 'success' &&
+          steps.semgrep_exact_review.outcome == 'success' &&
+          steps.semgrep_coverage_audit.outcome == 'success' &&
+          steps.semgrep_coverage_artifact.outcome == 'success' &&
+          steps.semgrep_sarif_upload.outcome == 'success' &&
+          github.event_name == 'push' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.event.repository.private == false &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '3f5282f21dc0a5e305027e754b19db2cd79b6dd7'
+          && github.event.after == github.sha &&
+          runner.os == 'Linux' && runner.arch == 'X64' && runner.environment == 'github-hosted' &&
+          runner.debug != '1'
+        timeout-minutes: 3
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold() { printf 'FLITZ_R4_COMPACT HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "${LD_LIBRARY_PATH:-}${LD_PRELOAD:-}${LD_AUDIT:-}${BASH_ENV:-}${ENV:-}${GLIBC_TUNABLES:-}" ]] || hold loader
+          for x in "${!LD_@}"; do
+            case "$x" in LD_LIBRARY_PATH|LD_PRELOAD|LD_AUDIT) ;; *) hold loader ;; esac
+          done
+          [[ "${GITHUB_WORKSPACE:-}" == /home/runner/work/FlitzZip/FlitzZip &&
+             "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+             "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]] || hold provider
+          for d in / /usr /usr/bin; do
+            [[ -d "$d" && ! -L "$d" && ! -w "$d" ]] || hold stock
+          done
+          for f in /usr/bin/gnustat /usr/bin/gnusha256sum /usr/bin/bash; do
+            [[ -f "$f" && ! -L "$f" && ! -w "$f" && -x "$f" ]] || hold stock
+            read -r u m h < <(/usr/bin/gnustat -c '%u %a %h' -- "$f") || hold stock
+            [[ "$u" == 0 && "$h" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          done
+          p="$GITHUB_WORKSPACE/tools/security_r4/reference.sh"
+          d="${p%/*}"
+          while :; do
+            [[ -d "$d" && ! -L "$d" ]] || hold source-parent
+            [[ "$d" == / ]] && break
+            d="${d%/*}"; [[ -n "$d" ]] || d=/
+          done
+          [[ -f "$p" && ! -L "$p" ]] || hold source-role
+          [[ "$(/usr/bin/gnustat -c '%u:%a:%h:%s' -- "$p")" == "$EUID:644:1:42073" ]] || hold source-shape
+          s=$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p") || hold source-mark
+          rc=0
+          LC_ALL=C IFS= read -r -d '' -n 42074 body < "$p" || rc=$?
+          [[ "$rc" == 1 && "${#body}" == 42073 ]] || hold source-read
+          read -r h _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$h" == 41610f8ece560d88278cb3aabbe761879366e9ec4b4b5d42eaff6ae0595d96fe &&
+             "$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p")" == "$s" ]] || hold source-rejoin
+          exec /usr/bin/bash --noprofile --norc -eo pipefail -c "$body"
+      - name: Prepare fixed-stock R4 inert derivative observation
+        id: r4_prep
+        if: >-
+          always() && !cancelled() &&
+          steps.flitz_r4_distro_reference.outcome == 'success' &&
+          steps.semgrep_scan.outcome == 'success' &&
+          steps.dependency_artifact.outcome == 'success' &&
+          (steps.semgrep_scan.outputs.scanner_status == '0' || steps.semgrep_scan.outputs.scanner_status == '1') &&
+          github.event_name == 'push' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.event.repository.private == false &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '3f5282f21dc0a5e305027e754b19db2cd79b6dd7' &&
+          github.event.after == github.sha
+        timeout-minutes: 3
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          GLIBC_TUNABLES: ''
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold() { printf 'FLITZ_R4_COMPACT HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "${LD_LIBRARY_PATH:-}${LD_PRELOAD:-}${LD_AUDIT:-}${BASH_ENV:-}${ENV:-}${GLIBC_TUNABLES:-}" ]] || hold loader
+          for x in "${!LD_@}"; do
+            case "$x" in LD_LIBRARY_PATH|LD_PRELOAD|LD_AUDIT) ;; *) hold loader ;; esac
+          done
+          [[ "${GITHUB_WORKSPACE:-}" == /home/runner/work/FlitzZip/FlitzZip &&
+             "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+             "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]] || hold provider
+          for d in / /usr /usr/bin; do
+            [[ -d "$d" && ! -L "$d" && ! -w "$d" ]] || hold stock
+          done
+          for f in /usr/bin/gnustat /usr/bin/gnusha256sum /usr/bin/bash; do
+            [[ -f "$f" && ! -L "$f" && ! -w "$f" && -x "$f" ]] || hold stock
+            read -r u m h < <(/usr/bin/gnustat -c '%u %a %h' -- "$f") || hold stock
+            [[ "$u" == 0 && "$h" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          done
+          p="$GITHUB_WORKSPACE/tools/security_r4/prep.sh"
+          d="${p%/*}"
+          while :; do
+            [[ -d "$d" && ! -L "$d" ]] || hold source-parent
+            [[ "$d" == / ]] && break
+            d="${d%/*}"; [[ -n "$d" ]] || d=/
+          done
+          [[ -f "$p" && ! -L "$p" ]] || hold source-role
+          [[ "$(/usr/bin/gnustat -c '%u:%a:%h:%s' -- "$p")" == "$EUID:644:1:13657" ]] || hold source-shape
+          s=$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p") || hold source-mark
+          rc=0
+          LC_ALL=C IFS= read -r -d '' -n 13658 body < "$p" || rc=$?
+          [[ "$rc" == 1 && "${#body}" == 13657 ]] || hold source-read
+          read -r h _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$h" == d19d471d153ea99f4d173cb5b47de7a2703a0be9034c6a8a16a98abd68238f78 &&
+             "$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p")" == "$s" ]] || hold source-rejoin
+          exec /usr/bin/bash --noprofile --norc -eo pipefail -c "$body"
+      - name: Derive exact historical candidate under fixed R4 stock (inert only)
+        id: r4_transport
+        if: >-
+          always() && !cancelled() &&
+          steps.flitz_r4_distro_reference.outcome == 'success' &&
+          steps.r4_prep.outcome == 'success' &&
+          github.event_name == 'push' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.event.repository.private == false &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '3f5282f21dc0a5e305027e754b19db2cd79b6dd7' &&
+          github.event.after == github.sha
+        timeout-minutes: 4
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          STAGE: ${{ steps.r4_prep.outputs.stage }}
+          MARK: ${{ steps.r4_prep.outputs.mark }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          GLIBC_TUNABLES: ''
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold() { printf 'FLITZ_R4_COMPACT HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "${LD_LIBRARY_PATH:-}${LD_PRELOAD:-}${LD_AUDIT:-}${BASH_ENV:-}${ENV:-}${GLIBC_TUNABLES:-}" ]] || hold loader
+          for x in "${!LD_@}"; do
+            case "$x" in LD_LIBRARY_PATH|LD_PRELOAD|LD_AUDIT) ;; *) hold loader ;; esac
+          done
+          [[ "${GITHUB_WORKSPACE:-}" == /home/runner/work/FlitzZip/FlitzZip &&
+             "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+             "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]] || hold provider
+          for d in / /usr /usr/bin; do
+            [[ -d "$d" && ! -L "$d" && ! -w "$d" ]] || hold stock
+          done
+          for f in /usr/bin/gnustat /usr/bin/gnusha256sum /usr/bin/bash; do
+            [[ -f "$f" && ! -L "$f" && ! -w "$f" && -x "$f" ]] || hold stock
+            read -r u m h < <(/usr/bin/gnustat -c '%u %a %h' -- "$f") || hold stock
+            [[ "$u" == 0 && "$h" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          done
+          p="$GITHUB_WORKSPACE/tools/security_r4/transport.sh"
+          d="${p%/*}"
+          while :; do
+            [[ -d "$d" && ! -L "$d" ]] || hold source-parent
+            [[ "$d" == / ]] && break
+            d="${d%/*}"; [[ -n "$d" ]] || d=/
+          done
+          [[ -f "$p" && ! -L "$p" ]] || hold source-role
+          [[ "$(/usr/bin/gnustat -c '%u:%a:%h:%s' -- "$p")" == "$EUID:644:1:57485" ]] || hold source-shape
+          s=$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p") || hold source-mark
+          rc=0
+          LC_ALL=C IFS= read -r -d '' -n 57486 body < "$p" || rc=$?
+          [[ "$rc" == 1 && "${#body}" == 57485 ]] || hold source-read
+          read -r h _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$h" == ff78dea963ae0f59aa5ee796be4be80ef635983a721d59379d635db15c6c8ad8 &&
+             "$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p")" == "$s" ]] || hold source-rejoin
+          exec /usr/bin/bash --noprofile --norc -eo pipefail -c "$body"
+      - name: Verify fixed R4 inert observation outcome without candidate access
+        id: r4_verify
+        if: >-
+          always() && !cancelled() &&
+          steps.flitz_r4_distro_reference.outcome == 'success' &&
+          steps.r4_prep.outcome == 'success' &&
+          steps.r4_transport.outcome == 'success' &&
+          github.event_name == 'push' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.event.repository.private == false &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
+          github.event.before == '3f5282f21dc0a5e305027e754b19db2cd79b6dd7' &&
+          github.event.after == github.sha
+        timeout-minutes: 2
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          PREP_OUTCOME: ${{ steps.r4_prep.outcome }}
+          TRANSPORT_OUTCOME: ${{ steps.r4_transport.outcome }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          GLIBC_TUNABLES: ''
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold() { printf 'FLITZ_R4_COMPACT HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "${LD_LIBRARY_PATH:-}${LD_PRELOAD:-}${LD_AUDIT:-}${BASH_ENV:-}${ENV:-}${GLIBC_TUNABLES:-}" ]] || hold loader
+          for x in "${!LD_@}"; do
+            case "$x" in LD_LIBRARY_PATH|LD_PRELOAD|LD_AUDIT) ;; *) hold loader ;; esac
+          done
+          [[ "${GITHUB_WORKSPACE:-}" == /home/runner/work/FlitzZip/FlitzZip &&
+             "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+             "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]] || hold provider
+          for d in / /usr /usr/bin; do
+            [[ -d "$d" && ! -L "$d" && ! -w "$d" ]] || hold stock
+          done
+          for f in /usr/bin/gnustat /usr/bin/gnusha256sum /usr/bin/bash; do
+            [[ -f "$f" && ! -L "$f" && ! -w "$f" && -x "$f" ]] || hold stock
+            read -r u m h < <(/usr/bin/gnustat -c '%u %a %h' -- "$f") || hold stock
+            [[ "$u" == 0 && "$h" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          done
+          p="$GITHUB_WORKSPACE/tools/security_r4/verify.sh"
+          d="${p%/*}"
+          while :; do
+            [[ -d "$d" && ! -L "$d" ]] || hold source-parent
+            [[ "$d" == / ]] && break
+            d="${d%/*}"; [[ -n "$d" ]] || d=/
+          done
+          [[ -f "$p" && ! -L "$p" ]] || hold source-role
+          [[ "$(/usr/bin/gnustat -c '%u:%a:%h:%s' -- "$p")" == "$EUID:644:1:8347" ]] || hold source-shape
+          s=$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p") || hold source-mark
+          rc=0
+          LC_ALL=C IFS= read -r -d '' -n 8348 body < "$p" || rc=$?
+          [[ "$rc" == 1 && "${#body}" == 8347 ]] || hold source-read
+          read -r h _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$h" == 5c6f5275f2028e54c61de11e20b18ffc743f331ed332b2a2e138037b7e2443e5 &&
+             "$(/usr/bin/gnustat -c '%d:%i:%u:%g:%f:%h:%s:%y:%z' -- "$p")" == "$s" ]] || hold source-rejoin
+          exec /usr/bin/bash --noprofile --norc -eo pipefail -c "$body"
+
   scanner-dependencies:
     name: Submit verified scanner dependencies
     needs: semgrep
