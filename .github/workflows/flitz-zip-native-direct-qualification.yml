@@ -1,0 +1,125 @@
+name: Native direct target qualification (seven original disabled targets)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/flitz-zip-native-direct-qualification.yml'
+      - 'tools/ci/flitz_disabled_native_direct_qualification.py'
+      - 'tools/ci/flitz_python_static_roles.json'
+      - 'tools/ci/test_disabled_direct_qualification.py'
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact reviewed current main commit; future head needs source rebind
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: flitz-zip-native-direct-qualification-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: >-
+      ${{ toJSON(github.event.repository.private) == 'false' &&
+      github.repository == 'strmt7/FlitzZip' && github.repository_id == '1269047288' &&
+      github.repository_owner_id == '28989754' && github.event.repository.id == 1269047288 &&
+      github.ref == 'refs/heads/main' && github.workflow_sha == github.sha && github.run_attempt == '1' &&
+      ((github.event_name == 'push' && toJSON(github.event.forced) == 'false' && github.event.before == '206f6e13f0b61920b23542025914ae2d5ba6229d') ||
+      (github.event_name == 'workflow_dispatch' && inputs.expected_commit == github.sha)) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    env:
+      FLITZ_QUALIFICATION_EXPECTED_COMMIT: ${{ inputs.expected_commit || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 2
+          lfs: false
+          submodules: false
+      - name: Exact stock, committed source identities and all 18 invented authority controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_OPTIONAL_LOCKS=0
+          export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -f /usr/bin/python3.14
+          test ! -L /usr/bin/python3.14
+          test ! -w /usr/bin/python3.14
+          python_uid="$(/usr/bin/stat -c %u /usr/bin/python3.14)"
+          git_uid="$(/usr/bin/stat -Lc %u /usr/bin/git)"
+          test "$python_uid" = 0
+          test "$git_uid" = 0
+          test ! -w /usr/bin/git
+          python_stock="$(/usr/bin/sha256sum /usr/bin/python3.14)"
+          git_stock="$(/usr/bin/sha256sum /usr/bin/git)"
+          test "$python_stock" = "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd  /usr/bin/python3.14"
+          test "$git_stock" = "8fb7c4c2a0e5ec847626098c2a375ff01d6a9e5f81352e3ae56f30b41ec850cd  /usr/bin/git"
+          head="$(/usr/bin/git rev-parse --verify HEAD)"
+          parent="$(/usr/bin/git rev-parse --verify HEAD^)"
+          format="$(/usr/bin/git rev-parse --show-object-format)"
+          status="$(/usr/bin/git status --porcelain --untracked-files=no)"
+          test "$head" = "$GITHUB_SHA"
+          test "$parent" = 206f6e13f0b61920b23542025914ae2d5ba6229d
+          test "$format" = sha1
+          test -z "$status"
+          for role in .github/workflows/flitz-zip-native-direct-qualification.yml tools/ci/flitz_disabled_native_direct_qualification.py tools/ci/flitz_python_static_roles.json tools/ci/test_disabled_direct_qualification.py; do
+            test -f "$role"
+            test ! -L "$role"
+            resolved="$(/usr/bin/realpath -- "$role")"
+            test "$resolved" = "$GITHUB_WORKSPACE/$role"
+            expected="$(/usr/bin/git rev-parse --verify "$GITHUB_SHA:$role")"
+            observed="$(/usr/bin/git hash-object --no-filters -- "$role")"
+            test "$observed" = "$expected"
+          done
+          /usr/bin/python3.14 -I -S -B - <<'PY'
+          import importlib.util, io, os, sys, unittest
+          from pathlib import Path
+          root=Path(os.environ['GITHUB_WORKSPACE']).resolve(strict=True)
+          def need(value):
+              if not value:
+                  raise ValueError('disabled-seven-test-source-hold')
+          need(sys.flags.isolated==sys.flags.no_site==sys.flags.dont_write_bytecode==1 and sys.flags.optimize==0)
+          def load(name):
+              path=root/'tools/ci'/(name+'.py')
+              need(path.resolve(strict=True)==path and name not in sys.modules)
+              spec=importlib.util.spec_from_file_location(name,path)
+              need(spec is not None and spec.loader is not None)
+              module=importlib.util.module_from_spec(spec);sys.modules[name]=module
+              spec.loader.exec_module(module)
+              need(module.__file__==str(path) and sys.modules[name] is module)
+              return module
+          actor=load('flitz_disabled_native_direct_qualification')
+          tests=load('test_disabled_direct_qualification')
+          expected=['test_disabled_direct_qualification.Controls.test_01_object', 'test_disabled_direct_qualification.Controls.test_02_executable', 'test_disabled_direct_qualification.Controls.test_03_elf_refusals', 'test_disabled_direct_qualification.Controls.test_04_profile_id', 'test_disabled_direct_qualification.Controls.test_05_summary_pair', 'test_disabled_direct_qualification.Controls.test_06_summary_wrong_metrics', 'test_disabled_direct_qualification.Controls.test_07_summary_roster', 'test_disabled_direct_qualification.Controls.test_08_pair_denominator_and_zero', 'test_disabled_direct_qualification.Controls.test_09_lcov_real_detail_separate', 'test_disabled_direct_qualification.Controls.test_10_raw_markers', 'test_disabled_direct_qualification.Controls.test_11_common_fresh', 'test_disabled_direct_qualification.Controls.test_12_common_refusals', 'test_disabled_direct_qualification.Controls.test_13_fast_nomatch', 'test_disabled_direct_qualification.Controls.test_14_unbound_preio', 'test_disabled_direct_qualification.Controls.test_15_event_exact_initial_push', 'test_disabled_direct_qualification.Controls.test_16_manual_exact_commit_only', 'test_disabled_direct_qualification.Controls.test_17_event_foreign_or_untyped_refused', 'test_disabled_direct_qualification.Controls.test_18_current_tree_index_body_exact_and_mismatch_before_read']
+          suite=unittest.defaultTestLoader.loadTestsFromTestCase(tests.Controls)
+          need([t.id() for t in suite]==expected)
+          result=unittest.TextTestRunner(stream=io.StringIO(),verbosity=2).run(suite)
+          need(result.testsRun==18 and result.wasSuccessful() and not (result.skipped or result.expectedFailures or result.unexpectedSuccesses or result.failures or result.errors))
+          print('ZIP_DISABLED_SEVEN_SOURCE_CONTROLS PASS cases=18',flush=True)
+          PY
+      - name: Build, test and pair actual LLVM native mappings for all seven original disabled targets
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_OPTIONAL_LOCKS=0
+          export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          /usr/bin/python3.14 -I -S -B tools/ci/flitz_disabled_native_direct_qualification.py
+      - name: Retain only exact complete qualification mapping metadata (no profiles or binaries)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flitz-zip-disabled-seven-qualification-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flitz-disabled-seven-direct-qualification-result/qualification.json
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
