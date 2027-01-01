@@ -4,7 +4,7 @@ on:
   # The latest public main commit must earn its own fresh canonical native coverage.
   push:
   pull_request:
-    paths: &native-inputs
+    paths:
       - .github/workflows/windows-ci.yml
       - .github/codecov.yml
       - CMakeLists.txt
