@@ -6896,7 +6896,7 @@ jobs:
       actions: read # allow reusable scanner workflow metadata access
       contents: read # allow dependency manifest discovery
       security-events: write # allow OSV SARIF upload to code scanning
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@349feacd90023a148735a5b92b3096cc47e6e9f8 # v2.8.1
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
     with:
       scan-args: |-
         --recursive
