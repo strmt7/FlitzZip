@@ -1,0 +1,190 @@
+name: Pester stock metadata P0 one-shot
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/flitz-pester-host-p0-once.yml'
+      - 'tools/ci/flitz_pester_host_p0.ps1'
+      - 'tools/ci/flitz_pester_host_owner.ps1'
+permissions:
+  contents: read
+
+jobs:
+  p0:
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.repository_id == '1269047288' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.actor_id == '28989754' &&
+      github.run_attempt == '1' &&
+      github.event.before == 'c0b2652230bd347cc29e5dbf3d034c6fd493c431' &&
+      github.event.after == github.sha &&
+      github.workflow_sha == github.sha &&
+      github.event.head_commit.id == github.sha &&
+      github.event.repository.full_name == 'strmt7/FlitzZip' &&
+      github.event.repository.id == 1269047288 &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.repository.private) == 'false'
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact public source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          submodules: false
+          lfs: false
+      - name: Admit dormant sources with trusted inbox parser, then observe stock
+        shell: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoLogo -NoProfile -NonInteractive -File {0}
+        run: |
+          $ErrorActionPreference='Stop'
+          $held=[System.Collections.Generic.List[object]]::new()
+          function W-Need([bool]$ok) {
+              if (-not $ok) {throw [System.InvalidOperationException]::new('fixed-source-gate')}
+          }
+          function W-Sha([byte[]]$data) {
+              $h=[System.Security.Cryptography.SHA256]::Create()
+              try {return [BitConverter]::ToString($h.ComputeHash($data)).Replace('-','').ToLowerInvariant()}
+              finally {$h.Dispose()}
+          }
+          function W-Plain([string]$path) {
+              W-Need ($path -cmatch '^[CD]:\\(?:[A-Za-z0-9._ -]+\\)*[A-Za-z0-9._ -]+$' -and
+                      $path.Length -le 240 -and [System.IO.Path]::GetFullPath($path) -ceq $path)
+              $prefix=$path.Substring(0,3)
+              W-Need ([System.IO.DriveInfo]::new($prefix).DriveType -eq [System.IO.DriveType]::Fixed)
+              $parts=$path.Substring(3).Split('\')
+              for ($i=-1;$i -lt $parts.Length;$i++) {
+                  if ($i -ge 0) {
+                      $part=$parts[$i]
+                      W-Need ($part -cnotin @('.','..') -and -not $part.EndsWith('.') -and -not $part.EndsWith(' ') -and
+                              $part -inotmatch '^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$)')
+                      $prefix=[System.IO.Path]::Combine($prefix,$part)
+                  }
+                  $a=[System.IO.File]::GetAttributes($prefix)
+                  W-Need (($a -band [System.IO.FileAttributes]::ReparsePoint) -eq 0 -and
+                          ($a -band [System.IO.FileAttributes]::Device) -eq 0 -and
+                          ((($a -band [System.IO.FileAttributes]::Directory) -ne 0) -eq ($i -lt $parts.Length-1)))
+              }
+          }
+          function W-Stamp([string]$path) {
+              W-Plain $path
+              $f=[System.IO.FileInfo]::new($path);$f.Refresh()
+              W-Need ($f.Exists -and $f.FullName -ceq $path -and 0 -lt $f.Length -and $f.Length -le 65536)
+              return ,@([string]$f.Length,[string][int]$f.Attributes,
+                  [string]$f.CreationTimeUtc.Ticks,[string]$f.LastWriteTimeUtc.Ticks)
+          }
+          function W-Same([string[]]$a,[string[]]$b) {
+              W-Need ($a.Length -eq $b.Length)
+              for ($i=0;$i -lt $a.Length;$i++) {W-Need ($a[$i] -ceq $b[$i])}
+          }
+          function W-Pass([System.IO.FileStream]$stream,[int]$length) {
+              W-Need ($stream.Length -eq $length -and $stream.Seek(0,[System.IO.SeekOrigin]::Begin) -eq 0)
+              $data=[byte[]]::new($length);$position=0;$calls=0
+              while ($position -lt $length) {
+                  $n=$stream.Read($data,$position,$length-$position);$calls++
+                  W-Need ($n -gt 0 -and $n -le $length-$position -and $calls -le 64)
+                  $position+=$n
+              }
+              W-Need ($stream.ReadByte() -eq -1 -and $stream.Position -eq $length -and $stream.Length -eq $length)
+              return ,$data
+          }
+          function W-Rejoin($row) {
+              W-Same $row.stamp (W-Stamp $row.path)
+              W-Need ((W-Sha (W-Pass $row.stream $row.length)) -ceq $row.sha)
+              W-Same $row.stamp (W-Stamp $row.path)
+          }
+          function W-Role([string]$path,[int]$lfBytes,[string]$lfSha,[int]$crlfBytes,[string]$crlfSha,
+                          [string[]]$expectedFunctions) {
+              $st=W-Stamp $path
+              $length=[int]$st[0]
+              W-Need ($length -in @($lfBytes,$crlfBytes))
+              $stream=[System.IO.FileStream]::new($path,[System.IO.FileMode]::Open,[System.IO.FileAccess]::Read,
+                  [System.IO.FileShare]::Read,65536,[System.IO.FileOptions]::SequentialScan)
+              $row=[ordered]@{path=$path;stamp=$st;length=$length;stream=$stream;sha=''}
+              $held.Add($row)
+              W-Same $st (W-Stamp $path)
+              $raw=W-Pass $stream $length
+              $row.sha=W-Sha $raw
+              W-Need (($length -eq $lfBytes -and $row.sha -ceq $lfSha) -or
+                      ($length -eq $crlfBytes -and $row.sha -ceq $crlfSha))
+              W-Rejoin $row
+              foreach ($b in $raw) {W-Need ($b -gt 0 -and $b -lt 128)}
+              $tokens=$null;$errors=$null
+              $ast=[System.Management.Automation.Language.Parser]::ParseInput(
+                  [System.Text.Encoding]::ASCII.GetString($raw),$path,[ref]$tokens,[ref]$errors)
+              W-Need ($null -ne $ast -and ($null -eq $errors -or @($errors).Count -eq 0) -and
+                      @($tokens).Count -gt 0 -and @($tokens).Count -le 32768 -and
+                      $null -eq $ast.ParamBlock -and $null -eq $ast.BeginBlock -and
+                      $null -eq $ast.ProcessBlock -and $null -eq $ast.DynamicParamBlock -and
+                      ($null -eq $ast.UsingStatements -or @($ast.UsingStatements).Count -eq 0) -and $null -ne $ast.EndBlock)
+              $statements=@($ast.EndBlock.Statements)
+              W-Need ($statements.Count -eq $expectedFunctions.Count)
+              for ($i=0;$i -lt $statements.Count;$i++) {
+                  W-Need ($statements[$i] -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+                          $statements[$i].Name -ceq $expectedFunctions[$i])
+              }
+              return $row
+          }
+          $rc=78
+          $oldPath=$env:PSModulePath;$oldAuto=$PSModuleAutoLoadingPreference
+          try {
+              $who=[System.Diagnostics.Process]::GetCurrentProcess()
+              try {
+                  W-Need ($who.MainModule.FileName -ceq 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe' -and
+                          $PSHOME -ceq 'C:\Windows\System32\WindowsPowerShell\v1.0' -and
+                          $PSVersionTable.PSEdition -ceq 'Desktop' -and
+                          $PSVersionTable.PSVersion.Major -eq 5 -and $PSVersionTable.PSVersion.Minor -eq 1 -and
+                          [Environment]::Is64BitProcess)
+              } finally {$who.Dispose()}
+              $argv=[Environment]::GetCommandLineArgs()
+              W-Need ($argv -ccontains '-NoProfile' -and $argv -ccontains '-NonInteractive' -and $argv -ccontains '-File' -and
+                      -not ($argv -icontains '-ExecutionPolicy') -and $env:ImageOS -ceq 'win25' -and
+                      $env:ImageVersion -ceq '20261213.363.1' -and
+                      $null -eq $env:GH_TOKEN -and $null -eq $env:GITHUB_TOKEN)
+              $env:PSModulePath='C:\Windows\System32\WindowsPowerShell\v1.0\Modules'
+              $PSModuleAutoLoadingPreference='None'
+              W-Need (@(Get-Module -Name Pester -All).Count -eq 0)
+              $root=$env:GITHUB_WORKSPACE
+              $p0Path=$root+'\tools\ci\flitz_pester_host_p0.ps1'
+              $ownerPath=$root+'\tools\ci\flitz_pester_host_owner.ps1'
+              $p0Args=@{path=$p0Path;lfBytes=15045;lfSha='216faa062932a467367c98d0100b1daf81052319a8ea01b178b364be20a05da6';
+                  crlfBytes=15277;crlfSha='cd326b7aadc330eeb68bfbb8604f986e0639fd9c45f0d5ef98a40d948a994c11';
+                  expectedFunctions=@('P0-Need','P0-Hex','P0-HashBytes','P0-PlainPath','P0-Stamp','P0-Same','P0-ReadDigest','P0-Observe','Invoke-FlitzPester590HostP0')}
+              $ownerArgs=@{path=$ownerPath;lfBytes=19685;lfSha='9562145889ff3c1510096073c87e409b4131a83de6b487ee838a778a75f05398';
+                  crlfBytes=19979;crlfSha='c1a33e2e16586453cf992ea5ec306beee9a420a376f1874a0edad49e4a59c367';
+                  expectedFunctions=@('P0O-Need','P0O-Sha','P0O-Plain','P0O-Stamp','P0O-Same','P0O-ReadPass','P0O-Read','P0O-Rejoin',
+                    'P0O-Roster','P0O-Ascii','P0O-Unknown','P0O-Pipes','P0O-Event','P0O-Receipt','Invoke-FlitzPester590HostedOwner')}
+              $p0=W-Role @p0Args
+              $owner=W-Role @ownerArgs
+              W-Rejoin $p0;W-Rejoin $owner
+              [Console]::WriteLine(('FLITZ_PESTER_P0_INBOX_PARSE PASS roles=2 functions=9,15 source_sha256={0} owner_sha256={1} imports=NO candidate=NO' -f $p0.sha,$owner.sha))
+              # Dot-source the verified real local file under ordinary execution
+              # policy, never compile/execute its text as a bypass. Both exact
+              # source handles remain read-sharing only through invocation.
+              . $ownerPath
+              $invokeArgs=@{ExpectedRepo='strmt7/FlitzZip';ExpectedParent='c0b2652230bd347cc29e5dbf3d034c6fd493c431';
+                  ExpectedImage='20261213.363.1';ExpectedOwnerBytes=$owner.length;ExpectedOwnerSha=$owner.sha}
+              $rc=Invoke-FlitzPester590HostedOwner @invokeArgs
+              W-Need ($rc -is [int] -and $rc -in @(0,78))
+              W-Rejoin $owner;W-Rejoin $p0
+              W-Need (@(Get-Module -Name Pester -All).Count -eq 0)
+          } catch {
+              $rc=78
+          } finally {
+              for ($i=$held.Count-1;$i -ge 0;$i--) {
+                  $row=$held[$i]
+                  $row.stream.Dispose()
+                  try {W-Same $row.stamp (W-Stamp $row.path)} catch {$rc=78}
+              }
+              $env:PSModulePath=$oldPath;$PSModuleAutoLoadingPreference=$oldAuto
+          }
+          if ($rc -eq 0) {[Console]::WriteLine('FLITZ_PESTER_P0_OUTER PASS exact_parser_and_sources=YES no_provider_upload=YES')}
+          else {[Console]::WriteLine('FLITZ_PESTER_P0_OUTER HOLD no_successor=YES')}
+          exit $rc
