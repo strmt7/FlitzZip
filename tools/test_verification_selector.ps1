@@ -43,22 +43,90 @@ foreach ($lintInput in @('.github/requirements/requirements-lint-windows.in',
     }).Count -eq 0) "lint dependency input must not rebuild or execute unrelated native products: $lintInput"
 }
 
+# Purpose: Admit the unfiltered Windows push and ordinary PR path list; other workflows retain their shared alias.
+# Inputs: Fixed workflow identity and source text. Outputs: The ordered owned path-list match or assertion refusal.
+function Get-OwnedWorkflowPathFilter {
+    param([string]$Workflow, [string]$Text)
+
+    if ($Workflow -ceq 'windows-ci') {
+        $filter = [regex]::Match($Text, '(?m)^  push:\r?\n  pull_request:\r?\n    paths:\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
+        Assert-Selector ($filter.Success -and -not $Text.Contains('&native-inputs') -and
+            -not $Text.Contains('*native-inputs')) 'Windows push is unfiltered; the affected PR filter must remain exact and unanchored'
+    } else {
+        $filter = [regex]::Match($Text, '(?m)^    paths: &(?<anchor>[\w-]+)\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
+        Assert-Selector $filter.Success "owned workflow must declare a bounded anchored filter: $Workflow"
+        $alias = "    paths: *$($filter.Groups['anchor'].Value)"
+        Assert-Selector ($Text.Contains($alias)) "push and PR must share the same filter: $Workflow"
+    }
+    return $filter
+}
+
+# Purpose: Apply the exact Windows PR path list, including its ordered direct HIP exclusion.
+# Inputs: The admitted path-list match and changed path. Outputs: PR-only admission, not the unconditional main push.
+function Test-OwnedWindowsPrPath {
+    param([System.Text.RegularExpressions.Match]$Filter, [string]$Path)
+
+    $admitted = $false
+    foreach ($line in ($Filter.Groups['paths'].Value -split '\r?\n')) {
+        if (-not $line) { continue }
+        $glob = $line.Substring(8).Trim("'")
+        $negative = $glob.StartsWith('!')
+        if ($negative) { $glob = $glob.Substring(1) }
+        Assert-Selector ($glob -notmatch '[!\[\]?]') 'Windows PR fixture reader supports only owned literal/star globs'
+        $pattern = [regex]::Escape($glob).Replace('\*\*', 'DOUBLE_STAR').Replace('\*', '[^/]*').Replace('DOUBLE_STAR', '.*')
+        if ($Path -cmatch ('^' + $pattern + '$')) { $admitted = -not $negative }
+    }
+    return $admitted
+}
+
+$ownedWindowsPrFixture = "  push:`n  pull_request:`n    paths:`n      - src/**`n      - '!src/gpu/*.hip.cpp'`n"
+foreach ($ownedNewLine in @("`n", "`r`n")) {
+    $ownedFixture = $ownedWindowsPrFixture.Replace("`n", $ownedNewLine)
+    $ownedFound = Get-OwnedWorkflowPathFilter windows-ci $ownedFixture
+    Assert-Selector ($ownedFound.Groups['paths'].Value -ceq ("      - src/**" + $ownedNewLine + "      - '!src/gpu/*.hip.cpp'" + $ownedNewLine)) 'ordinary Windows PR path list preserves exact ordered exclusions'
+    Assert-Selector (Test-OwnedWindowsPrPath $ownedFound 'src/core/checksum.hpp') 'Windows PR positive source path admitted'
+    Assert-Selector (-not (Test-OwnedWindowsPrPath $ownedFound 'src/gpu/hip_codec.hip.cpp')) 'Windows PR direct HIP source exclusion retained'
+    Assert-Selector (Test-OwnedWindowsPrPath $ownedFound 'src/gpu/nested/hip_codec.hip.cpp') 'Windows PR single-star exclusion does not span a nested slash'
+    Assert-Selector (-not (Test-OwnedWindowsPrPath $ownedFound 'docs/unrelated.md')) 'Windows PR unrelated path remains excluded'
+}
+foreach ($ownedInvalid in @(
+    $ownedWindowsPrFixture.Replace('    paths:', '    paths: &native-inputs'),
+    $ownedWindowsPrFixture.Replace('    paths:', '    paths: *native-inputs'),
+    $ownedWindowsPrFixture.Replace("  push:`n", "  push:`n    paths:`n      - src/**`n"),
+    $ownedWindowsPrFixture.Replace("      - src/**`n      - '!src/gpu/*.hip.cpp'`n", ''),
+    ($ownedWindowsPrFixture + "# Unexpected alias *native-inputs`n")
+)) {
+    $ownedRefused = $false
+    try { $null = Get-OwnedWorkflowPathFilter windows-ci $ownedInvalid }
+    catch {
+        if ($_.Exception.Message -cne 'verification selector assertion failed: Windows push is unfiltered; the affected PR filter must remain exact and unanchored') { throw }
+        $ownedRefused = $true
+    }
+    Assert-Selector $ownedRefused 'invalid Windows push/PR path-list fixture refused'
+}
+$ownedSharedFixture = "  push:`n    paths: &shared-inputs`n      - src/**`n  pull_request:`n    paths: *shared-inputs`n"
+$ownedSharedFound = Get-OwnedWorkflowPathFilter rocm-qualification $ownedSharedFixture
+Assert-Selector ($ownedSharedFound.Groups['anchor'].Value -ceq 'shared-inputs' -and
+    $ownedSharedFound.Groups['paths'].Value -ceq "      - src/**`n") 'other workflow retains shared push/PR alias path list'
+$ownedSharedRefused = $false
+try { $null = Get-OwnedWorkflowPathFilter rocm-qualification ($ownedSharedFixture.Replace('*shared-inputs', '*foreign-inputs')) }
+catch {
+    if ($_.Exception.Message -cne 'verification selector assertion failed: push and PR must share the same filter: rocm-qualification') { throw }
+    $ownedSharedRefused = $true
+}
+Assert-Selector $ownedSharedRefused 'other workflow rejects a missing matching alias'
+
 # Purpose: Read the affected PR path filter from the owned workflow fixtures.
 # Inputs: Repository-relative workflow name and a candidate changed path.
-# Outputs: Returns whether its anchored positive globs admit the path; Windows push coverage is separate.
+# Outputs: Returns PR path admission (ordered Windows exclusions or existing shared positive globs); Windows push coverage is separate.
 function Test-OwnedWorkflowPathFilter {
     param([string]$Workflow, [string]$Path)
 
     $root = Split-Path -Parent $PSScriptRoot
     $source = Get-Content -LiteralPath (Join-Path $root ".github/workflows/$Workflow.yml") -Raw
-    $filter = [regex]::Match($source, '(?m)^    paths: &(?<anchor>[\w-]+)\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
-    Assert-Selector $filter.Success "owned workflow must declare a bounded anchored filter: $Workflow"
-    $alias = "    paths: *$($filter.Groups['anchor'].Value)"
+    $filter = Get-OwnedWorkflowPathFilter $Workflow $source
     if ($Workflow -ceq 'windows-ci') {
-        Assert-Selector ($source -cmatch '(?m)^  push:\r?\n  pull_request:\r?\n    paths: &native-inputs\r?$' -and
-            -not $source.Contains($alias)) "Windows push is unfiltered; the affected PR filter must remain exact"
-    } else {
-        Assert-Selector ($source.Contains($alias)) "push and PR must share the same filter: $Workflow"
+        return Test-OwnedWindowsPrPath $filter $Path
     }
     foreach ($line in ($filter.Groups['paths'].Value -split '\r?\n')) {
         if (-not $line) { continue }
