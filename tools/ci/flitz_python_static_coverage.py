@@ -15,14 +15,19 @@ import os
 import pathlib
 import re
 import resource
+import ssl
 import stat
+import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import types
+import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 # Fixed first-party modules, exact current checkout source identities are joined by the owner.
@@ -40,14 +45,19 @@ STDLIB_PRELOADED = (
     pathlib,
     re,
     resource,
+    ssl,
     stat,
+    struct,
     subprocess,
     sys,
+    tarfile,
     tempfile,
     time,
     types,
+    urllib.parse,
     urllib.request,
     zipfile,
+    zlib,
 )
 if str(HERE) in sys.path or any(sys.modules.get(m.__name__) is not m for m in STDLIB_PRELOADED):
     raise RuntimeError("static-stock-preload")
@@ -504,10 +514,54 @@ def owned(path, cap=MAX):
 
 IMAGE_OS_ENV = "ImageOS"
 IMAGE_VERSION_ENV = "ImageVersion"
+IMAGE_STOCK = "20261220.41.1"
+IMAGE_PRIVATE = "20261214.36.1"
+# Independently reconciled same-image metadata only (no supplier or execution proof).
+# The private route still re-admits the exact current CA/resolver and runtime in this job.
+IMAGE36_CA_PIN = (167431, "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698")
+IMAGE36_PROFILE_SHA = "6feca5d02d065cc3855baa2f9574f559cf6aa74e0413e4352abf3d5348efbd9a"
+IMAGE36_STOCK_EXTENTS = {"/usr/bin/python3.14": 7468968, "/usr/bin/git": 4771424}
+
+
+def image36_profile_admitted():
+    return (
+        type(IMAGE36_CA_PIN) is tuple
+        and len(IMAGE36_CA_PIN) == 2
+        and type(IMAGE36_CA_PIN[0]) is int
+        and 0 < IMAGE36_CA_PIN[0] <= 2 * 1024**2
+        and type(IMAGE36_CA_PIN[1]) is str
+        and re.fullmatch(r"[0-9a-f]{64}", IMAGE36_CA_PIN[1]) is not None
+        and type(IMAGE36_PROFILE_SHA) is str
+        and re.fullmatch(r"[0-9a-f]{64}", IMAGE36_PROFILE_SHA) is not None
+    )
+
+
+def image_allowed(image):
+    return image == IMAGE_STOCK or (image == IMAGE_PRIVATE and image36_profile_admitted())
+
+
+def producer_stock_paths(image):
+    need(image_allowed(image))
+    base = ("/usr/bin/python3.14", "/usr/bin/git")
+    # Old stock GH in .36 is intentionally not even an observed role.
+    return base if image == IMAGE_PRIVATE else (*base, "/usr/bin/gh")
+
+
+def producer_stock_extent(image, path, extent):
+    if type(extent) is not int or not 0 < extent <= 64 * 1024 * 1024:
+        return False
+    if path not in producer_stock_paths(image):
+        return False
+    if image == IMAGE_PRIVATE:
+        return extent == IMAGE36_STOCK_EXTENTS[path]
+    return path != "/usr/bin/gh" or extent == 41722016
 
 
 def event(mode):
+    global PHASE
+    PHASE = "EVENT_FLAGS"
     need(sys.flags.isolated == sys.flags.no_site == sys.flags.dont_write_bytecode == 1 and sys.flags.optimize == 0)
+    PHASE = "EVENT_CONTEXT"
     need(
         os.environ.get("GITHUB_ACTIONS") == "true"
         and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
@@ -515,7 +569,9 @@ def event(mode):
         and os.environ.get("GITHUB_REF") == "refs/heads/main"
         and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
     )
+    PHASE = "EVENT_CREDENTIAL_ABSENCE"
     need(not any(k in os.environ for k in ("GITHUB_TOKEN", "GH_TOKEN", "CODECOV_TOKEN")))
+    PHASE = "EVENT_REPOSITORY"
     repo = os.environ.get("GITHUB_REPOSITORY", "").removeprefix("strmt7/")
     need(
         repo in REPOSITORIES
@@ -523,6 +579,7 @@ def event(mode):
         and os.environ.get("GITHUB_REPOSITORY_ID") == REPOSITORIES[repo]
         and os.environ.get("GITHUB_REPOSITORY_OWNER_ID") == "28989754"
     )
+    PHASE = "EVENT_HEAD_RUN"
     head = os.environ.get("GITHUB_SHA", "")
     run = os.environ.get("GITHUB_RUN_ID", "")
     need(
@@ -530,8 +587,11 @@ def event(mode):
         and os.environ.get("GITHUB_WORKFLOW_SHA") == head
         and re.fullmatch(r"[1-9][0-9]{0,20}", run)
     )
+    PHASE = "EVENT_FILE_CUSTODY"
     raw = owned(Path(os.environ["GITHUB_EVENT_PATH"]), 1024 * 1024)
+    PHASE = "EVENT_FILE_JSON"
     j = tool.strict_json(raw)
+    PHASE = "EVENT_PAYLOAD"
     need(
         j["after"] == head
         and j["ref"] == "refs/heads/main"
@@ -542,6 +602,7 @@ def event(mode):
         and str(j["repository"]["id"]) == REPOSITORIES[repo]
         and j["repository"]["owner"]["id"] == 28989754
     )
+    PHASE = "EVENT_WORKSPACE"
     workspace = Path(os.environ["GITHUB_WORKSPACE"])
     temp = Path(os.environ["RUNNER_TEMP"])
     need(
@@ -551,20 +612,23 @@ def event(mode):
         and temp.resolve() == temp
         and not temp.is_relative_to(workspace)
     )
+    PHASE = "EVENT_HELPER_ORIGIN"
     need(
         workspace / "tools/ci" == HERE
         and analyzer.__file__ == str(HERE / "flitz_python_static_analyzer.py")
         and tool.__file__ == str(HERE / "flitz_python_static_wheel.py")
     )
     if mode == "produce":
-        need(
-            os.environ.get(IMAGE_OS_ENV) == "ubuntu26"
-            and os.environ.get(IMAGE_VERSION_ENV) == "20261220.41.1"
-            and sys.version_info[:3] == (3, 14, 4)
-            and sys.executable == "/usr/bin/python3.14"
-        )
+        PHASE = "EVENT_IMAGE_OS"
+        need(os.environ.get(IMAGE_OS_ENV) == "ubuntu26")
+        PHASE = "EVENT_IMAGE_VERSION"
+        need(image_allowed(os.environ.get(IMAGE_VERSION_ENV)))
+        PHASE = "EVENT_PYTHON_RUNTIME"
+        need(sys.version_info[:3] == (3, 14, 4) and sys.executable == "/usr/bin/python3.14")
+        PHASE = "EVENT_JOB"
         need(os.environ.get("GITHUB_JOB") == "python-static")
     else:
+        PHASE = "EVENT_JOB"
         need(os.environ.get("GITHUB_JOB") == "python-static-upload" and sys.executable == "/usr/bin/python3")
     return (
         {"repo": repo, "repository_id": REPOSITORIES[repo], "head": head, "run_id": run, "run_attempt": "1"},
@@ -791,16 +855,13 @@ def stock_parent(paths):
 def produce(identity, workspace, temp, work, artifact):
     global PHASE
     PHASE = "PRODUCER_STOCK"
-    stock_parent(("/usr/bin/python3.14", "/usr/bin/git", "/usr/bin/gh"))
+    image = os.environ.get(IMAGE_VERSION_ENV)
+    paths = producer_stock_paths(image)
+    private = image == IMAGE_PRIVATE
+    stock_parent(paths)
     need(tool.environment_controls(work) == 6 and bounds_controls() == 10)
-    stock = {p: tool.stock_observation(Path(p)) for p in PRODUCER_STOCK}
-    need(
-        all(
-            v[1] == PRODUCER_STOCK[p] and type(v[0][5]) is int and 0 < v[0][5] <= 64 * 1024 * 1024
-            for p, v in stock.items()
-        )
-        and stock["/usr/bin/gh"][0][5] == 41722016
-    )
+    stock = {p: tool.stock_observation(Path(p)) for p in paths}
+    need(all(v[1] == PRODUCER_STOCK[p] and producer_stock_extent(image, p, v[0][5]) for p, v in stock.items()))
     stock_scalar = {p: {"bytes": v[0][5], "sha256": v[1]} for p, v in stock.items()}
     PHASE = "CURRENT_NATIVE_BEFORE"
     tree, native = current(workspace, work, "before", identity["head"])
@@ -808,7 +869,12 @@ def produce(identity, workspace, temp, work, artifact):
     wheel_dir = work / "wheel"
     wheel_dir.mkdir(mode=0o700)
     PHASE = "WHEEL_QUALIFICATION"
-    wheel, qualification = tool.qualify(wheel_dir)
+    if private:
+        wheel, qualification = tool.qualify(
+            wheel_dir, private_ca_pin=IMAGE36_CA_PIN, private_profile_sha=IMAGE36_PROFILE_SHA
+        )
+    else:
+        wheel, qualification = tool.qualify(wheel_dir)
     wheel_dir.chmod(0o500)
     PHASE = "NEUTRAL_STAGE"
     neutral = work / "neutral"
@@ -859,7 +925,7 @@ def produce(identity, workspace, temp, work, artifact):
     receipt = {
         "schema": "flitz-hosted-python-static-LCOV-receipt-v1",
         "identity": dict(identity, tree=tree),
-        "image": "20261220.41.1",
+        "image": image,
         "tool": TOOL,
         "qualification": qualification,
         "producer_stock": stock_scalar,
@@ -901,6 +967,95 @@ def produce(identity, workspace, temp, work, artifact):
         + " observed=0 profile=NO provider=NO whole=NO",
         flush=True,
     )
+
+
+def verify_tool_qualification(receipt):
+    need(type(receipt) is dict and {"image", "producer_stock", "qualification"} <= set(receipt))
+    need(image_allowed(receipt["image"]))
+    private = receipt["image"] == IMAGE_PRIVATE
+    observed = receipt["producer_stock"]
+    need(
+        type(observed) is dict
+        and set(observed) == set(producer_stock_paths(receipt["image"]))
+        and all(
+            type(v) is dict
+            and set(v) == {"bytes", "sha256"}
+            and producer_stock_extent(receipt["image"], p, v["bytes"])
+            and v["sha256"] == PRODUCER_STOCK[p]
+            for p, v in observed.items()
+        )
+    )
+    q = receipt["qualification"]
+    qualified_extra = (
+        {
+            "gh_origin",
+            "private_gh",
+            "private_runtime_verified",
+            "private_profile_sha256",
+            "private_ca_pin",
+            "trusted_root",
+        }
+        if private
+        else set()
+    )
+    need(
+        type(q) is dict
+        and set(q)
+        == {
+            "wheel_sha256",
+            "bundle_sha256",
+            "provenance_sha256",
+            "publisher_commit",
+            "verified_attestation",
+            "gh_sha256",
+        }
+        | qualified_extra
+        and q["wheel_sha256"] == tool.WHEEL_SHA
+        and q["bundle_sha256"] == tool.BUNDLE_SHA
+        and q["provenance_sha256"] == tool.PROV_SHA
+        and q["publisher_commit"] == tool.SOURCE
+        and q["verified_attestation"] is True
+        and q["gh_sha256"] == "2b97bfda7384af0f6015b4dbe90e5179e85d875e0f074d83b29a38c62ac11bba"
+    )
+    if private:
+        need(
+            q["gh_origin"] == "PRIVATE_PINNED_OFFICIAL_DEB"
+            and q["private_runtime_verified"] is True
+            and q["private_profile_sha256"] == IMAGE36_PROFILE_SHA
+            and wire(q["private_ca_pin"]) == wire(list(IMAGE36_CA_PIN))
+        )
+        gh = q["private_gh"]
+        need(
+            type(gh) is dict
+            and set(gh) == {"source", "deb", "binary", "elf", "tar_roles", "installed", "executed"}
+            and gh["source"] == "PRIVATE_PINNED_OFFICIAL_DEB"
+            and wire(gh["deb"]) == wire([tool.GH_DEB_EXTENT, tool.GH_DEB_SHA])
+            and wire(gh["binary"]) == wire([tool.GH_BINARY_EXTENT, tool.GH_BINARY_SHA])
+            and wire(gh["elf"]) == wire([2, 62, 6, 3])
+            and type(gh["tar_roles"]) is int
+            and 0 < gh["tar_roles"] <= 4096
+            and gh["installed"] is gh["executed"] is False
+        )
+        trust = q["trusted_root"]
+        need(
+            type(trust) is dict
+            and set(trust) == {"sha256", "extent", "scopes"}
+            and type(trust["sha256"]) is str
+            and re.fullmatch(r"[0-9a-f]{64}", trust["sha256"])
+            and type(trust["extent"]) is int
+            and 0 < trust["extent"] <= tool.ROOT_CAP
+            and type(trust["scopes"]) is list
+            and len(trust["scopes"]) == 2
+            and all(
+                type(row) is list
+                and len(row) == 4
+                and all(type(n) is int and 0 <= n <= 128 for n in row)
+                and row[1] > 0
+                and row[0] + row[3] > 0
+                for row in trust["scopes"]
+            )
+            and trust["scopes"][0][0] > 0
+        )
 
 
 def verify(identity, workspace, temp, work, artifact):
@@ -960,7 +1115,7 @@ def verify(identity, workspace, temp, work, artifact):
     need(
         receipt["schema"] == "flitz-hosted-python-static-LCOV-receipt-v1"
         and receipt["identity"] == dict(identity, tree=tree)
-        and receipt["image"] == "20261220.41.1"
+        and image_allowed(receipt["image"])
         and receipt["tool"] == TOOL
         and receipt["manifest_pin4"] == manifest_pin
         and receipt["native_pin4"] == pin(native)
@@ -984,39 +1139,7 @@ def verify(identity, workspace, temp, work, artifact):
             receipt[k] is False for k in ("source_execution", "test_execution", "provider", "whole_project_coverage")
         )
     )
-    observed = receipt["producer_stock"]
-    need(
-        type(observed) is dict
-        and set(observed) == set(PRODUCER_STOCK)
-        and all(
-            type(v) is dict
-            and set(v) == {"bytes", "sha256"}
-            and type(v["bytes"]) is int
-            and 0 < v["bytes"] <= 64 * 1024 * 1024
-            and v["sha256"] == PRODUCER_STOCK[p]
-            for p, v in observed.items()
-        )
-        and observed["/usr/bin/gh"]["bytes"] == 41722016
-    )
-    q = receipt["qualification"]
-    need(
-        type(q) is dict
-        and set(q)
-        == {
-            "wheel_sha256",
-            "bundle_sha256",
-            "provenance_sha256",
-            "publisher_commit",
-            "verified_attestation",
-            "gh_sha256",
-        }
-        and q["wheel_sha256"] == tool.WHEEL_SHA
-        and q["bundle_sha256"] == tool.BUNDLE_SHA
-        and q["provenance_sha256"] == tool.PROV_SHA
-        and q["publisher_commit"] == tool.SOURCE
-        and q["verified_attestation"] is True
-        and q["gh_sha256"] == "2b97bfda7384af0f6015b4dbe90e5179e85d875e0f074d83b29a38c62ac11bba"
-    )
+    verify_tool_qualification(receipt)
     PHASE = "UPLOAD_FINAL_REJOIN"
     need(
         current(workspace, work, "verify-after", identity["head"]) == (tree, native)
@@ -1028,6 +1151,248 @@ def verify(identity, workspace, temp, work, artifact):
         "FLITZ_HOSTED_PYTHON_STATIC_UPLOAD_ADMISSION PASS scope=STATIC_NO_TARGET_EXECUTION profile=NO whole=NO",
         flush=True,
     )
+
+
+class PrivateMetadataDiagnosticStop(Exception):
+    pass
+
+
+def private_metadata_access(path, mark, directory):
+    # Refuse the wrong lstat type without following a normal or dangling symlink.
+    need(type(directory) is bool and type(mark) is tuple and len(mark) == 9)
+    type_ok = stat.S_ISDIR(mark[2]) if directory else stat.S_ISREG(mark[2])
+    if not type_ok:
+        return True
+    need(os.access in os.supports_follow_symlinks and os.access in os.supports_effective_ids)
+    return os.access(path, os.W_OK, effective_ids=True, follow_symlinks=False)
+
+
+def private_metadata_shape(mark, directory, cap, expected_extent, writable):
+    need(type(mark) is tuple and len(mark) == 9 and all(type(n) is int for n in mark))
+    need(type(directory) is bool and type(writable) is bool)
+    need(type(cap) is int and cap >= 0 and (expected_extent is None or type(expected_extent) is int))
+    return {
+        "type_ok": stat.S_ISDIR(mark[2]) if directory else stat.S_ISREG(mark[2]),
+        "owner_ok": mark[4] == mark[5] == 0,
+        "mode_ok": not bool(mark[2] & 0o7022),
+        "nonwrite": not writable,
+        "link_ok": directory or mark[3] == 1,
+        "extent_ok": directory or (0 < mark[6] <= cap and (expected_extent is None or mark[6] == expected_extent)),
+    }
+
+
+def private_metadata_observed_shape(path, mark, directory, cap, expected_extent):
+    flags = private_metadata_shape(
+        mark, directory, cap, expected_extent, private_metadata_access(path, mark, directory)
+    )
+    # Never resolve an unadmitted symlink or an unadmitted ancestor.
+    flags["canonical"] = (
+        flags["type_ok"]
+        and flags["owner_ok"]
+        and flags["mode_ok"]
+        and flags["nonwrite"]
+        and path.resolve(strict=True) == path
+    )
+    return flags
+
+
+def private_metadata_resolver_target(target, alias_mark, link, observe, rejoin, emit):
+    # The caller already admitted the exact fixed parents and lexical alias.
+    # Admit and rejoin the ordinary held target before any alias resolution.
+    need(target in tool.RESOLVER_TARGETS and tool.resolver_target(link) == target)
+    target_role = "stub" if target == tool.RESOLVER_TARGETS[0] else "uplink"
+    observe("resolver-" + target_role + "-file", target, False, 65536)
+    rejoin()
+    need(tool.identity(tool.RESOLVER_ALIAS.lstat()) == alias_mark and os.readlink(tool.RESOLVER_ALIAS) == link)
+    if not emit("resolver-target-" + target_role, {"canonical": tool.RESOLVER_ALIAS.resolve(strict=True) == target}):
+        raise PrivateMetadataDiagnosticStop()
+    rejoin()
+    need(tool.identity(tool.RESOLVER_ALIAS.lstat()) == alias_mark and os.readlink(tool.RESOLVER_ALIAS) == link)
+    return (alias_mark, link, target)
+
+
+def private_metadata_diagnostic(work):
+    # This one-shot source diagnostic never reads a CA/resolver body, starts a child, or loads a certificate.
+    # A refused ancestor is not traversed. Only the two exact documented resolver alias targets are considered.
+    need(os.environ.get(IMAGE_VERSION_ENV) == IMAGE_PRIVATE and image36_profile_admitted())
+    held_roles = {}
+    observed_rows = []
+    alias = None
+
+    def emit(role, checks, mark=None):
+        row = {"role": role, "checks": checks}
+        if mark is not None:
+            row.update(
+                mode=stat.S_IMODE(mark[2]),
+                uid=mark[4] if 0 <= mark[4] < 1000 else "NON_SYSTEM",
+                gid=mark[5] if 0 <= mark[5] < 1000 else "NON_SYSTEM",
+                links=mark[3],
+                extent=mark[6] if not stat.S_ISDIR(mark[2]) else None,
+            )
+        observed_rows.append(row)
+        print("FLITZ_PRIVATE_METADATA_ROW " + wire(row).decode("ascii").rstrip("\n"), flush=True)
+        return all(checks.values())
+
+    def observe(role, path, directory, cap=0, expected_extent=None):
+        if not path.is_absolute():
+            raise ValueError("metadata-path")
+        try:
+            mark = tool.identity(path.lstat())
+        except FileNotFoundError:
+            emit(role, {"present": False})
+            raise PrivateMetadataDiagnosticStop() from None
+        except OSError:
+            emit(role, {"metadata_read": False})
+            raise
+        flags = private_metadata_observed_shape(path, mark, directory, cap, expected_extent)
+        if not emit(role, flags, mark):
+            raise PrivateMetadataDiagnosticStop()
+        if path in held_roles:
+            fd, first = held_roles[path]
+            need(mark == first == tool.identity(os.fstat(fd)))
+            return
+        flags_open = os.O_DIRECTORY if directory else os.O_NONBLOCK
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | flags_open)
+        except OSError:
+            emit(role, {"held_open": False})
+            raise
+        held_roles[path] = (fd, mark)
+        need(tool.identity(os.fstat(fd)) == mark == tool.identity(path.lstat()))
+
+    def rejoin():
+        for path, (fd, before) in held_roles.items():
+            need(tool.identity(path.lstat()) == before == tool.identity(os.fstat(fd)))
+        if alias is not None:
+            before, link, target = alias
+            need(tool.identity(tool.RESOLVER_ALIAS.lstat()) == before and os.readlink(tool.RESOLVER_ALIAS) == link)
+            need(tool.RESOLVER_ALIAS.resolve(strict=True) == target)
+
+    def retire(known):
+        uncertain = False
+        for path in reversed(tuple(held_roles)):
+            fd, before = held_roles.pop(path)
+            try:
+                os.close(fd)
+            except OSError:
+                uncertain = True
+            if known and not uncertain:
+                try:
+                    need(tool.identity(path.lstat()) == before)
+                except (OSError, ValueError):
+                    uncertain = True
+        need(not uncertain)
+
+    known = False
+    try:
+        # Exact same owned directory shape as the production entry, no CA staging file.
+        wheel = work / "wheel"
+        wheel.mkdir(mode=0o700)
+        work_mark = tool.identity(wheel.lstat())
+        parent_mark = tool.identity(work.lstat())
+        owners = all(
+            stat.S_ISDIR(mark[2]) and mark[4] == os.geteuid() and stat.S_IMODE(mark[2]) == 0o700
+            for mark in (work_mark, parent_mark)
+        )
+        if not emit(
+            "owned-work",
+            {
+                "owner_mode": owners,
+                "canonical": wheel.resolve(strict=True) == wheel,
+                "empty": not any(wheel.iterdir()),
+                "name": wheel.name == "wheel" and work.name.startswith("flitz-python-static-produce-"),
+            },
+        ):
+            raise PrivateMetadataDiagnosticStop()
+        for role, path in (
+            ("root", Path("/")),
+            ("etc", Path("/etc")),
+            ("ssl", Path("/etc/ssl")),
+            ("certs", Path("/etc/ssl/certs")),
+        ):
+            observe(role, path, True)
+        observe("ca", tool.CA_PATH, False, 2 * 1024**2, IMAGE36_CA_PIN[0])
+        observe("hosts", Path("/etc/hosts"), False, 65536)
+        observe("nsswitch", Path("/etc/nsswitch.conf"), False, 65536)
+        try:
+            alias_mark = tool.identity(tool.RESOLVER_ALIAS.lstat())
+        except FileNotFoundError:
+            emit("resolver-alias", {"present": False})
+            raise PrivateMetadataDiagnosticStop() from None
+        except OSError:
+            emit("resolver-alias", {"metadata_read": False})
+            raise
+        if stat.S_ISLNK(alias_mark[2]):
+            checks = {"owner_ok": alias_mark[4] == alias_mark[5] == 0, "link_ok": alias_mark[3] == 1}
+            if not all(checks.values()):
+                emit("resolver-alias", checks, alias_mark)
+                raise PrivateMetadataDiagnosticStop()
+            link = os.readlink(tool.RESOLVER_ALIAS)
+            try:
+                target = tool.resolver_target(link)
+            except tool.Hold:
+                emit("resolver-alias", checks | {"lexical_target": False}, alias_mark)
+                raise PrivateMetadataDiagnosticStop() from None
+            target_role = "stub" if target == tool.RESOLVER_TARGETS[0] else "uplink"
+            if not emit("resolver-alias-" + target_role, checks | {"lexical_target": True}, alias_mark):
+                raise PrivateMetadataDiagnosticStop()
+            for role, path in (
+                ("run", Path("/run")),
+                ("run-systemd", Path("/run/systemd")),
+                ("run-resolve", Path("/run/systemd/resolve")),
+            ):
+                observe(role, path, True)
+            alias = private_metadata_resolver_target(target, alias_mark, link, observe, rejoin, emit)
+        else:
+            observe("resolver-file", tool.RESOLVER_ALIAS, False, 65536)
+        rejoin()
+        child = wheel / "private-gh-tls"
+        child.mkdir(mode=0o700)
+        try:
+            tool.check_work_birth(
+                work_mark,
+                tool.identity(wheel.lstat()),
+                parent_mark,
+                tool.identity(work.lstat()),
+                set(),
+                {p.name for p in wheel.iterdir()},
+            )
+            stage_ok = True
+        except tool.Hold:
+            stage_ok = False
+        if not emit("owned-stage-birth", {"exact_change": stage_ok}):
+            raise PrivateMetadataDiagnosticStop()
+        known = True
+    except PrivateMetadataDiagnosticStop:
+        known = True
+    finally:
+        if known:
+            try:
+                rejoin()
+            except BaseException:
+                retire(False)
+                raise
+            retire(True)
+        else:
+            retire(False)
+    print(
+        "FLITZ_PRIVATE_METADATA_COMPLETE "
+        + wire(
+            {
+                "rows": len(observed_rows),
+                "all_shape_checks": all(all(r["checks"].values()) for r in observed_rows),
+                "body": False,
+                "crypto": False,
+                "cli": False,
+                "network": False,
+                "provider": False,
+            }
+        )
+        .decode("ascii")
+        .rstrip("\n"),
+        flush=True,
+    )
+    raise PrivateMetadataDiagnosticStop()
 
 
 def main():
@@ -1042,6 +1407,9 @@ def main():
         "flitz-python-static-" + ("upload-" if mode == "produce" else "download-") + ident["run_id"] + "-1"
     )
     if mode == "produce":
+        if os.environ.get(IMAGE_VERSION_ENV) == IMAGE_PRIVATE:
+            PHASE = "PRIVATE_METADATA_DIAGNOSTIC"
+            private_metadata_diagnostic(work)
         produce(ident, workspace, temp, work, artifact)
     else:
         verify(ident, workspace, temp, work, artifact)
@@ -1050,6 +1418,9 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except PrivateMetadataDiagnosticStop:
+        print("FLITZ_PRIVATE_METADATA_STOP provider=NO successor=NO", flush=True)
+        raise SystemExit(78) from None
     except tool.ChildTerminalHold as error:
         print(
             "FLITZ_HOSTED_PYTHON_STATIC STOP phase="
