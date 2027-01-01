@@ -268,11 +268,19 @@ jobs:
         if: matrix.coverage && steps.native_plan.outputs.native_coverage == 'true'
         shell: pwsh
         run: python -B -m tools.native_coverage
+      - name: Verify native CPU coverage evidence
+        id: native_coverage_verify
+        if: >-
+          matrix.coverage && steps.native_plan.outputs.native_coverage == 'true' &&
+          steps.native_coverage.outcome == 'success'
+        shell: pwsh
+        run: python -B -m tools.native_coverage_report
       - name: Upload measured coverage to Codecov
         if: >-
           matrix.coverage && steps.native_plan.outputs.native_coverage == 'true' &&
+          steps.native_coverage_verify.outcome == 'success' &&
           (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           cleanup: true
           files: out/coverage/native.xml
@@ -293,6 +301,7 @@ jobs:
             out/coverage/*.xml
             out/coverage/*.json
             out/coverage/*.log
+            out/coverage/*.lcov
           if-no-files-found: error
           retention-days: 7
       - name: Affected repository policy scan

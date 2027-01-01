@@ -677,6 +677,8 @@ def retire_previous_measurement(output: Path) -> None:
         "summary.json",
         "native.xml",
         "native-raw.xml",
+        "native-unique-lines.lcov",
+        "native-verified.json",
         "native-process.json",
         "registry-process.json",
         "cli-help-process.json",

@@ -1542,5 +1542,151 @@ class NativeCoverageWindowsCustodyTests(unittest.TestCase):
         print(f"ZIP_NATIVE_CUSTODY_WINDOWS git_raw=2 CRLF_refused=1 {version}")
 
 
+class NativeSameRunEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name).resolve()
+        (self.root / "src").mkdir()
+        self.roster = {}
+        for name, body in (
+            ("src/a.cpp", b"one\n two\nthree\n"),
+            ("src/b.hpp", b"zero\nlast"),
+            ("src/c.cpp", b"unused\n"),
+        ):
+            (self.root / name).write_bytes(body)
+            self.roster[name] = {
+                "sha256": hashlib.sha256(body).hexdigest(),
+                "lines": body.count(b"\n") + bool(body and not body.endswith(b"\n")),
+            }
+        rows = (
+            '<class filename="src/a.cpp"><lines><line number="1" hits="0"/>'
+            '<line number="2" hits="0"/></lines></class>'
+            '<class filename="src/a.cpp"><lines><line number="1" hits="3"/>'
+            '<line number="2" hits="0"/></lines></class>'
+            '<class filename="src/b.hpp"><lines><line number="2" hits="7"/></lines></class>'
+        )
+        self.raw = self.xml(str(self.root), rows)
+        self.normalized = self.xml(".", rows)
+        self.summary = {
+            "files": ["src/a.cpp", "src/b.hpp"],
+            "lines_valid": 3,
+            "lines_covered": 2,
+            "uncovered_lines": {"src/a.cpp": [2]},
+            "unmeasured_source_files": ["src/c.cpp"],
+            "report_sha256": hashlib.sha256(self.normalized).hexdigest(),
+        }
+
+    @staticmethod
+    def xml(root, rows):
+        element = ET.Element("source")
+        element.text = root
+        return (
+            b"<coverage><sources>"
+            + ET.tostring(element, encoding="utf-8")
+            + b"</sources><packages><package><classes>"
+            + rows.encode("ascii")
+            + b"</classes></package></packages></coverage>"
+        )
+
+    def verify(self, raw=None, normalized=None, summary=None, roster=None):
+        return reports.verify_native_evidence(
+            self.raw if raw is None else raw,
+            self.normalized if normalized is None else normalized,
+            self.summary if summary is None else summary,
+            self.root,
+            self.roster if roster is None else roster,
+        )
+
+    def test_exact_duplicate_union_no_line_or_scope_inflation(self):
+        lcov, receipt = self.verify()
+        self.assertEqual(
+            lcov,
+            b"SF:src/a.cpp\nDA:1,1\nDA:2,0\nLF:2\nLH:1\nend_of_record\n"
+            b"SF:src/b.hpp\nDA:2,1\nLF:1\nLH:1\nend_of_record\n",
+        )
+        self.assertEqual(receipt["raw_line_records"], 5)
+        self.assertEqual(receipt["duplicate_line_records"], 2)
+        self.assertEqual(receipt["raw_report_sha256"], hashlib.sha256(self.raw).hexdigest())
+        self.assertEqual(receipt["unique_line_lcov_sha256"], hashlib.sha256(lcov).hexdigest())
+        self.assertIsNone(receipt["branch_coverage"])
+        self.assertEqual(receipt["unmeasured_source_files"], ["src/c.cpp"])
+        self.assertEqual(receipt["compiled_or_uncompiled"], "not established by legacy line collector")
+
+    def test_raw_normalized_multiplicity_and_hit_changes_refused(self):
+        for changed in (
+            self.normalized.replace(b'hits="3"', b'hits="1"'),
+            self.normalized.replace(b'<line number="2" hits="0"/>', b"", 1),
+            self.normalized.replace(b'<line number="2" hits="7"/>', b'<line number="1" hits="7"/>'),
+        ):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                self.verify(normalized=changed)
+        with self.assertRaises(ValueError):
+            self.verify(raw=self.raw.replace(b'hits="7"', b'hits="0"'))
+
+    def test_summary_and_complete_unmeasured_partition_refused(self):
+        for key, value in (
+            ("files", ["src/a.cpp"]),
+            ("lines_valid", 5),
+            ("lines_covered", 3),
+            ("uncovered_lines", {}),
+            ("unmeasured_source_files", []),
+            ("report_sha256", "0" * 64),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                self.verify(summary={**self.summary, key: value})
+        with self.assertRaises(ValueError):
+            self.verify(roster={name: row for name, row in self.roster.items() if name != "src/b.hpp"})
+
+    def test_foreign_alias_extent_and_xml_refused(self):
+        for name in (b"src//a.cpp", b"src/../src/a.cpp", b"src/A.cpp", b"../foreign.cpp"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.verify(normalized=self.normalized.replace(b"src/a.cpp", name, 1))
+        with self.assertRaises(ValueError):
+            self.verify(raw=self.raw.replace(b"src/a.cpp", b"src/missing.cpp", 1))
+        with self.assertRaises(ValueError):
+            self.verify(normalized=self.normalized.replace(b'number="2" hits="7"', b'number="3" hits="7"'))
+        with self.assertRaises(ValueError):
+            self.verify(raw=b'<!DOCTYPE coverage [<!ENTITY x "x">]>' + self.raw)
+        with self.assertRaises(ValueError):
+            self.verify(normalized=self.normalized.replace(b"<source>.</source>", b"<source>src</source>"))
+
+    def test_native_tree_exact_roles_and_typed_refusals(self):
+        tree = b"100644 blob " + b"a" * 40 + b"\tsrc/a.cpp\x00"
+        self.assertEqual(reports.native_src_tree(tree), {"src/a.cpp": "a" * 40})
+        for malformed in (
+            tree[:-1],
+            tree + tree,
+            tree.replace(b"100644", b"120000"),
+            tree.replace(b"src/a.cpp", b"src/./a.cpp"),
+            tree.replace(b"src/a.cpp", b"foreign/a.cpp"),
+            tree.replace(b"a" * 40, b"g" * 40),
+        ):
+            with self.subTest(malformed=malformed), self.assertRaises(ValueError):
+                reports.native_src_tree(malformed)
+
+    def test_exact_native_git_blob_wire(self):
+        tree = {"src/a.cpp": "a" * 40, "src/b.hpp": "b" * 40}
+        names = sorted(tree)
+        wire = ("\n".join(tree[name] for name in names) + "\n").encode("ascii")
+        reports.verify_native_blob_wire(tree, names, wire)
+        reports.verify_native_blob_wire(tree, names, wire.replace(b"\n", b"\r\n"))
+        for changed in (wire[:-1], wire.replace(b"a" * 40, b"c" * 40), wire + b"\n"):
+            with self.assertRaises(ValueError):
+                reports.verify_native_blob_wire(tree, names, changed)
+        with self.assertRaises(ValueError):
+            reports.verify_native_blob_wire(tree, list(reversed(names)), wire)
+
+    def test_summary_json_and_bounded_source_read(self):
+        self.assertEqual(reports._verified_json(b'{"x":1}'), {"x": 1})
+        for malformed in (b'{"x":1,"x":2}', b'{"x":NaN}'):
+            with self.assertRaises(ValueError):
+                reports._verified_json(malformed)
+        path = self.root / "src/c.cpp"
+        self.assertEqual(reports._verified_read(self.root, path, 7), b"unused\n")
+        with self.assertRaises(ValueError):
+            reports._verified_read(self.root, path, 6)
+
+
 if __name__ == "__main__":
     unittest.main()
