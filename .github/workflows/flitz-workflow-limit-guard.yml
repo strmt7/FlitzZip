@@ -1,0 +1,58 @@
+name: Flitz workflow platform size guard
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guard:
+    if: >-
+      ${{ toJSON(github.event.repository.private) == 'false' &&
+      github.repository_owner_id == '28989754' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' && github.workflow_sha == github.sha &&
+      ((github.event_name == 'push' && toJSON(github.event.forced) == 'false') || github.event_name == 'workflow_dispatch') &&
+      ((github.repository == 'strmt7/FlitzZip' && github.repository_id == '1269047288' && github.event.repository.id == 1269047288) ||
+      (github.repository == 'strmt7/FlitzFS' && github.repository_id == '1449269445' && github.event.repository.id == 1449269445) ||
+      (github.repository == 'strmt7/FlitzRAM' && github.repository_id == '1519938174' && github.event.repository.id == 1519938174)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Verify native source roster and workflow file limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          case "$GITHUB_EVENT_NAME" in push|workflow_dispatch) ;; *) exit 78 ;; esac
+          case "$GITHUB_REPOSITORY:$GITHUB_REPOSITORY_ID" in
+            strmt7/FlitzZip:1269047288|strmt7/FlitzFS:1449269445|strmt7/FlitzRAM:1519938174) ;;
+            *) exit 78 ;;
+          esac
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0
+          export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          test "$(/usr/bin/stat -Lc %u /usr/bin)" = 0
+          test ! -w /usr/bin
+          for tool in /usr/bin/git /usr/bin/python3; do
+            resolved="$(/usr/bin/readlink -f "$tool")"
+            case "$resolved" in /usr/bin/*) ;; *) exit 78 ;; esac
+            test "$(/usr/bin/stat -Lc %u "$resolved")" = 0
+            test -x "$resolved"
+            test ! -w "$resolved"
+          done
+          test "$(/usr/bin/git rev-parse --verify HEAD)" = "$GITHUB_SHA"
+          test "$(/usr/bin/git rev-parse --show-object-format)" = sha1
+          test -z "$(/usr/bin/git status --porcelain --untracked-files=no)"
+          /usr/bin/python3 -I -S -B -c "import sys,runpy; sys.path.insert(0, 'tools/ci'); runpy.run_path('tools/ci/test_flitz_workflow_size_guard.py', run_name='__main__')"
+          /usr/bin/git ls-tree -r -l -z --full-tree HEAD -- .github/workflows |
+            /usr/bin/python3 -I -S -B tools/ci/flitz_workflow_size_guard.py
+          test -z "$(/usr/bin/git status --porcelain --untracked-files=no)"
