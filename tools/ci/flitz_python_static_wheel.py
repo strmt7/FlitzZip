@@ -1,9 +1,23 @@
 """Exact prior hosted public PEP740 wheel acquisition and verification + bounded local child custody.
 No package install, no credential use; supplier release signature and RECORD reverified for each producer.
 """
+
 from __future__ import annotations
-import base64,csv,hashlib,io,json,os,re,resource,stat,subprocess,time,urllib.request,zipfile
-from datetime import UTC,datetime
+
+import base64
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import resource
+import stat
+import subprocess
+import time
+import urllib.request
+import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
 
 NAME = "coverage-7.18.1-py3-none-any.whl"
@@ -18,15 +32,20 @@ SOURCE = "5e23de7c3db27eaead6e140f96b8f6e6d4a3c6c7"
 CERT = "https://github.com/coveragepy/coveragepy/.github/workflows/publish.yml@refs/heads/main"
 ISSUER = "https://token.actions.githubusercontent.com"
 PREDICATE = "https://docs.pypi.org/attestations/publish/v1"
+
+
 class Hold(RuntimeError):
     pass
+
 
 def need(ok: bool, label: str) -> None:
     if not ok:
         raise Hold(label)
 
+
 def sha(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
+
 
 def strict_json(raw: bytes):
     def pairs(xs):
@@ -38,6 +57,7 @@ def strict_json(raw: bytes):
 
     need(0 < len(raw) <= 1024 * 1024, "json-size")
     return json.loads(raw.decode("utf-8"), object_pairs_hook=pairs)
+
 
 def exact_file(path: Path, size: int, digest: str) -> bytes:
     before = path.lstat()
@@ -92,9 +112,11 @@ def exact_file(path: Path, size: int, digest: str) -> bytes:
     )
     return raw
 
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         raise Hold("download-redirect")
+
 
 def acquire(url: str, out: Path, extent: int, digest: str) -> bytes:
     request = urllib.request.Request(
@@ -123,6 +145,7 @@ def acquire(url: str, out: Path, extent: int, digest: str) -> bytes:
         need(len(raw) == extent and sha(raw) == digest, "download-pin")
     exclusive(out, raw)
     return exact_file(out, extent, digest)
+
 
 def bundle_from_pep740(raw: bytes) -> bytes:
     p = strict_json(raw)
@@ -159,6 +182,7 @@ def bundle_from_pep740(raw: bytes) -> bytes:
     out = (json.dumps(converted, separators=(",", ":")) + "\n").encode("utf-8")
     need(len(out) == 9553 and sha(out) == BUNDLE_SHA, "converted-bundle")
     return out
+
 
 def inert_wheel(raw: bytes) -> None:
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
@@ -219,6 +243,7 @@ def inert_wheel(raw: bytes) -> None:
             "pth-pin",
         )
 
+
 def stock_observation(path: Path) -> tuple:
     before = path.lstat()
     need(
@@ -257,94 +282,227 @@ def stock_observation(path: Path) -> tuple:
     need(mark(path.lstat()) == expected, "stock-name")
     return expected, first
 
-def identity(s):
-    return (s.st_dev,s.st_ino,s.st_mode,s.st_nlink,s.st_uid,s.st_gid,s.st_size,s.st_ctime_ns,s.st_mtime_ns)
 
-def exclusive(path,raw):
-    need(type(raw) is bytes and 0<=len(raw)<=16*1024*1024,"exclusive-extent")
-    f=os.open(path,os.O_RDWR|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_CLOEXEC,0o400)
+def identity(s):
+    return (s.st_dev, s.st_ino, s.st_mode, s.st_nlink, s.st_uid, s.st_gid, s.st_size, s.st_ctime_ns, s.st_mtime_ns)
+
+
+def exclusive(path, raw):
+    need(type(raw) is bytes and 0 <= len(raw) <= 16 * 1024 * 1024, "exclusive-extent")
+    f = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o400)
     try:
-        old=identity(os.fstat(f));need(old==identity(path.lstat()) and old[6]==0,"exclusive-owner")
-        view=memoryview(raw)
+        old = identity(os.fstat(f))
+        need(old == identity(path.lstat()) and old[6] == 0, "exclusive-owner")
+        view = memoryview(raw)
         while view:
-            n=os.write(f,view);need(n>0,"exclusive-short");view=view[n:]
-        os.fsync(f);m=identity(os.fstat(f));need(m==identity(path.lstat()) and m[:6]==old[:6] and m[6]==len(raw),"exclusive-mark")
-        need(os.pread(f,len(raw)+1,0)==raw==os.pread(f,len(raw)+1,0) and os.pread(f,1,len(raw))==b"","exclusive-repeat")
-    finally:os.close(f)
-    need(identity(path.lstat())==m,"exclusive-close")
+            n = os.write(f, view)
+            need(n > 0, "exclusive-short")
+            view = view[n:]
+        os.fsync(f)
+        m = identity(os.fstat(f))
+        need(m == identity(path.lstat()) and m[:6] == old[:6] and m[6] == len(raw), "exclusive-mark")
+        need(
+            os.pread(f, len(raw) + 1, 0) == raw == os.pread(f, len(raw) + 1, 0) and os.pread(f, 1, len(raw)) == b"",
+            "exclusive-repeat",
+        )
+    finally:
+        os.close(f)
+    need(identity(path.lstat()) == m, "exclusive-close")
+
 
 def restricted_child():
-    resource.setrlimit(resource.RLIMIT_CORE,(0,0))
-    resource.setrlimit(resource.RLIMIT_CPU,(120,120))
-    resource.setrlimit(resource.RLIMIT_FSIZE,(16*1024*1024,16*1024*1024))
-    resource.setrlimit(resource.RLIMIT_AS,(2*1024**3,2*1024**3))
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_CPU, (120, 120))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (16 * 1024 * 1024, 16 * 1024 * 1024))
+    resource.setrlimit(resource.RLIMIT_AS, (2 * 1024**3, 2 * 1024**3))
+
+
+class ChildTerminalHold(Hold):
+    def __init__(self, label, rc):
+        need(
+            type(label) is str
+            and re.fullmatch(r"[a-z0-9-]+", label)
+            and type(rc) is int
+            and 0 < rc <= 255
+            and rc != 79,
+            "known-terminal-shape",
+        )
+        super().__init__("known-child-terminal-refusal")
+        self.label = label
+        self.rc = rc
+
+
+QUALIFY_PHASE = "NOT_STARTED"
+
 
 def child_environment(work):
-    return {"PATH":"/usr/bin:/bin","HOME":str(work),"GH_CONFIG_DIR":str(work/"gh-config"),"TMPDIR":str(work),
-            "LANG":"C.UTF-8","LC_ALL":"C.UTF-8","GH_PROMPT_DISABLED":"1","GH_NO_UPDATE_NOTIFIER":"1",
-            "GH_TELEMETRY":"false","DO_NOT_TRACK":"true","GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":"/dev/null",
-            "GIT_OPTIONAL_LOCKS":"0","GIT_NO_REPLACE_OBJECTS":"1","GIT_NO_LAZY_FETCH":"1","GIT_TERMINAL_PROMPT":"0"}
+    return {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str(work),
+        "GH_CONFIG_DIR": str(work / "gh-config"),
+        "TMPDIR": str(work),
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "GH_PROMPT_DISABLED": "1",
+        "GH_NO_UPDATE_NOTIFIER": "1",
+        "GH_TELEMETRY": "false",
+        "DO_NOT_TRACK": "true",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_NO_REPLACE_OBJECTS": "1",
+        "GIT_NO_LAZY_FETCH": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
 
-def validate_environment(env,work):
-    need(type(env) is dict and env==child_environment(work) and env.get("GH_TELEMETRY")=="false" and env.get("DO_NOT_TRACK")=="true" and
-         not any(k in env for k in ("GITHUB_TOKEN","GH_TOKEN","CODECOV_TOKEN","HTTP_PROXY","HTTPS_PROXY","ALL_PROXY","PYTHONPATH")),"child-environment")
+
+def validate_environment(env, work):
+    need(
+        type(env) is dict
+        and env == child_environment(work)
+        and env.get("GH_TELEMETRY") == "false"
+        and env.get("DO_NOT_TRACK") == "true"
+        and not any(
+            k in env
+            for k in (
+                "GITHUB_TOKEN",
+                "GH_TOKEN",
+                "CODECOV_TOKEN",
+                "HTTP_PROXY",
+                "HTTPS_PROXY",
+                "ALL_PROXY",
+                "PYTHONPATH",
+            )
+        ),
+        "child-environment",
+    )
+
 
 def environment_controls(work):
-    env=child_environment(work);validate_environment(env,work)
-    for edit in (lambda x:x.pop("GH_TELEMETRY"),lambda x:x.update(GH_TELEMETRY="true"),lambda x:x.pop("DO_NOT_TRACK"),
-                 lambda x:x.update(GH_TOKEN="invented-not-a-token"),lambda x:x.update(PATH="/invented")):
-        bad=dict(env);edit(bad)
-        try:validate_environment(bad,work)
-        except Hold:continue
+    env = child_environment(work)
+    validate_environment(env, work)
+    for edit in (
+        lambda x: x.pop("GH_TELEMETRY"),
+        lambda x: x.update(GH_TELEMETRY="true"),
+        lambda x: x.pop("DO_NOT_TRACK"),
+        lambda x: x.update(GH_TOKEN="invented-not-a-token"),
+        lambda x: x.update(PATH="/invented"),
+    ):
+        bad = dict(env)
+        edit(bad)
+        try:
+            validate_environment(bad, work)
+        except Hold:
+            continue
         raise Hold("environment-false-accept")
     return 6
 
-def run_known(label,argv,work,timeout):
-    need(type(label) is str and re.fullmatch(r"[a-z0-9-]+",label) and type(argv) is list and argv and type(timeout) is int and 1<=timeout<=180,"child-shape")
-    env=child_environment(work);validate_environment(env,work)
-    fds={};paths={};marks={};proc=None;closed=False
+
+def run_known(label, argv, work, timeout):
+    need(
+        type(label) is str
+        and re.fullmatch(r"[a-z0-9-]+", label)
+        and type(argv) is list
+        and argv
+        and type(timeout) is int
+        and 1 <= timeout <= 180,
+        "child-shape",
+    )
+    env = child_environment(work)
+    validate_environment(env, work)
+    fds = {}
+    paths = {}
+    marks = {}
+    proc = None
+    closed = False
     try:
-        for name in ("stdout","stderr"):
-            p=work/(label+"-"+name);f=os.open(p,os.O_RDWR|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_CLOEXEC,0o600);fds[name]=f;paths[name]=p
-            m=identity(os.fstat(f));need(m==identity(p.lstat()) and m[6]==0,"child-capture-owner");marks[name]=m
-        proc=subprocess.Popen(argv,cwd=work,env=env,stdin=subprocess.DEVNULL,stdout=fds["stdout"],stderr=fds["stderr"],start_new_session=True,preexec_fn=restricted_child)
-        rc=proc.wait(timeout=timeout)
-        need(type(rc) is int and 0<=rc<=255 and rc!=79,"child-terminal-unadmitted")
-        try:os.killpg(proc.pid,0)
-        except ProcessLookupError:closed=True
-        else:raise Hold("child-group-open")
-        need(rc==0,"child-known-nonzero")
-        final={}
-        for name,f in fds.items():
-            m=identity(os.fstat(f));need(m==identity(paths[name].lstat()) and m[:6]==marks[name][:6] and 0<=m[6]<=16*1024*1024,"child-capture-postmark");final[name]=m
-        result={}
-        for name,f in fds.items():
-            m=final[name];need(identity(os.fstat(f))==m==identity(paths[name].lstat()),"child-capture-prebody")
-            raw=os.pread(f,m[6]+1,0);need(len(raw)==m[6] and os.pread(f,m[6]+1,0)==raw and os.pread(f,1,m[6])==b"" and identity(os.fstat(f))==m==identity(paths[name].lstat()),"child-capture-repeat")
-            result[name]=raw
-        for name,f in reversed(list(fds.items())):
-            del fds[name];os.close(f);need(identity(paths[name].lstat())==final[name],"child-capture-close")
-        return result["stdout"],result["stderr"]
+        for name in ("stdout", "stderr"):
+            p = work / (label + "-" + name)
+            f = os.open(p, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
+            fds[name] = f
+            paths[name] = p
+            m = identity(os.fstat(f))
+            need(m == identity(p.lstat()) and m[6] == 0, "child-capture-owner")
+            marks[name] = m
+        proc = subprocess.Popen(
+            argv,
+            cwd=work,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=fds["stdout"],
+            stderr=fds["stderr"],
+            start_new_session=True,
+            preexec_fn=restricted_child,
+        )
+        rc = proc.wait(timeout=timeout)
+        need(type(rc) is int and 0 <= rc <= 255 and rc != 79, "child-terminal-unadmitted")
+        try:
+            os.killpg(proc.pid, 0)
+        except ProcessLookupError:
+            closed = True
+        else:
+            raise Hold("child-group-open")
+        if rc != 0:
+            raise ChildTerminalHold(label, rc)
+        final = {}
+        for name, f in fds.items():
+            m = identity(os.fstat(f))
+            need(
+                m == identity(paths[name].lstat()) and m[:6] == marks[name][:6] and 0 <= m[6] <= 16 * 1024 * 1024,
+                "child-capture-postmark",
+            )
+            final[name] = m
+        result = {}
+        for name, f in fds.items():
+            m = final[name]
+            need(identity(os.fstat(f)) == m == identity(paths[name].lstat()), "child-capture-prebody")
+            raw = os.pread(f, m[6] + 1, 0)
+            need(
+                len(raw) == m[6]
+                and os.pread(f, m[6] + 1, 0) == raw
+                and os.pread(f, 1, m[6]) == b""
+                and identity(os.fstat(f)) == m == identity(paths[name].lstat()),
+                "child-capture-repeat",
+            )
+            result[name] = raw
+        for name, f in reversed(list(fds.items())):
+            del fds[name]
+            os.close(f)
+            need(identity(paths[name].lstat()) == final[name], "child-capture-close")
+        return result["stdout"], result["stderr"]
     except BaseException:
         if proc is not None and not closed:
             # Only the positively live original direct Popen; never signal an unverified process group.
             try:
-                if proc.poll() is None:proc.kill();proc.wait(timeout=5)
-            except (OSError,subprocess.SubprocessError):pass
+                if proc.poll() is None:
+                    proc.kill()
+                    proc.wait(timeout=5)
+            except (OSError, subprocess.SubprocessError):
+                pass
         raise
     finally:
-        for f in reversed(list(fds.values())):os.close(f)
+        for f in reversed(list(fds.values())):
+            os.close(f)
 
 
 def qualify(work):
-    gh=Path("/usr/bin/gh")
-    stock=stock_observation(gh)
-    need(stock[0][5]==41722016 and stock[1]=="2b97bfda7384af0f6015b4dbe90e5179e85d875e0f074d83b29a38c62ac11bba","qualified-gh-exact")
-    version,err=run_known("gh-version",[str(gh),"--version"],work,15)
-    need(not err and version.splitlines()[0].startswith(b"gh version 2.108.0 "),"gh-version")
+    global QUALIFY_PHASE
+    QUALIFY_PHASE = "GH_STOCK"
+    gh = Path("/usr/bin/gh")
+    stock = stock_observation(gh)
+    need(
+        stock[0][5] == 41722016 and stock[1] == "2b97bfda7384af0f6015b4dbe90e5179e85d875e0f074d83b29a38c62ac11bba",
+        "qualified-gh-exact",
+    )
+    QUALIFY_PHASE = "GH_VERSION"
+    version, err = run_known("gh-version", [str(gh), "--version"], work, 15)
+    need(not err and version.splitlines()[0].startswith(b"gh version 2.108.0 "), "gh-version")
     wheel = work / NAME
+    QUALIFY_PHASE = "WHEEL_FETCH"
     raw = acquire(WHEEL_URL, wheel, 222806, WHEEL_SHA)
+    QUALIFY_PHASE = "PROVENANCE_FETCH"
     provenance = acquire(PROV_URL, work / "provenance.json", 9602, PROV_SHA)
+    QUALIFY_PHASE = "INERT_RECORD_BUNDLE"
     bundle = work / "bundle.json"
     exclusive(bundle, bundle_from_pep740(provenance))
     inert_wheel(raw)
@@ -373,7 +531,9 @@ def qualify(work):
         "--format",
         "json",
     ]
+    QUALIFY_PHASE = "ATTESTATION_CHILD"
     out, _ = run_known("attestation", cmd, work, 90)
+    QUALIFY_PHASE = "ATTESTATION_RESULT"
     verified = strict_json(out)
     need(
         type(verified) is list and len(verified) == 1 and set(verified[0]) == {"attestation", "verificationResult"},
@@ -424,6 +584,14 @@ def qualify(work):
         if stamp["type"] == "Tlog" and moment.astimezone(UTC) == expected_time:
             matched_tlog = True
     need(matched_tlog, "verified-tlog-time")
-    need(stock_observation(gh)==stock,"gh-postjoin")
-    exact_file(wheel,222806,WHEEL_SHA)
-    return wheel,{"wheel_sha256":WHEEL_SHA,"bundle_sha256":BUNDLE_SHA,"provenance_sha256":PROV_SHA,"publisher_commit":SOURCE,"verified_attestation":True,"gh_sha256":stock[1]}
+    QUALIFY_PHASE = "STOCK_REJOIN"
+    need(stock_observation(gh) == stock, "gh-postjoin")
+    exact_file(wheel, 222806, WHEEL_SHA)
+    return wheel, {
+        "wheel_sha256": WHEEL_SHA,
+        "bundle_sha256": BUNDLE_SHA,
+        "provenance_sha256": PROV_SHA,
+        "publisher_commit": SOURCE,
+        "verified_attestation": True,
+        "gh_sha256": stock[1],
+    }
