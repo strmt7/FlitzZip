@@ -1,0 +1,173 @@
+name: Python coverage (complete static denominator, no tests)
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+concurrency:
+  group: flitz-python-static-denominator-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  python-static:
+    if: >-
+      ${{ toJSON(github.event.repository.private) == 'false' &&
+      github.repository_owner_id == '28989754' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      github.workflow_sha == github.sha && toJSON(github.event.forced) == 'false' &&
+      ((github.repository == 'strmt7/FlitzZip' && github.repository_id == '1269047288' && github.event.repository.id == 1269047288) ||
+      (github.repository == 'strmt7/FlitzFS' && github.repository_id == '1449269445' && github.event.repository.id == 1449269445) ||
+      (github.repository == 'strmt7/FlitzRAM' && github.repository_id == '1519938174' && github.event.repository.id == 1519938174) ||
+      (github.repository == 'strmt7/FlitzSound' && github.repository_id == '1496313846' && github.event.repository.id == 1496313846)) }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Qualified pinned wheel, invented neutral, and full tracked Python executable mapping
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test -f /usr/bin/python3.14
+          test ! -L /usr/bin/python3.14
+          test ! -w /usr/bin/python3.14
+          python_uid="$(/usr/bin/stat -c %u /usr/bin/python3.14)"
+          test "$python_uid" = 0
+          python_stock="$(/usr/bin/sha256sum /usr/bin/python3.14)"
+          git_stock="$(/usr/bin/sha256sum /usr/bin/git)"
+          test "$python_stock" = "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd  /usr/bin/python3.14"
+          test "$git_stock" = "8fb7c4c2a0e5ec847626098c2a375ff01d6a9e5f81352e3ae56f30b41ec850cd  /usr/bin/git"
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0
+          export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          workspace="$(/usr/bin/realpath -- "$GITHUB_WORKSPACE")"
+          git_uid="$(/usr/bin/stat -Lc %u /usr/bin/git)"
+          test "$workspace" = "$GITHUB_WORKSPACE"
+          test "$git_uid" = 0
+          test ! -w /usr/bin/git
+          head="$(/usr/bin/git rev-parse --verify HEAD)"
+          format="$(/usr/bin/git rev-parse --show-object-format)"
+          status="$(/usr/bin/git status --porcelain --untracked-files=no)"
+          test "$head" = "$GITHUB_SHA"
+          test "$format" = sha1
+          test -z "$status"
+          for role in tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json; do
+            test -f "$role"
+            test ! -L "$role"
+            resolved="$(/usr/bin/realpath -- "$role")"
+            test "$resolved" = "$GITHUB_WORKSPACE/$role"
+            expected="$(/usr/bin/git rev-parse --verify "$GITHUB_SHA:$role")"
+            observed="$(/usr/bin/git hash-object --no-filters -- "$role")"
+            test "$observed" = "$expected"
+          done
+          /usr/bin/python3.14 -I -S -B tools/ci/flitz_python_static_coverage.py produce
+      - name: Retain complete static report and exact current scope receipt (not test execution)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: flitz-python-static-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/flitz-python-static-upload-${{ github.run_id }}-${{ github.run_attempt }}/coverage.lcov
+            ${{ runner.temp }}/flitz-python-static-upload-${{ github.run_id }}-${{ github.run_attempt }}/authority.json
+            ${{ runner.temp }}/flitz-python-static-upload-${{ github.run_id }}-${{ github.run_attempt }}/baseline.json
+            ${{ runner.temp }}/flitz-python-static-upload-${{ github.run_id }}-${{ github.run_attempt }}/coverage.receipt.json
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
+
+  python-static-upload:
+    needs: [python-static]
+    if: >-
+      ${{ !cancelled() && needs.python-static.result == 'success' && toJSON(github.event.repository.private) == 'false' &&
+      github.repository_owner_id == '28989754' && github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == '1' &&
+      github.workflow_sha == github.sha && toJSON(github.event.forced) == 'false' &&
+      ((github.repository == 'strmt7/FlitzZip' && github.repository_id == '1269047288' && github.event.repository.id == 1269047288) ||
+      (github.repository == 'strmt7/FlitzFS' && github.repository_id == '1449269445' && github.event.repository.id == 1449269445) ||
+      (github.repository == 'strmt7/FlitzRAM' && github.repository_id == '1519938174' && github.event.repository.id == 1519938174) ||
+      (github.repository == 'strmt7/FlitzSound' && github.repository_id == '1496313846' && github.event.repository.id == 1496313846)) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Fresh current private artifact directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          artifact="$RUNNER_TEMP/flitz-python-static-download-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          test ! -e "$artifact"
+          test ! -L "$artifact"
+          mkdir -m 700 -- "$artifact"
+      - name: Exact validated artifact from this run only
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: flitz-python-static-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/flitz-python-static-download-${{ github.run_id }}-${{ github.run_attempt }}
+          digest-mismatch: error
+      - name: Revalidate exact complete Python source identities and static-only report
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_OPTIONAL_LOCKS=0
+          export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          workspace="$(/usr/bin/realpath -- "$GITHUB_WORKSPACE")"
+          git_uid="$(/usr/bin/stat -Lc %u /usr/bin/git)"
+          test "$workspace" = "$GITHUB_WORKSPACE"
+          test "$git_uid" = 0
+          test ! -w /usr/bin/git
+          head="$(/usr/bin/git rev-parse --verify HEAD)"
+          format="$(/usr/bin/git rev-parse --show-object-format)"
+          status="$(/usr/bin/git status --porcelain --untracked-files=no)"
+          test "$head" = "$GITHUB_SHA"
+          test "$format" = sha1
+          test -z "$status"
+          for role in tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json; do
+            test -f "$role"
+            test ! -L "$role"
+            resolved="$(/usr/bin/realpath -- "$role")"
+            test "$resolved" = "$GITHUB_WORKSPACE/$role"
+            expected="$(/usr/bin/git rev-parse --verify "$GITHUB_SHA:$role")"
+            observed="$(/usr/bin/git hash-object --no-filters -- "$role")"
+            test "$observed" = "$expected"
+          done
+          /usr/bin/python3 -I -S -B tools/ci/flitz_python_static_coverage.py verify
+      - name: Upload real mapped Python static denominator (zero observed hits, no test execution)
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          use_oidc: true
+          version: v11.3.1
+          disable_search: true
+          disable_file_fixes: true
+          plugins: noop
+          disable_telem: true
+          recurse_submodules: false
+          cleanup: true
+          fail_ci_if_error: true
+          files: ${{ runner.temp }}/flitz-python-static-download-${{ github.run_id }}-${{ github.run_attempt }}/coverage.lcov
+          flags: python-static-baseline
+          name: python-static-baseline
+          override_commit: ${{ github.sha }}
