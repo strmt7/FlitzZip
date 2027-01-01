@@ -7,6 +7,7 @@ import json
 import os
 import re
 import runpy
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1433,6 +1434,112 @@ class CoverageTests(unittest.TestCase):
         ):
             runpy.run_path(str(Path(collector.__file__).resolve()), run_name="__main__")
         self.assertEqual(status.exception.code, 0)
+
+
+@unittest.skipUnless(os.name == "nt" and os.environ.get("GITHUB_ACTIONS") == "true", "Hosted Windows only")
+class NativeCoverageWindowsCustodyTests(unittest.TestCase):
+    """Qualify the prospective verifier's actual Windows input identity, not coverage."""
+
+    fields = ("st_dev", "st_ino", "st_mode", "st_nlink", "st_size", "st_mtime_ns", "st_ctime_ns")
+
+    def setUp(self):
+        self.assertEqual(sys.platform, "win32")
+        self.assertEqual(sys.version_info[:2], (3, 13))
+        cache = Path(os.environ["RUNNER_TOOL_CACHE"]).resolve(strict=True)
+        executable = Path(sys.executable).resolve(strict=True)
+        self.assertTrue(executable.is_relative_to(cache / "Python"))
+        runner_temp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+        self.assertTrue(runner_temp.is_dir())
+        self.fixture = tempfile.TemporaryDirectory(prefix="flitz-native-custody-", dir=runner_temp)
+        self.addCleanup(self.fixture.cleanup)
+        self.root = Path(self.fixture.name).resolve(strict=True)
+        self.assertTrue(self.root.is_relative_to(runner_temp))
+
+    def mark(self, state):
+        return tuple(getattr(state, name) for name in self.fields)
+
+    def join(self, expected, actual):
+        changed = tuple(
+            name for name, a, b in zip(self.fields, self.mark(expected), self.mark(actual), strict=True) if a != b
+        )
+        self.assertEqual(changed, (), "native named/held identity differs")
+
+    def plain(self, state):
+        return stat.S_ISREG(state.st_mode) and not state.st_file_attributes & 0x400
+
+    def test_exact_named_held_identity_and_extent(self):
+        for count in (0, 1, 4096):
+            with self.subTest(count=count):
+                leaf = self.root / f"stable-{count}.bin"
+                data = bytes(index % 251 for index in range(count))
+                with leaf.open("xb") as stream:
+                    self.assertEqual(stream.write(data), count)
+                before = leaf.lstat()
+                self.assertTrue(self.plain(before))
+                self.assertEqual(before.st_nlink, 1)
+                self.assertEqual(before.st_size, count)
+                with leaf.open("rb") as stream:
+                    first = os.fstat(stream.fileno())
+                    self.assertTrue(self.plain(first))
+                    self.join(before, first)
+                    self.assertEqual(stream.read(count), data)
+                    self.assertEqual(stream.read(1), b"")
+                    self.join(first, os.fstat(stream.fileno()))
+                    self.join(before, leaf.lstat())
+                self.join(before, leaf.lstat())
+        print(f"ZIP_NATIVE_CUSTODY_WINDOWS stable=3 exact_fields=7 EOF=3 python={sys.version.split()[0]}")
+
+    def test_exact_extent_and_hardlink_refusal_prerequisites(self):
+        leaf = self.root / "unique.bin"
+        alias = self.root / "alias.bin"
+        with leaf.open("xb") as stream:
+            self.assertEqual(stream.write(b"123"), 3)
+        before = leaf.lstat()
+        self.assertTrue(self.plain(before))
+        self.assertEqual(before.st_nlink, 1)
+        self.assertGreater(before.st_size, 2)
+        os.link(leaf, alias)
+        self.assertEqual(leaf.lstat().st_nlink, 2)
+        self.assertEqual(alias.lstat().st_nlink, 2)
+        self.assertTrue(self.plain(alias.lstat()))
+        print("ZIP_NATIVE_CUSTODY_WINDOWS extent=1 linked_names=2 refusal_predicates=3 body_alias_read=0")
+
+    def test_git_no_filter_raw_identity(self):
+        # No inherited Git repository/config overrides, network, or global writes.
+        environment = {key: value for key, value in os.environ.items() if not key.upper().startswith("GIT_")}
+        environment.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull, "GIT_TERMINAL_PROMPT": "0"})
+
+        def git(*args, data=b""):
+            result = subprocess.run(
+                ["git", "-C", str(self.root), *args],
+                input=data,
+                capture_output=True,
+                env=environment,
+                check=True,
+                timeout=15,
+            )
+            self.assertEqual(result.stderr, b"")
+            self.assertLessEqual(len(result.stdout), 4096)
+            return result.stdout
+
+        version = git("--version").decode("ascii").strip()
+        self.assertRegex(version, r"^git version [0-9.]+(?:\.windows\.[0-9]+)?$")
+        self.assertEqual(git("-c", "init.defaultBranch=main", "init", "--object-format=sha1", "--quiet"), b"")
+        source = self.root / "src"
+        source.mkdir()
+        (self.root / ".gitattributes").write_bytes(b"*.cpp text eol=lf\n*.hpp text eol=lf\n")
+        (source / "a.cpp").write_bytes(b"hello\n")
+        (source / "b.hpp").write_bytes(b"world\n")
+        names = b"src/a.cpp\nsrc/b.hpp\n"
+        exact = b"ce013625030ba8dba906f756967f9e9ca394464a\ncc628ccd10742baea8241c5924df992b5c019f71\n"
+        hashes = git("hash-object", "--no-filters", "--stdin-paths", data=names)
+        self.assertIn(hashes, (exact, exact.replace(b"\n", b"\r\n")))
+        (source / "a.cpp").write_bytes(b"hello\r\n")
+        changed = git("hash-object", "--no-filters", "--stdin-paths", data=names)
+        changed_exact = b"ef0493b275aa2080237f676d2ef6559246f56636\ncc628ccd10742baea8241c5924df992b5c019f71\n"
+        self.assertIn(changed, (changed_exact, changed_exact.replace(b"\n", b"\r\n")))
+        self.assertNotEqual(changed.splitlines(), hashes.splitlines())
+        print(f"ZIP_NATIVE_CUSTODY_WINDOWS git_raw=2 CRLF_refused=1 {version}")
 
 
 if __name__ == "__main__":
