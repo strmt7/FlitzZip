@@ -255,11 +255,11 @@ function Invoke-FlitzPester590HostedOwner {
         )
         if ($source.bytes -eq 15547 -and $source.sha -ceq 'bc25a20be08a0a02fefe64ee0e963684e0357b7794e15bc006786f093379eb8d') {
             $suffix=($suffixLines -join [char]10)+[char]10
-            $childBytes=15908;$childSha='af967d0cecdddbc9497d8b8b9d1b9652cc89ae94b7815d0aae639630cda2fc18'
+            $childBytes=15974;$childSha='2877e28367c9fed46c6d92d64fe4f56417dbef5e0176095aab25f12fdaf913b2'
         } elseif ($source.bytes -eq 15779 -and $source.sha -ceq '0914af4ede9076227b02671000dd20a84764e9cc9b7cdf2302af774066965a76') {
             $crlf=[string][char]13+[char]10
             $suffix=($suffixLines -join $crlf)+$crlf
-            $childBytes=16146;$childSha='4e58806f2fb45bd53e145473333ce7161fe1af08766b59339e0b3c0eaee6d8d4'
+            $childBytes=16212;$childSha='28c1481e98191de19e3d33a8d760ae88622932648c3b348651dfb82ec3edfdaa'
         } else {throw [System.InvalidOperationException]::new('P0-source-pin')}
         $tail=[System.Text.Encoding]::ASCII.GetBytes($suffix)
         $payload=[byte[]]::new($source.bytes+$tail.Length)
