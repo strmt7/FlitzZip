@@ -1541,6 +1541,77 @@ class NativeCoverageWindowsCustodyTests(unittest.TestCase):
         self.assertNotEqual(changed.splitlines(), hashes.splitlines())
         print(f"ZIP_NATIVE_CUSTODY_WINDOWS git_raw=2 CRLF_refused=1 {version}")
 
+    def test_win32_handle_identity_and_actual_refusals(self):
+        filesystems = set()
+        for count in (0, 1, 4096):
+            leaf = self.root / f"win32-{count}.bin"
+            data = bytes(index % 251 for index in range(count))
+            with leaf.open("xb") as stream:
+                self.assertEqual(stream.write(data), count)
+            actual, filesystem = reports._windows_verified_read(self.root, leaf, count)
+            self.assertEqual(actual, data)
+            self.assertIn(filesystem, ("ntfs", "refs"))
+            filesystems.add(filesystem)
+            self.assertEqual(reports._verified_read(self.root, leaf, count), data)
+            if count:
+                with self.assertRaises(ValueError):
+                    reports._verified_read(self.root, leaf, count - 1)
+        original = self.root / "win32-1.bin"
+        alias = self.root / "win32-link.bin"
+        os.link(original, alias)
+        for leaf in (original, alias):
+            with self.assertRaises(ValueError):
+                reports._verified_read(self.root, leaf, 1)
+        print(
+            f"ZIP_NATIVE_WIN32_HANDLE_CUSTODY PASS fixture_files=3 extent_refusals=2 "
+            f"hardlink_refusals=2 filesystem={','.join(sorted(filesystems))}"
+        )
+
+    def test_win32_actual_tracked_source_identity(self):
+        # Use the actual hosted checkout, not RUNNER_TEMP (which may live on a
+        # different filesystem). Read every native src role, exact no-filter
+        # Git blob, from full current HEAD and independently hash held bytes.
+        checkout = Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
+        head = os.environ["GITHUB_SHA"]
+        self.assertRegex(head, r"^[0-9a-f]{40}$")
+        wire = reports._git_output(checkout, ["rev-parse", "--verify", "HEAD"], 128)
+        self.assertIn(wire, ((head + "\n").encode("ascii"), (head + "\r\n").encode("ascii")))
+        tree = reports.native_src_tree(
+            reports._git_output(
+                checkout,
+                ["ls-tree", "-r", "-z", "--full-tree", "HEAD", "--", "src"],
+                reports.MAX_REPORT_BYTES,
+            )
+        )
+        names = sorted(name for name in tree if Path(name).suffix in reports.NATIVE_SOURCE_SUFFIXES)
+        self.assertGreater(len(names), 0)
+        name_wire = ("\n".join(names) + "\n").encode("ascii")
+        reports.verify_native_blob_wire(
+            tree,
+            names,
+            reports._git_output(
+                checkout,
+                ["hash-object", "--no-filters", "--stdin-paths"],
+                reports.MAX_REPORT_BYTES,
+                name_wire,
+            ),
+        )
+        total = 0
+        filesystems = set()
+        for name in names:
+            data, filesystem = reports._windows_verified_read(
+                checkout, checkout / name, reports.MAX_VERIFY_SOURCE_BYTES
+            )
+            total += len(data)
+            self.assertLessEqual(total, reports.MAX_VERIFY_SOURCE_TOTAL)
+            reports._verify_held_native_blob(checkout, data, tree[name])
+            filesystems.add(filesystem)
+        self.assertEqual(reports._git_output(checkout, ["rev-parse", "--verify", "HEAD"], 128), wire)
+        print(
+            f"ZIP_NATIVE_WIN32_TRACKED_CUSTODY PASS files={len(names)} bytes={total} "
+            f"filesystem={','.join(sorted(filesystems))} full_git_blob_match=YES"
+        )
+
 
 class NativeSameRunEvidenceTests(unittest.TestCase):
     def setUp(self):
@@ -1676,6 +1747,35 @@ class NativeSameRunEvidenceTests(unittest.TestCase):
                 reports.verify_native_blob_wire(tree, names, changed)
         with self.assertRaises(ValueError):
             reports.verify_native_blob_wire(tree, list(reversed(names)), wire)
+
+    def test_windows_drive_anchor_lexical_refusal(self):
+        for anchor in ("C:\\", "d:\\"):
+            self.assertEqual(reports._windows_drive_anchor(anchor), anchor)
+        for anchor in ("", "C:", "C:/", "\\\\example.invalid\\share\\", "\\\\?\\C:\\"):
+            with self.subTest(anchor=anchor), self.assertRaises(ValueError):
+                reports._windows_drive_anchor(anchor)
+
+        def forbidden_resolve(**kwargs):
+            self.fail("unsupported lexical anchor reached path resolution")
+
+        untouched = SimpleNamespace(anchor="\\\\example.invalid\\share\\", resolve=forbidden_resolve)
+        with patch.object(reports.os, "name", "nt"), self.assertRaisesRegex(ValueError, "drive anchor"):
+            reports._verified_read(untouched, untouched, 1)
+
+    def test_held_native_blob_exact_stdin_join(self):
+        data = b"hello\n"
+        native = "ce013625030ba8dba906f756967f9e9ca394464a"
+        exact = (native + "\n").encode("ascii")
+        for wire in (exact, exact.replace(b"\n", b"\r\n")):
+            with patch.object(reports, "_git_output", return_value=wire) as git:
+                reports._verify_held_native_blob(self.root, data, native)
+                git.assert_called_once_with(self.root, ["hash-object", "--stdin", "--no-filters"], 128, data)
+        for wire in (b"ef0493b275aa2080237f676d2ef6559246f56636\n", exact[:-1], exact + b"\n"):
+            with patch.object(reports, "_git_output", return_value=wire), self.assertRaises(ValueError):
+                reports._verify_held_native_blob(self.root, data, native)
+        with patch.object(reports, "_git_output") as git, self.assertRaises(ValueError):
+            reports._verify_held_native_blob(self.root, data, "bad")
+        git.assert_not_called()
 
     def test_summary_json_and_bounded_source_read(self):
         self.assertEqual(reports._verified_json(b'{"x":1}'), {"x": 1})

@@ -148,9 +148,225 @@ def native_src_tree(raw: bytes) -> dict[str, str]:
     return paths
 
 
+def _windows_drive_anchor(anchor: str) -> str:
+    # Reject UNC, device and extended namespaces lexically, without opening
+    # or probing any external location. The trusted hosted checkout is a drive.
+    if re.fullmatch(r"[A-Za-z]:\\", anchor) is None:
+        raise ValueError("Unsupported Windows native coverage drive anchor")
+    return anchor
+
+
+def _windows_verified_read(root: Path, path: Path, limit: int) -> tuple[bytes, str]:
+    """Use full Win32 held file identity, not cross-API Python stat equivalence.
+
+    This is trusted CI on a local NTFS or ReFS volume. The independently opened
+    same-name handle must agree before and after the bounded read. Ancestor
+    reparse checks are repeated but are not an atomic namespace snapshot.
+    Caller independently verifies the resulting exact raw Git/source identity.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    if os.name != "nt" or not 0 <= limit <= MAX_REPORT_BYTES:
+        raise ValueError("Invalid Windows native coverage extent")
+    drive = _windows_drive_anchor(root.anchor)
+    relative = path.relative_to(root)
+    if not relative.parts or any(part in ("", ".", "..") or ":" in part for part in relative.parts):
+        raise ValueError("Invalid Windows native coverage path")
+
+    class FileIdInfo(ctypes.Structure):
+        _fields_ = [("volume", ctypes.c_uint64), ("file_id", ctypes.c_ubyte * 16)]
+
+    class StandardInfo(ctypes.Structure):
+        _fields_ = [
+            ("allocation", ctypes.c_int64),
+            ("extent", ctypes.c_int64),
+            ("links", ctypes.c_uint32),
+            ("delete_pending", ctypes.c_ubyte),
+            ("directory", ctypes.c_ubyte),
+        ]
+
+    class BasicInfo(ctypes.Structure):
+        _fields_ = [
+            ("creation", ctypes.c_int64),
+            ("access", ctypes.c_int64),
+            ("write", ctypes.c_int64),
+            ("change", ctypes.c_int64),
+            ("attributes", ctypes.c_uint32),
+        ]
+
+    class AttributeTagInfo(ctypes.Structure):
+        _fields_ = [("attributes", ctypes.c_uint32), ("tag", ctypes.c_uint32)]
+
+    if [ctypes.sizeof(t) for t in (FileIdInfo, StandardInfo, BasicInfo, AttributeTagInfo)] != [24, 24, 40, 8]:
+        raise ValueError("Unsupported Windows native coverage identity ABI")
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateFileW.argtypes = [
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    ]
+    kernel.CreateFileW.restype = wintypes.HANDLE
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.CloseHandle.restype = wintypes.BOOL
+    kernel.GetFileType.argtypes = [wintypes.HANDLE]
+    kernel.GetFileType.restype = wintypes.DWORD
+    kernel.GetDriveTypeW.argtypes = [wintypes.LPCWSTR]
+    kernel.GetDriveTypeW.restype = wintypes.UINT
+    kernel.GetFileInformationByHandleEx.argtypes = [
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+    ]
+    kernel.GetFileInformationByHandleEx.restype = wintypes.BOOL
+    kernel.GetVolumeInformationByHandleW.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD),
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPWSTR,
+        wintypes.DWORD,
+    ]
+    kernel.GetVolumeInformationByHandleW.restype = wintypes.BOOL
+    kernel.ReadFile.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPVOID,
+    ]
+    kernel.ReadFile.restype = wintypes.BOOL
+
+    def checked(ok, reason):
+        if not ok:
+            # Native error number only. Never expose a foreign path or handle value.
+            raise ValueError(f"Windows native coverage {reason} error {ctypes.get_last_error()}")
+
+    def fixed_drive():
+        if kernel.GetDriveTypeW(drive) != 3:  # DRIVE_FIXED; no network/removable/unknown fallback.
+            raise ValueError("Windows native coverage drive type refused")
+
+    def opening():
+        fixed_drive()
+        current = root
+        for index, part in enumerate(relative.parts):
+            current /= part
+            state = current.lstat()
+            if stat.S_ISLNK(state.st_mode) or getattr(state, "st_file_attributes", 0) & 0x400:
+                raise ValueError("Redirected native coverage verification path")
+            if index != len(relative.parts) - 1 and not stat.S_ISDIR(state.st_mode):
+                raise ValueError("Invalid Windows native coverage ancestor")
+        # GENERIC_READ, FILE_SHARE_READ only, OPEN_EXISTING,
+        # FILE_FLAG_OPEN_REPARSE_POINT. No new write/delete sharing while held.
+        handle = kernel.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x00200000, None)
+        checked(handle not in (None, ctypes.c_void_p(-1).value), "open")
+        return handle
+
+    def close(handle):
+        checked(kernel.CloseHandle(handle), "close")
+
+    def info(handle, kind, layout):
+        data = layout()
+        checked(kernel.GetFileInformationByHandleEx(handle, kind, ctypes.byref(data), ctypes.sizeof(data)), "identity")
+        return data
+
+    def identity(handle):
+        fixed_drive()
+        if kernel.GetFileType(handle) != 1:  # FILE_TYPE_DISK
+            raise ValueError("Windows native coverage non-disk input")
+        file_id = info(handle, 18, FileIdInfo)  # FileIdInfo, full 128-bit identifier plus 64-bit volume
+        standard = info(handle, 1, StandardInfo)  # FileStandardInfo
+        basic = info(handle, 0, BasicInfo)  # FileBasicInfo
+        attributes = info(handle, 9, AttributeTagInfo)  # FileAttributeTagInfo
+        volume_name = ctypes.create_unicode_buffer(32)
+        checked(
+            kernel.GetVolumeInformationByHandleW(handle, None, 0, None, None, None, volume_name, len(volume_name)),
+            "filesystem",
+        )
+        filesystem = volume_name.value.casefold()
+        identifier = bytes(file_id.file_id)
+        if (
+            filesystem not in ("ntfs", "refs")
+            or not any(identifier)
+            or not file_id.volume
+            or standard.delete_pending
+            or standard.directory
+            or standard.links != 1
+            or not 0 <= standard.extent <= limit
+            or standard.allocation < 0
+            or basic.attributes != attributes.attributes
+            or attributes.attributes & (0x10 | 0x40 | 0x400)
+            or attributes.tag != 0
+        ):
+            raise ValueError("Windows native coverage identity or extent refused")
+        # LastAccessTime is deliberately excluded: reading may update it. Full
+        # creation, change and write FILETIME, allocation/EOF extent, links,
+        # attributes, tag and file-ID/volume are compared between native handles.
+        return (
+            filesystem,
+            file_id.volume,
+            identifier,
+            standard.extent,
+            standard.allocation,
+            standard.links,
+            basic.creation,
+            basic.write,
+            basic.change,
+            basic.attributes,
+            attributes.tag,
+        )
+
+    def name_join(expected):
+        other = opening()
+        try:
+            if identity(other) != expected:
+                raise ValueError("Windows native coverage name identity changed")
+        finally:
+            close(other)
+
+    def read_exact(handle, count):
+        buffer = ctypes.create_string_buffer(1024 * 1024)
+        result = bytearray()
+        while len(result) < count:
+            wanted = min(len(buffer), count - len(result))
+            got = wintypes.DWORD()
+            checked(kernel.ReadFile(handle, buffer, wanted, ctypes.byref(got), None), "read")
+            if not 0 < got.value <= wanted:
+                raise ValueError("Windows native coverage short read")
+            result.extend(buffer.raw[: got.value])
+        got = wintypes.DWORD()
+        checked(kernel.ReadFile(handle, buffer, 1, ctypes.byref(got), None), "eof")
+        if got.value:
+            raise ValueError("Windows native coverage trailing extent")
+        return bytes(result)
+
+    handle = opening()
+    try:
+        before = identity(handle)
+        name_join(before)
+        data = read_exact(handle, before[3])
+        if len(data) != before[3] or identity(handle) != before:
+            raise ValueError("Windows native coverage held identity changed")
+        name_join(before)
+    finally:
+        close(handle)
+    return data, before[0]
+
+
 def _verified_read(root: Path, path: Path, limit: int) -> bytes:
     """Bound held regular reads and reject redirected names and reparse points."""
+    if os.name == "nt":
+        _windows_drive_anchor(root.anchor)
     root = root.resolve(strict=True)
+    if os.name == "nt":
+        return _windows_verified_read(root, path, limit)[0]
     relative = path.relative_to(root)
     current = root
     for part in relative.parts:
@@ -339,6 +555,17 @@ def _git_output(root: Path, arguments: list[str], cap: int, data: bytes = b"") -
     return result.stdout
 
 
+def _verify_held_native_blob(root: Path, data: bytes, expected: str) -> None:
+    # Git itself frames the exact held bytes from stdin; do not assume that a
+    # separate hash of the current path names describes these returned bytes.
+    if re.fullmatch(r"[0-9a-f]{40}", expected) is None:
+        raise ValueError("Invalid native source held blob authority")
+    raw = _git_output(root, ["hash-object", "--stdin", "--no-filters"], 128, data)
+    wire = (expected + "\n").encode("ascii")
+    if raw not in (wire, wire.replace(b"\n", b"\r\n")):
+        raise ValueError("Held native source differs from its current Git blob")
+
+
 def verify_native_blob_wire(tree: dict[str, str], names: list[str], raw: bytes) -> None:
     if names != sorted(set(names)) or any(name not in tree for name in names):
         raise ValueError("Invalid native source blob roster")
@@ -353,6 +580,8 @@ def verify_hosted_native_run() -> None:
     from tools.native_build_receipt import validate_current
     from tools.native_coverage import ROOT, measurement_identity, owned_path
 
+    if os.name == "nt":
+        _windows_drive_anchor(ROOT.anchor)
     root = ROOT.resolve(strict=True)
     head = os.environ.get("GITHUB_SHA", "")
     run = os.environ.get("GITHUB_RUN_ID", "")
@@ -388,6 +617,7 @@ def verify_hosted_native_run() -> None:
     for name in names:
         path = owned_path(root, root / name)
         data = _verified_read(root, path, MAX_VERIFY_SOURCE_BYTES)
+        _verify_held_native_blob(root, data, tree[name])
         total += len(data)
         digest = hashlib.sha256(data).hexdigest()
         if total > MAX_VERIFY_SOURCE_TOTAL or digest != input_files[name]:
