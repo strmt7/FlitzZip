@@ -3,13 +3,24 @@
 # Outputs: Emits portable decisions and known boolean outputs, or executes the selected CPU validation command.
 param(
     [string[]]$ChangedPath = @(), [string]$BaseRef = '', [string]$HeadRef = 'HEAD',
-    [switch]$Full, [switch]$RunTests, [string]$GitHubOutput = '',
+    [switch]$Full, [switch]$RunTests, [switch]$RequireCurrentNativeCoverage, [string]$GitHubOutput = '',
     [ValidateSet('push', 'pull_request', 'workflow_dispatch')][string]$EventName,
     [string]$PushBase = '', [string]$PullRequestBase = '', [string]$DispatchBase = '',
     [ValidateSet('Debug', 'Release', 'RelWithDebInfo')][string]$Configuration = 'Release'
 )
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'flitzzip_verification.psm1') -Force
+if ($RequireCurrentNativeCoverage.IsPresent) {
+    if ($EventName -cne 'push' -or $Configuration -cne 'Debug' -or
+        $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
+        $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or $env:GITHUB_SHA -cnotmatch '\A[0-9a-f]{40}\z') {
+        throw 'Current-main native coverage requires the exact hosted main push and Debug configuration.'
+    }
+    $coverageHead = @(& git rev-parse HEAD)
+    if ($LASTEXITCODE -ne 0 -or $coverageHead.Count -ne 1 -or $coverageHead[0] -cne $env:GITHUB_SHA) {
+        throw 'Current-main native coverage requires the exact checked-out event commit.'
+    }
+}
 if ($DispatchBase -and -not $EventName) { throw 'A manual comparison base requires an explicit workflow_dispatch event.' }
 if ($EventName) {
     if ($ChangedPath.Count -or $BaseRef) { throw 'Select an explicit change range or a Git event, not both.' }
@@ -17,7 +28,8 @@ if ($EventName) {
     $paths = $nativeEvent.paths
     $Full = $Full.IsPresent -or $nativeEvent.full
 } else { $paths = @(Get-FlitzZipChangedPath -ChangedPath $ChangedPath -BaseRef $BaseRef -HeadRef $HeadRef) }
-$plan = Get-FlitzZipHostedNativePlan -Paths $paths -Full:$Full -Configuration $Configuration
+$plan = Get-FlitzZipHostedNativePlan -Paths $paths -Full:$Full -Configuration $Configuration `
+    -RequireCurrentNativeCoverage:$RequireCurrentNativeCoverage
 if ($RunTests.IsPresent) {
     if ($plan.testMode -ne 'none') {
         $receipt = & py -3 (Join-Path $PSScriptRoot 'native_build_receipt.py') validate --configuration $Configuration

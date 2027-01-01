@@ -43,9 +43,9 @@ foreach ($lintInput in @('.github/requirements/requirements-lint-windows.in',
     }).Count -eq 0) "lint dependency input must not rebuild or execute unrelated native products: $lintInput"
 }
 
-# Purpose: Read the shared push/PR path filter from the two owned workflow fixtures.
+# Purpose: Read the affected PR path filter from the owned workflow fixtures.
 # Inputs: Repository-relative workflow name and a candidate changed path.
-# Outputs: Returns whether its anchored positive globs admit the path; rejects missing/shared-filter drift.
+# Outputs: Returns whether its anchored positive globs admit the path; Windows push coverage is separate.
 function Test-OwnedWorkflowPathFilter {
     param([string]$Workflow, [string]$Path)
 
@@ -54,7 +54,12 @@ function Test-OwnedWorkflowPathFilter {
     $filter = [regex]::Match($source, '(?m)^    paths: &(?<anchor>[\w-]+)\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
     Assert-Selector $filter.Success "owned workflow must declare a bounded anchored filter: $Workflow"
     $alias = "    paths: *$($filter.Groups['anchor'].Value)"
-    Assert-Selector ($source.Contains($alias)) "push and PR must share the same filter: $Workflow"
+    if ($Workflow -ceq 'windows-ci') {
+        Assert-Selector ($source -cmatch '(?m)^  push:\r?\n  pull_request:\r?\n    paths: &native-inputs\r?$' -and
+            -not $source.Contains($alias)) "Windows push is unfiltered; the affected PR filter must remain exact"
+    } else {
+        Assert-Selector ($source.Contains($alias)) "push and PR must share the same filter: $Workflow"
+    }
     foreach ($line in ($filter.Groups['paths'].Value -split '\r?\n')) {
         if (-not $line) { continue }
         $glob = $line.Substring(8)

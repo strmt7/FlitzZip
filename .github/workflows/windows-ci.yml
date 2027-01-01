@@ -1,7 +1,9 @@
 name: windows-ci
 
 on:
+  # The latest public main commit must earn its own fresh canonical native coverage.
   push:
+  pull_request:
     paths: &native-inputs
       - .github/workflows/windows-ci.yml
       - .github/codecov.yml
@@ -67,8 +69,6 @@ on:
       - tools/ci/flitzzip_lean_real_workload_fixture.py
       - tools/ci/flitzzip_lean_real_workload_manifest.json
       - '!src/gpu/*.hip.cpp'
-  pull_request:
-    paths: *native-inputs
   workflow_dispatch:
     inputs:
       comparison_base:
@@ -87,6 +87,8 @@ concurrency:
 jobs:
   build-test:
     name: Build and test (${{ matrix.os }})
+    # Standard hosted runners are free for public repositories; never expand private paid CI.
+    if: ${{ toJSON(github.event.repository.private) == 'false' }}
     runs-on: ${{ matrix.os }}
     # The Debug job includes a bounded 45-minute debugger collection after compilation and native tests.
     timeout-minutes: >-
@@ -118,6 +120,9 @@ jobs:
       FLITZZIP_CMAKE_GENERATOR: ${{ matrix.generator }}
       FLITZZIP_DISABLE_PCH: ${{ matrix.disable_pch }}
       FLITZZIP_CONFIGURATION: ${{ matrix.configuration }}
+      REQUIRE_CURRENT_NATIVE_COVERAGE: >-
+        ${{ matrix.coverage && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+        github.repository == 'strmt7/FlitzZip' && toJSON(github.event.repository.private) == 'false' }}
       # Shared build scheduling is derived from available RAM and logical CPUs.
     steps:
       - name: Checkout
@@ -137,7 +142,8 @@ jobs:
         run: |
           tools/ci_native_plan.ps1 -EventName $env:EVENT_NAME -PushBase $env:PUSH_BASE `
             -PullRequestBase $env:PR_BASE -DispatchBase $env:DISPATCH_BASE `
-            -Configuration $env:FLITZZIP_CONFIGURATION -GitHubOutput $env:GITHUB_OUTPUT
+            -Configuration $env:FLITZZIP_CONFIGURATION -GitHubOutput $env:GITHUB_OUTPUT `
+            -RequireCurrentNativeCoverage:($env:REQUIRE_CURRENT_NATIVE_COVERAGE -ceq 'true')
       - name: Qualify fixed cached Python for private real-file workload
         id: lean_authority
         if: >-
@@ -187,7 +193,8 @@ jobs:
         run: |
           tools/ci_native_plan.ps1 -EventName $env:EVENT_NAME -PushBase $env:PUSH_BASE `
             -PullRequestBase $env:PR_BASE -DispatchBase $env:DISPATCH_BASE `
-            -Configuration $env:FLITZZIP_CONFIGURATION -RunTests
+            -Configuration $env:FLITZZIP_CONFIGURATION -RunTests `
+            -RequireCurrentNativeCoverage:($env:REQUIRE_CURRENT_NATIVE_COVERAGE -ceq 'true')
       - name: Retain native test failure log
         if: >-
           failure() && steps.native_test.outcome == 'failure' &&

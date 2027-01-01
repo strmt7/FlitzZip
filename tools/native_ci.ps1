@@ -48,15 +48,19 @@ function Get-FlitzZipHostedWorkflowSelection {
 
 # Purpose: Project hosted native work from the canonical planner instead of repeating every product check.
 # Inputs: Paths describe the event range, Full selects broad work, and Configuration selects built outputs.
+# The explicit main-push coverage authority supplies RequireCurrentNativeCoverage for Debug only.
 # Outputs: Returns build/test/matrix decisions and the trusted command, or rejects an orphan consumer; launches no workload.
 function Get-FlitzZipHostedNativePlan {
-    param([string[]]$Paths, [switch]$Full,
+    param([string[]]$Paths, [switch]$Full, [switch]$RequireCurrentNativeCoverage,
           [ValidateSet('Debug', 'Release', 'RelWithDebInfo')][string]$Configuration = 'Release')
+    if ($RequireCurrentNativeCoverage.IsPresent -and $Configuration -cne 'Debug') {
+        throw 'Current-main native coverage is restricted to the Debug configuration.'
+    }
     $plan = Get-FlitzZipVerificationPlan -ChangedPath $Paths -SuspectGlobalBug:$Full -Checkpoint intermediate
     # Collector dependencies exercise measurement/upload; local planning remains offline.
     $coverageChanged = Test-FlitzZipNativeCoverageInput -Paths $Paths
     $leanInput = Test-FlitzZipLeanWorkloadInput -Paths $Paths
-    $build = ($coverageChanged -and $Configuration -eq 'Debug') -or
+    $affectedBuild = ($coverageChanged -and $Configuration -eq 'Debug') -or
         ($leanInput -and $Configuration -ceq 'Release') -or
         @($plan.requiredLocalCommands | Where-Object id -eq 'release-build').Count -gt 0
     $unit = @($plan.requiredLocalCommands | Where-Object id -eq 'unit-tests')
@@ -77,9 +81,12 @@ function Get-FlitzZipHostedNativePlan {
             -Executable $command.executable -Arguments $arguments -Reason $command.reason -Requirement $command.requirement
     }
     $formatMatrix = @($plan.requiredLocalCommands | Where-Object id -eq 'format-matrix-smoke').Count -gt 0
-    if (($mode -ne 'none' -or $formatMatrix) -and -not $build) {
+    if (($mode -ne 'none' -or $formatMatrix) -and -not $affectedBuild) {
         throw 'Hosted native consumers require their build producer.'
     }
+    # Keep the existing affected producer/consumer validation above. Only the
+    # already qualified full collector is added for an otherwise unrelated main push.
+    $build = $affectedBuild -or $RequireCurrentNativeCoverage.IsPresent
     $leanWorkload = $Configuration -ceq 'Release' -and ($leanInput -or $formatMatrix)
     return [pscustomobject]@{
         build = $build

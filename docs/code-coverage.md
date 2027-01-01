@@ -116,13 +116,24 @@ The matrix also checks option rejection without output changes, literal filename
 after `--`, and CLI SHA-256 against an independently calculated digest.
 These correctness workloads retain their bounds; their timing is not performance
 evidence. A failed scenario stops collection and retains its diagnostics.
-There is no extra compilation or coverage runner. Collector changes select this
-hosted consumer; offline collector tests do not silently rebuild the product.
-The routing contract imports the collector's actual frozen host-scenario inputs
-and requires every path to select Debug measurement and match the owned push/PR
-filters. Changes to its MCP process owner or scenario helpers therefore reach
-the real measurement/upload consumer. The Release lane and ordinary local
-planning retain their independent build requirements.
+Each push starts the existing Windows CI workflow. On a public
+`strmt7/FlitzZip` main push, the existing Debug lane builds and measures fresh
+native CPU coverage even when only QA, documentation or workflow paths changed.
+It binds the actual checkout to the event commit before adding the collector
+route. There is no additional compiler matrix or coverage runner. The affected
+pull-request filter remains unchanged; the Release lane, other pushes and
+ordinary local planning retain their independent build and test requirements.
+Offline collector tests do not silently rebuild the product. The routing
+contract imports the collector's actual frozen host-scenario inputs and checks
+the affected Debug producer and pull-request filter as well as the current-main
+coverage authority.
+
+A main run does not cancel an already running main measurement. GitHub may
+supersede pending runs; judge a particular commit only by its own finished
+measurement, verification and canonical `native_cpu_unique_line_v2` upload.
+A pending, failed or superseded run is not current coverage. The separate
+direct native research lanes do not substitute for the broad Debug report;
+the historical native flag is not a current measurement.
 
 The collector selects first-party `src` files linked into the native test and
 CLI executables. It publishes their measured executable lines, including zero-hit

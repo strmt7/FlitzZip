@@ -147,9 +147,9 @@ Assert-NativeCi $nullArgumentRejected 'embedded null is rejected before command 
 
 $script:NativeCiWorkflowRules = @{}
 
-# Purpose: Apply the actual owned GitHub push/PR filters, including ordered exclusions.
+# Purpose: Apply the actual owned affected PR filters, including ordered exclusions.
 # Inputs: Workflow and Path are checkout-relative fixtures with literal/star path syntax.
-# Outputs: Returns filter admission; rejects unsupported patterns or divergent push/PR aliases.
+# Outputs: Returns affected filter admission; Windows main push coverage has its own unconditional route.
 function Test-NativeCiWorkflowPath {
     param([string]$Workflow, [string]$Path)
     # Freeze the owned rules once per test invocation, including the alias proof.
@@ -157,7 +157,13 @@ function Test-NativeCiWorkflowPath {
         $root = Split-Path -Parent $PSScriptRoot
         $text = Get-Content -LiteralPath (Join-Path $root ".github/workflows/$Workflow.yml") -Raw
         $filter = [regex]::Match($text, '(?m)^    paths: &(?<anchor>[\w-]+)\r?\n(?<paths>(?:      - [^\r\n]+\r?\n)+)')
-        Assert-NativeCi ($filter.Success -and $text.Contains("    paths: *$($filter.Groups['anchor'].Value)")) "shared event path filter: $Workflow"
+        Assert-NativeCi $filter.Success "owned affected PR path filter: $Workflow"
+        if ($Workflow -ceq 'windows-ci') {
+            Assert-NativeCi ($text -cmatch '(?m)^  push:\r?\n  pull_request:\r?\n    paths: &native-inputs\r?$' -and
+                -not $text.Contains("    paths: *$($filter.Groups['anchor'].Value)")) 'Windows push is unfiltered and PR retains the exact affected path roster'
+        } else {
+            Assert-NativeCi ($text.Contains("    paths: *$($filter.Groups['anchor'].Value)")) "shared event path filter: $Workflow"
+        }
         $script:NativeCiWorkflowRules[$Workflow] = @(
             foreach ($line in ($filter.Groups['paths'].Value -split '\r?\n')) {
                 if (-not $line) { continue }
@@ -505,14 +511,19 @@ $orphanRejected = & (Get-Module flitzzip_verification) {
         }
         [pscustomobject]@{ requiredLocalCommands = @([pscustomobject]@{ id = 'format-matrix-smoke' }) }
     }
-    try {
-        [void](Get-FlitzZipHostedNativePlan -Paths @('README.md'))
-        return $false
-    } catch {
-        return $_.Exception.Message -eq 'Hosted native consumers require their build producer.'
+    foreach ($force in @($false, $true)) {
+        $configuration = if ($force) { 'Debug' } else { 'Release' }
+        $refused = $false
+        try {
+            [void](Get-FlitzZipHostedNativePlan -Paths @('README.md') -Configuration $configuration -RequireCurrentNativeCoverage:$force)
+        } catch {
+            $refused = $_.Exception.Message -ceq 'Hosted native consumers require their build producer.'
+        }
+        if (-not $refused) { return $false }
     }
+    return $true
 }
-Assert-NativeCi $orphanRejected 'an invalid future consumer-only plan must fail before any workload runs'
+Assert-NativeCi $orphanRejected 'current-main coverage cannot mask an invalid original consumer-only plan'
 foreach ($path in (@('.github/workflows/windows-ci.yml', '.github/codecov.yml') + $collectorInputs)) {
     $collector = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration Debug
     Assert-NativeCi ($collector.build -and $collector.coverage -and $collector.testMode -eq 'none' -and
@@ -521,6 +532,24 @@ foreach ($path in (@('.github/workflows/windows-ci.yml', '.github/codecov.yml') 
         $optimized = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration $configuration
         Assert-NativeCi (-not $optimized.coverage) 'optimized builds must not publish distorted line coverage'
     }
+}
+# Every canonical Debug main coverage admission must preserve original affected
+# consumer selection, including QA/docs and HIP-only cases.
+foreach ($path in @('docs/design.md', 'tools/ci/flitz_workflow_size_guard.py', 'src/gpu/hip_codec.hip.cpp',
+        'tests/cpp/test_dictionary_block.cpp', 'src/zip/zip_adapter.cpp')) {
+    $ordinary = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration Debug
+    $fresh = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration Debug -RequireCurrentNativeCoverage
+    Assert-NativeCi ($fresh.build -and $fresh.coverage -and -not $fresh.gpuExecutionQualified) "fresh Debug collector required: $path"
+    foreach ($field in @('testMode', 'testCommand', 'formatMatrix', 'leanWorkload', 'securityPolicy', 'configuration', 'gpuExecutionQualified')) {
+        Assert-NativeCi ((ConvertTo-Json -InputObject $ordinary.$field -Depth 8 -Compress) -ceq
+            (ConvertTo-Json -InputObject $fresh.$field -Depth 8 -Compress)) "affected consumer unchanged: $path/$field"
+    }
+}
+foreach ($configuration in @('Release', 'RelWithDebInfo')) {
+    $refused = $false
+    try { Get-FlitzZipHostedNativePlan -Paths @('README.md') -Configuration $configuration -RequireCurrentNativeCoverage | Out-Null }
+    catch { $refused = $_.Exception.Message -ceq 'Current-main native coverage is restricted to the Debug configuration.' }
+    Assert-NativeCi $refused "optimized coverage authority refused: $configuration"
 }
 $full = Get-FlitzZipHostedNativePlan -Paths @('README.md') -Full
 Assert-NativeCi ($full.build -and $full.testMode -eq 'full' -and $full.formatMatrix -and $full.securityPolicy) 'explicit broad/manual qualification remains complete'
@@ -558,7 +587,46 @@ foreach ($invalid in @('', 'HEAD~1', 'invalid', ('0' * 40))) {
 $rejected = $false
 try { Get-FlitzZipNativeCiEvent -EventName push -PushBase $base -DispatchBase $base | Out-Null } catch { $rejected = $true }
 Assert-NativeCi $rejected 'manual comparison metadata cannot replace a push event base'
+# Exercise the exact entrypoint's event/ref/repository/head gate without launching native work.
+$envNames = @('GITHUB_EVENT_NAME', 'GITHUB_REF', 'GITHUB_REPOSITORY', 'GITHUB_SHA')
+$savedEnv = @{}
+foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
+try {
+    $env:GITHUB_EVENT_NAME = 'push'; $env:GITHUB_REF = 'refs/heads/main'; $env:GITHUB_REPOSITORY = 'strmt7/FlitzZip'
+    $head = @(& git rev-parse HEAD)
+    Assert-NativeCi ($LASTEXITCODE -eq 0 -and $head.Count -eq 1 -and $head[0] -cmatch '\A[0-9a-f]{40}\z') 'exact current fixture head'
+    $env:GITHUB_SHA = $head[0]
+    $entry = Join-Path $PSScriptRoot 'ci_native_plan.ps1'
+    $freshOutput = @(& $entry -EventName push -PushBase $base -Configuration Debug -RequireCurrentNativeCoverage)
+    $freshPlan = $freshOutput[-1] | ConvertFrom-Json
+    Assert-NativeCi ($freshPlan.native_build -and $freshPlan.native_coverage -and -not $freshPlan.gpu_execution_qualified) 'current event entrypoint selects full collector'
+    foreach ($mismatch in @(
+            @{ name = 'GITHUB_EVENT_NAME'; value = 'pull_request' },
+            @{ name = 'GITHUB_REF'; value = 'refs/heads/not-main' },
+            @{ name = 'GITHUB_REPOSITORY'; value = 'fixture/other' },
+            @{ name = 'GITHUB_SHA'; value = 'not-a-commit' })) {
+        $currentValue = [Environment]::GetEnvironmentVariable($mismatch.name, 'Process')
+        [Environment]::SetEnvironmentVariable($mismatch.name, $mismatch.value, 'Process')
+        $refused = $false
+        try { & $entry -EventName push -PushBase $base -Configuration Debug -RequireCurrentNativeCoverage | Out-Null }
+        catch { $refused = $_.Exception.Message -ceq 'Current-main native coverage requires the exact hosted main push and Debug configuration.' }
+        finally { [Environment]::SetEnvironmentVariable($mismatch.name, $currentValue, 'Process') }
+        Assert-NativeCi $refused "incorrect event authority refused: $($mismatch.name)"
+    }
+    $env:GITHUB_SHA = if ($head[0] -ceq ('0' * 40)) { '1' * 40 } else { '0' * 40 }
+    $refused = $false
+    try { & $entry -EventName push -PushBase $base -Configuration Debug -RequireCurrentNativeCoverage | Out-Null }
+    catch { $refused = $_.Exception.Message -ceq 'Current-main native coverage requires the exact checked-out event commit.' }
+    Assert-NativeCi $refused 'stale event head cannot earn current native coverage'
+} finally {
+    foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name], 'Process') }
+}
 $workflow = Get-Content -LiteralPath (Join-Path $root '.github/workflows/windows-ci.yml') -Raw
+Assert-NativeCi ($workflow -cmatch '(?m)^  push:\r?\n  pull_request:\r?\n    paths: &native-inputs\r?$' -and
+    $workflow.Contains('if: ${{ toJSON(github.event.repository.private) == ''false'' }}') -and
+    $workflow.Contains("matrix.coverage && github.event_name == 'push' && github.ref == 'refs/heads/main'") -and
+    $workflow.Contains("github.repository == 'strmt7/FlitzZip' && toJSON(github.event.repository.private) == 'false'") -and
+    [regex]::Matches($workflow, [regex]::Escape('-RequireCurrentNativeCoverage:($env:REQUIRE_CURRENT_NATIVE_COVERAGE -ceq ''true'')')).Count -eq 2) 'sole public main Debug authority is passed to plan and test'
 foreach ($output in @('native_build', 'native_tests', 'native_coverage', 'format_matrix', 'policy_scan', 'lean_workload')) {
     Assert-NativeCi ($workflow.Contains("steps.native_plan.outputs.$output == 'true'")) "actual workflow honors $output admission"
 }
@@ -640,4 +708,5 @@ $script:NativeCiFailure = $true
 $rejected = $false
 try { Invoke-FlitzZipHostedNativeTest -Plan $component | Out-Null } catch { $rejected = $_.Exception.Message -eq 'Native CI controlled execution failure.' }
 Assert-NativeCi ($rejected -and $script:NativeCiCommands.Count -eq 1) 'native command failure remains terminal and preserves its original cause'
+Write-Output 'ZIP_CURRENT_MAIN_NATIVE_COVERAGE PASS pure_cases=5 optimized_refusals=2 orphan_refusals=2 exact_entry=1 authority_refusals=5 measured=NO provider=NO'
 Write-Output 'Hosted native event, projection, trigger parity, conditional policy and qualification contracts passed.'
