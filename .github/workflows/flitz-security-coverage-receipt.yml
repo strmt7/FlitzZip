@@ -2191,6 +2191,128 @@ jobs:
           shell_maps
           [[ "$rc" == 0 ]] || hold direct
           printf '%s\n' 'FLITZ_ZIP_CRAWL_097_MAINTAINED_PURE18_OUTER OBSERVATION_COMPLETE candidate=PURE18 supplier=NO runtime=NO successor=NO'
+      - name: Observe fixed R5 public metadata only after same-job stock and CA closure
+        if: >-
+          github.event_name == 'push' &&
+          github.event.before == '4b130eb627fd0c98ec7541246019ea24eb2e6094' &&
+          github.event.after == github.sha &&
+          github.run_attempt == '1' &&
+          github.workflow_sha == github.sha &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          toJSON(github.event.repository.private) == 'false' &&
+          toJSON(github.event.created) == 'false' &&
+          toJSON(github.event.forced) == 'false' &&
+          toJSON(github.event.deleted) == 'false'
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        timeout-minutes: 3
+        env:
+          FLITZ_EXPECTED_BEFORE: '4b130eb627fd0c98ec7541246019ea24eb2e6094'
+          FLITZ_OBSERVED_BEFORE: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_R5_METADATA_SHELL_V1 HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          [[ -z "${GLIBC_TUNABLES-}" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE GLIBC_TUNABLES
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && ( "$ImageVersion" == 20261214.36.1 || "$ImageVersion" == 20261220.41.1 ) &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REPOSITORY_OWNER" == strmt7 &&
+          "$GITHUB_REF" == refs/heads/main && "$GITHUB_REF_TYPE" == branch &&
+          "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-security-coverage-receipt.yml@refs/heads/main &&
+          "$GITHUB_WORKFLOW_SHA" == "$GITHUB_SHA" && "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_SHA" =~ [1-9a-f] &&
+          "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,31}$ &&
+          "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
+          "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
+          [[ "$GITHUB_EVENT_NAME" == push ]] || hold event
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath gnusha256sum bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          stock_python(){
+          local size digest
+          protected /usr/bin/python3.14
+          read -r size < <(/usr/bin/gnustat -c '%s' -- /usr/bin/python3.14) || hold stock
+          read -r digest _ < <(/usr/bin/gnusha256sum -- /usr/bin/python3.14) || hold stock
+          [[ "$size" == 7468968 && "$digest" == be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd ]] || hold stock
+          }
+          [[ "$FLITZ_EXPECTED_BEFORE" =~ ^[0-9a-f]{40}$ && "$FLITZ_EXPECTED_BEFORE" =~ [1-9a-f] && "$FLITZ_OBSERVED_BEFORE" == "$FLITZ_EXPECTED_BEFORE" ]] || hold parent
+          export LC_ALL=C
+          owner_path="$GITHUB_WORKSPACE/tools/ci/flitz_r5_metadata_owner.py"
+          owner_expected_bytes=31193
+          owner_expected_sha=f0566529a950158cb3131f4e9d7310558a6ce47f72d3ef1f76cfaaee5529a0fb
+          readonly owner_path owner_expected_bytes owner_expected_sha
+          owner_mark() {
+          local p="$owner_path" u m h n
+          [[ -f "$p" && ! -L "$p" && "$(/usr/bin/gnurealpath -- "$p")" == "$p" ]] || hold owner-path
+          read -r u m h n < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$p") || hold owner-mark
+          [[ "$u" == "$UID" && "$h" == 1 && "$n" == "$owner_expected_bytes" && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold owner-mark
+          /usr/bin/gnustat -c '%d %i %f %h %u %g %s %Y %Z' -- "$p" || hold owner-mark
+          }
+          owner_before="$(owner_mark)" || hold owner-mark
+          [[ -n "$owner_before" ]] || hold owner-mark
+          FLITZ_R5_OWNER=''
+          if IFS= read -r -d '' -n "$((owner_expected_bytes+1))" FLITZ_R5_OWNER < "$owner_path"; then hold owner-wire; fi
+          [[ "${#FLITZ_R5_OWNER}" == "$owner_expected_bytes" ]] || hold owner-extent
+          read -r owner_digest _ < <(builtin printf '%s' "$FLITZ_R5_OWNER" | /usr/bin/gnusha256sum) || hold owner-digest
+          [[ "$owner_digest" == "$owner_expected_sha" && "$(owner_mark)" == "$owner_before" ]] || hold owner-digest
+          readonly FLITZ_R5_OWNER
+          stock_python
+          shell_maps
+          rc=0
+          /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
+            FLITZ_WORKSPACE="$GITHUB_WORKSPACE" FLITZ_TEMP="$RUNNER_TEMP" FLITZ_HEAD="$GITHUB_SHA" FLITZ_RUN_ID="$GITHUB_RUN_ID" \
+            /usr/bin/python3.14 -I -S -B -u -c "$FLITZ_R5_OWNER" || rc=$?
+          case "$rc" in
+          0|78) ;;
+          *) builtin printf '%s\n' 'FLITZ_R5_METADATA_SHELL_V1 UNKNOWN phase=direct successor=NO'; exit 79;;
+          esac
+          stock_python
+          shell_maps
+          [[ "$(owner_mark)" == "$owner_before" ]] || hold owner-mark
+          [[ "$rc" == 0 ]] || hold direct
+          builtin printf '%s\n' 'FLITZ_R5_METADATA_SHELL_V1 OBSERVATION_COMPLETE stockAdmission=NO crypto=NO supplier=NO installed=NO activated=NO successor=NO'
 
   ruff-http-body-crawl-direct-fixed2-r3:
     name: "Exact fixed Ruff measured HTTP body custody without tool invocation"
