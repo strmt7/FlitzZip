@@ -1,0 +1,194 @@
+name: Reconcile exact historical seven-target coverage metadata
+on:
+  workflow_dispatch:
+    inputs:
+      expected_commit:
+        description: Exact reviewed consumer workflow commit (no arbitrary artifact inputs)
+        required: true
+        type: string
+permissions:
+  actions: read
+concurrency:
+  group: flitz-native-seven-metadata-18413980557
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: >-
+      ${{ toJSON(github.event.repository.private) == 'false' &&
+      github.repository == 'strmt7/FlitzZip' && github.repository_id == '1269047288' &&
+      github.repository_owner_id == '28989754' && github.event.repository.id == 1269047288 &&
+      github.ref == 'refs/heads/main' && github.workflow_sha == github.sha &&
+      github.run_attempt == '1' && github.event_name == 'workflow_dispatch' &&
+      inputs.expected_commit == github.sha }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - name: Seal exact first-party independent metadata interpreter in private runner storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_REPOSITORY" = strmt7/FlitzZip
+          test "$GITHUB_REPOSITORY_ID" = 1269047288
+          test "$GITHUB_REPOSITORY_OWNER_ID" = 28989754
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_EVENT_NAME" = workflow_dispatch
+          test "$GITHUB_SHA" = "$GITHUB_WORKFLOW_SHA"
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test -f /usr/bin/python3.14
+          test ! -L /usr/bin/python3.14
+          test ! -w /usr/bin/python3.14
+          uid="$(/usr/bin/stat -c %u /usr/bin/python3.14)"
+          test "$uid" = 0
+          stock="$(/usr/bin/sha256sum /usr/bin/python3.14)"
+          test "$stock" = "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd  /usr/bin/python3.14"
+          /usr/bin/python3.14 -I -S -B - <<'PY'
+          import os,stat,hashlib,base64,zlib
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError('metadata consumer preflight')
+          def pin(b):
+              frame=b'blob '+str(len(b)).encode()+b'\0'+b
+              return [len(b),hashlib.sha256(b).hexdigest(),hashlib.sha1(frame,usedforsecurity=False).hexdigest(),hashlib.sha256(frame).hexdigest()]
+          need(__import__('sys').version_info[:2]==(3,14))
+          base=Path(os.environ['RUNNER_TEMP'])
+          s=base.lstat();need(base.is_absolute() and base.resolve(strict=True)==base and stat.S_ISDIR(s.st_mode) and s.st_uid==os.getuid())
+          root=base/'flitz-ZIP-fixed-seven-metadata-18413980557'
+          root.mkdir(mode=0o700);(root/'download').mkdir(mode=0o700)
+          PACK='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'
+          expected=[14946, 'f18e7312d67ec63a76c6ab0b805968df80425acf4251323082aa6a25e5bc333b', '4662920a9faa4b0a83be8245e88b3f911a8e6848', 'e6e193f6e6deca792faa42153f4a099a16fd4e67d6c8314621de46d709e10e33']
+          z=zlib.decompressobj()
+          raw=z.decompress(base64.b64decode(PACK,validate=True),expected[0]+1)
+          need(len(raw)==expected[0] and z.eof and not z.unconsumed_tail and not z.unused_data and not z.flush() and pin(raw)==expected)
+          path=root/'actor.py'
+          fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o400)
+          try:
+              v=memoryview(raw)
+              while v:
+                  n=os.write(fd,v);need(n>0);v=v[n:]
+              os.fsync(fd)
+              s=os.fstat(fd);need(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_size==len(raw))
+          finally:
+              os.close(fd)
+          need(path.lstat()==s)
+          print('ZIP_NATIVE_SEVEN_METADATA_ROLE_STAGED '+path.name+' '+str(expected[0])+' '+expected[1],flush=True)
+          PY
+      - name: Seal exact public source-role and historical event authority
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin
+          /usr/bin/python3.14 -I -S -B - <<'PY'
+          import os,stat,hashlib,base64,zlib
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError('metadata authority staging')
+          def pin(b):
+              frame=b'blob '+str(len(b)).encode()+b'\0'+b
+              return [len(b),hashlib.sha256(b).hexdigest(),hashlib.sha1(frame,usedforsecurity=False).hexdigest(),hashlib.sha256(frame).hexdigest()]
+          base=Path(os.environ['RUNNER_TEMP'])
+          root=base/'flitz-ZIP-fixed-seven-metadata-18413980557'
+          s=root.lstat();need(root.resolve(strict=True)==root and stat.S_ISDIR(s.st_mode) and stat.S_IMODE(s.st_mode)==0o700 and s.st_uid==os.getuid())
+          need(sorted(x.name for x in root.iterdir())==['actor.py','download'] and not any((root/'download').iterdir()))
+          PACK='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'
+          expected=[30153, 'cf7dbab5abdb4a99d9f2ef51ee6e7d58f14e371fdfab71ab1ee726d2ab312511', 'dbc5febe0ace26560497fd34dbdbb7cb724e8e19', '9c5966370a2996f83e090900d9649d76e80725a9ea365265313719bd82c11274']
+          z=zlib.decompressobj()
+          raw=z.decompress(base64.b64decode(PACK,validate=True),expected[0]+1)
+          need(len(raw)==expected[0] and z.eof and not z.unconsumed_tail and not z.unused_data and not z.flush() and pin(raw)==expected)
+          path=root/'authority.json'
+          fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o400)
+          try:
+              v=memoryview(raw)
+              while v:
+                  n=os.write(fd,v);need(n>0);v=v[n:]
+              os.fsync(fd)
+              s=os.fstat(fd);need(stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_size==len(raw))
+          finally:
+              os.close(fd)
+          need(path.lstat()==s)
+          print('ZIP_NATIVE_SEVEN_METADATA_ROLE_STAGED '+path.name+' '+str(expected[0])+' '+expected[1],flush=True)
+          PY
+      - name: Download only the immutable same-repository historical artifact; do not extract
+        id: artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: '18413980557'
+          repository: strmt7/FlitzZip
+          run-id: '53168539462'
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/flitz-ZIP-fixed-seven-metadata-18413980557/download
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Verify the exact archive digest, one metadata member and all seven mapped target rows
+        shell: bash
+        env:
+          FLITZ_ARTIFACT_PATH: ${{ steps.artifact.outputs.download-path }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export PATH=/usr/bin:/bin
+          test "$FLITZ_ARTIFACT_PATH" = "$RUNNER_TEMP/flitz-ZIP-fixed-seven-metadata-18413980557/download"
+          stock="$(/usr/bin/sha256sum /usr/bin/python3.14)"
+          test "$stock" = "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd  /usr/bin/python3.14"
+          /usr/bin/python3.14 -I -S -B - <<'PY'
+          import os,stat,hashlib,json,zlib,base64,types,sys,re
+          from pathlib import Path
+          def need(ok):
+              if not ok: raise ValueError('metadata consumer custody')
+          def pin(b):
+              frame=b'blob '+str(len(b)).encode()+b'\0'+b
+              return [len(b),hashlib.sha256(b).hexdigest(),hashlib.sha1(frame,usedforsecurity=False).hexdigest(),hashlib.sha256(frame).hexdigest()]
+          def mark(s):
+              return [s.st_dev,s.st_ino,s.st_mode,s.st_nlink,s.st_uid,s.st_gid,s.st_size,s.st_ctime_ns,s.st_mtime_ns]
+          def directory(p):
+              s=p.lstat();need(p.is_absolute() and p.resolve(strict=True)==p and stat.S_ISDIR(s.st_mode) and s.st_uid==os.getuid() and stat.S_IMODE(s.st_mode)==0o700)
+              return mark(s)
+          def held(p,extent,sha,full=None):
+              s=p.lstat();need(p.resolve(strict=True)==p and stat.S_ISREG(s.st_mode) and s.st_nlink==1 and s.st_uid==os.getuid() and 0<extent<=16*1024*1024 and s.st_size==extent and not s.st_mode&0o022)
+              fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+              def take():
+                  at=0;parts=[]
+                  while at<extent:
+                      b=os.pread(fd,min(65536,extent-at),at);need(bool(b));parts.append(b);at+=len(b)
+                  need(not os.pread(fd,1,extent));return b''.join(parts)
+              try:
+                  need(mark(os.fstat(fd))==mark(s))
+                  raw=take();need(take()==raw and mark(os.fstat(fd))==mark(s) and mark(p.lstat())==mark(s) and hashlib.sha256(raw).hexdigest()==sha)
+                  if full is not None:need(pin(raw)==full)
+              finally:
+                  os.close(fd)
+              need(mark(p.lstat())==mark(s));return raw
+          base=Path(os.environ['RUNNER_TEMP']);root=base/'flitz-ZIP-fixed-seven-metadata-18413980557'
+          dm=directory(root);download=root/'download';dd=directory(download)
+          need(sorted(x.name for x in root.iterdir())==['actor.py','authority.json','download'])
+          files=list(download.iterdir());need(len(files)==1 and re.fullmatch(r'[A-Za-z0-9._-]{1,160}',files[0].name) and files[0].name not in ('.','..'))
+          actor_pin=[14946, 'f18e7312d67ec63a76c6ab0b805968df80425acf4251323082aa6a25e5bc333b', '4662920a9faa4b0a83be8245e88b3f911a8e6848', 'e6e193f6e6deca792faa42153f4a099a16fd4e67d6c8314621de46d709e10e33']
+          authority_pin=[30153, 'cf7dbab5abdb4a99d9f2ef51ee6e7d58f14e371fdfab71ab1ee726d2ab312511', 'dbc5febe0ace26560497fd34dbdbb7cb724e8e19', '9c5966370a2996f83e090900d9649d76e80725a9ea365265313719bd82c11274']
+          actor=held(root/'actor.py',actor_pin[0],actor_pin[1],actor_pin)
+          authority_raw=held(root/'authority.json',authority_pin[0],authority_pin[1],authority_pin)
+          zip_raw=held(files[0],36798,'71f06fcad21b344632fc33a629e65a9fdfb19c67fca3e5946ae858fa7ce89ef7')
+          module=types.ModuleType('_flitz_seven_metadata_reconciliation')
+          module.__file__=str(root/'actor.py')
+          need(module.__name__ not in sys.modules);sys.modules[module.__name__]=module
+          exec(compile(actor,module.__file__,'exec',dont_inherit=True,optimize=0),module.__dict__)
+          authority=module.decode(authority_raw);need(set(authority)==set('eventHead eventTree eventParent runId runAttempt expectedMarkerPin qualification_sources exact_changed_paths variant configuration_pin4 source_roles targets'.split()))
+          raw=module.artifact_body(zip_raw,323547,'6c7b9094da5a48462ed5f13ab86b5ebb1834c3a00a0132200cbbb8d1e2e3a0dd')
+          result=module.reconcile(raw,authority);result_raw=module.wire(result)
+          need(result['head']=='15405e77bf50cf51e8f629ddc688bcc79cce2a71' and len(result['targets'])==7 and result['provider'] is False and result['whole_project_coverage'] is None and result['raw_profile_or_binary_read'] is False and result['independent_compiler_reexecution'] is False)
+          need(directory(root)==dm and directory(download)==dd and list(download.iterdir())==files and held(root/'actor.py',actor_pin[0],actor_pin[1],actor_pin)==actor and held(root/'authority.json',authority_pin[0],authority_pin[1],authority_pin)==authority_raw)
+          # Only canonical receipt metadata after complete finite schema validation. No raw
+          # binary/profile, credentials, command stdout, archive extraction or test rerun.
+          def transport(label,body,cap):
+              need(0<len(body)<=cap)
+              packed=zlib.compress(body,9);text=base64.b64encode(packed).decode('ascii');chunks=[text[i:i+2048] for i in range(0,len(text),2048)]
+              need(0<len(chunks)<=128 and len(packed)<=128*1024)
+              for n,chunk in enumerate(chunks):
+                  print('ZIP_NATIVE_SEVEN_METADATA_CHUNK '+label+' '+str(n)+'/'+str(len(chunks))+' '+chunk,flush=True)
+              print('ZIP_NATIVE_SEVEN_METADATA_BODY '+label+' '+str(len(body))+' '+hashlib.sha256(body).hexdigest()+' '+str(len(packed))+' '+hashlib.sha256(packed).hexdigest(),flush=True)
+          transport('historical-qualification',raw,323547)
+          transport('independent-reconciliation',result_raw,1024*1024)
+          print('ZIP_NATIVE_SEVEN_METADATA_CONSUMER PASS source_head=15405e77bf50cf51e8f629ddc688bcc79cce2a71 source_run=53168539462 artifact=18413980557 targets=7 mapped_lines='+str(result['mapped_lines'])+' hit_lines='+str(result['actual_hits'])+' provider=NO compiler=NO',flush=True)
+          PY
