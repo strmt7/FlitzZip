@@ -136,8 +136,8 @@ jobs:
           "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b","4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
           "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019"],
           "tools/ci/flitz_store_preflight_hosted.py":[89748,
-          "76ace449f57c3062a4955f71ee4aa57c2537bf1791640f955713c583511c8247","9836b5a3e87864f8bd80a11a5085d6b34c778af0",
-          "b1f82b16c9c9843e5c519f0ef91fc31ffaebe2643c4a1ca11c5acefa6aaa87e3"],
+          "1cd7090a6bda136d09248540ba24f987f4eb363089fe986cf4b9e62e09d3f87e","620800689f8a53d7f4c8e5ed0a67f1c691be50c5",
+          "a0cb72a98df130cb653706e57b6bc57ee4cf53080eab22aa3b81a392c17a7389"],
           "tools/ci/flitz_store_preflight_native_route.py":[10117,
           "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
           "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
@@ -451,7 +451,7 @@ jobs:
               sealed_repeat(fd,z,raw)
               repeat_held(actor_path,actor_fd,actor_mark,body)
               phase="bootstrap-shipping-authority"
-              shipping_expected={"strmt7/FlitzZip":(24,517153),
+              shipping_expected={"strmt7/FlitzZip":(24,517213),
                                  "strmt7/FlitzFS":(14,371883),
                                  "strmt7/FlitzRAM":(41,859932)}
               shipping_totals_controls()

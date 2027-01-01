@@ -268,3 +268,4 @@ docs/STORE_WACK_READINESS.md text eol=lf
 /clean_product_user_root_win32_gui/flzip_clean_readonly_gui_main.cpp text eol=lf
 /include/flitz/ui/standard_win32_shell_r0.hpp text eol=lf
 /tools/ci/flitz_python_static_roles.json text eol=lf
+/tools/ci/flitz_zip_hosted_measured_routes.json text eol=lf

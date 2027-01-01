@@ -202,10 +202,10 @@ SHIPPING_REVIEWED = json.loads(r"""{
   },
   "strmt7/FlitzZip": {
     ".gitattributes": [
-      14430,
-      "a13ba601f56a3b02ae016755c27666c04463eaabfe377d191b41a9e18deeccf0",
-      "edb4dfc29bb9cd5fba38afe21e921d6c14e287d6",
-      "6c4753c5b8cddd8a5ced033c3fc895363bff932d4c760a49f2bbe1288a79fd97"
+      14490,
+      "a7269fdbc5abd50cd04043b7f2e103fcbd4ddea09d2db80b7ff915060209e80a",
+      "ff5cc4b865853155108b15027d0931cb51e461b6",
+      "83467fff6f33cfbccf5c6bd17aea25c213d66a7cec18bfbd87cf0421ca823ae2"
     ],
     "LICENSE": [
       2413,
