@@ -223,10 +223,11 @@ jobs:
           go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
           # GitHub's standard ubuntu-26.04 x64 image is GA; Actionlint
           # 1.7.12 predates the label. Admit that one documented label
-          # only for the two exact reviewed workflows. All other YAML uses
+          # only for the three exact reviewed workflows. All other YAML uses
           # the unchanged normal checker and all its diagnostics.
           known_label_path='.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml'
           known_managed_label_path='.github/workflows/clean-managed-csc-stock-metadata.yml'
+          known_static_label_path='.github/workflows/flitz-python-static-denominator.yml'
           admit_label_body() {
             local path=$1 native=$2 extent=$3 strong=$4 label_body
             [[ -f "$path" && ! -L "$path" ]] &&
@@ -245,7 +246,10 @@ jobs:
                fc4b7fae0f6befbc0b973db1322dccbcfdce99491a8924565a75f32fc85ecf57 &&
              admit_label_body "$known_managed_label_path" \
                556c05db0b706583d31cc85fed29c2141d6d9043 49510 \
-               10708eda2a73cd79b359119168393a0d02b706d380edaf30d211464e243bd937; then
+               10708eda2a73cd79b359119168393a0d02b706d380edaf30d211464e243bd937 &&
+             admit_label_body "$known_static_label_path" \
+               42ae1541a0746f366911788c4796a63876631925 12205 \
+               665b7129f61e0938ddb285a151d9de780429bf8585b5168c1a3532579df538ca; then
             label_admitted=true
           fi
           if [[ "$label_admitted" != true ]]; then
@@ -295,7 +299,7 @@ jobs:
           cmp -s -- "$scratch/tracked-yaml" "$scratch/working-yaml" || exit 78
 
           split_lint_roster() {
-            local name seen_clang=0 seen_managed=0
+            local name seen_clang=0 seen_managed=0 seen_static=0
             ordinary_files=()
             label_files=()
             for name in "${files[@]}"; do
@@ -305,12 +309,15 @@ jobs:
               elif [[ "$name" == "$known_managed_label_path" ]]; then
                 (( seen_managed += 1 ))
                 label_files+=("$name")
+              elif [[ "$name" == "$known_static_label_path" ]]; then
+                (( seen_static += 1 ))
+                label_files+=("$name")
               else
                 ordinary_files+=("$name")
               fi
             done
-            (( seen_clang == 1 && seen_managed == 1 &&
-               ${#label_files[@]} == 2 && ${#ordinary_files[@]} > 0 &&
+            (( seen_clang == 1 && seen_managed == 1 && seen_static == 1 &&
+               ${#label_files[@]} == 3 && ${#ordinary_files[@]} > 0 &&
                ${#label_files[@]} + ${#ordinary_files[@]} == ${#files[@]} ))
           }
           fold_lint_status() {
@@ -329,7 +336,7 @@ jobs:
             -- "${ordinary_files[@]}" || ordinary_rc=$?
           "$HOME/go/bin/actionlint" -color -config-file "$scratch/label.yml" \
             -- "${label_files[@]}" || label_rc=$?
-          printf 'actionlint_official_label_extension=ubuntu-26.04 ordinary=%s label=2 ordinary_exit=%s label_exit=%s\n' \
+          printf 'actionlint_official_label_extension=ubuntu-26.04 ordinary=%s label=3 ordinary_exit=%s label_exit=%s\n' \
             "${#ordinary_files[@]}" "$ordinary_rc" "$label_rc"
           fold_lint_status "$ordinary_rc" "$label_rc"
 
