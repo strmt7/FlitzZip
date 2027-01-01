@@ -835,8 +835,8 @@ FIXTURES = json.loads(
   "FlitzRAM": {
     "profile": {
       "external_rights": "UNASSESSED",
-      "format": "sha256",
-      "head": "1111111111111111111111111111111111111111111111111111111111111111",
+      "format": "sha1",
+      "head": "1111111111111111111111111111111111111111",
       "includes": {
         "research/common_cpu_block/block_codec_v1.cpp": {
           "angles": [
@@ -1983,7 +1983,7 @@ FIXTURES = json.loads(
           "tu": "research/common_cpu_block/block_codec_v1.cpp"
         }
       ],
-      "tree": "2222222222222222222222222222222222222222222222222222222222222222"
+      "tree": "2222222222222222222222222222222222222222"
     },
     "held": {
       ".gitattributes": "// invented fixture role .gitattributes\n",
@@ -2139,7 +2139,7 @@ FIXTURES = json.loads(
     r"""<cstddef>\n#include <cstdint>\n#include <span>\n#include <stdexcept>\n#include <vector>\n",
       "tools/ci/flitz_license_provenance.py": "// invented fixture role tools/ci/flitz_license_provenance.py\n"
     },
-    "sha": "25844344a4e25b8611d618ba37ee8817850e37c6a4e94f21f77667c9a02c4c99"
+    "sha": "ae045fe92ff9ae5497394327ef33d8ded45e77b9f3bf226d8e9aa4f8d2fb433f"
   }
 }"""
 )
@@ -2311,6 +2311,9 @@ class ShippingClosureControls(unittest.TestCase):
             with self.subTest(product=product):
                 p, source = fixture(product)
                 self.state(self.source(p, source), "SOURCE_RELATION_ONLY")
+                if product == "FlitzRAM":
+                    historical = dict(p, format="sha256", head="1" * 64, tree="2" * 64)
+                    self.assert_hold("PROFILE_CONTEXT", self.source, historical, source)
 
     def test_raw_document_boundaries(self):
         p, source = fixture("FlitzZip")

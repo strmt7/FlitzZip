@@ -97,22 +97,22 @@ SOURCE_ROLES = (
 )
 PINS = {
     "tools/ci/flitz_native_coverage_hosted.py": (
-        47191,
-        "ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e",
+        47187,
+        "ddc376e3258ad16d856c261f2466b4cc5f16963de45ed1bb52bf8afac6546843",
     ),
-    "tools/ci/flitz_security_coverage.py": (17471, "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
+    "tools/ci/flitz_security_coverage.py": (17469, "79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95"),
     "tools/ci/test_flitz_security_coverage.py": (
-        34542,
-        "55d1cf41c8855ee14b084500fc6ddb7e1144ebdb1b951dd2925d311db8313bb5",
+        36999,
+        "2f77117a5b05f761d469fe8386f9833bf51da51fdc30538921171a758bb2326c",
     ),
     "tools/ci/test_flitz_native_coverage_hosted.py": (
-        22306,
-        "67e559d2eb31dc7fab113bbf739c3da5fff2780fdea33c3006561ea0cd3147d1",
+        23029,
+        "d5acc5d33918c972c2be1d0e83912dd3c842f9a81547f8e0ad9f874c17b53b95",
     ),
-    "tools/ci/flitz_security_route.py": (20753, "ce73c9cf5decc002100120b613c58de775a9496a694bade541348b4df928d551"),
+    "tools/ci/flitz_security_route.py": (20751, "0f14e3a523981586bff9521ff94a4410f9b34041bbf21e7817c963e500617a7a"),
     "tools/ci/flitz_security_event_route.py": (
         24514,
-        "0324cedbe4b081070d74c05550a5355086d45aeae54a3847bedef9cca66249a3",
+        "666d195e7863798c6688139eeb4ce11578f53dbf555fe6d4d6c098a46b4e1f85",
     ),
     "tools/ci/flitz_security_current_receipt.py": (
         17786,
@@ -186,7 +186,7 @@ SYNTHETIC_ROWS = (
         b"VALUE = current.VALUE + route.VALUE\n",
     ),
 )
-ACTUAL_ARCHIVE_PIN = (138953, "3c53e9e5f49fc65feeab053644342fa7cb1d14ccd1ecdf2bdd282873efb6b126")
+ACTUAL_ARCHIVE_PIN = (138945, "919054ae79a516b555de5acc4a5e9e6ab77ee826a8e480fa0ba7416764a85857")
 SYNTHETIC_ARCHIVE_PIN = (1396, "77975ee57b0af09a75c9651b0bfaa002ff1a49957e0532142fc67e0de5d263c0")
 ARCHIVE_CAP = MIB
 SOURCE_CAP = 2 * MIB
@@ -662,7 +662,7 @@ def current_paths():
     )
     env = {name: os.environ[name] for name in FIELD_NAMES}
     repo = env["GITHUB_REPOSITORY"]
-    widths = {"strmt7/FlitzZip": 40, "strmt7/FlitzFS": 40, "strmt7/FlitzRAM": 64}
+    widths = {"strmt7/FlitzZip": 40, "strmt7/FlitzFS": 40, "strmt7/FlitzRAM": 40}
     need(repo in widths and env["GITHUB_REPOSITORY_OWNER"] == "strmt7")
     head = env["GITHUB_SHA"]
     need(

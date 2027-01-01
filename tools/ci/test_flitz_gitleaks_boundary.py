@@ -298,7 +298,7 @@ class GitleaksBoundaryTests(unittest.TestCase):
             self.assert_hold(lambda data=data: policy.report_count(value, encoded([data])), "REPORT_SHAPE")
 
     def test_exact_native_width_per_lane(self):
-        for repo, native in (("strmt7/FlitzFS", "sha1"), ("strmt7/FlitzRAM", "sha256")):
+        for repo, native in (("strmt7/FlitzFS", "sha1"), ("strmt7/FlitzRAM", "sha1")):
             git = scope(repo, lane="git", native=native)
             directory = scope(repo, lane="dir", native=native)
             self.assertEqual(policy.report_count(git, encoded([finding(git)])), 1)
@@ -307,6 +307,7 @@ class GitleaksBoundaryTests(unittest.TestCase):
                 (git, ""),
                 (git, "0" * policy.NATIVE_WIDTH[native]),
                 (git, "a" * (policy.NATIVE_WIDTH[native] - 1)),
+                (git, "a" * 64),
                 (directory, "a" * 40),
             ):
                 data = finding(value)

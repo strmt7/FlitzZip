@@ -14,7 +14,7 @@ OUTPUT = "flitz-security-route-intent/1"
 PROFILES = {
     "strmt7/FlitzZip": ("sha1", 40),
     "strmt7/FlitzFS": ("sha1", 40),
-    "strmt7/FlitzRAM": ("sha256", 64),
+    "strmt7/FlitzRAM": ("sha1", 40),
 }
 METHODS = (
     "source-census",

@@ -14,7 +14,7 @@ API_VERSION = "2026-03-10"
 REPOSITORIES = {
     "strmt7/FlitzZip": (1269047288, "ZIP"),
     "strmt7/FlitzFS": (1449269445, "FS"),
-    "strmt7/FlitzRAM": (1494726194, "RAM"),
+    "strmt7/FlitzRAM": (1519938174, "RAM"),
 }
 LANES = {"code": "code-scanning/alerts"}
 PAGE_SIZE = 100
@@ -503,9 +503,10 @@ def observe(repo, fetch, clock):
 def job_authority(environ):
     repo = environ.get("GITHUB_REPOSITORY")
     repo_ok(repo)
-    width = 64 if repo == "strmt7/FlitzRAM" else 40
+    width = 40
     need(
         environ.get("GITHUB_REPOSITORY_OWNER") == "strmt7"
+        and environ.get("GITHUB_REPOSITORY_ID") == str(REPOSITORIES[repo][0])
         and environ.get("GITHUB_REF") == "refs/heads/main"
         and environ.get("GITHUB_REF_TYPE") == "branch"
         and environ.get("GITHUB_API_URL") == "https://" + API_HOST

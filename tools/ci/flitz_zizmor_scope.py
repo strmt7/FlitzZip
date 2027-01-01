@@ -19,7 +19,7 @@ from email.parser import BytesParser
 from email.policy import default
 from pathlib import Path
 
-REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 WF = ".github/workflows/"
 OWN = WF + "flitz-workflow-security.yml"
 LOCK = ".github/requirements/requirements-zizmor-linux.txt"

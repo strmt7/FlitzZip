@@ -128,17 +128,17 @@ jobs:
               root = pathlib.Path(os.environ["GITHUB_WORKSPACE"])
               need(root == pathlib.Path.cwd() == root.resolve(strict=True))
               need("FLITZ_ALERT_COUNT_TOKEN" not in os.environ)
-              actor = read_role(root, "tools/ci/flitz_code_alert_counts.py", 25312,
-                                "063b8d81cc4a0ce5feba63a142a173fef24bd38072e622c44f0100e3036fd020")
-              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 37464,
-                                "ffa292fef82e8ed6f08a53e30d92201888bc3b0a651c4361038d93b98c799d91")
+              actor = read_role(root, "tools/ci/flitz_code_alert_counts.py", 25353,
+                                "7126a3f69ee05711aa195375140a7ce78a30c0c2dffbea8f9ce41faf1f94dee6")
+              tests = read_role(root, "tools/ci/test_flitz_code_alert_counts.py", 37903,
+                                "5e800f6c6e53a7706e19c41ab863a829eefbbb949c0c4f702d0185835359596b")
               workflow_name = ".github/workflows/flitz-code-alert-counts.yml"
               workflow_size = (root / workflow_name).lstat().st_size
               need(0 < workflow_size <= 65536)
               workflow = read_role(root, workflow_name, workflow_size, None)
               pieces = (actor[:12654], actor[12654:])
-              expected = ((12654, "3982968f7480c53890aa34e07bfe74ca7c4cd156089eb7b3ad849be3024113dc"),
-                          (12658, "cdb78eaba9e3e8acd6eb76c765fac511b6060ef4006abccb3f8133eca6e66df4"))
+              expected = ((12654, "4a0fadff1f1cc34d17931b269532df67c5a02feac8c800912eb3a4e9e06a8d3c"),
+                          (12699, "095eecd3992d86e2160bf4f052d5dcbbd57f3040bc732f906d05645f96fc677b"))
               for ordinal, (piece, (extent, digest)) in enumerate(zip(pieces, expected)):
                   need(len(piece) == extent and hashlib.sha256(piece).hexdigest() == digest)
                   literal = f"          FLITZ_ALERT_COUNT_SOURCE_{ordinal:02d}: |2\n".encode("ascii") + b"".join(
@@ -147,8 +147,8 @@ jobs:
                   need(workflow.count(literal) == 1)
               actor_tree = ast.parse(actor)
               test_tree = ast.parse(tests)
-              need(sum(1 for _ in ast.walk(actor_tree)) == 4476)
-              need(sum(1 for _ in ast.walk(test_tree)) == 6134)
+              need(sum(1 for _ in ast.walk(actor_tree)) == 4489)
+              need(sum(1 for _ in ast.walk(test_tree)) == 6198)
               body = [node for node in actor_tree.body if type(node) not in (ast.Import, ast.ImportFrom, ast.If)]
               test_body = [node for node in test_tree.body if type(node) is ast.FunctionDef]
               need(tuple(node.name for node in test_body) == ("verify_tls", "verify_connection_policy", "verify"))
@@ -170,9 +170,9 @@ jobs:
                   "successorRefusals": 31, "actualHTTP": False, "actualToken": False, "actualSocket": False})
               result = controls["verify"](scope,json,urllib)
               need(not blocked and result == {"authorityPositive":3,"routeChecks":6,"countControls":5,
-                  "transportPositive":2,"refusals":173,"pageCap":80,"actualHTTP":False,"actualToken":False,
+                  "transportPositive":2,"refusals":176,"pageCap":80,"actualHTTP":False,"actualToken":False,
                   "scanner":False,"writes":False,"detailsOutput":False})
-              print("FLITZ_CODE_ALERT_COUNTS_SOURCE_CONTRACT PASS authority=3 routes=6 controls=5 transport=2 refusals=173 policy=1/11/31/31 actualHTTP=NO")
+              print("FLITZ_CODE_ALERT_COUNTS_SOURCE_CONTRACT PASS authority=3 routes=6 controls=5 transport=2 refusals=176 policy=1/11/31/31 actualHTTP=NO")
           except BaseException:
               print("FLITZ_CODE_ALERT_COUNTS_SOURCE_CONTRACT HOLD actualHTTP=NO")
               raise SystemExit(78) from None
@@ -241,7 +241,7 @@ jobs:
             REPOSITORIES = {
                 "strmt7/FlitzZip": (1269047288, "ZIP"),
                 "strmt7/FlitzFS": (1449269445, "FS"),
-                "strmt7/FlitzRAM": (1494726194, "RAM"),
+                "strmt7/FlitzRAM": (1519938174, "RAM"),
             }
             LANES = {"code": "code-scanning/alerts"}
             PAGE_SIZE = 100
@@ -731,9 +731,10 @@ jobs:
             def job_authority(environ):
                 repo = environ.get("GITHUB_REPOSITORY")
                 repo_ok(repo)
-                width = 64 if repo == "strmt7/FlitzRAM" else 40
+                width = 40
                 need(
                     environ.get("GITHUB_REPOSITORY_OWNER") == "strmt7"
+                    and environ.get("GITHUB_REPOSITORY_ID") == str(REPOSITORIES[repo][0])
                     and environ.get("GITHUB_REF") == "refs/heads/main"
                     and environ.get("GITHUB_REF_TYPE") == "branch"
                     and environ.get("GITHUB_API_URL") == "https://" + API_HOST
@@ -969,8 +970,8 @@ jobs:
           import hashlib
           import os
           pieces = []
-          expected = ((12654, "3982968f7480c53890aa34e07bfe74ca7c4cd156089eb7b3ad849be3024113dc"),
-                      (12658, "cdb78eaba9e3e8acd6eb76c765fac511b6060ef4006abccb3f8133eca6e66df4"))
+          expected = ((12654, "4a0fadff1f1cc34d17931b269532df67c5a02feac8c800912eb3a4e9e06a8d3c"),
+                      (12699, "095eecd3992d86e2160bf4f052d5dcbbd57f3040bc732f906d05645f96fc677b"))
           for ordinal, (extent, digest) in enumerate(expected):
               source = os.environ.pop(f"FLITZ_ALERT_COUNT_SOURCE_{ordinal:02d}", None)
               if type(source) is not str:
@@ -982,8 +983,8 @@ jobs:
                   raise SystemExit(78)
               pieces.append(body)
           raw = b"".join(pieces)
-          if any(key.startswith("FLITZ_ALERT_COUNT_SOURCE") for key in os.environ) or len(raw) != 25312 or hashlib.sha256(raw).hexdigest() != (
-                  "063b8d81cc4a0ce5feba63a142a173fef24bd38072e622c44f0100e3036fd020"):
+          if any(key.startswith("FLITZ_ALERT_COUNT_SOURCE") for key in os.environ) or len(raw) != 25353 or hashlib.sha256(raw).hexdigest() != (
+                  "7126a3f69ee05711aa195375140a7ce78a30c0c2dffbea8f9ce41faf1f94dee6"):
               print("FLITZ_CODE_ALERT_COUNTS HOLD source=IDENTITY dependabot=UNASSESSED")
               raise SystemExit(78)
           exec(compile(raw, "flitz-code-alert-counts-reviewed-source", "exec"), {"__name__":"__main__"})

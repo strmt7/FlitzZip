@@ -57,16 +57,16 @@ SHARED_ROLES = (
     (
         "tools/ci/flitz_security_event_route.py",
         24514,
-        "0324cedbe4b081070d74c05550a5355086d45aeae54a3847bedef9cca66249a3",
-        "09a14c8da30ba0a0e3baf0af3ff4887adac854e0",
-        "1ebfb5e4ecbb4a3450a8fe733b528397346a87cf7696d257189ffa2ec603d445",
+        "666d195e7863798c6688139eeb4ce11578f53dbf555fe6d4d6c098a46b4e1f85",
+        "f29f2fa91e07d684e573e903155ba51e5058d186",
+        "758c9f70db5e713bcabdbdcfc0b6a4375e145109f9edf9fe7eabf26379292937",
     ),
     (
         "tools/ci/flitz_security_route.py",
-        20753,
-        "ce73c9cf5decc002100120b613c58de775a9496a694bade541348b4df928d551",
-        "831cd27452f15f906626b6b01c2728dc0746bbf8",
-        "7e41451f5d8b780b9bbf3af308c3c92a8f332fffefc2a9ea9f087fbbc65f65ab",
+        20751,
+        "0f14e3a523981586bff9521ff94a4410f9b34041bbf21e7817c963e500617a7a",
+        "6d5790a1a17a72bcf1a235d5d82b57841f585cef",
+        "68e67c2cf6564f9987b8b1681444a243b205cb04cde3ad12212892f80084c23e",
     ),
     (
         "tools/ci/flitz_store_audit_contract.py",
@@ -105,10 +105,10 @@ SHARED_ROLES = (
     ),
     (
         "tools/ci/test_flitz_configured_route_adapter.py",
-        25096,
-        "853aaa3802e213c215e46a7b92c7b132140b1cd252e3ce691fa625a25abb46c7",
-        "03489f65336751ba0de16d93361b97ababb3959a",
-        "d7aa4ca7868abfb5e03913a6e2c78fd80e950a0a837569496bf9f7d4a4af360e",
+        24950,
+        "64c61a265b1aa0d2127216925b3bad098a0b6adeb79d1ca4c9b4347df9fdca5b",
+        "1b40af632d05f475eaca2da3e18fa648ddcace71",
+        "b16ed8493e6d8d917aea90dd0ee798faeab714863028c29845a88fe75be196bb",
     ),
     (
         "tools/ci/test_flitz_private_store_evidence.py",
@@ -119,24 +119,24 @@ SHARED_ROLES = (
     ),
     (
         "tools/ci/test_flitz_security_current_receipt.py",
-        19777,
-        "f2bbb26bc68c962bad7a8041eee7adb0530f0f689d3fc2e79380bc952a164eb8",
-        "073d3455f5e29965b22fc604b5831623eef49e03",
-        "e96c1f31fc77b8b7c2929f380eff54e3cbec747b37df7364c4f1f87628400176",
+        19775,
+        "242135b6a51f6c372706d12a3b1f76d458198c7b2e56f658106b7d8291fdcb79",
+        "bad9e39f8e5bed822adf5a60896a987788f3aea4",
+        "09beafc8a11934bfabd709459ce8454be6dcf9ad1c29c786e3773cf917320e6a",
     ),
     (
         "tools/ci/test_flitz_security_event_route.py",
-        24519,
-        "b67e349b6c8fe84f2e0ec1f93ed64a702a64fc1d503998f1c1ea47d60ae434a7",
-        "06946de009e3fa159c1271090d7e1a310e941f17",
-        "2a526ccdce8b9cf2c2697cb50318f608809161afb012586468b4dc64ace29bb2",
+        25886,
+        "8afa8d526680ea717269b4caad17eae841601442b858fd7fc37a75bb0f04ad7c",
+        "f8b5a354b51c4f8d7255a0273ef4d7064538c0e3",
+        "5a7ded85ae07aa8427ed109299493b8e16df28a8e7b19113ea5e7fab86fa6360",
     ),
     (
         "tools/ci/test_flitz_security_route.py",
-        21656,
-        "418163b03bfd7c2b1420b1c0243344b5389481152e19f405df1d868dff18c597",
-        "79a4b8014703c1fffb685e748c1bcc4a57bfbfd6",
-        "5fdee50c27fd27408fa7ac9e7c5581a2267666239269f84a5eabae2ccde0da9d",
+        21714,
+        "a28f4d0a471ae35c82d69686fcf628608a657273527d284916c328d454bd13aa",
+        "3284cacc009e518d0c20cf750571704fa7ede29d",
+        "960afbcee1e3c872a4614b7d8277d1a477231ce3d47785fcdd43ee066dcb23a8",
     ),
     (
         "tools/ci/test_flitz_store_audit_policy.py",
@@ -473,7 +473,7 @@ def check_roles(roles: tuple[SharedRole, ...], policy_raw: bytes, roster: dict, 
         if path == MATRIX_PATH:
             need(type(policy_raw) is bytes and policy_raw == role.body, "POLICY_BODY_JOIN")
             policy_seen = True
-    need(policy_seen and total == 379950, "SHARED_TOTAL")
+    need(policy_seen and total == 381225, "SHARED_TOTAL")
     need(
         audit.POLICY_SHA256 == POLICY_SHA256 and len(audit.read_policy(policy_raw)) == 47,
         "POLICY_SCHEMA",

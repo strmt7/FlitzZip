@@ -12,37 +12,37 @@ import flitz_security_route as route
 REPOS = {
     "strmt7/FlitzZip": ("sha1", 40),
     "strmt7/FlitzFS": ("sha1", 40),
-    "strmt7/FlitzRAM": ("sha256", 64),
+    "strmt7/FlitzRAM": ("sha1", 40),
 }
 # Independent exact selected source literals, not read from the actor table.
 PINS = (
     (
         "flitz_security_coverage.py",
-        17471,
-        "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668",
-        "23854ba3d88333c5247cffab01a7570545c3fd43",
-        "66f3e67ad4dbb27868b872572d5c4c5ce3c11f906b7fec3b80ff6cdcc238ef75",
+        17469,
+        "79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95",
+        "da95a967555131114fa703db454e49870573e5d7",
+        "a510bd1768f30e70a6ba3c675c0b6c531b2df5a6c21e978f063a947ca60633da",
     ),
     (
         "flitz_native_coverage_hosted.py",
-        47191,
-        "ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e",
-        "3613cbd541a3e3fc78133168b967f090b6babb0a",
-        "42278268a19a89b8babeae46ae1e442c73b9b13cfb02c126750e429f9b1485fd",
+        47187,
+        "ddc376e3258ad16d856c261f2466b4cc5f16963de45ed1bb52bf8afac6546843",
+        "e8292932a30a320a71a6f1e76ea8ae5504fd8476",
+        "cc2ccc1922527a00d1462121a44d5d4fdc8de7e04b2bf6319d2119f0f61f0c84",
     ),
     (
         "flitz_security_route.py",
-        20753,
-        "ce73c9cf5decc002100120b613c58de775a9496a694bade541348b4df928d551",
-        "831cd27452f15f906626b6b01c2728dc0746bbf8",
-        "7e41451f5d8b780b9bbf3af308c3c92a8f332fffefc2a9ea9f087fbbc65f65ab",
+        20751,
+        "0f14e3a523981586bff9521ff94a4410f9b34041bbf21e7817c963e500617a7a",
+        "6d5790a1a17a72bcf1a235d5d82b57841f585cef",
+        "68e67c2cf6564f9987b8b1681444a243b205cb04cde3ad12212892f80084c23e",
     ),
     (
         "test_flitz_security_route.py",
-        21656,
-        "418163b03bfd7c2b1420b1c0243344b5389481152e19f405df1d868dff18c597",
-        "79a4b8014703c1fffb685e748c1bcc4a57bfbfd6",
-        "5fdee50c27fd27408fa7ac9e7c5581a2267666239269f84a5eabae2ccde0da9d",
+        21714,
+        "a28f4d0a471ae35c82d69686fcf628608a657273527d284916c328d454bd13aa",
+        "3284cacc009e518d0c20cf750571704fa7ede29d",
+        "960afbcee1e3c872a4614b7d8277d1a477231ce3d47785fcdd43ee066dcb23a8",
     ),
 )
 CURRENT_RECEIPT = "a" * 64
@@ -303,10 +303,10 @@ class Tests(unittest.TestCase):
 
     def test_merge_first_parent_and_multi_push_broad(self):
         repo = "strmt7/FlitzRAM"
-        second = "2" * 64
+        second = "2" * 40
         f = pair(repo, extra_parents=(second,))
         self.assert_shadow(run(f), "COMPLETE_ANCESTOR", "EXACT_IMMEDIATE_FIRST_PARENT")
-        for before in (second, "3" * 64):
+        for before in (second, "3" * 40):
             ev = dict(f[0], before=before)
             result = run((ev, *f[1:]), NOT_REQUESTED, old=False)
             self.assert_shadow(result, "UNAVAILABLE", "BEFORE_NOT_IMMEDIATE_FIRST_PARENT")
@@ -340,8 +340,9 @@ class Tests(unittest.TestCase):
         bad = [
             {"schema": "x"},
             {"repository": "strmt7/foreign"},
-            {"format": "sha1"},
+            {"format": "sha256"},
             {"workflowSHA": "1" * 64},
+            {"workflowSHA": "1" * 40},
             {"attempt": True},
             {"attempt": 2},
             {"public": 1},
@@ -350,9 +351,11 @@ class Tests(unittest.TestCase):
             {"created": 1},
             {"created": True},
             {"before": "0" * 64},
-            {"before": "a" * 40},
+            {"before": "0" * 40},
+            {"before": "a" * 64},
             {"before": ev["head"]},
             {"after": "1" * 64},
+            {"after": "1" * 40},
             {"expectedHead": ev["head"]},
             {"ref": "refs/heads/other"},
             {"event": "pull_request"},
@@ -395,6 +398,30 @@ class Tests(unittest.TestCase):
                     event_route.commit_identity(fmt, width, head, raw)
             with self.assertRaises(event_route.Hold):
                 event_route.commit_identity(fmt, width, f[0]["head"], b"x" * (event_route.MAX_COMMIT + 1))
+        # Historical explicit-format math remains pure, not a current RAM event.
+        fmt, width = "sha256", 64
+        root, _ = tree(fmt, source_roles(fmt) + [blob(fmt, "src/historical.cpp")])
+        old = "1" * width
+        head, raw = raw_commit(fmt, root, (old,))
+        self.assertEqual(event_route.commit_identity(fmt, width, head, raw), (root, (old,)))
+        for parent in ("0" * width, "1" * 40):
+            bad_head, bad_raw = raw_commit(fmt, root, (parent,))
+            with self.assertRaises((event_route.Hold, ValueError)):
+                event_route.commit_identity(fmt, width, bad_head, bad_raw)
+        with self.assertRaises(event_route.Hold):
+            event_route.event_record(
+                route.canonical(
+                    dict(
+                        f[0],
+                        repository="strmt7/FlitzRAM",
+                        format=fmt,
+                        head=head,
+                        workflowSHA=head,
+                        before=old,
+                        after=head,
+                    )
+                )
+            )
 
     def test_census_digest_count_shape_order_classes_alias_and_native(self):
         f = pair("strmt7/FlitzZip")
@@ -529,14 +556,17 @@ class Tests(unittest.TestCase):
         r = run(pair("strmt7/FlitzRAM"))
         row = complete_receipt(r)
         for mutation in (
-            {"head": "1" * 64},
-            {"tree": "2" * 64},
+            {"head": "1" * 40},
+            {"tree": "2" * 40},
             {"profileSHA256": "3" * 64},
             {"receiptSHA256": "4" * 64},
         ):
             g = event_route.terminal_gate(r, [dict(row, **mutation)])
             self.assertEqual(g["methods"]["source-census"], "HOLD_STALE_RECEIPT")
             self.assertEqual(g["observedMethodScopes"], 0)
+        for key in ("head", "tree"):
+            g = event_route.terminal_gate(r, [dict(row, **{key: "1" * 64})])
+            self.assertEqual(g["state"], "HOLD_INPUT")
         g = event_route.terminal_gate(r, [row, complete_receipt(r, "semgrep")])
         self.assertEqual(g["methods"]["source-census"], "OBSERVED_METHOD_SCOPE_EXTERNAL_PRECONDITION")
         self.assertEqual(g["methods"]["semgrep"], "HOLD_METHOD_POLICY")

@@ -89,6 +89,25 @@ class ScopeTest(unittest.TestCase):
             self.assertEqual(list(rows), sorted((OWN, OTHER)))
             self.assertEqual(rows[OTHER][1], 2)
             self.assertEqual(len(G["native"](b"source", fmt)), 40 if fmt == "sha1" else 64)
+        self.assertEqual(G["REPOS"], {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"})
+        repo = "strmt7/FlitzRAM"
+        env = {
+            "GITHUB_REPOSITORY": repo,
+            "GITHUB_REF": "refs/heads/main",
+            "FLITZ_PUBLIC": "false",
+            "GITHUB_ACTIONS": "true",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_WORKFLOW_REF": repo + "/" + OWN + "@refs/heads/main",
+            "GITHUB_SHA": "a" * 64,
+            "GITHUB_WORKFLOW_SHA": "a" * 64,
+        }
+        # The old native width fails before any directory or tool observation.
+        with self.assertRaises(HOLD) as error:
+            G["bound_context"](env)
+        self.assertEqual(str(error.exception), "SUBJECT")
 
     def test_tree_refusals(self):
         cases = (

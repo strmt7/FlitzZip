@@ -156,8 +156,8 @@ class Provenance(unittest.TestCase):
         raw = b"private fixture LICENSE\n"
         archive = b"private fixture LICENSES/AGPL-3.0.txt\n"
         ram_fixture = {
-            "LICENSE": (len(raw), pin(raw)[1], native("sha256", raw)),
-            "LICENSES/AGPL-3.0.txt": (len(archive), pin(archive)[1], native("sha256", archive)),
+            "LICENSE": (len(raw), pin(raw)[1], native("sha1", raw)),
+            "LICENSES/AGPL-3.0.txt": (len(archive), pin(archive)[1], native("sha1", archive)),
         }
         ram_patcher = patch.object(subject, "RAM_LEGACY_PINS", ram_fixture)
         ram_patcher.start()
@@ -446,7 +446,7 @@ class Provenance(unittest.TestCase):
             p["profile"] = subject.PROFILE
             self.assert_hold(evaluate(a, p, r, c, h), "MIXED_PROFILE_REQUIRED")
 
-    def test_exact_ram_legacy_and_homogeneous_mixed_native256_boundaries(self):
+    def test_exact_ram_legacy_and_homogeneous_mixed_native1_boundaries(self):
         repo = "strmt7/FlitzRAM"
         expected_old = {
             "LICENSE": (
@@ -460,6 +460,15 @@ class Provenance(unittest.TestCase):
                 "f411c2535762f7fd99c56d45b0942ddc78395144f5f47ea9ddd78814093fb966",
             ),
         }
+        self.assertEqual(subject.RAM_LEGACY_SHA256_PINS, expected_old)
+        historical_old = expected_old
+        expected_old = {
+            "LICENSE": (*historical_old["LICENSE"][:2], "7dafd828d1f94866e424e72f33587d9e8c20cb66"),
+            "LICENSES/AGPL-3.0.txt": (
+                *historical_old["LICENSES/AGPL-3.0.txt"][:2],
+                "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+            ),
+        }
         self.assertEqual(self.production_ram_legacy_pins, expected_old)
         expected_mixed = {
             "LICENSE": (
@@ -470,6 +479,15 @@ class Provenance(unittest.TestCase):
             "LICENSES/AGPL-3.0.txt": expected_old["LICENSES/AGPL-3.0.txt"],
             "LICENSES/Flitz-Noncommercial-1.0.txt": expected_old["LICENSE"],
         }
+        self.assertEqual(
+            subject.RAM_MIXED_SHA256_PINS,
+            {
+                "LICENSE": expected_mixed["LICENSE"],
+                "LICENSES/AGPL-3.0.txt": historical_old["LICENSES/AGPL-3.0.txt"],
+                "LICENSES/Flitz-Noncommercial-1.0.txt": historical_old["LICENSE"],
+            },
+        )
+        expected_mixed["LICENSE"] = (*expected_mixed["LICENSE"][:2], "129ec85614fa8c7303afb4bf4cd14c599a160091")
         self.assertEqual(subject.MIXED_BOUNDARY_PINS[repo], expected_mixed)
 
         def rows(pins):
@@ -480,6 +498,8 @@ class Provenance(unittest.TestCase):
             mixed = rows(expected_mixed)
             self.assertEqual(subject.boundary_profile(repo, old), subject.PROFILE)
             self.assertEqual(subject.boundary_profile(repo, mixed), subject.MIXED_PROFILE)
+            with self.assertRaises(subject.Hold):
+                subject.boundary_profile(repo, rows(historical_old))
             for path, reason in (
                 ("LICENSE", "LEGACY_ROOT_PIN"),
                 ("LICENSES/AGPL-3.0.txt", "LEGACY_ARCHIVE_PIN"),

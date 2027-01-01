@@ -413,6 +413,7 @@ def verify(actor, json, urllib):
 
     # All three exact code-only repository and native-width authorities.
     assert actor["LANES"] == {"code": "code-scanning/alerts"}
+    assert actor["REPOSITORIES"]["strmt7/FlitzRAM"] == (1519938174, "RAM")
     authority_positive = 0
     route_checks = 0
     rejected = 0
@@ -424,10 +425,11 @@ def verify(actor, json, urllib):
         }
         assert actor["next_link"](name, "code", link(name, "code", "page", "2", numeric=True)) == ("page", "2")
         route_checks += 2
-        width = 64 if name == "strmt7/FlitzRAM" else 40
-        other_width = 40 if width == 64 else 64
+        width = 40
+        other_width = 64
         env = {
             "GITHUB_REPOSITORY": name,
+            "GITHUB_REPOSITORY_ID": str(actor["REPOSITORIES"][name][0]),
             "GITHUB_REPOSITORY_OWNER": "strmt7",
             "GITHUB_REF": "refs/heads/main",
             "GITHUB_REF_TYPE": "branch",
@@ -470,6 +472,8 @@ def verify(actor, json, urllib):
     for key, value in (
         ("GITHUB_REPOSITORY", "other/project"),
         ("GITHUB_REPOSITORY_OWNER", "other"),
+        ("GITHUB_REPOSITORY_ID", "1494726194"),
+        ("GITHUB_REPOSITORY_ID", ""),
         ("GITHUB_REF", "refs/pull/1/merge"),
         ("GITHUB_REF_TYPE", "tag"),
         ("GITHUB_API_URL", "https://else.invalid"),
@@ -486,11 +490,16 @@ def verify(actor, json, urllib):
         ("FLITZ_ALERT_COUNT_CREATED", "true"),
         ("FLITZ_ALERT_COUNT_DELETED", "true"),
         ("FLITZ_ALERT_COUNT_FORCED", "true"),
-        ("FLITZ_ALERT_COUNT_REQUIRED_PARENT", "3" * 64),
-        ("GITHUB_WORKFLOW_SHA", "3" * 64),
+        ("FLITZ_ALERT_COUNT_REQUIRED_PARENT", "3" * 40),
+        ("GITHUB_WORKFLOW_SHA", "3" * 40),
     ):
         refused(lambda key=key, value=value: actor["job_authority"]({**env, key: value}), "AUTHORITY")
         rejected += 1
+    retired_link = link("strmt7/FlitzRAM", "code", "page", "2", numeric=True).replace(
+        "/repositories/1519938174/", "/repositories/1494726194/"
+    )
+    refused(lambda: actor["next_link"]("strmt7/FlitzRAM", "code", retired_link), "LINK")
+    rejected += 1
     # Stable offset and cursor pages; no other endpoint or false zero.
     token = "abc/def+=:"
     calls = []

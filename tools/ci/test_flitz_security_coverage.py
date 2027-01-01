@@ -12,7 +12,7 @@ from collections import Counter
 from pathlib import Path, PurePosixPath
 
 # BEGIN FLITZ STATIC CORE
-FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 MAX_ROWS = 20000
 MAX_BLOB = 256 * 1024**2
 MAX_UNIQUE_BYTES = 512 * 1024**2
@@ -599,8 +599,10 @@ def digest(fmt, kind, b):
     return h.hexdigest()
 
 
-def fixture(fmt):
+def fixture(fmt, repository=None):
     repo, root_golden, head_golden = FMT[fmt]
+    if repository is not None:
+        repo = repository
     blobs = {}
     entries = {}
     dirs = {""}
@@ -695,8 +697,19 @@ class Tests(unittest.TestCase):
         }
 
     def test_native_formats_complete_golden(self):
-        for fmt in FMT:
-            result, reads, blobs = self.census(fmt)
+        cases = [("sha1", repo) for repo in FORMATS] + [("sha256", "strmt7/FlitzRAM")]
+        for fmt, repo in cases:
+            e, c, ls_tree_listing, r, reads, blobs = fixture(fmt, repo)
+            if fmt == "sha256":
+                # Preserve exact historical SHA256 object math, never current admission.
+                with self.assertRaises(ValueError):
+                    m.census(e, c, ls_tree_listing, r)
+                self.assertEqual(reads, [])
+                result = _census(
+                    {k: e[k] for k in ("repository", "head", "ref")} | {"format": fmt}, c, ls_tree_listing, r
+                )
+            else:
+                result = m.census(e, c, ls_tree_listing, r)
             self.assertEqual(result["head"], FMT[fmt][2])
             self.assertEqual(result["tree"], FMT[fmt][1])
             self.assertEqual(result["treeObjects"], 8)
@@ -720,8 +733,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(a, m.census(e | {"event": "schedule"}, c, ls_tree_listing, r))
 
     def test_verified_local_restore_is_not_provider_event(self):
-        for fmt in FMT:
-            e, c, ls_tree_listing, r, _, _ = fixture(fmt)
+        for repo in FORMATS:
+            fmt = "sha1"
+            e, c, ls_tree_listing, r, _, _ = fixture(fmt, repo)
             proof = {
                 "repository": e["repository"],
                 "format": fmt,
@@ -746,6 +760,18 @@ class Tests(unittest.TestCase):
                     m.verified_restore_census(proof | patch, c, ls_tree_listing, r)
             with self.assertRaises(ValueError):
                 m.census(proof, c, ls_tree_listing, r)
+        e, c, ls_tree_listing, r, reads, _ = fixture("sha256")
+        proof = {
+            "repository": e["repository"],
+            "format": "sha256",
+            "head": e["head"],
+            "ref": "refs/heads/main",
+            "origin": "VERIFIED_LOCAL_RESTORE",
+            "backupReceiptSHA256": "9" * 64,
+        }
+        with self.assertRaises(ValueError):
+            m.verified_restore_census(proof, c, ls_tree_listing, r)
+        self.assertEqual(reads, [])
 
     def test_public_aggregate_does_not_export_paths(self):
         a, _, _ = self.census()
@@ -801,23 +827,48 @@ class Tests(unittest.TestCase):
             m.census(e, c, missing, r)
 
     def test_blob_reader_payload_extent_and_native_refuse(self):
-        e, c, ls_tree_listing, r, _, blobs = fixture("sha256")
+        def readers(blob_rows):
+            def wrong(h):
+                b = blob_rows[h]
+                return len(b), iter([b[:-1] + bytes([b[-1] ^ 1])])
 
-        def wrong(h):
-            b = blobs[h]
-            return len(b), iter([b[:-1] + bytes([b[-1] ^ 1])])
+            def short(h):
+                b = blob_rows[h]
+                return len(b) + 1, iter([b])
 
-        def short(h):
-            b = blobs[h]
-            return len(b) + 1, iter([b])
+            def extra(h):
+                b = blob_rows[h]
+                return len(b), iter([b, b"x"])
 
-        def extra(h):
-            b = blobs[h]
-            return len(b), iter([b, b"x"])
+            return wrong, short, extra
 
-        for f in (wrong, short, extra):
-            with self.subTest(f=f.__name__), self.assertRaises(ValueError):
-                m.census(e, c, ls_tree_listing, f)
+        retained = []
+        for fmt in ("sha1", "sha256"):
+            e, c, ls_tree_listing, _, _, blobs = fixture(fmt, "strmt7/FlitzRAM")
+            bad_readers = readers(blobs)
+            retained.append((blobs, bad_readers))
+
+            for f in bad_readers:
+                with self.subTest(fmt=fmt, f=f.__name__), self.assertRaises(ValueError):
+                    if fmt == "sha256":
+                        _census(
+                            {k: e[k] for k in ("repository", "head", "ref")} | {"format": fmt}, c, ls_tree_listing, f
+                        )
+                    else:
+                        m.census(e, c, ls_tree_listing, f)
+
+        # Both sets of callbacks still belong to their original fixture after
+        # the loop. A late capture of the other fixture cannot pass.
+        for blob_rows, (wrong, short, extra) in retained:
+            h = next(key for key, body in blob_rows.items() if body)
+            body = blob_rows[h]
+            for reader, expected_size, expected_parts in (
+                (wrong, len(body), [body[:-1] + bytes([body[-1] ^ 1])]),
+                (short, len(body) + 1, [body]),
+                (extra, len(body), [body, b"x"]),
+            ):
+                size, parts = reader(h)
+                self.assertEqual((size, list(parts)), (expected_size, expected_parts))
 
     def test_path_taxonomy_overlap(self):
         a, _, _ = self.census()
@@ -916,7 +967,7 @@ if __name__ == "__main__":
     )
     SOURCE = Path(sys.argv[1])
     assert SOURCE.resolve(strict=True) == SOURCE and SOURCE.name == "flitz_security_coverage.py"
-    want = (17471, "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668")
+    want = (17469, "79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95")
     own_path = Path(__file__).absolute()
     own, own_stamp = stable_source(own_path)
     raw, donor_stamp = stable_source(SOURCE, want)
@@ -936,6 +987,6 @@ if __name__ == "__main__":
     if not result.wasSuccessful() or result.testsRun != 12:
         raise SystemExit(78)
     print(
-        "FLITZ_SECURITY_COVERAGE_PURE_R2 cases=12 native_sha1=YES native_sha256=YES "
+        "FLITZ_SECURITY_COVERAGE_PURE_R2 cases=12 current_native_sha1=YES historical_native_sha256=YES "
         "current_source=NO scanner=NO upload=NO static_projection=YES projection_refusals=6"
     )

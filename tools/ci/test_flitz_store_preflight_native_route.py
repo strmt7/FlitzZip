@@ -257,12 +257,15 @@ class NativeStoreRouteTests(unittest.TestCase):
             self.reject(ev, raw, None)
 
     def test_shared_blob_sizes_once_and_distinct_occurrences(self):
-        h, _, raw = snapshot({"src/a.cpp": ("100644", b"same"), "src/b.cpp": ("100644", b"same")}, "sha256")
+        h, _, raw = snapshot({"src/a.cpp": ("100644", b"same"), "src/b.cpp": ("100644", b"same")}, "sha1")
         ev = event_bytes("strmt7/FlitzRAM", h, created=True)
         result, doc_raw = self.checked(ev, raw, None, approved(ev, raw, None))
         self.assertEqual(len(raw["sizes"].splitlines()), 1)
         self.assertEqual(len(route.decode(doc_raw)["current"]["rows"]), 2)
         self.assertEqual(result["routeIntent"]["configuredOccurrences"], 0)
+        old_h, _, old_raw = snapshot({"src/a.cpp": ("100644", b"same")}, "sha256")
+        old_event = event_bytes("strmt7/FlitzRAM", old_h, created=True)
+        self.reject(old_event, old_raw, None)
 
     def test_no_inferred_rename_copy_or_reduction(self):
         fmt = "sha1"

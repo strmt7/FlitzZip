@@ -20,28 +20,28 @@ CURRENT_ROLES = {
     # Extent, SHA256, native SHA1, native SHA256. The hosted outer must
     # independently re-observe the actual held source, not trust this table.
     "tools/ci/flitz_security_coverage.py": (
-        17471,
-        "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668",
-        "23854ba3d88333c5247cffab01a7570545c3fd43",
-        "66f3e67ad4dbb27868b872572d5c4c5ce3c11f906b7fec3b80ff6cdcc238ef75",
+        17469,
+        "79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95",
+        "da95a967555131114fa703db454e49870573e5d7",
+        "a510bd1768f30e70a6ba3c675c0b6c531b2df5a6c21e978f063a947ca60633da",
     ),
     "tools/ci/flitz_native_coverage_hosted.py": (
-        47191,
-        "ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e",
-        "3613cbd541a3e3fc78133168b967f090b6babb0a",
-        "42278268a19a89b8babeae46ae1e442c73b9b13cfb02c126750e429f9b1485fd",
+        47187,
+        "ddc376e3258ad16d856c261f2466b4cc5f16963de45ed1bb52bf8afac6546843",
+        "e8292932a30a320a71a6f1e76ea8ae5504fd8476",
+        "cc2ccc1922527a00d1462121a44d5d4fdc8de7e04b2bf6319d2119f0f61f0c84",
     ),
     "tools/ci/flitz_security_route.py": (
-        20753,
-        "ce73c9cf5decc002100120b613c58de775a9496a694bade541348b4df928d551",
-        "831cd27452f15f906626b6b01c2728dc0746bbf8",
-        "7e41451f5d8b780b9bbf3af308c3c92a8f332fffefc2a9ea9f087fbbc65f65ab",
+        20751,
+        "0f14e3a523981586bff9521ff94a4410f9b34041bbf21e7817c963e500617a7a",
+        "6d5790a1a17a72bcf1a235d5d82b57841f585cef",
+        "68e67c2cf6564f9987b8b1681444a243b205cb04cde3ad12212892f80084c23e",
     ),
     "tools/ci/test_flitz_security_route.py": (
-        21656,
-        "418163b03bfd7c2b1420b1c0243344b5389481152e19f405df1d868dff18c597",
-        "79a4b8014703c1fffb685e748c1bcc4a57bfbfd6",
-        "5fdee50c27fd27408fa7ac9e7c5581a2267666239269f84a5eabae2ccde0da9d",
+        21714,
+        "a28f4d0a471ae35c82d69686fcf628608a657273527d284916c328d454bd13aa",
+        "3284cacc009e518d0c20cf750571704fa7ede29d",
+        "960afbcee1e3c872a4614b7d8277d1a477231ce3d47785fcdd43ee066dcb23a8",
     ),
 }
 POLICY = {

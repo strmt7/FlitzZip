@@ -158,7 +158,7 @@ def validate_map(doc, repo, head, tree, source_rows, roster):
         and all(provenance.valid_path(p) for p in roster),
         "APPROVED_ROSTER",
     )
-    width = 64 if repo == "strmt7/FlitzRAM" else 40
+    width = 40
     need(provenance.hex_id(head, width) and provenance.hex_id(tree, width), "NATIVE_CONTEXT")
     need(
         type(doc) is dict
@@ -331,7 +331,7 @@ class RetailRouteApproval:
 
 def route_record(repo, head, tree, map_sha):
     need(repo in PROFILE, "ROUTE_CONTEXT")
-    width = 64 if repo == "strmt7/FlitzRAM" else 40
+    width = 40
     need(
         provenance.hex_id(head, width) and provenance.hex_id(tree, width) and provenance.hex_id(map_sha, 64),
         "ROUTE_CONTEXT",

@@ -33,8 +33,7 @@ jobs:
           set -euo pipefail
           umask 077
           case "${GITHUB_REPOSITORY:-}" in
-            strmt7/FlitzZip|strmt7/FlitzFS) native='^[0-9a-f]{40}$' ;;
-            strmt7/FlitzRAM) native='^[0-9a-f]{64}$' ;;
+            strmt7/FlitzZip|strmt7/FlitzFS|strmt7/FlitzRAM) native='^[0-9a-f]{40}$' ;;
             *) exit 78 ;;
           esac
           test "${GITHUB_REPOSITORY_OWNER:-}" = strmt7
@@ -102,10 +101,10 @@ jobs:
                    and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
               return workspace,temporary
           PINS={
-              "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
-              "test_flitz_security_coverage.py":(34542,"55d1cf41c8855ee14b084500fc6ddb7e1144ebdb1b951dd2925d311db8313bb5"),
-              "flitz_native_coverage_hosted.py":(47191,"ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e"),
-              "test_flitz_native_coverage_hosted.py":(22306,"67e559d2eb31dc7fab113bbf739c3da5fff2780fdea33c3006561ea0cd3147d1"),
+              "flitz_security_coverage.py":(17469,"79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95"),
+              "test_flitz_security_coverage.py":(36999,"2f77117a5b05f761d469fe8386f9833bf51da51fdc30538921171a758bb2326c"),
+              "flitz_native_coverage_hosted.py":(47187,"ddc376e3258ad16d856c261f2466b4cc5f16963de45ed1bb52bf8afac6546843"),
+              "test_flitz_native_coverage_hosted.py":(23029,"d5acc5d33918c972c2be1d0e83912dd3c842f9a81547f8e0ad9f874c17b53b95"),
           }
           import contextlib,io,json,re
           def put(path,b):
@@ -146,7 +145,7 @@ jobs:
               need(state=="OBSERVED")
               print(marker,flush=True)
           try:
-              control("test_flitz_security_coverage.py","flitz_security_coverage.py","core","FLITZ_SECURITY_COVERAGE_PURE_R2 cases=12 native_sha1=YES native_sha256=YES current_source=NO scanner=NO upload=NO static_projection=YES projection_refusals=6",["test_absent_stale_unenrolled_not_clean","test_blob_reader_payload_extent_and_native_refuse","test_complete_zero_nonzero_and_limited","test_current_same_head_event_census_stable","test_empty_duplicate_foreign_roster_refuse","test_git_native_material_mismatches_refuse","test_invalid_event_ref_public_attempt","test_known_partial_and_unknown_retirement","test_native_formats_complete_golden","test_path_taxonomy_overlap","test_public_aggregate_does_not_export_paths","test_verified_local_restore_is_not_provider_event"],"Tests")
+              control("test_flitz_security_coverage.py","flitz_security_coverage.py","core","FLITZ_SECURITY_COVERAGE_PURE_R2 cases=12 current_native_sha1=YES historical_native_sha256=YES current_source=NO scanner=NO upload=NO static_projection=YES projection_refusals=6",["test_absent_stale_unenrolled_not_clean","test_blob_reader_payload_extent_and_native_refuse","test_complete_zero_nonzero_and_limited","test_current_same_head_event_census_stable","test_empty_duplicate_foreign_roster_refuse","test_git_native_material_mismatches_refuse","test_invalid_event_ref_public_attempt","test_known_partial_and_unknown_retirement","test_native_formats_complete_golden","test_path_taxonomy_overlap","test_public_aggregate_does_not_export_paths","test_verified_local_restore_is_not_provider_event"],"Tests")
           except (Exception,SystemExit):
               print("FLITZ_NATIVE_HOSTED_PURE state=HOLD scanner=NO git=NO upload=NO",flush=True)
               raise SystemExit(78) from None
@@ -186,10 +185,10 @@ jobs:
                    and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
               return workspace,temporary
           PINS={
-              "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
-              "test_flitz_security_coverage.py":(34542,"55d1cf41c8855ee14b084500fc6ddb7e1144ebdb1b951dd2925d311db8313bb5"),
-              "flitz_native_coverage_hosted.py":(47191,"ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e"),
-              "test_flitz_native_coverage_hosted.py":(22306,"67e559d2eb31dc7fab113bbf739c3da5fff2780fdea33c3006561ea0cd3147d1"),
+              "flitz_security_coverage.py":(17469,"79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95"),
+              "test_flitz_security_coverage.py":(36999,"2f77117a5b05f761d469fe8386f9833bf51da51fdc30538921171a758bb2326c"),
+              "flitz_native_coverage_hosted.py":(47187,"ddc376e3258ad16d856c261f2466b4cc5f16963de45ed1bb52bf8afac6546843"),
+              "test_flitz_native_coverage_hosted.py":(23029,"d5acc5d33918c972c2be1d0e83912dd3c842f9a81547f8e0ad9f874c17b53b95"),
           }
           import contextlib,io,json,re
           def put(path,b):
@@ -230,7 +229,7 @@ jobs:
               need(state=="OBSERVED")
               print(marker,flush=True)
           try:
-              control("test_flitz_native_coverage_hosted.py","flitz_native_coverage_hosted.py","admission","FLITZ_HOSTED_NATIVE_ADMISSION_PURE_R1D cases=10 hosted=UNASSESSED git=NO scanner=NO upload=NO static_projection=YES projection_refusals=6",["test_checkout_config_no_extra_auth_include_or_worktree","test_clean_child_environment_no_transport_or_token","test_exact_checkout_config_both_formats","test_exact_push_both_native_formats","test_literal_only_native_git_argv","test_manual_both_actual_ref_shapes","test_manual_no_synthetic_provider_or_wrong_expected","test_provider_owner_attempt_scope_refuse","test_public_event_mutation_and_wrong_repo_refuse","test_raw_event_json_duplicate_and_nonfinite_refuse"],"Test")
+              control("test_flitz_native_coverage_hosted.py","flitz_native_coverage_hosted.py","admission","FLITZ_HOSTED_NATIVE_ADMISSION_PURE_R1D cases=10 hosted=UNASSESSED git=NO scanner=NO upload=NO static_projection=YES projection_refusals=6",["test_checkout_config_no_extra_auth_include_or_worktree","test_clean_child_environment_no_transport_or_token","test_exact_checkout_config_current_native_and_historical_refusal","test_exact_push_current_native_and_historical_refusal","test_literal_only_native_git_argv","test_manual_both_actual_ref_shapes","test_manual_no_synthetic_provider_or_wrong_expected","test_provider_owner_attempt_scope_refuse","test_public_event_mutation_and_wrong_repo_refuse","test_raw_event_json_duplicate_and_nonfinite_refuse"],"Test")
           except (Exception,SystemExit):
               print("FLITZ_NATIVE_HOSTED_PURE state=HOLD scanner=NO git=NO upload=NO",flush=True)
               raise SystemExit(78) from None
@@ -255,12 +254,12 @@ jobs:
           import unittest
 
           PINS = {
-              "flitz_license_provenance.py": (25352, "37fb8c8e299e232d490df8adaaf0d679ac346088f4e73f4286426eafcba70377", "b333af2bdb6a4f6207a1e821aaaff9a8bb1adf02", "e7e32ed1be21159e0854fa18739209c0ce74d1164342206ab7402159ad71d4bc"),
-              "test_flitz_license_provenance.py": (22043, "ea6e3b19999f36b97ed65f0c7ecf977205a7e5eb90917f5bd320e11001eda8be", "8b0559cc8935fb6f08a8f86824fdf761cff30b7e", "384ba93911b284a8d4100d5ecd23fb0a9211f72dc3b508cef0a6e8376d2be7ab"),
-              "flitz_retail_source_map.py": (15784, "fba8f7b69451f20fd6e73dfa995a089cc13b824c244ec0620688c82230b3f6ae", "7925210c4d83d4ce98d3bd55c362ebe763fba19a", "6c4bae6ff8815a0d0d4e72d447b540116d1f1199a0ea301669e29b981cfcadcc"),
-              "test_flitz_retail_source_map.py": (20589, "23e681b6e4b21239779266bc925203afcb68b6b84997f55e22d7db800201f421", "f5bd3594fe05320796e52256eb770042a665a619", "fa4aee7fa7664a1a4efb8c9007dab8ae3ebc531b143c93e7955e00c72ead7ccf"),
-              "flitz_retail_artifact_evidence.py": (37589, "d52dd298c5475fb52e1e01eb0d0a5f824fb47b0716f107f0c086d13b4c013934", "0bc5bc1960375c43cc1cebcfe616b78dd803faa5", "dea8a6b781f9c1131b2b9bba32ecd932be370507dffe0a6261ed30e797e9578c"),
-              "test_flitz_retail_artifact_evidence.py": (38548, "7bf8397c79a463811b9dc0b7fff89bc8b2cc1333da0abbf61fe2c37b548f10e8", "8ff625fbb575e4df22e89f388bc041ee75750bdd", "e90ca01ab4a2dc043d419fd0e4f1a23d2e38b761a8904d73e371c3bca7d7d110"),
+              "flitz_license_provenance.py": (26280, "f9484966a2efbe50d1d47323271cca65c64d74da741b3d02144c943682179893", "f75d269c69b671fa0ee185677e64c1548b90227f", "7706626f4ae8e600d769acc974fcd4cf49a120515244fac178b8411abadd4cfc"),
+              "test_flitz_license_provenance.py": (23017, "47027686b4d371f29f763cd42a1a8418a89370da7b563127c91b864f74b61814", "face69e711b8b02d70b524b263b38b884b6a11de", "1caae7c216def41e25b3787302471373b3ee7206cc6fe75e0db6b8c36c9bacaf"),
+              "flitz_retail_source_map.py": (15710, "63f05012d89bc2d3594138254f34e40be310e2cfc619b9ae6b374c8691f183c4", "743759e477a21e67d2eacf5691cc354904424cb1", "af535cabbc778df53d636dd0539f2ab1312b8c0122fdb2219e16dd805f493cd9"),
+              "test_flitz_retail_source_map.py": (20765, "cc7b033bc3232d510fb11aa24c93b11c4fc69e81f5f66408997f3061e695a8b6", "d4ca9297d6ea0490761cdfec7f26d0f7add3b566", "bd1ae19cb6d74a713264976015db75bb6daa7ea63fd1204838797113e5f16f61"),
+              "flitz_retail_artifact_evidence.py": (37587, "8661e884cc929651abe000f3955e2abd20c6ec835a2fb3f7d7a3f3a0e5580eea", "a0a11996aafad3be023e59039ec6d6885b87d782", "ac9c787c1da984bcd7a8a578f55973fc69168429515131caf88e74b2de8cf6d5"),
+              "test_flitz_retail_artifact_evidence.py": (38532, "233f462d95c38ed8cd494d7ecaaec0b883ef394874ce357bb69f37d6671bc16f", "1d1396a2235cebcc976f93328d2f21e7b5ba0872", "ee5097b6be721c085cdaabba788aac476682e219d4fbdeccdacc351d4b52850d"),
           }
           MODULES = (
               "flitz_license_provenance",
@@ -275,7 +274,7 @@ jobs:
                   "Provenance.test_changed_held_body_and_bad_roster",
                   "Provenance.test_document_held_and_aggregate_caps",
                   "Provenance.test_exact_mixed_license_boundary_roles_and_both_historical_copies",
-                  "Provenance.test_exact_ram_legacy_and_homogeneous_mixed_native256_boundaries",
+                  "Provenance.test_exact_ram_legacy_and_homogeneous_mixed_native1_boundaries",
                   "Provenance.test_exact_three_profiles_both_native_formats",
                   "Provenance.test_external_same_job_is_not_legal_authority",
                   "Provenance.test_held_native_not_substituted_by_strong_digest",
@@ -309,7 +308,7 @@ jobs:
                   "RetailMapTests.test_typed_external_precondition_not_title",
                   "RetailMapTests.test_typed_stale_census_and_fake_source_authority",
                   "RetailMapTests.test_typed_stale_document_pin",
-                  "RetailMapTests.test_typed_three_profiles_both_native_formats",
+                  "RetailMapTests.test_typed_three_profiles_current_sha1",
                   "RetailMapTests.test_unknown_legacy_root_refuses_self_consistent_map",
                   "RetailMapTests.test_unknown_vendor_not_whitelisted",
                   "RetailMapTests.test_unlinked_automation_not_owner_grant",
@@ -464,7 +463,7 @@ jobs:
               need(all(exact(path, PINS[name]) == held[name] for name, path in paths.items()))
               need(runtime() == (root, runtime_mark))
               print("FLITZ_COMMON_RETAIL_CURRENT_SOURCE_PURE state=PASS tests=66 exact_roles=6 "
-                    "native_sha1=YES native_sha256=YES held_repeat=YES synthetic_only=YES "
+                    "current_native_sha1=YES historical_sha256_pins=RETAINED held_repeat=YES synthetic_only=YES "
                     "actual_retail_source_map=NO active_retail_gate=NO scanner=NO upload=NO git_execution=NO",
                     flush=True)
 
@@ -504,8 +503,8 @@ jobs:
           from unittest import mock
 
           ROLES = {
-              "tools/ci/flitz_gitleaks_boundary.py": (17753, "6cae47e9db8abee5b75428a955b8fbdf99638fabe6ce297d4d6a39c3c84c3f47", "3ff320789ce210f7095cdc1885b4f53ef4392ce5", "f4f3f0596c663961bfb4811257e5e6e438c6289fcdcf521e6568afa35705d102"),
-              "tools/ci/test_flitz_gitleaks_boundary.py": (14161, "343d50a9a548a8b567f1f4a00c8e5c91ffe8b0ff2e30ac5cd2888c93ec032195", "bc536306e5b976757ca30e45170e5d2839ae47be", "a4eb8344e4bdba5e855df2ab55bd3ef7ef85389614e182e6b36abcf62b956f81"),
+              "tools/ci/flitz_gitleaks_boundary.py": (17750, "2169e553a167fd830bbad457d19f262b37cec180b309bfb60368062a92832597", "b94e2c03c4e5d1fe2b0c04fa134f59567a73188b", "36d49e908f347a6741ab2093175360cdc7fd8ec0468ba5bd70c10286f0a3062e"),
+              "tools/ci/test_flitz_gitleaks_boundary.py": (14192, "566706c6bea0051228fe4c1c195aae8dc8f6f68657e5eca585c9bdf1ece5cdfc", "0c0f8043c9620961968470ca372d5cba82216a09", "e0a0218d8cc249e943366f9da8437f211025974c3674df4c4cb98823f86553db"),
           }
           CONFIGS = {
               "strmt7/FlitzZip": (824, "763678e8329a5bcbf2fb5db18ac29bf44489e30ce0d3d7cd7fd61e0975df6e5b", "0674229c039161dd215bccf21ec5611fcd19ac9c", "8623335132d409b36101be92a51c9dab69ba041758855a34f47f26886bfd9ada"),
@@ -735,8 +734,7 @@ jobs:
                           for repo in sorted(ROOTS):
                               native = module.REPO_NATIVE_FORMAT[repo]
                               width = module.NATIVE_WIDTH[native]
-                              need((repo == "strmt7/FlitzRAM" and width == 64) or
-                                   (repo != "strmt7/FlitzRAM" and width == 40))
+                              need(width == 40)
                               for lane in module.LANES:
                                   scope = module.Scope(repo, lane, native, "a" * width, "b" * width, "c" * 64)
                                   plan = module.intent_geometry(scope, "Ab012345", 1001, 1002)
@@ -763,7 +761,7 @@ jobs:
               need(runtime(repository) == (workspace, runtime_mark))
               config = "ZIP_PRIOR_TWO" if repository == "strmt7/FlitzZip" else "DEFAULT_NONE"
               print("FLITZ_COMMON_GITLEAKS_CURRENT_SOURCE_PURE state=PASS tests=12 exact_roles=3 "
-                    "repo_lane_relations=6 current_config=" + config + " native_sha1=YES native_sha256=YES "
+                    "repo_lane_relations=6 current_config=" + config + " current_native_sha1=YES current_native_sha256=REFUSED "
                     "held_repeat=YES raw_owner_close=YES open_guard_positive=2 open_guard_refused=13 audit_denials=0 synthetic_only=YES scanner=NO container=NO "
                     "supplier_acquisition=NO raw_report=NO upload=NO git_execution=NO coverage=UNASSESSED",
                     flush=True)
@@ -813,10 +811,10 @@ jobs:
                    and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
               return workspace,temporary
           PINS={
-              "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
-              "test_flitz_security_coverage.py":(34542,"55d1cf41c8855ee14b084500fc6ddb7e1144ebdb1b951dd2925d311db8313bb5"),
-              "flitz_native_coverage_hosted.py":(47191,"ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e"),
-              "test_flitz_native_coverage_hosted.py":(22306,"67e559d2eb31dc7fab113bbf739c3da5fff2780fdea33c3006561ea0cd3147d1"),
+              "flitz_security_coverage.py":(17469,"79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95"),
+              "test_flitz_security_coverage.py":(36999,"2f77117a5b05f761d469fe8386f9833bf51da51fdc30538921171a758bb2326c"),
+              "flitz_native_coverage_hosted.py":(47187,"ddc376e3258ad16d856c261f2466b4cc5f16963de45ed1bb52bf8afac6546843"),
+              "test_flitz_native_coverage_hosted.py":(23029,"d5acc5d33918c972c2be1d0e83912dd3c842f9a81547f8e0ad9f874c17b53b95"),
           }
           try:
               workspace,temporary=runtime()
@@ -850,7 +848,7 @@ jobs:
           PYTHONUSERBASE: ""
           SSLKEYLOGFILE: ""
           FLITZ_HELD_BOOTSTRAP_BYTES: "48139"
-          FLITZ_HELD_BOOTSTRAP_SHA256: "506459567a6cce25f8f4ef8b3162d6c23bb64c5d507a75121360d7ffd332f819"
+          FLITZ_HELD_BOOTSTRAP_SHA256: "f71a03e321d4f167fbb712ee7ff0c71692b44ad517bb4c07fefa542b3610d916"
         run: |
           set -euo pipefail
           hold() { printf 'FLITZ_CURRENT_HELD_LAUNCHER_R1 HOLD phase=%s successor=NO\n' "$1"; exit 78; }
@@ -1279,7 +1277,7 @@ jobs:
           PYTHONUSERBASE: ""
           SSLKEYLOGFILE: ""
           FLITZ_HELD_BOOTSTRAP_BYTES: "48139"
-          FLITZ_HELD_BOOTSTRAP_SHA256: "506459567a6cce25f8f4ef8b3162d6c23bb64c5d507a75121360d7ffd332f819"
+          FLITZ_HELD_BOOTSTRAP_SHA256: "f71a03e321d4f167fbb712ee7ff0c71692b44ad517bb4c07fefa542b3610d916"
           PRIOR_OUTCOME: ${{ steps.current-native-source.outcome }}
           STOCK_OUTCOME: ${{ steps.held-bootstrap-stock.outcome }}
           FLITZ_HELD_CURRENT_ADMISSION: AUTHORIZED_CURRENT_ONLY
@@ -1641,14 +1639,14 @@ jobs:
                     "newSkipAuthorized":False,"seals":47,"staticImports":6,"auditRegistration":1,"stockRepeat":True,"successor":"NO","knownClose":True}
               hashes={"protectedStockSHA256"};bounds={"protectedStockFiles":(1,256),"protectedStockBytes":(1,160*MIB)}
               need(mode=="current-only")
-              repo=env["GITHUB_REPOSITORY"];width=64 if repo=="strmt7/FlitzRAM" else 40
+              repo=env["GITHUB_REPOSITORY"];width=40
               need(repo in ("strmt7/FlitzZip","strmt7/FlitzFS","strmt7/FlitzRAM") and oid(env["GITHUB_SHA"],width)
                    and re.fullmatch(r"[1-9][0-9]{0,31}",env["GITHUB_RUN_ID"]))
               want|={"schema":"flitz-native-current-held-snapshot/1","state":"CURRENT_HELD_OBSERVATION","repository":repo,
-                     "objectFormat":"sha256" if width==64 else "sha1","head":env["GITHUB_SHA"],"run":env["GITHUB_RUN_ID"],"attempt":1,
+                     "objectFormat":"sha1","head":env["GITHUB_SHA"],"run":env["GITHUB_RUN_ID"],"attempt":1,
                      "privateLeaves":37,"sourceLeaves":10,"declaredDistinctObjects":54,"physicalAuthority":"OBSERVED_SAME_JOB_HELD_BYTES",
-                     "sourceAuthority":"OBSERVED_CURRENT_NATIVE_SOURCE_RELATION","archiveBytes":138953,
-                     "archiveSHA256":"3c53e9e5f49fc65feeab053644342fa7cb1d14ccd1ecdf2bdd282873efb6b126"}
+                     "sourceAuthority":"OBSERVED_CURRENT_NATIVE_SOURCE_RELATION","archiveBytes":138945,
+                     "archiveSHA256":"919054ae79a516b555de5acc4a5e9e6ab77ee826a8e480fa0ba7416764a85857"}
               hashes|={"receiptSHA256","censusSHA256"};bounds|={"privateBytes":(0,192*MIB),"sourceBytes":(1,8*MIB)}
               need(oid(r.get("tree"),width))
               need(set(r)==set(want)|hashes|set(bounds)|{"tree"})

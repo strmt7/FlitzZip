@@ -9,7 +9,7 @@ import flitz_security_coverage as coverage
 import flitz_security_current_receipt as receipt
 import flitz_security_route as route
 
-REPOS = {"strmt7/FlitzZip": ("sha1", 40), "strmt7/FlitzFS": ("sha1", 40), "strmt7/FlitzRAM": ("sha256", 64)}
+REPOS = {"strmt7/FlitzZip": ("sha1", 40), "strmt7/FlitzFS": ("sha1", 40), "strmt7/FlitzRAM": ("sha1", 40)}
 SOURCE = (
     ".github/workflows/flitz-security-coverage-receipt.yml",
     "tools/ci/flitz_native_coverage_hosted.py",

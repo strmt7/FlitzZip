@@ -19,7 +19,7 @@ MIB = 1024**2
 RESERVE = 1024**3
 MAX_PAYLOAD = 100 * MIB
 MAX_CAPTURE = 128 * MIB
-REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 WORKFLOW = ".github/workflows/flitz-security-coverage-receipt.yml"
 ACTOR = "tools/ci/flitz_native_coverage_hosted.py"
 CORE = "tools/ci/flitz_security_coverage.py"
@@ -260,7 +260,7 @@ def decode_event(raw):
     return json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique, parse_constant=nonfinite)
 
 
-CORE_PIN = (17471, "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668")
+CORE_PIN = (17469, "79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95")
 
 
 def host_need(ok):
@@ -333,8 +333,10 @@ def projection_refusal_controls(own, donor):
 M = None
 
 
-def fixture(fmt="sha1", event="push"):
+def fixture(fmt="sha1", event="push", repository=None):
     repo = "strmt7/FlitzRAM" if fmt == "sha256" else "strmt7/FlitzZip"
+    if repository is not None:
+        repo = repository
     head = "a" * 64 if fmt == "sha256" else "b" * 40
     e = {
         "GITHUB_REPOSITORY": repo,
@@ -380,9 +382,9 @@ def config(repo, fmt):
 
 
 class Test(unittest.TestCase):
-    def test_exact_push_both_native_formats(self):
-        for fmt in ("sha1", "sha256"):
-            e, j, r, h = fixture(fmt)
+    def test_exact_push_current_native_and_historical_refusal(self):
+        for repo in REPOS:
+            e, j, r, h = fixture(repository=repo)
             a = M.public_context(e, j)
             self.assertEqual(
                 a,
@@ -399,13 +401,20 @@ class Test(unittest.TestCase):
                     "deleted": False,
                 },
             )
+        e, j, _, _ = fixture("sha256")
+        with self.assertRaises(ValueError):
+            M.public_context(e, j)
 
     def test_manual_both_actual_ref_shapes(self):
-        for fmt in ("sha1", "sha256"):
-            e, j, r, h = fixture(fmt, "workflow_dispatch")
+        for repo in REPOS:
+            e, j, r, h = fixture(event="workflow_dispatch", repository=repo)
             for ref in ("main", "refs/heads/main"):
                 a = M.public_context(e, j | {"ref": ref})
                 self.assertEqual(a["expectedHead"], h)
+        e, j, _, _ = fixture("sha256", "workflow_dispatch")
+        for ref in ("main", "refs/heads/main"):
+            with self.assertRaises(ValueError):
+                M.public_context(e, j | {"ref": ref})
 
     def test_provider_owner_attempt_scope_refuse(self):
         e, j, r, h = fixture()
@@ -454,7 +463,7 @@ class Test(unittest.TestCase):
                 M.public_context(e, j | patch)
 
     def test_manual_no_synthetic_provider_or_wrong_expected(self):
-        e, j, r, h = fixture("sha256", "workflow_dispatch")
+        e, j, r, h = fixture(event="workflow_dispatch", repository="strmt7/FlitzRAM")
         for patch in (
             {"inputs": {}},
             {"inputs": {"expected_head": "a" * 32}},
@@ -464,12 +473,14 @@ class Test(unittest.TestCase):
         ):
             with self.assertRaises(ValueError):
                 M.public_context(e, j | patch)
-        with self.assertRaises(ValueError):
-            M.public_context(e | {"FLITZ_EXPECTED_HEAD": "b" * 64}, j)
+        for wrong in ("c" * 40, "b" * 64):
+            with self.assertRaises(ValueError):
+                M.public_context(e | {"FLITZ_EXPECTED_HEAD": wrong}, j)
 
     def test_literal_only_native_git_argv(self):
-        for fmt in ("sha1", "sha256"):
-            _, _, r, h = fixture(fmt)
+        # The closed argv constructor remains pure dual-format historical geometry.
+        for fmt, repo in [("sha1", name) for name in REPOS] + [("sha256", "strmt7/FlitzRAM")]:
+            _, _, r, h = fixture(fmt, repository=repo)
             root = "/home/runner/work/" + r.split("/")[-1] + "/" + r.split("/")[-1]
             a = M.closed_git_argv(root + "/.git", root, fmt, h)
             self.assertEqual(set(a), {"version", "format", "head", "top", "commit", "listing", "sizes", "bodies"})
@@ -508,19 +519,19 @@ class Test(unittest.TestCase):
         with self.assertRaises(ValueError):
             M.clean_environment("/private", "/private", "github_123")
 
-    def test_exact_checkout_config_both_formats(self):
-        for fmt in ("sha1", "sha256"):
-            _, _, repo, _ = fixture(fmt)
+    def test_exact_checkout_config_current_native_and_historical_refusal(self):
+        for repo in REPOS:
+            fmt = "sha1"
             b = config(repo, fmt)
             self.assertEqual(
                 M.checkout_config(b, repo, fmt),
                 {"core": True, "originPublic": True, "noIncludes": True, "credentialsInConfig": False, "format": fmt},
             )
             self.assertTrue(
-                M.checkout_config(
-                    b.replace(b"/FlitzRAM", b"/FlitzRAM.git").replace(b"/FlitzZip", b"/FlitzZip.git"), repo, fmt
-                )["originPublic"]
+                M.checkout_config(b.replace(repo.encode(), (repo + ".git").encode()), repo, fmt)["originPublic"]
             )
+        with self.assertRaises(ValueError):
+            M.checkout_config(config("strmt7/FlitzRAM", "sha256"), "strmt7/FlitzRAM", "sha256")
 
     def test_checkout_config_no_extra_auth_include_or_worktree(self):
         _, _, r, _ = fixture()
@@ -560,7 +571,7 @@ if __name__ == "__main__":
     )
     p = Path(sys.argv[1])
     assert p.resolve(strict=True) == p and p.name == "flitz_native_coverage_hosted.py"
-    want = (47191, "ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e")
+    want = (47187, "ddc376e3258ad16d856c261f2466b4cc5f16963de45ed1bb52bf8afac6546843")
     own_path = Path(__file__).absolute()
     own, own_stamp = stable_source(own_path)
     raw, donor_stamp = stable_source(p, want)

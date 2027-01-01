@@ -10,7 +10,7 @@ import flitz_security_route as route
 EXPECTED_PROFILES = {
     "strmt7/FlitzZip": ("sha1", 40),
     "strmt7/FlitzFS": ("sha1", 40),
-    "strmt7/FlitzRAM": ("sha256", 64),
+    "strmt7/FlitzRAM": ("sha1", 40),
 }
 EXPECTED_METHODS = (
     "source-census",
@@ -327,6 +327,7 @@ class CommonRouteTests(unittest.TestCase):
             for field, value, reason in (
                 ("repository", "strmt7/Other", "INPUT_REPOSITORY"),
                 ("objectFormat", "wrong", "INPUT_POLICY"),
+                ("objectFormat", "sha256", "INPUT_POLICY"),
                 ("ref", "refs/heads/other", "EVENT_REF"),
                 ("event", "workflow_run", "EVENT_UNKNOWN"),
                 ("comparison", "MANUAL", "EVENT_PUSH"),

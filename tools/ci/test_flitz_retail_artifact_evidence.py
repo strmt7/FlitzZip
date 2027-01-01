@@ -467,17 +467,17 @@ def fixture(*, mixed=False):
 
 
 def ram_fixture(*, mixed=False):
-    """SHA256 native metadata and exact old/new RAM boundary, never real binaries."""
+    """SHA1 native metadata and exact old/new RAM boundary, never real binaries."""
     repo = "strmt7/FlitzRAM"
     provenance = source_map_gate.provenance
     boundary = provenance.MIXED_BOUNDARY_PINS[repo] if mixed else provenance.RAM_LEGACY_PINS
-    head, tree = "1" * 64, "2" * 64
+    head, tree = "1" * 40, "2" * 40
     exact = {"LICENSE", "LICENSES/AGPL-3.0.txt"} | set(boundary)
     historic_paths = sorted(exact | {"LICENSING.md"})
     rows = [source_row("src/codec.cpp", ROLE_OWNER, [])]
-    rows[0]["native"] = sha("synthetic:src/codec.cpp")
+    rows[0]["native"] = native("src/codec.cpp")
     notices = [notice_row(path, HISTORICAL, boundary.get(path)) for path in historic_paths]
-    item(notices, "path", "LICENSING.md")["native"] = sha("synthetic:LICENSING.md")
+    item(notices, "path", "LICENSING.md")["native"] = native("LICENSING.md")
     source_map = {
         "schema": "flitz-retail-source-map/1",
         "repository": repo,

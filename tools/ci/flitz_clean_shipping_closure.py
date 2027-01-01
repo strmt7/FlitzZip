@@ -1537,10 +1537,10 @@ def _profile(raw, approved, held):
     repo = p["repo"]
     need(type(repo) is str and repo in SKELETON, "PRODUCT")
     shape = SKELETON[repo]
-    width = 64 if repo.endswith("/FlitzRAM") else 40
+    width = 40
     need(
         p["schema"] == "flitz-clean-shipping-source-profile/1"
-        and p["format"] == ("sha256" if width == 64 else "sha1")
+        and p["format"] == "sha1"
         and hexid(p["head"], width)
         and hexid(p["tree"], width),
         "PROFILE_CONTEXT",

@@ -9,7 +9,7 @@ import re
 from collections import Counter
 from pathlib import PurePosixPath
 
-FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 MAX_ROWS = 20000
 MAX_BLOB = 256 * 1024**2
 MAX_UNIQUE_BYTES = 512 * 1024**2

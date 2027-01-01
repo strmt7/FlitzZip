@@ -8,7 +8,7 @@ import flitz_retail_source_map as M
 
 
 def fixture(repo="strmt7/FlitzZip", *, mixed=False):
-    width = 64 if repo.endswith("FlitzRAM") else 40
+    width = 40
     head = "a" * width
     tree = "b" * width
     p = "src/cli/main.cpp" if repo.endswith("FlitzZip") else "src/local.cpp"
@@ -234,13 +234,16 @@ class RetailMapTests(unittest.TestCase):
         self.assertEqual(result["binaryDistribution"], "HOLD_UNASSESSED")
         self.assertFalse(result["productActivation"])
 
-    def test_typed_three_profiles_both_native_formats(self):
+    def test_typed_three_profiles_current_sha1(self):
         for repo in M.PROFILE:
             with self.subTest(repo=repo):
                 result = call_typed(*typed_fixture(repo))
                 self.assertEqual(result["state"], "SOURCE_MAP_COHERENT")
                 self.assertEqual(result["kind"], "SYNTHETIC")
                 self.assertEqual(result["binaryDistribution"], "HOLD_UNASSESSED")
+        a, d, r, c = typed_fixture("strmt7/FlitzRAM")
+        historical = replace(a, source=replace(a.source, object_format="sha256", head="a" * 64, tree="b" * 64))
+        self.assertNotEqual(call_typed(historical, d, r, c)["state"], "SOURCE_MAP_COHERENT")
 
     def test_typed_external_precondition_not_title(self):
         result = call_typed(*typed_fixture(kind="SAME_JOB_EXTERNAL"))
@@ -376,7 +379,7 @@ class RetailMapTests(unittest.TestCase):
             with self.assertRaisesRegex(M.Hold, "^MIXED_NOTICE_ROSTER$"):
                 M.validate_map(*items)
             items = fixture(repo, mixed=True)
-            items[4][path]["native"] = "f" * (64 if repo.endswith("FlitzRAM") else 40)
+            items[4][path]["native"] = "f" * 40
             with self.assertRaisesRegex(M.Hold, "^MIXED_NOTICE_PIN$"):
                 M.validate_map(*items)
         items = fixture("strmt7/FlitzFS", mixed=True)

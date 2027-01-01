@@ -22,7 +22,7 @@ from collections import Counter
 from pathlib import PurePosixPath
 
 # BEGIN FLITZ STATIC CORE
-FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 MAX_ROWS = 20000
 MAX_BLOB = 256 * 1024**2
 MAX_UNIQUE_BYTES = 512 * 1024**2
@@ -524,7 +524,7 @@ MIB = 1024**2
 RESERVE = 1024**3
 MAX_PAYLOAD = 100 * MIB
 MAX_CAPTURE = 128 * MIB
-REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 WORKFLOW = ".github/workflows/flitz-security-coverage-receipt.yml"
 ACTOR = "tools/ci/flitz_native_coverage_hosted.py"
 CORE = "tools/ci/flitz_security_coverage.py"
@@ -765,7 +765,7 @@ def decode_event(raw):
     return json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique, parse_constant=nonfinite)
 
 
-CORE_PIN = (17471, "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668")
+CORE_PIN = (17469, "79deb0c2a3f77213d72b1ee85652ea8a31de5ba7fbb5cb3457f5495ad3a90c95")
 
 
 def host_need(ok):

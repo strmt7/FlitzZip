@@ -12,7 +12,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 ROLES = {
     "strmt7/FlitzZip": {
         "LICENSE": "ROOT_LICENSE",
@@ -88,7 +88,8 @@ LEGACY_ROOT_PINS = {
 }
 # RAM had an exact owner-original root and an existing historical AGPL archive
 # before moving the unchanged owner terms to their separately named path.
-RAM_LEGACY_PINS = {
+# Historical native SHA-256 identity retained as provenance, not current admission.
+RAM_LEGACY_SHA256_PINS = {
     "LICENSE": (
         5540,
         "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
@@ -98,6 +99,19 @@ RAM_LEGACY_PINS = {
         34523,
         "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
         "f411c2535762f7fd99c56d45b0942ddc78395144f5f47ea9ddd78814093fb966",
+    ),
+}
+# Exact SHA-1 projection of the same raw license blobs in the migrated Git graph.
+RAM_LEGACY_PINS = {
+    "LICENSE": (
+        5540,
+        "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
+        "7dafd828d1f94866e424e72f33587d9e8c20cb66",
+    ),
+    "LICENSES/AGPL-3.0.txt": (
+        34523,
+        "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+        "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
     ),
 }
 MIXED_BOUNDARY_PINS = {
@@ -144,19 +158,29 @@ MIXED_BOUNDARY_PINS = {
         "LICENSE": (
             2413,
             "dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2",
-            "99997b40fdb0003cc77f75994e3e4c199ff9a35e37bc7c13a573d8b93f7ebdda",
+            "129ec85614fa8c7303afb4bf4cd14c599a160091",
         ),
         "LICENSES/AGPL-3.0.txt": (
             34523,
             "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
-            "f411c2535762f7fd99c56d45b0942ddc78395144f5f47ea9ddd78814093fb966",
+            "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
         ),
         "LICENSES/Flitz-Noncommercial-1.0.txt": (
             5540,
             "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
-            "243d5c5e28f2e95678596d21cfaf97e1ad1f3815f7e75ee7257f690869b1336a",
+            "7dafd828d1f94866e424e72f33587d9e8c20cb66",
         ),
     },
+}
+# Immutable source-era SHA-256 license identities, never used for current admission.
+RAM_MIXED_SHA256_PINS = {
+    "LICENSE": (
+        2413,
+        "dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2",
+        "99997b40fdb0003cc77f75994e3e4c199ff9a35e37bc7c13a573d8b93f7ebdda",
+    ),
+    "LICENSES/AGPL-3.0.txt": RAM_LEGACY_SHA256_PINS["LICENSES/AGPL-3.0.txt"],
+    "LICENSES/Flitz-Noncommercial-1.0.txt": RAM_LEGACY_SHA256_PINS["LICENSE"],
 }
 MIXED_ARCHIVE_PATHS = frozenset({"LICENSES/AGPL-3.0.txt", "LICENSES/AGPL-3.0-historical-root.txt"})
 MAX_DOCUMENT = 4 * 1024**2

@@ -19,13 +19,13 @@ from dataclasses import dataclass
 
 REPOSITORIES = frozenset({"strmt7/FlitzZip", "strmt7/FlitzFS", "strmt7/FlitzRAM"})
 LANES = ("git", "dir")
-# The current repo formats are fixed; actual supplier SHA-256 history support
-# is separately unqualified. A 64-digit report row is only a pure relation.
+# Current repository admission is SHA1. Historical generic SHA256 width math
+# is retained; no old SHA256 history becomes a current supplier permission.
 NATIVE_WIDTH = {"sha1": 40, "sha256": 64}
 REPO_NATIVE_FORMAT = {
     "strmt7/FlitzZip": "sha1",
     "strmt7/FlitzFS": "sha1",
-    "strmt7/FlitzRAM": "sha256",
+    "strmt7/FlitzRAM": "sha1",
 }
 SUPPLIER_VERSION = "8.30.1"
 SUPPLIER_IMAGE = (

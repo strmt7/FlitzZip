@@ -22,7 +22,7 @@ MAX_COMPONENTS = 256
 MAX_TARGETS = 256
 MAX_EDGES = 16384
 MAX_BODY = 512 * 1024**2
-FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha1"}
 SOURCE_ROLES = frozenset(
     {
         "OWNER_ALTERNATIVE_GRANT_REQUIRED",

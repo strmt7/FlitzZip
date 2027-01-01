@@ -31,7 +31,7 @@ def strong(label):
 
 
 def source_census(repo, rows, label):
-    width = 64 if repo == "strmt7/FlitzRAM" else 40
+    width = 40
     ordered = sorted(rows)
     return {
         "head": strong(label + "-head")[:width],
@@ -87,7 +87,7 @@ def graph_pin(doc):
 def graph_fixture(repo, profile, country, count, distinct, partition, census, source_receipt, policy, candidate, old):
     ctx = {
         "repository": repo,
-        "objectFormat": "sha256" if repo == "strmt7/FlitzRAM" else "sha1",
+        "objectFormat": "sha1",
         **{k: census[k] for k in ("head", "tree", "rosterSHA256")},
         "sourceReceiptSHA256": source_receipt,
         "run": "100" if old else "101",
@@ -165,7 +165,7 @@ def graph_fixture(repo, profile, country, count, distinct, partition, census, so
 
 def fixture(spec=None):
     repo, profile, count, distinct, partition = spec or ("strmt7/FlitzZip", "ZIP_LINUX_CPU", 5, 3, 17)
-    width = 64 if repo == "strmt7/FlitzRAM" else 40
+    width = 40
     candidate = sorted([f"src/unit{i:03}.cpp" for i in range(distinct)] + ["src/outside.cpp"])
     paths = sorted(candidate + ["include/changed.hpp", "include/unchanged.hpp", "research/unused.hlsl"])
     old_rows = [[path, "100644", strong(path)[:width], 11] for path in paths]
@@ -188,7 +188,7 @@ def fixture(spec=None):
     source = {
         "schema": route.SCHEMA,
         "repository": repo,
-        "objectFormat": "sha256" if width == 64 else "sha1",
+        "objectFormat": "sha1",
         "event": "push",
         "ref": "refs/heads/main",
         "comparison": "COMPLETE_ANCESTOR",

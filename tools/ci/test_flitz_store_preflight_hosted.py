@@ -91,6 +91,11 @@ class HostedPureTests(unittest.TestCase):
                 self.assertEqual(out["attempt"], 1)
                 self.assertEqual(out["before"], "b" * width if kind == "push" else None)
                 self.assertEqual(out["expectedHead"], "a" * width if kind == "workflow_dispatch" else None)
+        old_env, old_event = context("strmt7/FlitzRAM")
+        old_env["GITHUB_SHA"] = old_env["GITHUB_WORKFLOW_SHA"] = "a" * 64
+        old_event["before"], old_event["after"] = "b" * 64, "a" * 64
+        with self.assertRaises(actor.Hold):
+            actor.normalize(old_env, old_event)
 
     def test_initial_zero_before_is_only_created(self):
         for repo, (_fmt, width) in actor.REPOS.items():
