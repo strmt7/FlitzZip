@@ -127,3 +127,61 @@ does not prove a future scan result, overall security or release readiness.
   and framed integrity checks. The removed private generated-file transport
   role no longer uses this native address. Only the exact current context,
   source and independently joined scan can admit this local relation.
+
+## Forward exact current raw locator relation after the shared SHA1 migration
+
+Genuine Semgrep OSS 1.185.0 scanned `880bfa6ec6fb77cbc3df3b808ff7289f6896c8a2`
+(run 53080343599, job 164368367478). The complete joined locator receipt
+contained nine raw SHA1-rule rows (2033 bytes, SHA256
+`031d83b4cf7e3b7f22b2530a62dfc87d74de5199a64f7c4ff32c7c65beb5119d`).
+The previous local review gate refused, while actual coverage and SARIF upload
+succeeded. No raw job log is retained or asserted here. Five local IDs remain
+unchanged. Four independently checked source-local IDs change, and one of
+the four exact raw coordinates shifts. No SARIF result is deleted, no rule
+is suppressed, and no GitHub alert is dismissed. These exact source-local
+nonsecurity decisions require the complete newly joined current report and
+exact current native/strong source and caller-context pins to admit a later
+scan. They do not prove a future result or overall security, distribution
+rights, Store approval, or release readiness. The complete prior v2 policy
+and its earlier observations and historical ten rows are frozen separately
+from current admission.
+
+### Local locator d276985bef91f23f3a9752ab88e843011634ad73390ac2a568480ff1e73757bc
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitz_clean_shipping_closure.py:1395:9-1395:58`
+- Reviewed current raw source SHA256: `0f1e2ba5016e3930902d1b85e94d89100d491adf921e1d7056c6bd70f4555bba`; native Git object: `78947299da7271b71c0d506540cd930537b71b9d`.
+- Replaces prior source-local ID `0ee6a18db5c2280a1a260fc8a758ae9ea1d3c0ed0a501edc36a155450eb69c15`.
+- Disposition: intentional native Git object addressing. _source_pin frames a Git blob and returns raw SHA256 plus native SHA1 and framed SHA256. The current native-width relation uses these exact independent source pins; SHA1 is Git addressing, not a cryptographic authorization hash.
+  This exact call explicitly sets `usedforsecurity=False`. All exact current context
+  and independent strong-integrity checks remain required.
+
+### Local locator 42dfc573f239bdcb5dd0170dd0aaefc01ace01843ff52a3cb7dca8d1ee90b2cb
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/test_flitz_clean_shipping_closure.py:2167:14-2167:55`
+- Reviewed current raw source SHA256: `2989e55664782f6823d931458ba1958a107acea905fa4074bb7564b560021769`; native Git object: `7e0041747eb7a9110a0d6c46cd33710ec4c5f7b3`.
+- Replaces prior source-local ID `740ba958e2c0ffdbe377b99eb1d90458e7b9b02ddf35a0c1806a7e8643569c66`.
+- Disposition: intentional native Git object addressing. source_pin constructs invented fixture raw SHA256, framed Git SHA1 and framed SHA256. This is a test-only source-pin helper, not a shipping or runtime trust decision.
+  This exact call explicitly sets `usedforsecurity=False`. All exact current context
+  and independent strong-integrity checks remain required.
+
+### Local locator 84b30d5143c3390e6c4ad3938ef63b2ee139ff2db00c5556fe2d6c5916d76fdf
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/flitz_store_preflight.py:449:38-449:73`
+- Reviewed current raw source SHA256: `6c3596069834323d0efa0fa8de23a1aa2df74adfe86526ea17e0258eaae82ef3`; native Git object: `1152e97ab36891b2e62b0f3d716b79bcc4d873f5`.
+- Replaces prior source-local ID `b44fd64552364a1a66a7d59f8e51241e980c8a85c4058e95e6322f71e239a8bd`.
+- Disposition: intentional native Git object addressing. blob_pins returns raw SHA256, framed native SHA1 and framed SHA256; the shared-source relation independently checks exact role bytes, strong hashes and current native Git object addressing. Prior numbered historical association 18973 is explanatory, not a new dashboard decision.
+  This exact call explicitly sets `usedforsecurity=False`. All exact current context
+  and independent strong-integrity checks remain required.
+
+### Local locator 9bbcfed601cd2e1adcb9b9c752822504a966d83b9fb23a0c294ba3a9ab75114b
+
+- Rule: `python.lang.security.insecure-hash-algorithms.insecure-hash-algorithm-sha1`
+- Exact path and range: `tools/ci/test_flitz_store_preflight_hosted.py:340:9-340:51`
+- Reviewed current raw source SHA256: `ebecc7b9fbdf1a283bad885a0a3ef79011cae01a4422a7ee82318efe308a060b`; native Git object: `8f1673d2ace61f196c4e0ca44af5949170af9e53`.
+- Replaces prior source-local ID `d85e21d213c357a41bcd066154ea4c86b383afcdde75dcf4d377a68fc77a0c32`.
+- Disposition: intentional native Git object addressing. shipping_replace constructs independent invented shipping-role fixture pins (raw SHA256, Git SHA1, framed SHA256) and selects native width only for its fixture census. The exact coordinate shifted from 335 to 340; this test-only helper does not grant deployed commercial rights or authorize release.
+  This exact call explicitly sets `usedforsecurity=False`. All exact current context
+  and independent strong-integrity checks remain required.

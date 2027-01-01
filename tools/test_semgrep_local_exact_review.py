@@ -418,6 +418,13 @@ class LocalExactReviewTests(unittest.TestCase):
         self.addCleanup(patch.stopall)
         patch.object(local, "OBSERVED", obs).start()
         patch.multiple(local, **INVENTED_TRANSITION).start()
+        # Explicit historical-v2 fixture route only. No live v2 fallback exists.
+        self.live_policy_reader = local.read_local_policy
+        self.live_active_rows = local.active_rows
+        self.live_retired_keys = local.forward_retired_keys
+        patch.object(local, "read_local_policy", local.read_prior_policy).start()
+        patch.object(local, "active_rows", local.prior_active_rows).start()
+        patch.object(local, "forward_retired_keys", set).start()
         self.historical_policy = self.data["policy"]
         self.historical_keys = [tuple(k) for k in self.data["keys"]]
         self.historic = self.data["historic"]
@@ -449,7 +456,7 @@ class LocalExactReviewTests(unittest.TestCase):
             rows.append(row)
         self.policy = {
             **self.historical_policy,
-            "schema": local.SCHEMA,
+            "schema": local.PRIOR_SCHEMA,
             "historical_rows": self.historical_policy["rows"],
             "current_observation": local.CURRENT_OBSERVATION,
             "retired_local_ids": [local.RETIRED_LOCAL_ID],
@@ -774,3 +781,114 @@ class LocalExactReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.gate_fake(a, b, c, receipt)
             self.assertEqual(receipt, [])
+
+    def test_forward_exact_four_and_live_v2_refusal(self):
+        prior = copy.deepcopy(self.policy)
+        old_keys = list(self.keys)
+        evidence = self.record(local.EVIDENCE)[2]
+        # Fixed invented framed Git object addresses, not security hashes.
+        fixtures = (
+            (0, 0, "e98a528f97a98caafe6de4d9ea4cf65c261c584b"),
+            (1, 0, "bfec2b6bc92103802624c24394d961f15e4b8bb1"),
+            (4, 0, "4226fc1fb892c335f55676cc6875dce8f1467511"),
+            (5, 20, "d66f84529bd944e64e74b1584e973e81d935ced4"),
+        )
+        replacements = []
+        current = copy.deepcopy(prior["rows"])
+        for index, shift, native in fixtures:
+            path = f"tools/local_exact_review_fixture_source_{index:02d}.py"
+            row = next(r for r in current if r["path"] == path)
+            before = local.key_of(row)
+            old_id = row["id"]
+            raw = f"invented forward source {index:02d}\n".encode("ascii")
+            self.records[path] = ["100644", native, raw.hex()]
+            row["source_sha256"] = local.strong(raw)
+            row["start_line"] += shift
+            row["end_line"] += shift
+            key = local.key_of(row)
+            row["id"] = local.local_id(key, row["source_sha256"])
+            row["evidence"] = local.EVIDENCE + "#local-" + row["id"]
+            replacements.append((old_id, row["id"], *key[2:], row["source_sha256"]))
+            if key != before:
+                self.keys[self.keys.index(before)] = key
+            evidence += b"\n### Local locator " + row["id"].encode("ascii") + b"\n"
+        self.records[local.EVIDENCE] = ["100644", "0d1791089e2e70e421d994a12b459d57d150bedb", evidence.hex()]
+        for row in current:
+            pins = {}
+            for name in row["context_paths"]:
+                mode, native, raw = self.record(name)
+                pins[name] = [mode, len(raw), local.strong(raw), native]
+            row["context_pins"] = pins
+            row["context_sha256"] = local.strong(local.canonical(pins))
+        replacements.sort()
+        observation = {
+            "commit": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "run": 800001,
+            "job": 800002,
+            "count": 9,
+            "locator_bytes": 1111,
+            "locator_sha256": "c" * 64,
+            "scanner_result": "COMPLETE_RAW_LOCATORS",
+            "prior_local_gate_result": "REFUSED",
+            "coverage_result": "SUCCESS",
+            "sarif_result": "SUCCESS",
+        }
+        self.policy = {
+            **prior,
+            "schema": local.SCHEMA,
+            "prior_rows": prior["rows"],
+            "forward_observation": observation,
+            "forward_replacements": [{"old": r[0], "new": r[1]} for r in replacements],
+            "rows": sorted(current, key=lambda row: row["id"]),
+        }
+        with patch.multiple(
+            local,
+            read_local_policy=self.live_policy_reader,
+            active_rows=self.live_active_rows,
+            forward_retired_keys=self.live_retired_keys,
+            PRIOR_POLICY_BYTES=len(raw_policy(prior)),
+            PRIOR_POLICY_SHA256=local.strong(raw_policy(prior)),
+            FORWARD_OBSERVATION=observation,
+            FORWARD_REPLACEMENTS=tuple(replacements),
+        ):
+            rows = local.read_local_policy(raw_policy(self.policy))
+            self.assertEqual(len(rows), 9)
+            self.assertEqual(set(self.match().values()), {r["id"] for r in rows})
+            self.assertTrue({r[0] for r in replacements}.isdisjoint(self.match().values()))
+            report, sarif = self.joined_reports()
+            receipt = []
+            self.assertEqual(self.gate_fake(report, sarif, 1, receipt), [])
+            self.assertEqual(receipt, sorted(r["id"] for r in rows))
+            with self.assertRaises(ValueError):
+                local.read_local_policy(raw_policy(prior))
+            for keys in (old_keys, list(set(old_keys) - set(self.keys)), self.keys[:-1], self.keys + [old_keys[5]]):
+                with self.subTest(keys=keys), self.assertRaises(ValueError):
+                    self.match(keys=keys)
+            variants = (
+                lambda p: p["forward_observation"].update(run=True),
+                lambda p: p["forward_observation"].update(locator_sha256="0" * 64),
+                lambda p: p["forward_replacements"].pop(),
+                lambda p: p["forward_replacements"][0].update(new="0" * 64),
+                lambda p: p["prior_rows"][0].update(source_sha256="0" * 64),
+                lambda p: p["current_observation"].update(count=8),
+                lambda p: p["historical_rows"][0].update(source_sha256="0" * 64),
+                lambda p: p["rows"].pop(),
+                lambda p: p["rows"][0].update(id="0" * 64),
+            )
+            for index, mutate in enumerate(variants):
+                altered = copy.deepcopy(self.policy)
+                mutate(altered)
+                with self.subTest(variant=index), self.assertRaises(ValueError):
+                    local.read_local_policy(raw_policy(altered))
+            altered = copy.deepcopy(self.policy)
+            row = altered["prior_rows"][0]
+            row["context_pins"][local.EVIDENCE][2] = "0" * 64
+            row["context_sha256"] = local.strong(local.canonical(row["context_pins"]))
+            with self.assertRaises(ValueError):
+                local.read_local_policy(raw_policy(altered))
+            old_records = copy.deepcopy(self.records)
+            old_records["tools/local_exact_review_fixture_source_00.py"] = self.data["records"][
+                "tools/local_exact_review_fixture_source_00.py"
+            ]
+            with self.assertRaises(ValueError):
+                self.match(records=old_records)

@@ -11,7 +11,8 @@ import re
 from tools.scanner_hosted_review import review_path
 
 HISTORICAL_SCHEMA = "flitz.semgrep-local-exact-reviews/1"
-SCHEMA = "flitz.semgrep-local-exact-reviews/2"
+PRIOR_SCHEMA = "flitz.semgrep-local-exact-reviews/2"
+SCHEMA = "flitz.semgrep-local-exact-reviews/3"
 LOCATOR_SCHEMA = "flitz.semgrep-local-locator/1"
 REPOSITORY = "strmt7/FlitzZip"
 TOOL = "Semgrep OSS"
@@ -41,6 +42,60 @@ REPLACED_LOCAL_ID = "644920a6cb17a8ae14ac37541817000e9f8c1e64d2dbfd07d533be59c2f
 REPLACED_KEY = (RULE, "tools/ci/flitzzip_lean_real_workload_fixture.py", 80, 35, 80, 85)
 REPLACEMENT_SOURCE_SHA256 = "168609daf2b5198437a7faaba8a6fbb1dcb622c434091ac5bf22225ac8975d7e"
 REPLACEMENT_LOCAL_ID = "1a8cf21b968680658fc2287bb1aa0565027fab6f6ca16bcc16c6a769b91189e2"
+# Forward observation is exact current raw locator metadata; no raw log is retained.
+PRIOR_POLICY_BYTES = 165678
+PRIOR_POLICY_SHA256 = "8c30cb72cf311c01a33f352862957ed93da5f301bf1d4fb45bd6bebac6745138"
+FORWARD_OBSERVATION = {
+    "commit": "880bfa6ec6fb77cbc3df3b808ff7289f6896c8a2",
+    "run": 53080343599,
+    "job": 164368367478,
+    "count": 9,
+    "locator_bytes": 2033,
+    "locator_sha256": "031d83b4cf7e3b7f22b2530a62dfc87d74de5199a64f7c4ff32c7c65beb5119d",
+    "scanner_result": "COMPLETE_RAW_LOCATORS",
+    "prior_local_gate_result": "REFUSED",
+    "coverage_result": "SUCCESS",
+    "sarif_result": "SUCCESS",
+}
+# old local ID, new local ID, exact current coordinates, current source SHA256.
+FORWARD_REPLACEMENTS = (
+    (
+        "0ee6a18db5c2280a1a260fc8a758ae9ea1d3c0ed0a501edc36a155450eb69c15",
+        "d276985bef91f23f3a9752ab88e843011634ad73390ac2a568480ff1e73757bc",
+        1395,
+        9,
+        1395,
+        58,
+        "0f1e2ba5016e3930902d1b85e94d89100d491adf921e1d7056c6bd70f4555bba",
+    ),
+    (
+        "740ba958e2c0ffdbe377b99eb1d90458e7b9b02ddf35a0c1806a7e8643569c66",
+        "42dfc573f239bdcb5dd0170dd0aaefc01ace01843ff52a3cb7dca8d1ee90b2cb",
+        2167,
+        14,
+        2167,
+        55,
+        "2989e55664782f6823d931458ba1958a107acea905fa4074bb7564b560021769",
+    ),
+    (
+        "b44fd64552364a1a66a7d59f8e51241e980c8a85c4058e95e6322f71e239a8bd",
+        "84b30d5143c3390e6c4ad3938ef63b2ee139ff2db00c5556fe2d6c5916d76fdf",
+        449,
+        38,
+        449,
+        73,
+        "6c3596069834323d0efa0fa8de23a1aa2df74adfe86526ea17e0258eaae82ef3",
+    ),
+    (
+        "d85e21d213c357a41bcd066154ea4c86b383afcdde75dcf4d377a68fc77a0c32",
+        "9bbcfed601cd2e1adcb9b9c752822504a966d83b9fb23a0c294ba3a9ab75114b",
+        340,
+        9,
+        340,
+        51,
+        "ebecc7b9fbdf1a283bad885a0a3ef79011cae01a4422a7ee82318efe308a060b",
+    ),
+)
 POLICY_PATH = ".github/scanner-local-exact-reviews.json"
 EVIDENCE = "docs/security-reviews/semgrep-native-git-sha1-local-exact-2026-12-30.md"
 MAX_POLICY = 1024**2
@@ -628,8 +683,8 @@ def observed_rows():
     return result
 
 
-def active_rows():
-    """Derive only the nine exact current raw keys; history never admits a result."""
+def prior_active_rows():
+    """Derive the exact nine keys of the preserved prior policy only."""
     history = observed_rows()
     need(RETIRED_LOCAL_ID != REPLACED_LOCAL_ID and RETIRED_LOCAL_ID in history and REPLACED_LOCAL_ID in history)
     retired = history[RETIRED_LOCAL_ID]
@@ -649,6 +704,38 @@ def active_rows():
         and sum(v[2] is not None for v in result.values()) == 4
     )
     return result
+
+
+def forward_relation():
+    """Only exact four reviewed source transitions from the frozen prior relation."""
+    prior = prior_active_rows()
+    result = dict(prior)
+    retired_keys = set()
+    need(type(FORWARD_REPLACEMENTS) is tuple and len(FORWARD_REPLACEMENTS) == 4)
+    old_ids = [r[0] for r in FORWARD_REPLACEMENTS]
+    need(old_ids == sorted(set(old_ids)))
+    for old_id, new_id, sl, sc, el, ec, source in FORWARD_REPLACEMENTS:
+        need(old_id in prior and old_id in result and new_id not in prior and new_id not in result)
+        key, old_source, legacy, paths = result.pop(old_id)
+        new_key = (*key[:2], sl, sc, el, ec)
+        need(source != old_source and local_id(new_key, source) == new_id)
+        # A numbered historical association remains explanatory at its exact old key.
+        need(new_key == key or legacy is None)
+        if new_key != key:
+            retired_keys.add(key)
+        result[new_id] = (new_key, source, legacy, paths)
+    need(len(result) == 9 and len({v[0] for v in result.values()}) == 9)
+    need(not retired_keys.intersection(v[0] for v in result.values()))
+    need(sum(v[2] is not None for v in result.values()) == 4)
+    return result, retired_keys
+
+
+def active_rows():
+    return forward_relation()[0]
+
+
+def forward_retired_keys():
+    return forward_relation()[1]
 
 
 ROW_FIELDS = {
@@ -750,7 +837,7 @@ def validate_rows(rows, expected):
     return rows
 
 
-def read_local_policy(raw):
+def read_prior_policy(raw):
     need(type(raw) is bytes and 0 < len(raw) <= MAX_POLICY)
     try:
         value = json.loads(raw.decode("ascii"), object_pairs_hook=unique, parse_float=reject, parse_constant=reject)
@@ -773,7 +860,7 @@ def read_local_policy(raw):
             "rows",
         }
         and canonical(value) + b"\n" == raw
-        and value["schema"] == SCHEMA
+        and value["schema"] == PRIOR_SCHEMA
         and value["repository"] == REPOSITORY
         and value["tool"] == TOOL
         and value["version"] == VERSION
@@ -801,6 +888,51 @@ def read_local_policy(raw):
         and type(value["replaced_local_id"]) is dict
         and value["replaced_local_id"] == {"old": REPLACED_LOCAL_ID, "new": REPLACEMENT_LOCAL_ID}
     )
+    return validate_rows(value["rows"], prior_active_rows())
+
+
+def read_local_policy(raw):
+    """Validate the live v3 policy; the frozen v2 relation never authorizes a scan."""
+    need(type(raw) is bytes and 0 < len(raw) <= MAX_POLICY)
+    try:
+        value = json.loads(raw.decode("ascii"), object_pairs_hook=unique, parse_float=reject, parse_constant=reject)
+    except (ValueError, UnicodeError, RecursionError):
+        raise ValueError("Semgrep local exact locator review refused") from None
+    need(
+        type(value) is dict
+        and set(value)
+        == {
+            "schema",
+            "repository",
+            "tool",
+            "version",
+            "category",
+            "observed",
+            "historical_rows",
+            "current_observation",
+            "retired_local_ids",
+            "replaced_local_id",
+            "prior_rows",
+            "forward_observation",
+            "forward_replacements",
+            "rows",
+        }
+        and canonical(value) + b"\n" == raw
+        and value["schema"] == SCHEMA
+    )
+    prior = {k: v for k, v in value.items() if k not in ("prior_rows", "forward_observation", "forward_replacements")}
+    prior["schema"] = PRIOR_SCHEMA
+    prior["rows"] = value["prior_rows"]
+    prior_raw = canonical(prior) + b"\n"
+    need(len(prior_raw) == PRIOR_POLICY_BYTES and strong(prior_raw) == PRIOR_POLICY_SHA256)
+    read_prior_policy(prior_raw)
+    observation = value["forward_observation"]
+    need(
+        type(observation) is dict
+        and observation == FORWARD_OBSERVATION
+        and all(type(observation[k]) is int for k in ("run", "job", "count", "locator_bytes"))
+        and value["forward_replacements"] == [{"old": r[0], "new": r[1]} for r in FORWARD_REPLACEMENTS]
+    )
     return validate_rows(value["rows"], active_rows())
 
 
@@ -817,7 +949,7 @@ def compare_local_scope(rows, keys, historic_rows, read_record, checkout_digest,
         and type(historic_rows) is list
     )
     expected = active_rows()
-    need(RETIRED_KEY not in keys)
+    need(RETIRED_KEY not in keys and not forward_retired_keys().intersection(keys))
     by_key = {v[0]: ident for ident, v in expected.items()}
     active = [k for k in keys if k in by_key]
     if not active:
