@@ -106,9 +106,9 @@ STATIC_HELPERS = {
 ROUTE_REVIEW = "tools/ci/flitz_zip_hosted_measured_routes.json"
 ROUTE_REVIEW_PIN = [
     81812,
-    "e5485cc328bdb812e8ed112137a8f6c212b9b2a96b44eaeb4c882b001a321869",
-    "914e124a31f8868ac722fe07d2a25c4d6a9da10e",
-    "f55fbdc487f9c096654682a2c9fa3eaf564640b460eadb67a454334bee4ebc06",
+    "2362edaeb04c998faff9ef1b04196d22ba66c69e828cee34afb8d915ea4c2cef",
+    "8ff6981ad305527f0a4265d8cfb2d1db96f1a89f",
+    "f08e0d5e2242673ea5ed3f36159dfd2e630d11c17d7d5adf1ab4fa20ee5d65d0",
 ]
 STATIC_FILES = ("authority.json", "baseline.json", "coverage.lcov", "coverage.receipt.json")
 MAX = 16 * 1024 * 1024

@@ -354,7 +354,7 @@ jobs:
             test "$row" = "100644 $expected 0"$'\t'"$role"
             phase="ROLE_${role_number}_STRONG_BODY"
             case "$role" in
-              .github/workflows/flitz-coverage.yml) want_size=26644; want_sha=8e254460d15e52a227c51bb8a9d3fc488cfa61e25a7ff35bd6758558f686cae6 ;;
+              .github/workflows/flitz-coverage.yml) want_size=26779; want_sha=eafc16242faa69b8048def39010071106f1fc34bc50f1180343a74807999bd61 ;;
               tools/ci/flitz_coverage_produce.py) want_size=69986; want_sha=931eaf8c49d6669d0f2c734217a3a0806478dbd59e923bf7a4eca0c8ceebc159 ;;
               tools/ci/flitz_coverage_summary.py) want_size=26067; want_sha=30495965123d39e687a27da221e02142aa4112243d9bafaff82dd765592d1d9a ;;
               tools/ci/flitz_coverage_validate.py) want_size=27901; want_sha=b5843ba1edcda7a321f3bd5caabaea1180601195408f659dbfce3babbaa12849 ;;
@@ -368,8 +368,8 @@ jobs:
               tools/ci/flitz_python_unittest_ledger.py) want_size=13320; want_sha=c7ce72adcfe82686fb447c20ff9f3871f749572fd685597528ff33f46b99fc47 ;;
               tools/ci/flitz_zip_hosted_measured_authority.py) want_size=26660; want_sha=2e963e0b9d889d925c9b66839a338f136acfb9115eab59bbba921e5e0eb2d912 ;;
               tools/ci/flitz_zip_hosted_measured_child_entry.py) want_size=29674; want_sha=1b471a5846cb0be102e17adf593239b905ed517ff651005ccebf9ffbffb37287 ;;
-              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=79872; want_sha=11b03b6447e3fd2cb41f32a370877f6fd6227ae06bd3bdcb06535c4ddd44f25c ;;
-              tools/ci/flitz_zip_hosted_measured_routes.json) want_size=81812; want_sha=e5485cc328bdb812e8ed112137a8f6c212b9b2a96b44eaeb4c882b001a321869 ;;
+              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=79872; want_sha=63d2d145bf4686723ae8c50a0a439e93bc30f88424de8141f13972161fbb840b ;;
+              tools/ci/flitz_zip_hosted_measured_routes.json) want_size=81812; want_sha=2362edaeb04c998faff9ef1b04196d22ba66c69e828cee34afb8d915ea4c2cef ;;
               tools/ci/flitz_zip_hosted_measured_runtime.py) want_size=10568; want_sha=66cafdce9ad56b43b9e2772ff808eb36395ef6bcc73f29de8c34c0d61111e19d ;;
               tools/ci/test_flitz_coverage_summary.py) want_size=10144; want_sha=c5dece7c4e35cc7cf99749bb4300bccbe80d655a810d7deba488075ee6dcd6b6 ;;
               tools/ci/test_flitz_zip_hosted_measured_authority.py) want_size=18227; want_sha=640307c126ca73dad5e490bcbd8db5039d80d0f654e66a7a049e083d7e682940 ;;

@@ -419,6 +419,8 @@ jobs:
           check-latest: true
       - name: Validate neutral summary controls
         run: python -B tools/ci/test_flitz_coverage_summary.py
+      - name: Validate original CLI outcome contract without product effects
+        run: python -B tools/test_cli_outcome_contract.py
       - name: Select this run's exact validated artifact IDs
         id: artifact_index
         env:
