@@ -783,10 +783,10 @@ void materialize_sparse_pattern_cpu(std::span<const std::byte> payload, std::spa
     }
 }
 
-// Purpose: Validate codec-specific metadata before any parallel decoder writes output.
+// Purpose: Validate codec-specific metadata for one plain direct block or closed composition child.
 // Inputs: `encoded` is the admitted payload span; `block` has a bounded, nonzero decoded length.
 // Outputs: Throws `ArchiveError` for invalid codec metadata; does not modify either buffer.
-void validate_payload_block_metadata(std::span<const std::byte> encoded, const BlockDescriptor& block) {
+void validate_plain_payload_block_metadata(std::span<const std::byte> encoded, const BlockDescriptor& block) {
     const auto len = static_cast<std::size_t>(block.uncompressed_len);
     const auto encoded_len = encoded.size();
     if (block.kind == BlockKind::Raw && encoded_len != len) {
@@ -813,16 +813,52 @@ void validate_payload_block_metadata(std::span<const std::byte> encoded, const B
     if (block.kind == BlockKind::GpuDictionary) {
         scan_dictionary_segments(encoded, block.uncompressed_len);
     }
-    if (block.kind == BlockKind::GpuCompound) {
-        (void)parse_gpu_compound_block(encoded, block);
-    }
-    if (is_gpu_byte_plane_kind(block.kind)) {
-        (void)parse_gpu_byte_plane_stages(encoded, block);
-    }
     if (is_gpu_sparse_pattern_kind(block.kind)) {
         (void)parse_sparse_pattern_block(encoded, static_cast<std::uint32_t>(len),
                                          block.kind == BlockKind::GpuLongSparsePattern ? kMaxGpuLongSparsePatternBytes
                                                                                        : kMaxGpuPatternBytes);
+    }
+}
+
+// Purpose: Validate only a statically present, closed nonrecursive GPU child.
+// Inputs: The borrowed encoded extent and exact child descriptor from an admitted outer frame.
+// Outputs: Admits metadata without decoding or allocating a child output buffer.
+void validate_known_gpu_stage_metadata(std::span<const std::byte> payload, const BlockDescriptor& stage) {
+    if (stage.uncompressed_len == 0U || stage.uncompressed_len > kMaxArchiveBlockBytes) {
+        throw ArchiveError("GPU composition stage decoded length is outside resource limits");
+    }
+    if (stage.kind == BlockKind::Fill) {
+        if (stage.encoded_len != 0U) {
+            throw ArchiveError("fill block contains encoded payload bytes");
+        }
+        return;
+    }
+    if (stage.kind != BlockKind::Raw && !is_gpu_compound_stage(stage.kind)) {
+        throw ArchiveError("GPU composition stage is not a closed plain codec");
+    }
+    if (stage.encoded_offset > payload.size() || stage.encoded_len == 0U ||
+        stage.encoded_len > payload.size() - static_cast<std::size_t>(stage.encoded_offset)) {
+        throw ArchiveError("encoded block exceeds payload buffer");
+    }
+    const auto offset = static_cast<std::size_t>(stage.encoded_offset);
+    validate_plain_payload_block_metadata(payload.subspan(offset, stage.encoded_len), stage);
+}
+
+// Purpose: Validate all metadata available in the complete encoded top-level span before output writes.
+// Inputs: One exact encoded block; composition child framing has a closed nonrecursive codec set.
+// Outputs: Admits direct metadata and statically present child metadata. A compound's original codec bytes
+// are obtained only after its inner body is decoded, so they are not available for this preflight.
+void validate_payload_block_metadata(std::span<const std::byte> encoded, const BlockDescriptor& block) {
+    if (block.kind == BlockKind::GpuCompound) {
+        const auto stages = parse_gpu_compound_block(encoded, block);
+        validate_known_gpu_stage_metadata(stages.inner_payload, stages.inner);
+    } else if (is_gpu_byte_plane_kind(block.kind)) {
+        const auto stages = parse_gpu_byte_plane_stages(encoded, block);
+        for (const auto& stage : std::span(stages.blocks).first(stages.count)) {
+            validate_known_gpu_stage_metadata(stages.payload, stage);
+        }
+    } else {
+        validate_plain_payload_block_metadata(encoded, block);
     }
 }
 
