@@ -1370,3 +1370,76 @@ TEST_CASE(zstd_legacy_shared_block_extent_limit) {
         require_literal_stream(frame, expected, 17U, 31U);
     }
 }
+
+// Purpose: Preserve the prior completed legacy frame's public output and
+// positions if the next frame's first block declares an oversized extent.
+// Inputs: All ordered pairs of shipped legacy versions on one live decoder.
+// Outputs: Exact prior read-back, typed next-frame error and unchanged
+// failing-call positions. Arbitrary output from a failing body is not rolled back.
+TEST_CASE(zstd_legacy_stream_preserves_prior_frame_on_header_error) {
+    constexpr unsigned bad_declared = 131073U;
+    constexpr std::size_t input_prefix = 3U;
+    constexpr std::size_t output_prefix = 7U;
+    const std::vector<unsigned char> expected(5U, 0xA7U);
+    for (const auto first_version : {5U, 6U, 7U}) {
+        for (const auto next_version : {5U, 6U, 7U}) {
+            const auto first = make_legacy_block_geometry_frame(first_version, 1U, 5U);
+            const auto next = make_legacy_block_geometry_frame(next_version, 1U, bad_declared);
+            GuardedBuffer first_bytes(first.size());
+            std::ranges::copy(first, first_bytes.bytes().begin());
+            GuardedBuffer next_bytes(next.size() + input_prefix);
+            std::ranges::copy(next, next_bytes.bytes().subspan(input_prefix).begin());
+            GuardedBuffer output(output_prefix + expected.size() + bad_declared);
+            std::ranges::fill(output.bytes().first(output_prefix), 0x6BU);
+            DecompressionOwner decoder(ZSTD_createDCtx(), ZSTD_freeDCtx);
+            REQUIRE_TRUE(decoder != nullptr);
+            REQUIRE_TRUE(!ZSTD_isError(ZSTD_initDStream(decoder.get())));
+
+            ZSTD_outBuffer target{output.bytes().data(), output.bytes().size(), output_prefix};
+            ZSTD_inBuffer first_input{first_bytes.bytes().data(), first_bytes.bytes().size(), 0U};
+            std::size_t status = 1U;
+            for (unsigned step = 0U; step < 8U && status != 0U; ++step) {
+                const auto before_input = first_input.pos;
+                const auto before_output = target.pos;
+                status = ZSTD_decompressStream(decoder.get(), &target, &first_input);
+                REQUIRE_TRUE(!ZSTD_isError(status));
+                REQUIRE_TRUE(first_input.pos >= before_input && first_input.pos <= first_input.size);
+                REQUIRE_TRUE(target.pos >= before_output && target.pos <= output_prefix + expected.size());
+                REQUIRE_TRUE(status == 0U || first_input.pos > before_input || target.pos > before_output);
+            }
+            REQUIRE_EQ(status, 0U);
+            REQUIRE_EQ(first_input.pos, first_input.size);
+            REQUIRE_EQ(target.pos, output_prefix + expected.size());
+            REQUIRE_TRUE(std::ranges::equal(output.bytes().subspan(output_prefix, expected.size()), expected));
+            const auto committed = target.pos;
+
+            // No reinitialization: hint zero above returns the public stream to
+            // the next-frame state for both same-version and cross-version pairs.
+            ZSTD_inBuffer next_input{next_bytes.bytes().data(), next_bytes.bytes().size(), input_prefix};
+            status = 1U;
+            for (unsigned step = 0U; step < 8U && !ZSTD_isError(status); ++step) {
+                const auto before = next_input.pos;
+                status = ZSTD_decompressStream(decoder.get(), &target, &next_input);
+                REQUIRE_EQ(target.pos, committed);
+                if (ZSTD_isError(status)) {
+                    REQUIRE_EQ(next_input.pos, before);
+                } else {
+                    REQUIRE_TRUE(status != 0U && next_input.pos > before && next_input.pos <= next_input.size);
+                }
+            }
+            REQUIRE_EQ(ZSTD_getErrorCode(status), ZSTD_error_corruption_detected);
+            const auto prior_prefix = output.bytes().first(output_prefix);
+            REQUIRE_TRUE(std::ranges::all_of(prior_prefix, [](auto byte) { return byte == 0x6BU; }));
+            REQUIRE_TRUE(std::ranges::equal(output.bytes().subspan(output_prefix, expected.size()), expected));
+            const auto unwritten = output.bytes().subspan(committed);
+            REQUIRE_TRUE(std::ranges::all_of(unwritten, [](auto byte) { return byte == 0xA5U; }));
+            REQUIRE_TRUE(std::ranges::equal(first_bytes.bytes(), first));
+            const auto next_prefix = next_bytes.bytes().first(input_prefix);
+            REQUIRE_TRUE(std::ranges::all_of(next_prefix, [](auto byte) { return byte == 0xA5U; }));
+            REQUIRE_TRUE(std::ranges::equal(next_bytes.bytes().subspan(input_prefix), next));
+            first_bytes.check_prefix();
+            next_bytes.check_prefix();
+            output.check_prefix();
+        }
+    }
+}
