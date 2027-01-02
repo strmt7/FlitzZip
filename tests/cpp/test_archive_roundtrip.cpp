@@ -4791,8 +4791,8 @@ void set_prefix_fixture_offset(PrefixMetadataFixture& fixture, std::size_t entry
 PrefixMetadataFixture make_prefix_metadata_fixture(flitzzip::BlockKind kind) {
     const auto huffman = kind == flitzzip::BlockKind::GpuHuffman;
     const auto adaptive = kind == flitzzip::BlockKind::GpuAdaptivePrefix;
-    const auto prefix = huffman ? flitzzip::kGpuHuffmanLookupBytes
-                                : (adaptive ? flitzzip::kGpuAdaptivePrefixCodebookBytes : 0U);
+    const auto prefix =
+        huffman ? flitzzip::kGpuHuffmanLookupBytes : (adaptive ? flitzzip::kGpuAdaptivePrefixCodebookBytes : 0U);
     const auto stride = flitzzip::kGpuPrefixSegmentBytes * (huffman ? 1U : 3U) / 8U;
     PrefixMetadataFixture fixture{
         std::vector<std::byte>(prefix + 4U * sizeof(std::uint32_t) + 3U * stride, std::byte{0}),
@@ -4982,13 +4982,13 @@ void set_nested_fixture_u32(std::span<std::byte> payload, std::size_t offset, st
 PrefixMetadataFixture make_nested_dictionary_fixture() {
     // One complete 32-byte uniform LZ4 segment with an exact cumulative table.
     constexpr std::array<unsigned char, 19> bytes{0U, 0U, 0U, 0U,    11U, 0U,  0U,  0U,  0x1FU, 'A',
-                                                   1U, 0U, 7U, 0x50U, 'A', 'A', 'A', 'A', 'A'};
+                                                  1U, 0U, 7U, 0x50U, 'A', 'A', 'A', 'A', 'A'};
     const auto raw = std::as_bytes(std::span(bytes));
     return {std::vector<std::byte>(raw.begin(), raw.end()), 0U, 11U, std::byte{'A'}};
 }
 
 NestedMetadataFrame make_nested_metadata_frame(flitzzip::BlockKind outer, flitzzip::BlockKind inner,
-                                                const PrefixMetadataFixture& fixture, std::uint32_t decoded) {
+                                               const PrefixMetadataFixture& fixture, std::uint32_t decoded) {
     NestedMetadataFrame frame;
     if (outer == flitzzip::BlockKind::GpuCompound) {
         frame.encoded.resize(flitzzip::kGpuCompoundHeaderBytes, std::byte{0});
@@ -5110,10 +5110,10 @@ TEST_CASE(flzip_composition_statically_present_inner_metadata_refuses_before_out
                     rejected = true;
                 }
                 REQUIRE_EQ(payload, original_payload);
-                REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).first(kPrefixFixtureGuard),
-                                                 prefix_fixture_untouched));
-                REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).last(kPrefixFixtureGuard),
-                                                 prefix_fixture_untouched));
+                REQUIRE_TRUE(
+                    std::ranges::all_of(std::span(guarded).first(kPrefixFixtureGuard), prefix_fixture_untouched));
+                REQUIRE_TRUE(
+                    std::ranges::all_of(std::span(guarded).last(kPrefixFixtureGuard), prefix_fixture_untouched));
                 if (mutation < 0) {
                     REQUIRE_TRUE(!rejected);
                     REQUIRE_TRUE(std::ranges::equal(output, expected));
