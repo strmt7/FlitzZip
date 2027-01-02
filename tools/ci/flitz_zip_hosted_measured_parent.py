@@ -776,8 +776,11 @@ def boot(root):
         and sys.modules.get("flitz_python_coverage_projection") is projection
         and projection.__file__ == str(HERE / "flitz_python_coverage_projection.py")
         and all(sys.modules.get(n) is m for n, m in loaded.items())
-        and all(bootstrap_named(HERE / n, refs[n][1]["mark"], directories)
-                and owned(HERE / n, p, expected=refs[n][1]["mark"]) == refs[n] for n, p in {**ACTORS, **STATIC_HELPERS}.items())
+        and all(
+            bootstrap_named(HERE / n, refs[n][1]["mark"], directories)
+            and owned(HERE / n, p, expected=refs[n][1]["mark"]) == refs[n]
+            for n, p in {**ACTORS, **STATIC_HELPERS}.items()
+        )
         and bootstrap_named(root / ROUTE_REVIEW, review[1]["mark"], directories)
         and owned(root / ROUTE_REVIEW, ROUTE_REVIEW_PIN, expected=review[1]["mark"]) == review
     )
@@ -1383,7 +1386,10 @@ def stage_child(
         )
         need(
             all(owned(stage / "actor" / n, ACTORS[n], mode=0o400, expected=v[1]["mark"]) == v for n, v in ars.items())
-            and all(owned(stage / "inputs" / n, v[1]["pin4"], mode=0o400, expected=v[1]["mark"]) == v for n, v in irs.items())
+            and all(
+                owned(stage / "inputs" / n, v[1]["pin4"], mode=0o400, expected=v[1]["mark"]) == v
+                for n, v in irs.items()
+            )
             and prod.analyzer.source_check(inv) == before
             and owned(wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400, expected=wr[1]["mark"]) == wr
         )
@@ -1928,11 +1934,20 @@ def main():
             and prod.git(workspace, work, label + "-parent", ["rev-list", "--parents", "-n", "1", "HEAD"]) == parent_row
         )
         need(
-            all(owned(HERE / n, p, expected=refs[n][1]["mark"]) == refs[n] for n, p in {**ACTORS, **STATIC_HELPERS}.items())
+            all(
+                owned(HERE / n, p, expected=refs[n][1]["mark"]) == refs[n]
+                for n, p in {**ACTORS, **STATIC_HELPERS}.items()
+            )
             and owned(workspace / ROUTE_REVIEW, ROUTE_REVIEW_PIN, expected=review_ref[1]["mark"]) == review_ref
-            and owned(workspace / review["workflow"], review["workflow_pin4"], cap=2 * 1024 * 1024, expected=wref["mark"]) == (workflow, wref)
+            and owned(
+                workspace / review["workflow"], review["workflow_pin4"], cap=2 * 1024 * 1024, expected=wref["mark"]
+            )
+            == (workflow, wref)
             and owned(Path(__file__), expected=source_parent[1]["mark"]) == source_parent
-            and owned(Path(event_ref["path"]), event_ref["pin4"], cap=1024 * 1024, expected=event_ref["mark"]) == (event_raw, event_ref)
+            and owned(
+                Path(event_ref["path"]), event_ref["pin4"], cap=1024 * 1024, expected=event_ref["mark"]
+            )
+            == (event_raw, event_ref)
             and sorted(p.name for p in intake.iterdir()) == list(STATIC_FILES)
             and all(owned(intake / n, v[1]["pin4"], expected=v[1]["mark"]) == v for n, v in static_refs.items())
             and all(prod.tool.stock_observation(Path(p)) == v for p, v in stock.items())
