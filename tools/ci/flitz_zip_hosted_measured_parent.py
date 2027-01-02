@@ -77,10 +77,10 @@ ACTORS = {
         "0e428dd70ec1326dcb3006c101de51b0bdb24758a0797f73b85d162e0a025c74",
     ],
     "flitz_zip_hosted_measured_child_entry.py": [
-        29722,
-        "f04406a18b474ba744d7b07940b5bea0db0b0b3fb13cec9250bc5cd95f0a33ea",
-        "1629266a0cfb1dbb51f4282ac97234038b7388f7",
-        "95d3cac04de030cb0ece3d5c1023022bb0122b964172fe27f097b3a28f3d1839",
+        29890,
+        "a5ba58c4ee6e8439347d2eecdb16fed823a0f23bca95ff0ece466e05b4d10982",
+        "4083385f79c7b6726c0ab0c45fae48ecf23f728d",
+        "c68a76532ba55def27f724cb9e042bea78ba39edf59e9674efc5b0e55a7f328d",
     ],
     "flitz_zip_hosted_measured_runtime.py": [
         11078,
@@ -237,11 +237,7 @@ def parent_ancestors(path, expected=None):
             type(expected) is tuple
             and len(expected) == len(paths)
             and all(
-                type(row) is tuple
-                and len(row) == 2
-                and row[0] == p
-                and stamp_shape(row[1])
-                and stat.S_ISDIR(row[1][2])
+                type(row) is tuple and len(row) == 2 and row[0] == p and stamp_shape(row[1]) and stat.S_ISDIR(row[1][2])
                 for p, row in zip(paths, expected, strict=True)
             )
         )
@@ -268,7 +264,7 @@ def known_parent_transition(chain, path, old, new):
         return chain
     i = matches[0]
     need(chain[i][1] == old)
-    return chain[:i] + ((path, new),) + chain[i + 1:]
+    return chain[:i] + ((path, new),) + chain[i + 1 :]
 
 
 def owned(path, want=None, cap=MAX, mode=None, expected=None, ancestors_expected=None):
@@ -291,6 +287,7 @@ def owned(path, want=None, cap=MAX, mode=None, expected=None, ancestors_expected
     parent_named(path, m, chain)
     fd = os.open(path, os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDONLY | os.O_CLOEXEC)
     try:
+
         def join():
             parent_named(path, m, chain)
             need(stamp(os.fstat(fd)) == m)
@@ -756,12 +753,26 @@ def bootstrap_mark_controls():
     old = {name: vars(path_class)[name] for name in ("lstat", "resolve") if name in vars(path_class)}
     path = Path("/invented-bootstrap-mark")
     original_root = types.SimpleNamespace(
-        st_dev=1, st_ino=1, st_mode=stat.S_IFDIR | 0o500, st_uid=0, st_gid=0,
-        st_nlink=2, st_size=4096, st_ctime_ns=5, st_mtime_ns=6,
+        st_dev=1,
+        st_ino=1,
+        st_mode=stat.S_IFDIR | 0o500,
+        st_uid=0,
+        st_gid=0,
+        st_nlink=2,
+        st_size=4096,
+        st_ctime_ns=5,
+        st_mtime_ns=6,
     )
     original_file = types.SimpleNamespace(
-        st_dev=1, st_ino=2, st_mode=stat.S_IFREG | 0o400, st_uid=os.geteuid(), st_gid=os.getegid(),
-        st_nlink=1, st_size=4, st_ctime_ns=5, st_mtime_ns=6,
+        st_dev=1,
+        st_ino=2,
+        st_mode=stat.S_IFREG | 0o400,
+        st_uid=os.geteuid(),
+        st_gid=os.getegid(),
+        st_nlink=1,
+        st_size=4,
+        st_ctime_ns=5,
+        st_mtime_ns=6,
     )
     calls = []
 
@@ -969,9 +980,8 @@ def boot(root):
             for n, p in {**ACTORS, **STATIC_HELPERS}.items()
         )
         and bootstrap_named(root / ROUTE_REVIEW, review[1]["mark"], directories)
-        and owned(
-            root / ROUTE_REVIEW, ROUTE_REVIEW_PIN, expected=review[1]["mark"], ancestors_expected=role_chain
-        ) == review
+        and owned(root / ROUTE_REVIEW, ROUTE_REVIEW_PIN, expected=review[1]["mark"], ancestors_expected=role_chain)
+        == review
     )
     MUTATED = False
     return prod, normal, adapter, refs, review, role_chain
@@ -1115,11 +1125,7 @@ class WorkDirectory:
         return self.outer + ((self.path, self.mark),)
 
     def begin_birth(self, name):
-        need(
-            0 <= self.completed < len(self.order)
-            and self.pending is None
-            and name == self.order[self.completed]
-        )
+        need(0 <= self.completed < len(self.order) and self.pending is None and name == self.order[self.completed])
         self.join()
         self.pending = name
 
@@ -1174,11 +1180,7 @@ class StageDirectory:
     def record_dir(self, path, chain):
         need(path not in self.dirs and parent_ancestors(path, chain) == chain)
         m = stamp(path.lstat())
-        need(
-            stat.S_ISDIR(m[2])
-            and stat.S_IMODE(m[2]) == 0o700
-            and m[3] == os.geteuid()
-        )
+        need(stat.S_ISDIR(m[2]) and stat.S_IMODE(m[2]) == 0o700 and m[3] == os.geteuid())
         self.roster(path, set())
         parent_named(path, m, chain)
         self.dirs[path] = m
@@ -1288,11 +1290,7 @@ class ControlDirectory:
         self.names = set()
         chain = self.outer()
         self.mark = stamp(path.lstat())
-        need(
-            stat.S_ISDIR(self.mark[2])
-            and stat.S_IMODE(self.mark[2]) == 0o700
-            and self.mark[3] == os.geteuid()
-        )
+        need(stat.S_ISDIR(self.mark[2]) and stat.S_IMODE(self.mark[2]) == 0o700 and self.mark[3] == os.geteuid())
         self.rejoin(chain)
 
     def outer(self):
@@ -1330,13 +1328,7 @@ class ControlDirectory:
 def control_file_mark(path, chain, mode, cap):
     need(parent_ancestors(path, chain) == chain)
     m = stamp(path.lstat())
-    need(
-        stat.S_ISREG(m[2])
-        and stat.S_IMODE(m[2]) == mode
-        and m[3] == os.geteuid()
-        and m[5] == 1
-        and 0 <= m[6] <= cap
-    )
+    need(stat.S_ISREG(m[2]) and stat.S_IMODE(m[2]) == mode and m[3] == os.geteuid() and m[5] == 1 and 0 <= m[6] <= cap)
     return m
 
 
@@ -1425,10 +1417,7 @@ class CaptureDirectory(ControlDirectory):
         fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o400)
         m = stamp(os.fstat(fd))
         leaf_chain = self.accept_birth(chain, {name})
-        need(
-            m == control_file_mark(path, leaf_chain, 0o400, 0)
-            and m == stamp(os.fstat(fd))
-        )
+        need(m == control_file_mark(path, leaf_chain, 0o400, 0) and m == stamp(os.fstat(fd)))
         return [path, fd, m]
 
     def ready(self, caps):
@@ -1950,11 +1939,7 @@ def stage_child(
     birth.finish()
     stage_outer = birth.chain(stage)
     stage_mark = birth.dirs[stage]
-    need(
-        stat.S_ISDIR(stage_mark[2])
-        and stat.S_IMODE(stage_mark[2]) == 0o700
-        and stage_mark[3] == os.geteuid()
-    )
+    need(stat.S_ISDIR(stage_mark[2]) and stat.S_IMODE(stage_mark[2]) == 0o700 and stage_mark[3] == os.geteuid())
     stage_chain = stage_outer + ((stage, stage_mark),)
     marks = {}
     for n in ("source", "actor", "inputs", "out", "tmp"):
@@ -1971,15 +1956,21 @@ def stage_child(
     input_chain = stage_chain + ((stage / "inputs", marks["inputs"]),)
     ars = {
         n: owned(
-            stage / "actor" / n, ACTORS[n], mode=0o400,
-            expected=birth.files[stage / "actor" / n], ancestors_expected=actor_chain,
+            stage / "actor" / n,
+            ACTORS[n],
+            mode=0o400,
+            expected=birth.files[stage / "actor" / n],
+            ancestors_expected=actor_chain,
         )
         for n in ACTORS
     }
     irs = {
         n: owned(
-            stage / "inputs" / n, pin(b), mode=0o400,
-            expected=birth.files[stage / "inputs" / n], ancestors_expected=input_chain,
+            stage / "inputs" / n,
+            pin(b),
+            mode=0o400,
+            expected=birth.files[stage / "inputs" / n],
+            ancestors_expected=input_chain,
         )
         for n, b in {**inputs, "context.json": context}.items()
     }
@@ -1990,9 +1981,11 @@ def stage_child(
         return (m[0], m[1], m[2], m[5], m[3], m[4], m[6], m[7], m[8])
 
     need(
-        before[1] == {
+        before[1]
+        == {
             p.relative_to(source).as_posix(): analyzer_mark(m)
-            for p, m in birth.files.items() if p.is_relative_to(source)
+            for p, m in birth.files.items()
+            if p.is_relative_to(source)
         }
         and before[2] == {p: analyzer_mark(m) for p, m in birth.dirs.items() if p.is_relative_to(source)}
         and before[3] == tuple((p, analyzer_mark(m)) for p, m in stage_chain)
@@ -2018,21 +2011,36 @@ def stage_child(
         need(
             all(
                 owned(
-                    stage / "actor" / n, ACTORS[n], mode=0o400,
-                    expected=v[1]["mark"], ancestors_expected=actor_chain,
-                ) == v for n, v in ars.items()
+                    stage / "actor" / n,
+                    ACTORS[n],
+                    mode=0o400,
+                    expected=v[1]["mark"],
+                    ancestors_expected=actor_chain,
+                )
+                == v
+                for n, v in ars.items()
             )
             and all(
                 owned(
-                    stage / "inputs" / n, v[1]["pin4"], mode=0o400,
-                    expected=v[1]["mark"], ancestors_expected=input_chain,
-                ) == v for n, v in irs.items()
+                    stage / "inputs" / n,
+                    v[1]["pin4"],
+                    mode=0o400,
+                    expected=v[1]["mark"],
+                    ancestors_expected=input_chain,
+                )
+                == v
+                for n, v in irs.items()
             )
             and prod.analyzer.source_check(inv, original=before) == before
             and owned(
-                wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400,
-                expected=wr[1]["mark"], ancestors_expected=wheel_chain,
-            ) == wr
+                wheel,
+                normal.WHEEL_PIN4,
+                cap=1024 * 1024,
+                mode=0o400,
+                expected=wr[1]["mark"],
+                ancestors_expected=wheel_chain,
+            )
+            == wr
         )
         parent_named(stage, stage_mark, stage_outer)
         for n in ("source", "actor", "inputs"):
@@ -2475,8 +2483,17 @@ def parent_proof_controls(normal):
 def main():
     global MUTATED, PHASE, DIAG_GATE
     (
-        identity, workspace, temp, parent, event_raw, event_ref, workspace_ref, temp_ref, event_chain,
-        owner_job, owner_route,
+        identity,
+        workspace,
+        temp,
+        parent,
+        event_raw,
+        event_ref,
+        workspace_ref,
+        temp_ref,
+        event_chain,
+        owner_job,
+        owner_route,
     ) = identity_env()
     owner_slot, owner_tests, suffix = owner_route
     need(
@@ -2650,7 +2667,10 @@ def main():
         and wheel_dir_mark[3] == os.geteuid()
     )
     wheel_ref = owned(
-        wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400,
+        wheel,
+        normal.WHEEL_PIN4,
+        cap=1024 * 1024,
+        mode=0o400,
         ancestors_expected=wheel_outer + ((wheel_dir, wheel_dir_mark),),
     )
     rejoin_no = 0
@@ -2670,20 +2690,29 @@ def main():
                 for n, p in {**ACTORS, **STATIC_HELPERS}.items()
             )
             and owned(
-                workspace / ROUTE_REVIEW, ROUTE_REVIEW_PIN,
-                expected=review_ref[1]["mark"], ancestors_expected=role_chain,
-            ) == review_ref
+                workspace / ROUTE_REVIEW,
+                ROUTE_REVIEW_PIN,
+                expected=review_ref[1]["mark"],
+                ancestors_expected=role_chain,
+            )
+            == review_ref
             and owned(
-                workflow_path, review["workflow_pin4"], cap=2 * 1024 * 1024,
-                expected=wref["mark"], ancestors_expected=workflow_chain,
-            ) == (workflow, wref)
+                workflow_path,
+                review["workflow_pin4"],
+                cap=2 * 1024 * 1024,
+                expected=wref["mark"],
+                ancestors_expected=workflow_chain,
+            )
+            == (workflow, wref)
+            and owned(Path(__file__), expected=source_parent[1]["mark"], ancestors_expected=role_chain) == source_parent
             and owned(
-                Path(__file__), expected=source_parent[1]["mark"], ancestors_expected=role_chain
-            ) == source_parent
-            and owned(
-                Path(event_ref["path"]), event_ref["pin4"], cap=1024 * 1024,
-                expected=event_ref["mark"], ancestors_expected=event_chain,
-            ) == (event_raw, event_ref)
+                Path(event_ref["path"]),
+                event_ref["pin4"],
+                cap=1024 * 1024,
+                expected=event_ref["mark"],
+                ancestors_expected=event_chain,
+            )
+            == (event_raw, event_ref)
         )
         parent_named(intake, intake_mark, temp_chain)
         exact_names(intake, set(STATIC_FILES))
@@ -2699,9 +2728,14 @@ def main():
         parent_named(wheel_dir, wheel_dir_mark, outer)
         need(
             owned(
-                wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400,
-                expected=wheel_ref[1]["mark"], ancestors_expected=outer + ((wheel_dir, wheel_dir_mark),),
-            ) == wheel_ref
+                wheel,
+                normal.WHEEL_PIN4,
+                cap=1024 * 1024,
+                mode=0o400,
+                expected=wheel_ref[1]["mark"],
+                ancestors_expected=outer + ((wheel_dir, wheel_dir_mark),),
+            )
+            == wheel_ref
         )
 
     PHASE = "RUNTIME_NEUTRAL"
@@ -2866,8 +2900,11 @@ def main():
     lcov = prod.canonical_lcov(maintained, obs)
     global_rejoin()
     need(
-        work_state.completed == 3 and work_state.pending is None
-        and git_control.round == 6 and git_control.step == 0 and len(git_control.files) == 72
+        work_state.completed == 3
+        and work_state.pending is None
+        and git_control.round == 6
+        and git_control.step == 0
+        and len(git_control.files) == 72
     )
     PHASE = "PUBLICATION"
     documents = {
@@ -2936,11 +2973,7 @@ def main():
     work_state.join()
     need(parent_ancestors(output, temp_chain) == temp_chain)
     output_mark = stamp(output.lstat())
-    need(
-        stat.S_ISDIR(output_mark[2])
-        and stat.S_IMODE(output_mark[2]) == 0o700
-        and output_mark[3] == os.geteuid()
-    )
+    need(stat.S_ISDIR(output_mark[2]) and stat.S_IMODE(output_mark[2]) == 0o700 and output_mark[3] == os.geteuid())
     written = set()
     for n, b in sorted(documents.items()):
         parent_named(output, output_mark, temp_chain)

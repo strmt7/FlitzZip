@@ -459,13 +459,19 @@ def actor_registry(modules, registry, actor):
     for name, module in zip(names, modules, strict=True):
         expected = str(actor / (name + ".py"))
         need(
-            type(module) is types.ModuleType and registry.get(name) is module and module.__name__ == name and
-            module.__file__ == expected and type(module.__spec__) is importlib.machinery.ModuleSpec and
-            module.__spec__.name == name and module.__spec__.origin == expected and module.__spec__.has_location and
-            module.__spec__.submodule_search_locations is None and
-            type(module.__loader__) is importlib.machinery.SourceFileLoader and
-            module.__spec__.loader is module.__loader__ and module.__loader__.name == name and
-            module.__loader__.path == expected
+            type(module) is types.ModuleType
+            and registry.get(name) is module
+            and module.__name__ == name
+            and module.__file__ == expected
+            and type(module.__spec__) is importlib.machinery.ModuleSpec
+            and module.__spec__.name == name
+            and module.__spec__.origin == expected
+            and module.__spec__.has_location
+            and module.__spec__.submodule_search_locations is None
+            and type(module.__loader__) is importlib.machinery.SourceFileLoader
+            and module.__spec__.loader is module.__loader__
+            and module.__loader__.name == name
+            and module.__loader__.path == expected
         )
     return dict(zip(names, modules, strict=True))
 
@@ -531,9 +537,15 @@ def actor_mark_controls():
         def lstat(self):
             self.lookups += 1
             return types.SimpleNamespace(
-                st_dev=1, st_ino=self.ino, st_mode=stat.S_IFREG | 0o400,
-                st_uid=os.geteuid(), st_gid=os.getegid(), st_nlink=1, st_size=4,
-                st_ctime_ns=5, st_mtime_ns=6,
+                st_dev=1,
+                st_ino=self.ino,
+                st_mode=stat.S_IFREG | 0o400,
+                st_uid=os.geteuid(),
+                st_gid=os.getegid(),
+                st_nlink=1,
+                st_size=4,
+                st_ctime_ns=5,
+                st_mtime_ns=6,
             )
 
     p = InventedPath()
@@ -587,12 +599,14 @@ def load_literal_actor_family(actor, actor_mark, expected, originals):
     import flitz_python_unittest_ledger as ledger_module
     import flitz_zip_hosted_measured_authority as authority
     import flitz_zip_hosted_measured_runtime as runtime_module
-    modules = (projection, normal_module, measured_core, static_analyser,
-               ledger_module, authority, runtime_module)
+
+    modules = (projection, normal_module, measured_core, static_analyser, ledger_module, authority, runtime_module)
     mods = actor_registry(modules, sys.modules, actor)
     need(
-        sys.path.pop(0) == actor_path and tuple(sys.path) == actor_path_before and
-        tuple(sys.meta_path) == actor_meta_before and tuple(sys.path_hooks) == actor_hooks_before
+        sys.path.pop(0) == actor_path
+        and tuple(sys.path) == actor_path_before
+        and tuple(sys.meta_path) == actor_meta_before
+        and tuple(sys.path_hooks) == actor_hooks_before
     )
     finder = sys.path_importer_cache.get(actor_path)
     need(type(finder) is importlib.machinery.FileFinder and finder.path == actor_path)
@@ -742,10 +756,7 @@ def main():
             context["actors"]["flitz_zip_hosted_measured_runtime.py"],
         )
         eligible = {r["slot_id"] for r in admission["plan"]["slots"] if r["kind"] in normal.SUPPORT}
-        need(
-            eligible == {"zip-13dd57dd5b84c81f2663", "zip-2d82449c5f3318d7fae4"}
-            and context["slot"] in eligible
-        )
+        need(eligible == {"zip-13dd57dd5b84c81f2663", "zip-2d82449c5f3318d7fae4"} and context["slot"] in eligible)
         result = runtime.measured_route(
             normal, core, analyser, ledger, package, source, wheel, out, admission, context["slot"], progress.emit
         )
@@ -754,10 +765,14 @@ def main():
         raw = normal.wire(result)
         progress.emit("Q")
     need(
-        not effects.denied and runtime.no_trace() and Path.cwd() == source and
-        actor_registry(modules, sys.modules, actor) == mods and
-        tuple(sys.path) == (str(wheel), *actor_path_before) and actor_path not in sys.path_importer_cache and
-        tuple(sys.meta_path) == actor_meta_before and tuple(sys.path_hooks) == actor_hooks_before
+        not effects.denied
+        and runtime.no_trace()
+        and Path.cwd() == source
+        and actor_registry(modules, sys.modules, actor) == mods
+        and tuple(sys.path) == (str(wheel), *actor_path_before)
+        and actor_path not in sys.path_importer_cache
+        and tuple(sys.meta_path) == actor_meta_before
+        and tuple(sys.path_hooks) == actor_hooks_before
     )
     if context["mode"] == "ROUTE":
         progress.emit("R")

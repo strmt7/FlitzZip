@@ -59,10 +59,10 @@ PINS = {
         "17a76455f19741d1518503012b45335efaf4ea4d46fd6007c582c19bbe4c6004",
     ),
     "flitz_zip_hosted_measured_parent": (
-        109345,
-        "8161fca4b226e964c84eb1eadc7b60e1e53a5f7040cfce5d7366c1070e05ffe0",
-        "2efee2a8e15cf260d215042a36dbedb1b4799265",
-        "9c83b8737aa132dc70489c209d824ad575230a59fd314179ea7b2632c06df052",
+        109785,
+        "85bec66b0b55ad26c6e569999a0ffcfd24fe2facfce3b5794a48e99f719ce633",
+        "85b6f271c1cb8c522c016fc4299e703e7a991f0e",
+        "15f4a95b455d11040dfce79e4b94208d73a48436767d6ffe8315957384ca9bdb",
     ),
     "flitz_zip_hosted_measured_runtime": (
         11078,
