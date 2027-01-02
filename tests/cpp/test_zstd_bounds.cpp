@@ -1259,38 +1259,71 @@ std::vector<unsigned char> make_legacy_block_geometry_frame(unsigned version, un
     return frame;
 }
 
-// Purpose: Require an oversized block header to fail before any decoded
-// output, including through the complete-frame and streaming public APIs.
-// Inputs: Complete bounded frame, enough output storage to avoid a size-only failure.
-void require_legacy_block_header_refusal(std::span<const unsigned char> frame, unsigned declared) {
-    const auto frame_size = ZSTD_findFrameCompressedSize(frame.data(), frame.size());
-    REQUIRE_EQ(ZSTD_getErrorCode(frame_size), ZSTD_error_corruption_detected);
-    REQUIRE_EQ(ZSTD_decompressBound(frame.data(), frame.size()), ZSTD_CONTENTSIZE_ERROR);
+// Purpose: Refuse one unsupported or malformed legacy block without publishing
+// caller output. The frame and destination end at unreadable guard pages.
+void require_legacy_block_one_shot_refusal(std::span<const unsigned char> frame, unsigned declared,
+                                           ZSTD_ErrorCode expected_error) {
+    GuardedBuffer input(frame.size());
+    std::ranges::copy(frame, input.bytes().begin());
     GuardedBuffer output(declared);
     REQUIRE_EQ(ZSTD_getErrorCode(ZSTD_decompress(output.bytes().data(), output.bytes().size(),
-                                                 frame.data(), frame.size())),
-               ZSTD_error_corruption_detected);
+                                                 input.bytes().data(), input.bytes().size())),
+               expected_error);
     REQUIRE_TRUE(std::ranges::all_of(output.bytes(), [](auto byte) { return byte == 0xA5U; }));
+    REQUIRE_TRUE(std::ranges::equal(input.bytes(), frame));
+    input.check_prefix();
+    output.check_prefix();
+}
+
+// Purpose: Refuse the first legacy block in a streaming call without
+// publishing cursor progress on its error. Prior caller bytes and prefix
+// positions are nonzero; the failing call's actual output must be untouched.
+void require_legacy_block_stream_refusal(std::span<const unsigned char> frame, unsigned declared,
+                                         ZSTD_ErrorCode expected_error) {
+    constexpr std::size_t input_prefix = 3U;
+    constexpr std::size_t output_prefix = 7U;
+    GuardedBuffer input_bytes(frame.size() + input_prefix);
+    std::ranges::copy(frame, input_bytes.bytes().subspan(input_prefix).begin());
+    GuardedBuffer output(declared + output_prefix);
+    std::ranges::fill(output.bytes().first(output_prefix), 0x6BU);
     DecompressionOwner decoder(ZSTD_createDCtx(), ZSTD_freeDCtx);
     REQUIRE_TRUE(decoder != nullptr);
-    ZSTD_inBuffer input{frame.data(), frame.size(), 0U};
-    ZSTD_outBuffer target{output.bytes().data(), output.bytes().size(), 0U};
+    REQUIRE_TRUE(!ZSTD_isError(ZSTD_initDStream(decoder.get())));
+    ZSTD_inBuffer input{input_bytes.bytes().data(), input_bytes.bytes().size(), input_prefix};
+    ZSTD_outBuffer target{output.bytes().data(), output.bytes().size(), output_prefix};
     std::size_t status = 1U;
     for (unsigned step = 0; step < 8U && !ZSTD_isError(status); ++step) {
         const auto before = input.pos;
         status = ZSTD_decompressStream(decoder.get(), &target, &input);
-        REQUIRE_EQ(target.pos, 0U);
-        if (!ZSTD_isError(status)) {
-            REQUIRE_TRUE(status != 0U && input.pos > before);
+        REQUIRE_EQ(target.pos, output_prefix);
+        if (ZSTD_isError(status)) {
+            REQUIRE_EQ(input.pos, before);
+        } else {
+            REQUIRE_TRUE(status != 0U && input.pos > before && input.pos <= input.size);
         }
     }
-    REQUIRE_EQ(ZSTD_getErrorCode(status), ZSTD_error_corruption_detected);
-    REQUIRE_TRUE(std::ranges::all_of(output.bytes(), [](auto byte) { return byte == 0xA5U; }));
+    REQUIRE_EQ(ZSTD_getErrorCode(status), expected_error);
+    REQUIRE_TRUE(std::ranges::all_of(output.bytes().first(output_prefix), [](auto byte) { return byte == 0x6BU; }));
+    REQUIRE_TRUE(std::ranges::all_of(output.bytes().subspan(output_prefix), [](auto byte) { return byte == 0xA5U; }));
+    REQUIRE_TRUE(std::ranges::all_of(input_bytes.bytes().first(input_prefix), [](auto byte) { return byte == 0xA5U; }));
+    REQUIRE_TRUE(std::ranges::equal(input_bytes.bytes().subspan(input_prefix), frame));
+    input_bytes.check_prefix();
     output.check_prefix();
 }
 
-// Purpose: Join the shared legacy header parser to size inspection and the
-// decoder paths without accepting a larger frame or changing old RLE support.
+// Purpose: Require an oversized non-end block header to fail before any
+// decoded output, through the frame-size and both public decoder APIs.
+void require_legacy_block_header_refusal(std::span<const unsigned char> frame, unsigned declared) {
+    const auto frame_size = ZSTD_findFrameCompressedSize(frame.data(), frame.size());
+    REQUIRE_EQ(ZSTD_getErrorCode(frame_size), ZSTD_error_corruption_detected);
+    REQUIRE_EQ(ZSTD_decompressBound(frame.data(), frame.size()), ZSTD_CONTENTSIZE_ERROR);
+    require_legacy_block_one_shot_refusal(frame, declared, ZSTD_error_corruption_detected);
+    require_legacy_block_stream_refusal(frame, declared, ZSTD_error_corruption_detected);
+}
+
+// Purpose: Join the inclusive shared legacy header parser to each
+// independent decoder contract without accepting a larger frame or changing
+// historical compressed-body and RLE support.
 TEST_CASE(zstd_legacy_shared_block_extent_limit) {
     constexpr unsigned limit = 131072U;
     for (const auto version : {5U, 6U, 7U}) {
@@ -1303,16 +1336,28 @@ TEST_CASE(zstd_legacy_shared_block_extent_limit) {
                 }
                 REQUIRE_EQ(ZSTD_findFrameCompressedSize(frame.data(), frame.size()), frame.size());
                 REQUIRE_EQ(ZSTD_decompressBound(frame.data(), frame.size()), limit);
-                // v05/v06 one-shot and the shipped buffered owner do not
-                // support RLE data blocks. Their valid header is not a
-                // promise of decoder support. v07 one-shot does support RLE.
-                if (type != 2U || version == 7U) {
-                    const std::vector<unsigned char> expected(type == 0U ? declared - 4U : declared, 0xA7U);
-                    require_literal_frame(frame, expected);
-                    if (type != 2U) {
-                        require_literal_stream(frame, expected, 4096U, 4096U);
-                    }
+                if (type == 0U && declared == limit) {
+                    // The shared header permits 128 KiB, but every historical
+                    // compressed-body decoder requires a strictly smaller input.
+                    require_legacy_block_one_shot_refusal(frame, declared, ZSTD_error_srcSize_wrong);
+                    require_legacy_block_stream_refusal(frame, declared, ZSTD_error_srcSize_wrong);
+                    continue;
                 }
+                if (type == 2U) {
+                    // Only v07 one-shot supports RLE data blocks. The buffered
+                    // owner has no RLE data-block decoder in any shipped version.
+                    if (version == 7U) {
+                        const std::vector<unsigned char> expected(declared, 0xA7U);
+                        require_literal_frame(frame, expected);
+                    } else {
+                        require_legacy_block_one_shot_refusal(frame, declared, ZSTD_error_GENERIC);
+                    }
+                    require_legacy_block_stream_refusal(frame, declared, ZSTD_error_GENERIC);
+                    continue;
+                }
+                const std::vector<unsigned char> expected(type == 0U ? declared - 4U : declared, 0xA7U);
+                require_literal_frame(frame, expected);
+                require_literal_stream(frame, expected, 4096U, 4096U);
             }
         }
         // End markers retain their special behavior regardless of the lower

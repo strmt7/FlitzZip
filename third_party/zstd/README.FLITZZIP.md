@@ -112,7 +112,13 @@ The original end-marker treatment and decoder support are unchanged.
 The same parser is used by frame-size inspection, one-shot decoding and the
 bufferless decoder behind the streaming owner. Bounded regression cases cover
 compressed, raw and RLE declarations around the limit, including the end-marker
-special case; existing unsupported RLE data-block paths are not promoted.
+special case. The compressed-body decoder retains its stricter size limit
+(< 128 KiB); raw and RLE support remain version- and API-specific.
+The shipped public legacy stream adapter also commits caller positions only
+after successful buffered decoding. On error the failing call publishes no
+cursor progress; any actual output bytes from that call must be discarded,
+not treated as transactionally rolled back. The migration tests retain the
+exact preceding generated and previous product-name identities.
 The immutable v1.5.7 archive and publisher BSD/GPLv2 notices remain unchanged;
 this is a targeted source backport, not full v1.6.0 migration or scanner closure.
 

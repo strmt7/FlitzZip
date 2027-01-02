@@ -45,5 +45,8 @@ set(_zstd_legacy_stream_v07_empty_prior
 set(_zstd_legacy_public_original
     "a582b26687409283a230ff99d53cf0ccefa945ec86cf35111d00a3600e8eb848")
 
-set(_zstd_legacy_public_patched
+set(_zstd_legacy_public_pre_cursor
     "91a68c85c18479023cdb635e1bf704cdb65719e4bb14748e14a8c1a1b5e25260")
+
+set(_zstd_legacy_public_patched
+    "666e3866b4b01e8bccb6fe389a9b917461c08b67e33cd91a17bb60c510046dae")

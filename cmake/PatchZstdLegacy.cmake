@@ -97,8 +97,13 @@ function(flitzzip_zstd_calculate_superseded actual_hash patched_hash output)
   include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdDictionaryBounds.cmake")
   flitzzip_zstd_dictionary_patch_is_superseded("${actual_hash}"
                                                "${patched_hash}" recognized)
-  if(actual_hash STREQUAL _zstd_legacy_public_patched
+  if((actual_hash STREQUAL _zstd_legacy_public_pre_cursor
+      OR actual_hash STREQUAL _zstd_legacy_public_patched)
      AND patched_hash STREQUAL _zstd_legacy_public_original)
+    set(recognized TRUE)
+  endif()
+  if(actual_hash STREQUAL _zstd_legacy_public_patched
+     AND patched_hash STREQUAL _zstd_legacy_public_pre_cursor)
     set(recognized TRUE)
   endif()
   foreach(version IN ITEMS v05 v06 v07)
@@ -853,11 +858,10 @@ function(flitzzip_patch_zstd_foundation source_dir)
   flitzzip_patch_zstd_bufferless("${source_dir}")
 endfunction()
 
-# Purpose: Preserve empty public buffer identity through shipped legacy
-# decoders. Inputs: source_dir owns verified v1.5.7 source after the initializer
-# repair. Outputs: Guards zero offsets and removes the unneeded sentinel
-# adaptation in shipped versions; preserves optional v0.4 semantics and rejects
-# source drift.
+# Purpose: Preserve empty public buffer identity and commit positions only on
+# successful shipped legacy calls. Inputs: Verified v1.5.7 initializer or exact
+# preceding public-stream source. Outputs: Preserves optional v0.4 semantics
+# and rejects source drift; a failing call never publishes cursor progress.
 function(flitzzip_patch_zstd_legacy_public_stream source_dir)
   include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdLegacyStream.cmake")
   include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdLegacyHistory.cmake")
@@ -866,12 +870,35 @@ function(flitzzip_patch_zstd_legacy_public_stream source_dir)
   if(actual_hash STREQUAL _zstd_legacy_public_patched)
     return()
   endif()
-  if(NOT actual_hash STREQUAL _zstd_legacy_public_original)
+  if(NOT actual_hash STREQUAL _zstd_legacy_public_original
+     AND NOT actual_hash STREQUAL _zstd_legacy_public_pre_cursor)
     message(FATAL_ERROR "Zstandard patch source identity mismatch: ${source}")
   endif()
   file(READ "${source}" content)
   string(FIND "${content}" "MEM_STATIC size_t ZSTD_decompressLegacyStream("
-              begin)
+              signature)
+  set(begin "${signature}")
+  if(actual_hash STREQUAL _zstd_legacy_public_pre_cursor)
+    # The preceding generated fragment includes its own complete contract
+    # comment. Replace it too, rather than duplicating that old comment.
+    string(
+      CONCAT previous_contract
+             "/* Purpose: Route validated public buffers to their initialized "
+             "legacy decoder.\n"
+             " * Inputs: legacyContext owns version state; input/output "
+             "borrow live extents or null empty buffers.\n"
+             " * Outputs: Updates byte positions and returns the native "
+             "hint/error without replacing public buffer identities. */\n")
+    string(FIND "${content}" "${previous_contract}" begin)
+    if(begin LESS 0)
+      message(FATAL_ERROR "Zstandard preceding public stream contract mismatch")
+    endif()
+    string(LENGTH "${previous_contract}" contract_length)
+    math(EXPR after_contract "${begin} + ${contract_length}")
+    if(NOT after_contract EQUAL signature)
+      message(FATAL_ERROR "Zstandard preceding public stream boundary mismatch")
+    endif()
+  endif()
   string(FIND "${content}" "\n\n#endif   /* ZSTD_LEGACY_H */" end)
   if(begin LESS 0 OR end LESS_EQUAL begin)
     message(FATAL_ERROR "Zstandard public legacy stream boundary mismatch")
