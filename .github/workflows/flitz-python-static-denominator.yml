@@ -356,7 +356,7 @@ jobs:
               tools/ci/flitz_python_unittest_ledger.py) want_size=13320; want_sha=c7ce72adcfe82686fb447c20ff9f3871f749572fd685597528ff33f46b99fc47 ;;
               tools/ci/flitz_zip_hosted_measured_authority.py) want_size=26660; want_sha=2e963e0b9d889d925c9b66839a338f136acfb9115eab59bbba921e5e0eb2d912 ;;
               tools/ci/flitz_zip_hosted_measured_child_entry.py) want_size=22556; want_sha=0c6b01ff89980e424429c6d424552e2be41e34c0130020141ce0fe94b3e1f2d3 ;;
-              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=62930; want_sha=e7c3fe350743db5f5e66cb63efb73b822c59442036b394ddc2e6f597b5f2c526 ;;
+              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=62951; want_sha=4bf022a6d7029c0ab761ac3e65fd2db050b59907bc9a5ffcdc44dec3a345c8d6 ;;
               tools/ci/flitz_zip_hosted_measured_routes.json) want_size=81812; want_sha=e5485cc328bdb812e8ed112137a8f6c212b9b2a96b44eaeb4c882b001a321869 ;;
               tools/ci/flitz_zip_hosted_measured_runtime.py) want_size=10568; want_sha=66cafdce9ad56b43b9e2772ff808eb36395ef6bcc73f29de8c34c0d61111e19d ;;
               tools/ci/test_flitz_coverage_summary.py) want_size=10144; want_sha=c5dece7c4e35cc7cf99749bb4300bccbe80d655a810d7deba488075ee6dcd6b6 ;;

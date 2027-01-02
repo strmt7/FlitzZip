@@ -109,6 +109,7 @@ MAX = 16 * 1024 * 1024
 MUTATED = False
 PHASE = "EVENT"
 DIAG_GATE = "NONE"
+CHILD_ROUTE_LABELS = ("neutral", "zip-2d82449c5f3318d7fae4", "ci-coverage-validate-whole15")
 POSTCHILD_GATES = frozenset(
     (
         "NONE",
@@ -640,15 +641,14 @@ def expected_child_prefix(label):
     # Only current reviewed whole ordinary summary9 or validator15 scripts.
     # Both original source call closures have no intentional stdout; the
     # unittest ledger replaces only its reporting runner, not any test.
-    need(type(label) is str and label in ("neutral", "zip-2d82449c5f3318d7fae4", "ci-coverage-validate-whole15"))
+    need(type(label) is str and label in CHILD_ROUTE_LABELS)
     return b""
 
 
 def child_stdout_matches(label, actual, marker):
     if (
         type(label) is not str
-        or label
-        not in ("neutral", "ordinary-coverage-producer", "ordinary-coverage-validator", "ordinary-coverage-summary")
+        or label not in CHILD_ROUTE_LABELS
         or type(actual) is not bytes
         or type(marker) is not bytes
         or not 0 < len(marker) <= 1024
@@ -659,7 +659,7 @@ def child_stdout_matches(label, actual, marker):
 
 
 def child_stdout_controls():
-    routes = ("neutral", "zip-2d82449c5f3318d7fae4", "ci-coverage-validate-whole15")
+    routes = CHILD_ROUTE_LABELS
     marker = (
         b"FLITZ_HOSTED_MEASURED_CHILD_COMPLETE bytes=8 sha256="
         + hashlib.sha256(b"invented").hexdigest().encode()
@@ -676,7 +676,9 @@ def child_stdout_controls():
         not child_stdout_matches("unreviewed-route", marker, marker)
         and not child_stdout_matches(routes[1], bytearray(marker), marker)
     )
-    return 14
+    inherited = ("ordinary-coverage-producer", "ordinary-coverage-validator", "ordinary-coverage-summary")
+    need(all(not child_stdout_matches(k, marker, marker) for k in inherited))
+    return 17
 
 
 def child_run(stage, wheel, context, work, label, rejoin):
@@ -685,7 +687,7 @@ def child_run(stage, wheel, context, work, label, rejoin):
     # A separate inherited pipe carries only a bounded enum prefix, never data,
     # errors, source text, profile information, or acceptance evidence.
     expected = PROGRESS_SEQUENCES["neutral" if label == "neutral" else "route"]
-    need(label in ("neutral", "ordinary-coverage-producer", "ordinary-coverage-validator", "ordinary-coverage-summary"))
+    need(type(label) is str and label in CHILD_ROUTE_LABELS)
     caps = []
     proc = None
     rc = None
@@ -1422,7 +1424,7 @@ def main():
     prod, normal, adapter, refs, review_ref = boot(workspace)
     review = parse(review_ref[0])
     PHASE = "BOOTSTRAP_PARENT_PROOF_CONTROLS"
-    need(postchild_gate_controls() == 6 and parent_proof_controls(normal) == 12 and child_stdout_controls() == 14)
+    need(postchild_gate_controls() == 6 and parent_proof_controls(normal) == 12 and child_stdout_controls() == 17)
     PHASE = "BOOTSTRAP_STOCK_PARENT"
     DIAG_GATE = "NONE"
     stock_paths = tuple(adapter.STOCK)
@@ -1697,7 +1699,7 @@ def main():
         "bootstrap_import_controls": 5,
         "postchild_gate_controls": 6,
         "parent_proof_controls": 12,
-        "child_stdout_controls": 14,
+        "child_stdout_controls": 17,
         "whole_project_coverage": False,
         "disk_profile": False,
         "provider": False,
