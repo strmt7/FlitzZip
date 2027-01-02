@@ -4689,7 +4689,7 @@ TEST_CASE(archive_source_self_collision_preserves_native_and_zip_inputs_then_rec
 // A malformed dictionary table is metadata, not a decoder-body failure. Reject it
 // before any preceding ordinary block is written, independently of worker order.
 TEST_CASE(flzip_dictionary_late_invalid_table_refuses_before_output) {
-    constexpr std::array<unsigned char, 19> fixture{0U, 0U, 0U, 0U,   11U, 0U,  0U,  0U,  0x1FU, 'A',
+    constexpr std::array<unsigned char, 19> fixture{0U, 0U, 0U, 0U,    11U, 0U,  0U,  0U,  0x1FU, 'A',
                                                     1U, 0U, 7U, 0x50U, 'A', 'A', 'A', 'A', 'A'};
     const auto fixture_bytes = std::as_bytes(std::span(fixture));
     const std::vector<std::byte> valid(fixture_bytes.begin(), fixture_bytes.end());
@@ -4724,12 +4724,17 @@ TEST_CASE(flzip_dictionary_late_invalid_table_refuses_before_output) {
         }
         const auto original_payload = payload;
         const std::array blocks{
-            flitzzip::BlockDescriptor{.kind = flitzzip::BlockKind::Fill,
-                                      .fill_value = 0x51U,
-                                      .uncompressed_len = static_cast<std::uint32_t>(prefix)},
-            flitzzip::BlockDescriptor{.kind = flitzzip::BlockKind::GpuDictionary,
-                                      .uncompressed_len = 32U,
-                                      .encoded_len = static_cast<std::uint32_t>(payload.size())}};
+            flitzzip::BlockDescriptor{
+                .kind = flitzzip::BlockKind::Fill,
+                .fill_value = 0x51U,
+                .uncompressed_len = static_cast<std::uint32_t>(prefix),
+            },
+            flitzzip::BlockDescriptor{
+                .kind = flitzzip::BlockKind::GpuDictionary,
+                .uncompressed_len = 32U,
+                .encoded_len = static_cast<std::uint32_t>(payload.size()),
+            },
+        };
         std::vector<std::byte> guarded(decoded_size + 2U * guard, sentinel);
         const auto decoded = std::span(guarded).subspan(guard, decoded_size);
         bool rejected = false;
