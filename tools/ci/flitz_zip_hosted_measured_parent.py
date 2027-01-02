@@ -1515,11 +1515,7 @@ def main():
     # Exclusive new work birth; never replay an earlier unknown stage.
     PHASE = "BOOTSTRAP_INTAKE_WORK_BIRTH"
     parent_before = stamp(temp.lstat())
-    need(
-        stat.S_ISDIR(parent_before[2])
-        and parent_before[3] == os.geteuid()
-        and parent_before[2] & 0o022 == 0
-    )
+    need(stat.S_ISDIR(parent_before[2]) and parent_before[3] == os.geteuid() and parent_before[2] & 0o022 == 0)
     MUTATED = True
     work.mkdir(mode=0o700)
     born = stamp(work.lstat())
