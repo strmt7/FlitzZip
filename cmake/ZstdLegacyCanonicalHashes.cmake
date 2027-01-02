@@ -4,13 +4,19 @@ set(_zstd_canonical_archive_hash
 
 set(_zstd_canonical_v05_pristine
     "62170472e18505b3347e563cdb1eba439312bb53385663730ac58cd92f3c4678")
-set(_zstd_canonical_v05_patched
+set(_zstd_canonical_v05_pre_block_limit
     "1acf1966ee63e81576c91eb915269e043cfe1fdfae98fa506fddb3e106b3eac6")
+set(_zstd_canonical_v05_patched
+    "04071b65c6a7f6de3b0196bf10438b673cc2e7138f2e810a49a40dab3cf93b60")
 set(_zstd_canonical_v06_pristine
     "d2cadc9e2906fe50e9c9564bdcb291582532060fdcec9c4bc5f0ee4370182b75")
-set(_zstd_canonical_v06_patched
+set(_zstd_canonical_v06_pre_block_limit
     "dfaa535a3034a9703d5253db67cb24b0b88add6a92e427862b2a0eb38a9e25ee")
+set(_zstd_canonical_v06_patched
+    "38497950d1579e9da76de0e952ae143d78f9b8f302a6dfbce59bddf9f02d89ed")
 set(_zstd_canonical_v07_pristine
     "ae9f3c0a440b0f61d0ce44b06ee7ed3d256e10f3cb7dbbd9834d6c13625ac944")
-set(_zstd_canonical_v07_patched
+set(_zstd_canonical_v07_pre_block_limit
     "703b0cba069d4500cdd7477f4698efbb9f8a14d3629d1a069ccbc7d9329b9628")
+set(_zstd_canonical_v07_patched
+    "29ed6cc74e8c6413dcd693bf402a4f732613e1134bfc3905906f306b8100f5a8")

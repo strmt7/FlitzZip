@@ -445,26 +445,62 @@ class FixedBootstrapAudit:
         need(self.registry.get(leaf.fixed_name) is leaf.module)
         if event == "compile":
             need(
-                leaf.preparing and not leaf.compile_seen and leaf.code is None and
-                len(args) == 2 and type(args[0]) is bytes and args[0] == leaf.raw and args[1] == leaf.filename
+                leaf.preparing
+                and not leaf.compile_seen
+                and leaf.code is None
+                and len(args) == 2
+                and type(args[0]) is bytes
+                and args[0] == leaf.raw
+                and args[1] == leaf.filename
             )
             leaf.compile_seen = True
         elif event == "exec":
             need(
-                leaf.used and not leaf.preparing and leaf.compile_seen and not leaf.exec_seen and
-                len(args) == 1 and type(leaf.code) is types.CodeType and args[0] is leaf.code
+                leaf.used
+                and not leaf.preparing
+                and leaf.compile_seen
+                and not leaf.exec_seen
+                and len(args) == 1
+                and type(leaf.code) is types.CodeType
+                and args[0] is leaf.code
             )
             leaf.exec_seen = True
         elif event == "import":
             need(
-                bool(args) and type(args[0]) is str and args[0] in self.permitted and
-                self.registry.get(args[0]) is self.permitted[args[0]]
+                bool(args)
+                and type(args[0]) is str
+                and args[0] in self.permitted
+                and self.registry.get(args[0]) is self.permitted[args[0]]
             )
-        elif event == "open" or event.startswith(("socket.", "sqlite3.", "subprocess.", "ctypes.")) or event in (
-            "os.system", "os.exec", "os.posix_spawn", "os.fork", "os.forkpty", "os.kill", "os.killpg",
-            "os.chdir", "os.mkdir", "os.rmdir", "os.remove", "os.rename", "os.symlink", "os.link",
-            "os.chmod", "os.chown", "os.truncate", "os.utime", "sys.addaudithook", "_thread.start_new_thread",
-            "_thread.start_joinable_thread", "sys.settrace", "sys.setprofile",
+        elif (
+            event == "open"
+            or event.startswith(("socket.", "sqlite3.", "subprocess.", "ctypes."))
+            or event
+            in (
+                "os.system",
+                "os.exec",
+                "os.posix_spawn",
+                "os.fork",
+                "os.forkpty",
+                "os.kill",
+                "os.killpg",
+                "os.chdir",
+                "os.mkdir",
+                "os.rmdir",
+                "os.remove",
+                "os.rename",
+                "os.symlink",
+                "os.link",
+                "os.chmod",
+                "os.chown",
+                "os.truncate",
+                "os.utime",
+                "sys.addaudithook",
+                "_thread.start_new_thread",
+                "_thread.start_joinable_thread",
+                "sys.settrace",
+                "sys.setprofile",
+            )
         ):
             need(False)
 
@@ -488,9 +524,13 @@ class HeldBootstrapLoader(importlib.machinery.SourceFileLoader):
 
     def __init__(self, name, raw, filename, guard):
         need(
-            type(name) is str and name in FIXED_BOOTSTRAP and type(raw) is bytes and
-            type(filename) is str and filename == str(HERE / (name + ".py")) and
-            type(guard) is FixedBootstrapAudit and pin(raw) == fixed_bootstrap_pin(name)
+            type(name) is str
+            and name in FIXED_BOOTSTRAP
+            and type(raw) is bytes
+            and type(filename) is str
+            and filename == str(HERE / (name + ".py"))
+            and type(guard) is FixedBootstrapAudit
+            and pin(raw) == fixed_bootstrap_pin(name)
         )
         super().__init__(name, filename)
         self.fixed_name = name
@@ -527,25 +567,34 @@ class HeldBootstrapLoader(importlib.machinery.SourceFileLoader):
 
     def get_code(self, fullname):
         need(
-            self.guard.active is self and not self.used and self.code is None and
-            self.get_filename(fullname) == self.filename and pin(self.raw) == fixed_bootstrap_pin(fullname) and
-            self.guard.registry.get(fullname) is self.module and self.module.__spec__ is self.spec
+            self.guard.active is self
+            and not self.used
+            and self.code is None
+            and self.get_filename(fullname) == self.filename
+            and pin(self.raw) == fixed_bootstrap_pin(fullname)
+            and self.guard.registry.get(fullname) is self.module
+            and self.module.__spec__ is self.spec
         )
         self.used = True
         self.preparing = True
         self.code = compile(self.raw, self.filename, "exec", dont_inherit=True, optimize=0)
         self.preparing = False
         need(
-            self.compile_seen and type(self.code) is types.CodeType and
-            self.code.co_filename == self.filename and self.code.co_name == "<module>"
+            self.compile_seen
+            and type(self.code) is types.CodeType
+            and self.code.co_filename == self.filename
+            and self.code.co_name == "<module>"
         )
         return self.code
 
 
 def load_held_bootstrap(guard, name, references):
     need(
-        type(guard) is FixedBootstrapAudit and guard.probed and guard.active is None and
-        name in FIXED_BOOTSTRAP and name not in sys.modules
+        type(guard) is FixedBootstrapAudit
+        and guard.probed
+        and guard.active is None
+        and name in FIXED_BOOTSTRAP
+        and name not in sys.modules
     )
     raw, ref = references[name + ".py"]
     filename = str(HERE / (name + ".py"))
@@ -557,10 +606,15 @@ def load_held_bootstrap(guard, name, references):
     spec.has_location = True
     module = importlib.util.module_from_spec(spec)
     need(
-        type(module) is types.ModuleType and module.__name__ == name and
-        module.__spec__ is spec and module.__loader__ is loader and
-        module.__file__ == filename and spec.origin == filename and spec.has_location and
-        spec.submodule_search_locations is None and name not in sys.modules
+        type(module) is types.ModuleType
+        and module.__name__ == name
+        and module.__spec__ is spec
+        and module.__loader__ is loader
+        and module.__file__ == filename
+        and spec.origin == filename
+        and spec.has_location
+        and spec.submodule_search_locations is None
+        and name not in sys.modules
     )
     loader.module = module
     loader.spec = spec
@@ -571,13 +625,21 @@ def load_held_bootstrap(guard, name, references):
     # get_code/audit identity above (not a general path loader or textual exec).
     loader.exec_module(module)
     need(
-        guard.active is loader and loader.used and not loader.preparing and
-        loader.compile_seen and loader.exec_seen and loader.code is not None and
-        sys.modules.get(name) is module and module.__name__ == name and
-        module.__spec__ is spec and module.__loader__ is loader and module.__file__ == filename and
-        spec.origin == filename and spec.loader is loader and
-        (tuple(sys.path), tuple(sys.meta_path), tuple(sys.path_hooks)) == paths and
-        bootstrap_named(Path(filename), ref["mark"], guard.source_dirs)
+        guard.active is loader
+        and loader.used
+        and not loader.preparing
+        and loader.compile_seen
+        and loader.exec_seen
+        and loader.code is not None
+        and sys.modules.get(name) is module
+        and module.__name__ == name
+        and module.__spec__ is spec
+        and module.__loader__ is loader
+        and module.__file__ == filename
+        and spec.origin == filename
+        and spec.loader is loader
+        and (tuple(sys.path), tuple(sys.meta_path), tuple(sys.path_hooks)) == paths
+        and bootstrap_named(Path(filename), ref["mark"], guard.source_dirs)
     )
     guard.active = None
     guard.permitted[name] = module
@@ -600,9 +662,15 @@ def bootstrap_mark_controls():
         def lstat(self):
             self.lookups += 1
             return types.SimpleNamespace(
-                st_dev=1, st_ino=self.ino, st_mode=stat.S_IFREG | 0o400,
-                st_uid=os.geteuid(), st_gid=os.getegid(), st_nlink=1, st_size=4,
-                st_ctime_ns=5, st_mtime_ns=6,
+                st_dev=1,
+                st_ino=self.ino,
+                st_mode=stat.S_IFREG | 0o400,
+                st_uid=os.geteuid(),
+                st_gid=os.getegid(),
+                st_nlink=1,
+                st_size=4,
+                st_ctime_ns=5,
+                st_mtime_ns=6,
             )
 
     p = InventedPath()
@@ -636,8 +704,15 @@ def bootstrap_audit_controls():
     registry = {name: module}
     audit = FixedBootstrapAudit(registry)
     leaf = types.SimpleNamespace(
-        fixed_name=name, module=module, raw=raw, filename=filename, code=None,
-        used=True, preparing=True, compile_seen=False, exec_seen=False
+        fixed_name=name,
+        module=module,
+        raw=raw,
+        filename=filename,
+        code=None,
+        used=True,
+        preparing=True,
+        compile_seen=False,
+        exec_seen=False,
     )
     audit.active = leaf
     count = 0
@@ -661,10 +736,13 @@ def bootstrap_audit_controls():
     need(leaf.compile_seen and leaf.exec_seen)
     count += 1
     for event, args in (
-        ("compile", (raw, filename)), ("exec", (code,)),
+        ("compile", (raw, filename)),
+        ("exec", (code,)),
         ("exec", (compile(b"y=2\n", filename, "exec"),)),
-        ("open", (filename, "r", 0)), ("import", ("unreviewed_module",)),
-        ("socket.connect", (None, None)), ("os.remove", (filename, -1)),
+        ("open", (filename, "r", 0)),
+        ("import", ("unreviewed_module",)),
+        ("socket.connect", (None, None)),
+        ("os.remove", (filename, -1)),
     ):
         try:
             audit.audit(event, args)
@@ -1944,9 +2022,7 @@ def main():
             )
             == (workflow, wref)
             and owned(Path(__file__), expected=source_parent[1]["mark"]) == source_parent
-            and owned(
-                Path(event_ref["path"]), event_ref["pin4"], cap=1024 * 1024, expected=event_ref["mark"]
-            )
+            and owned(Path(event_ref["path"]), event_ref["pin4"], cap=1024 * 1024, expected=event_ref["mark"])
             == (event_raw, event_ref)
             and sorted(p.name for p in intake.iterdir()) == list(STATIC_FILES)
             and all(owned(intake / n, v[1]["pin4"], expected=v[1]["mark"]) == v for n, v in static_refs.items())

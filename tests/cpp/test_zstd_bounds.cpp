@@ -1221,3 +1221,107 @@ TEST_CASE(zstd_legacy_literal_header_contracts) {
         }
     }
 }
+
+
+// Purpose: Build one bounded legacy block with an independently specified
+// declared compressed/raw/RLE extent and a separate end-marker field.
+// Inputs: The supported wire version, non-end type and at most 128 KiB + 1.
+// Outputs: Complete frame bytes; compressed blocks contain only raw literals.
+std::vector<unsigned char> make_legacy_block_geometry_frame(unsigned version, unsigned type, unsigned declared,
+                                                            unsigned end_field = 0U) {
+    REQUIRE_TRUE(version >= 5U && version <= 7U);
+    REQUIRE_TRUE(type <= 2U && declared >= 5U && declared <= 131073U && end_field <= 131073U);
+    std::vector<unsigned char> frame{static_cast<unsigned char>(0x20U + version), 0xB5U, 0x2FU, 0xFDU};
+    if (version == 7U) {
+        frame.insert(frame.end(), {0x00U, 0x38U});
+    } else {
+        frame.push_back(0x07U);
+    }
+    const auto append_header = [&](unsigned kind, unsigned size) {
+        frame.push_back(static_cast<unsigned char>((kind << 6U) | (size >> 16U)));
+        frame.push_back(static_cast<unsigned char>(size >> 8U));
+        frame.push_back(static_cast<unsigned char>(size));
+    };
+    append_header(type, declared);
+    if (type == 0U) {
+        const auto literals = declared - 4U;
+        frame.push_back(static_cast<unsigned char>(0xB0U | (literals >> 16U)));
+        frame.push_back(static_cast<unsigned char>(literals >> 8U));
+        frame.push_back(static_cast<unsigned char>(literals));
+        frame.insert(frame.end(), literals, 0xA7U);
+        frame.push_back(0U);
+    } else if (type == 1U) {
+        frame.insert(frame.end(), declared, 0xA7U);
+    } else {
+        frame.push_back(0xA7U);
+    }
+    append_header(3U, end_field);
+    return frame;
+}
+
+// Purpose: Require an oversized block header to fail before any decoded
+// output, including through the complete-frame and streaming public APIs.
+// Inputs: Complete bounded frame, enough output storage to avoid a size-only failure.
+void require_legacy_block_header_refusal(std::span<const unsigned char> frame, unsigned declared) {
+    const auto frame_size = ZSTD_findFrameCompressedSize(frame.data(), frame.size());
+    REQUIRE_EQ(ZSTD_getErrorCode(frame_size), ZSTD_error_corruption_detected);
+    REQUIRE_EQ(ZSTD_decompressBound(frame.data(), frame.size()), ZSTD_CONTENTSIZE_ERROR);
+    GuardedBuffer output(declared);
+    REQUIRE_EQ(ZSTD_getErrorCode(ZSTD_decompress(output.bytes().data(), output.bytes().size(),
+                                                 frame.data(), frame.size())),
+               ZSTD_error_corruption_detected);
+    REQUIRE_TRUE(std::ranges::all_of(output.bytes(), [](auto byte) { return byte == 0xA5U; }));
+    DecompressionOwner decoder(ZSTD_createDCtx(), ZSTD_freeDCtx);
+    REQUIRE_TRUE(decoder != nullptr);
+    ZSTD_inBuffer input{frame.data(), frame.size(), 0U};
+    ZSTD_outBuffer target{output.bytes().data(), output.bytes().size(), 0U};
+    std::size_t status = 1U;
+    for (unsigned step = 0; step < 8U && !ZSTD_isError(status); ++step) {
+        const auto before = input.pos;
+        status = ZSTD_decompressStream(decoder.get(), &target, &input);
+        REQUIRE_EQ(target.pos, 0U);
+        if (!ZSTD_isError(status)) {
+            REQUIRE_TRUE(status != 0U && input.pos > before);
+        }
+    }
+    REQUIRE_EQ(ZSTD_getErrorCode(status), ZSTD_error_corruption_detected);
+    REQUIRE_TRUE(std::ranges::all_of(output.bytes(), [](auto byte) { return byte == 0xA5U; }));
+    output.check_prefix();
+}
+
+// Purpose: Join the shared legacy header parser to size inspection and the
+// decoder paths without accepting a larger frame or changing old RLE support.
+TEST_CASE(zstd_legacy_shared_block_extent_limit) {
+    constexpr unsigned limit = 131072U;
+    for (const auto version : {5U, 6U, 7U}) {
+        for (const auto type : {0U, 1U, 2U}) {
+            for (const auto declared : {limit - 1U, limit, limit + 1U}) {
+                const auto frame = make_legacy_block_geometry_frame(version, type, declared);
+                if (declared > limit) {
+                    require_legacy_block_header_refusal(frame, declared);
+                    continue;
+                }
+                REQUIRE_EQ(ZSTD_findFrameCompressedSize(frame.data(), frame.size()), frame.size());
+                REQUIRE_EQ(ZSTD_decompressBound(frame.data(), frame.size()), limit);
+                // v05/v06 one-shot and the shipped buffered owner do not
+                // support RLE data blocks. Their valid header is not a
+                // promise of decoder support. v07 one-shot does support RLE.
+                if (type != 2U || version == 7U) {
+                    const std::vector<unsigned char> expected(type == 0U ? declared - 4U : declared, 0xA7U);
+                    require_literal_frame(frame, expected);
+                    if (type != 2U) {
+                        require_literal_stream(frame, expected, 4096U, 4096U);
+                    }
+                }
+            }
+        }
+        // End markers retain their special behavior regardless of the lower
+        // size field; no extra data block or allocation is implied.
+        const auto frame = make_legacy_block_geometry_frame(version, 1U, 5U, limit + 1U);
+        const std::vector<unsigned char> expected(5U, 0xA7U);
+        REQUIRE_EQ(ZSTD_findFrameCompressedSize(frame.data(), frame.size()), frame.size());
+        REQUIRE_EQ(ZSTD_decompressBound(frame.data(), frame.size()), limit);
+        require_literal_frame(frame, expected);
+        require_literal_stream(frame, expected, 17U, 31U);
+    }
+}

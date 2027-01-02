@@ -100,6 +100,22 @@ v1.5.7 archive, explicit legacy v0.5-v0.7 compatibility and loaded version
 step. Meta's upstream BSD/GPLv2 dual licensing and original notices are
 retained; the library continues under the existing BSD selection.
 
+## Historical Block-Size Admission Backport
+
+Zstandard 1.6.0's [legacy block-limit correction](https://github.com/meta/zstd/pull/4955)
+rejects non-end block declarations larger than 128 KiB in the shared legacy
+header parser. FlitzZip applies the exact corresponding one-line correction
+to each shipped v0.5, v0.6 and v0.7 canonical decoder, after checking the whole
+preceding generated source and before accepting its whole new identity.
+The original end-marker treatment and decoder support are unchanged.
+
+The same parser is used by frame-size inspection, one-shot decoding and the
+bufferless decoder behind the streaming owner. Bounded regression cases cover
+compressed, raw and RLE declarations around the limit, including the end-marker
+special case; existing unsupported RLE data-block paths are not promoted.
+The immutable v1.5.7 archive and publisher BSD/GPLv2 notices remain unchanged;
+this is a targeted source backport, not full v1.6.0 migration or scanner closure.
+
 ## Private Header Inclusion
 
 The extracted `dictBuilder/cover.h` and `compress/hist.h` now receive ordinary

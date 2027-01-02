@@ -252,8 +252,8 @@ jobs:
                556c05db0b706583d31cc85fed29c2141d6d9043 49510 \
                10708eda2a73cd79b359119168393a0d02b706d380edaf30d211464e243bd937 &&
              admit_label_body "$known_static_label_path" \
-               9910b4d8ca0dc931d99a01302f15733d06932254 23448 \
-               946950344fa7d3ce65f5e19c4d1098631856739d84d1eece3f84e1276fc704dc &&
+               a7ce57fcc58103bbd1d972c953febe0c4638a7ca 23448 \
+               0970c63a71b13013d344532ec51ff14a42090b1a956d525cc266f486f0477cb7 &&
              admit_label_body "$known_r5_label_path" \
                12f72e82a2d7706c41b5dd0ca7c0165b74954e8d 261790 \
                84fc1cefbb63ef00f190f5e53c746b25a53c43ef20247557eb697970fd9719bf &&
@@ -6932,7 +6932,7 @@ jobs:
       actions: read # allow reusable scanner workflow metadata access
       contents: read # allow dependency manifest discovery
       security-events: write # allow OSV SARIF upload to code scanning
-    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@349feacd90023a148735a5b92b3096cc47e6e9f8 # v2.8.1
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@b063649de1d90608953d3544d68935524358a428 # v2.8.1
     with:
       scan-args: |-
         --recursive

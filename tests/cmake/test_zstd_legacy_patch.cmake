@@ -513,6 +513,44 @@ foreach(version IN ITEMS v05 v06 v07)
 endforeach()
 flitzzip_patch_zstd_legacy("${previous_canonical}")
 
+# Independently recreate each exact preceding canonical block parser from
+# the newly generated private copy, then require full migration and identity.
+prepare_fixture(previous-block-limit previous_block_limit)
+flitzzip_patch_zstd_legacy("${previous_block_limit}")
+set(version_constants BLOCKSIZE ZSTDv06_BLOCKSIZE_MAX
+                      ZSTDv07_BLOCKSIZE_ABSOLUTEMAX)
+set(previous_hashes
+    "1acf1966ee63e81576c91eb915269e043cfe1fdfae98fa506fddb3e106b3eac6"
+    "dfaa535a3034a9703d5253db67cb24b0b88add6a92e427862b2a0eb38a9e25ee"
+    "703b0cba069d4500cdd7477f4698efbb9f8a14d3629d1a069ccbc7d9329b9628")
+set(current_hashes
+    "04071b65c6a7f6de3b0196bf10438b673cc2e7138f2e810a49a40dab3cf93b60"
+    "38497950d1579e9da76de0e952ae143d78f9b8f302a6dfbce59bddf9f02d89ed"
+    "29ed6cc74e8c6413dcd693bf402a4f732613e1134bfc3905906f306b8100f5a8")
+set(versions v05 v06 v07)
+foreach(version limit old_hash new_hash IN ZIP_LISTS versions version_constants
+    previous_hashes current_hashes)
+  set(source "${previous_block_limit}/lib/legacy/zstd_${version}.c")
+  file(SHA256 "${source}" actual)
+  if(NOT actual STREQUAL new_hash)
+    message(FATAL_ERROR "Legacy block-limit generated identity mismatch")
+  endif()
+  file(READ "${source}" content)
+  set(guard "    if (cSize > ${limit}) return ERROR(corruption_detected);\n")
+  string(REPLACE "${guard}" "" previous_content "${content}")
+  string(SHA256 actual "${previous_content}")
+  if(NOT actual STREQUAL old_hash)
+    message(FATAL_ERROR "Legacy block-limit previous fixture identity mismatch")
+  endif()
+  file(WRITE "${source}.fixture" "${previous_content}")
+  configure_file("${source}.fixture" "${source}" @ONLY NEWLINE_STYLE LF)
+  file(SHA256 "${source}" actual)
+  if(NOT actual STREQUAL old_hash)
+    message(FATAL_ERROR "Legacy block-limit previous write identity mismatch")
+  endif()
+endforeach()
+flitzzip_patch_zstd_legacy("${previous_block_limit}")
+
 prepare_fixture(previous-allocator previous_allocator)
 flitzzip_patch_zstd_legacy("${previous_allocator}")
 set(_previous_allocator_source "${previous_allocator}/lib/common/allocations.h")
@@ -707,6 +745,10 @@ foreach(boundary IN LISTS BOUNDARIES)
   if(NOT "${before_${key}}" STREQUAL migrated_canonical)
     message(
       FATAL_ERROR "Historical canonical migration differs from fresh source")
+  endif()
+  file(SHA256 "${previous_block_limit}/${boundary}" migrated_block_limit)
+  if(NOT "${before_${key}}" STREQUAL migrated_block_limit)
+    message(FATAL_ERROR "Legacy block-limit migration differs from fresh source")
   endif()
   file(SHA256 "${prior_comments}/${boundary}" migrated_comments)
   if(NOT "${before_${key}}" STREQUAL migrated_comments)

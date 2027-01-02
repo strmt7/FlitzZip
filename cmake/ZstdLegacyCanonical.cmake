@@ -14,7 +14,8 @@ function(flitzzip_zstd_canonical_input version actual output)
   include(
     "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdLegacyOwnedDecoderHashes.cmake")
   include("${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ZstdTableGeometry.cmake")
-  set(known "${_zstd_canonical_${version}_pristine}")
+  set(known "${_zstd_canonical_${version}_pristine}"
+      "${_zstd_canonical_${version}_pre_block_limit}")
   foreach(part IN ITEMS literals stream history dictionary owned)
     foreach(stage IN ITEMS original patched preceding prior empty_prior)
       list(APPEND known "${_zstd_legacy_${part}_${version}_${stage}}")
@@ -158,6 +159,51 @@ function(flitzzip_zstd_canonical_stream content version output)
       PARENT_SCOPE)
 endfunction()
 
+# Purpose: Apply the exact upstream non-end block cap from Zstandard 1.6.0
+# (PR 4955, 6d55c92c8b5dfb00e80406bf161953c9843cbf25).
+# Inputs: Pinned preceding canonical source and a shipped legacy version.
+# Outputs: Complete proposed source, with one checked header-parser insertion.
+function(flitzzip_zstd_canonical_block_limit content version output)
+  if(version STREQUAL v05)
+    set(offset 111567)
+    set(limit BLOCKSIZE)
+  elseif(version STREQUAL v06)
+    set(offset 122000)
+    set(limit ZSTDv06_BLOCKSIZE_MAX)
+  elseif(version STREQUAL v07)
+    set(offset 133163)
+    set(limit ZSTDv07_BLOCKSIZE_ABSOLUTEMAX)
+  else()
+    message(FATAL_ERROR "Unsupported legacy block-limit version")
+  endif()
+  string(SHA256 preceding "${content}")
+  if(NOT preceding STREQUAL "${_zstd_canonical_${version}_pre_block_limit}")
+    message(
+      FATAL_ERROR "Zstandard legacy block-limit preceding identity mismatch")
+  endif()
+  string(CONCAT old "    if (bpPtr->blockType == bt_end) return 0;\n"
+                "    if (bpPtr->blockType == bt_rle) return 1;\n")
+  string(CONCAT replacement "    if (bpPtr->blockType == bt_end) return 0;\n"
+                "    if (cSize > ${limit}) return ERROR(corruption_detected);\n"
+                "    if (bpPtr->blockType == bt_rle) return 1;\n")
+  string(LENGTH "${old}" length)
+  string(SUBSTRING "${content}" ${offset} ${length} observed)
+  if(NOT observed STREQUAL old)
+    message(FATAL_ERROR "Zstandard legacy block-limit parser boundary mismatch")
+  endif()
+  math(EXPR after "${offset} + ${length}")
+  string(SUBSTRING "${content}" 0 ${offset} prefix)
+  string(SUBSTRING "${content}" ${after} -1 suffix)
+  string(CONCAT proposed "${prefix}" "${replacement}" "${suffix}")
+  string(SHA256 actual "${proposed}")
+  if(NOT actual STREQUAL "${_zstd_canonical_${version}_patched}")
+    message(FATAL_ERROR "Zstandard legacy block-limit output identity mismatch")
+  endif()
+  set(${output}
+      "${proposed}"
+      PARENT_SCOPE)
+endfunction()
+
 # Purpose: Generate one complete canonical decoder entirely in private storage.
 # Inputs: Exact immutable source text and one shipped version. Outputs: The
 # complete owned production decoder, including canonical test-only probes.
@@ -174,12 +220,7 @@ function(flitzzip_zstd_generate_canonical content version output)
   string(APPEND content
          "\n#define FLITZZIP_LEGACY_DECODER_VERSION ${number}\n${probe}\n"
          "#undef FLITZZIP_LEGACY_DECODER_VERSION\n")
-  string(SHA256 actual "${content}")
-  if(NOT actual STREQUAL "${_zstd_canonical_${version}_patched}")
-    message(
-      FATAL_ERROR
-        "Zstandard canonical output identity mismatch: ${version}; ${actual}")
-  endif()
+  flitzzip_zstd_canonical_block_limit("${content}" "${version}" content)
   set(${output}
       "${content}"
       PARENT_SCOPE)
