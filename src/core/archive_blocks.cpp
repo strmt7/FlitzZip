@@ -827,11 +827,7 @@ void validate_payload_block_metadata(std::span<const std::byte> encoded, const B
         }
     }
     if (block.kind == BlockKind::GpuDictionary) {
-        const auto segment_count = (len + kGpuDictionarySegmentBytes - 1U) / kGpuDictionarySegmentBytes;
-        const auto table_bytes = (segment_count + 1U) * sizeof(std::uint32_t);
-        if (segment_count == 0U || encoded_len <= table_bytes || encoded_len >= len) {
-            throw ArchiveError("GPU dictionary block metadata is invalid");
-        }
+        scan_dictionary_segments(encoded, block.uncompressed_len);
     }
     if (block.kind == BlockKind::GpuCompound) {
         (void)parse_gpu_compound_block(encoded, block);

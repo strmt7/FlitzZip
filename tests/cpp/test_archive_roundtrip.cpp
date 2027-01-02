@@ -4685,3 +4685,77 @@ TEST_CASE(archive_source_self_collision_preserves_native_and_zip_inputs_then_rec
         REQUIRE_TRUE(archive_delete_access_available(archive, access_error));
     }
 }
+
+// A malformed dictionary table is metadata, not a decoder-body failure. Reject it
+// before any preceding ordinary block is written, independently of worker order.
+TEST_CASE(flzip_dictionary_late_invalid_table_refuses_before_output) {
+    constexpr std::array<unsigned char, 19> fixture{0U, 0U, 0U, 0U,   11U, 0U,  0U,  0U,  0x1FU, 'A',
+                                                    1U, 0U, 7U, 0x50U, 'A', 'A', 'A', 'A', 'A'};
+    const auto fixture_bytes = std::as_bytes(std::span(fixture));
+    const std::vector<std::byte> valid(fixture_bytes.begin(), fixture_bytes.end());
+    constexpr std::size_t prefix = 8U;
+    constexpr std::size_t decoded_size = prefix + 32U;
+    constexpr std::size_t guard = 16U;
+    constexpr auto sentinel = std::byte{0xC7};
+    std::vector<std::byte> expected(prefix, std::byte{'Q'});
+    expected.insert(expected.end(), 32U, std::byte{'A'});
+    flitzzip::GpuCodecOptions options;
+    options.force_cpu = true;
+    options.require_gpu = false;
+    options.worker_count = 1U;
+    const auto untouched = [](std::byte value) { return value == std::byte{0xC7}; };
+    for (int mutation = -1; mutation < 4; ++mutation) {
+        auto payload = valid;
+        switch (mutation) {
+        case 0:
+            payload[0] = std::byte{1};  // nonzero first offset
+            break;
+        case 1:
+            payload[4] = std::byte{0};  // empty encoded segment
+            break;
+        case 2:
+            payload[4] = std::byte{12};  // extent beyond the payload
+            break;
+        case 3:
+            payload.push_back(std::byte{0x42});  // trailing byte outside the table
+            break;
+        default:
+            break;
+        }
+        const auto original_payload = payload;
+        const std::array blocks{
+            flitzzip::BlockDescriptor{.kind = flitzzip::BlockKind::Fill,
+                                      .fill_value = 0x51U,
+                                      .uncompressed_len = static_cast<std::uint32_t>(prefix)},
+            flitzzip::BlockDescriptor{.kind = flitzzip::BlockKind::GpuDictionary,
+                                      .uncompressed_len = 32U,
+                                      .encoded_len = static_cast<std::uint32_t>(payload.size())}};
+        std::vector<std::byte> guarded(decoded_size + 2U * guard, sentinel);
+        const auto decoded = std::span(guarded).subspan(guard, decoded_size);
+        bool rejected = false;
+        try {
+            REQUIRE_TRUE(!flitzzip::decode_chunk(payload, blocks, decoded, options));
+        } catch (const flitzzip::ArchiveError&) {
+            rejected = true;
+        }
+        REQUIRE_EQ(payload, original_payload);
+        if (mutation < 0) {
+            REQUIRE_TRUE(!rejected);
+            REQUIRE_TRUE(std::ranges::equal(decoded, expected));
+            REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).first(guard), untouched));
+            REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).last(guard), untouched));
+            REQUIRE_EQ(flitzzip::crc_decoded_chunk(payload, blocks, decoded_size, options).crc32,
+                       flitzzip::crc32(expected));
+        } else {
+            REQUIRE_TRUE(rejected);
+            REQUIRE_TRUE(std::ranges::all_of(guarded, untouched));
+            bool crc_rejected = false;
+            try {
+                static_cast<void>(flitzzip::crc_decoded_chunk(payload, blocks, decoded_size, options));
+            } catch (const flitzzip::ArchiveError&) {
+                crc_rejected = true;
+            }
+            REQUIRE_TRUE(crc_rejected);
+        }
+    }
+}
