@@ -53,48 +53,93 @@ def path_ok(path):
     )
 
 
-def ancestors(path):
-    need(path.is_absolute() and ".." not in path.parts and path != Path("/"))
+def mark_shape(value):
+    return type(value) is tuple and len(value) == 9 and all(type(v) is int and v >= 0 for v in value)
+
+
+def ancestor_paths(path):
+    need(type(path) is type(Path("/")) and path.is_absolute() and ".." not in path.parts and path != Path("/"))
+    return tuple(reversed(path.parents))
+
+
+def ancestor_shape(path, original):
+    paths = ancestor_paths(path)
+    need(
+        type(original) is tuple
+        and len(original) == len(paths)
+        and all(
+            type(row) is tuple
+            and len(row) == 2
+            and row[0] == p
+            and mark_shape(row[1])
+            and stat.S_ISDIR(row[1][2])
+            for p, row in zip(paths, original, strict=True)
+        )
+    )
+
+
+def ancestors(path, original=None):
+    paths = ancestor_paths(path)
+    if original is not None:
+        ancestor_shape(path, original)
     rows = []
-    for p in reversed(path.parents):
+    for i, p in enumerate(paths):
         s = p.lstat()
+        m = mark(s)
         need(stat.S_ISDIR(s.st_mode) and not stat.S_ISLNK(s.st_mode))
-        rows.append((p, mark(s)))
+        need(original is None or m == original[i][1])
+        rows.append((p, m))
     return tuple(rows)
 
 
-def directory(path, readonly):
-    before = ancestors(path)
+def directory(path, readonly, *, original=None, original_ancestors=None):
+    need(original is None or mark_shape(original) and stat.S_ISDIR(original[2]))
+    before = ancestors(path, original_ancestors)
     s = path.lstat()
     m = mark(s)
-    need(stat.S_ISDIR(s.st_mode) and not stat.S_ISLNK(s.st_mode) and path.resolve(strict=True) == path)
+    need(original is None or m == original)
+    need(stat.S_ISDIR(s.st_mode) and not stat.S_ISLNK(s.st_mode))
     need(s.st_uid == os.geteuid() and stat.S_IMODE(s.st_mode) == (0o500 if readonly else 0o700))
-    need(mark(path.lstat()) == m and ancestors(path) == before)
+    need(path.resolve(strict=True) == path)
+    need(ancestors(path, before) == before and mark(path.lstat()) == m)
     return m
 
 
-def held(path, extent, expected, *, keep=False, limit=CAP, readonly=True):
+def joined_file_name(path, original, original_ancestors):
+    need(mark_shape(original) and stat.S_ISREG(original[2]))
+    need(ancestors(path, original_ancestors) == original_ancestors)
+    need(mark(path.lstat()) == original)
+
+
+def held(path, extent, expected, *, keep=False, limit=CAP, readonly=True, original=None, original_ancestors=None):
     need(
         type(extent) is int
         and 0 <= extent <= limit
         and (expected is None or type(expected) is str and HASH.fullmatch(expected))
+        and (original is None or mark_shape(original) and stat.S_ISREG(original[2]))
     )
-    before = ancestors(path)
+    before = ancestors(path, original_ancestors)
     s = path.lstat()
     m = mark(s)
-    need(stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and s.st_size == extent)
+    need(original is None or m == original)
     need(
-        path.resolve(strict=True) == path
+        stat.S_ISREG(s.st_mode)
+        and s.st_nlink == 1
+        and s.st_size == extent
         and s.st_uid == os.geteuid()
         and stat.S_IMODE(s.st_mode) == 0o400
-        and mark(path.lstat()) == m
-        and ancestors(path) == before
     )
+    need(path.resolve(strict=True) == path)
+    joined_file_name(path, m, before)
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
     try:
-        need(mark(os.fstat(fd)) == m)
+
+        def join():
+            joined_file_name(path, m, before)
+            need(mark(os.fstat(fd)) == m)
 
         def read():
+            join()
             h = hashlib.sha256()
             chunks = []
             remaining = extent
@@ -105,20 +150,17 @@ def held(path, extent, expected, *, keep=False, limit=CAP, readonly=True):
                 remaining -= len(part)
                 if keep:
                     chunks.append(part)
-            need(not os.read(fd, 1) and mark(os.fstat(fd)) == m == mark(path.lstat()) and ancestors(path) == before)
+            need(not os.read(fd, 1))
+            join()
             return h.hexdigest(), b"".join(chunks) if keep else None
 
         h, raw = read()
         os.lseek(fd, 0, os.SEEK_SET)
-        need(
-            read() == (h, raw)
-            and (expected is None or h == expected)
-            and mark(os.fstat(fd)) == m == mark(path.lstat())
-            and ancestors(path) == before
-        )
+        need(read() == (h, raw) and (expected is None or h == expected))
+        join()
     finally:
         os.close(fd)
-    need(mark(path.lstat()) == m and ancestors(path) == before)
+    joined_file_name(path, m, before)
     return h, raw, m
 
 
@@ -250,7 +292,8 @@ def reporter_projection(cov, path, count, traced, raw_arcs, executable, absent):
     }
 
 
-def analyse(cov, inventory, before_marks):
+def analyse(cov, inventory, source_snapshot):
+    source_snapshot_shape(inventory, source_snapshot)
     data = cov.get_data()
     need(data.has_arcs() is True)
     allowed = {str(ROOT / p) for p in inventory}
@@ -259,14 +302,15 @@ def analyse(cov, inventory, before_marks):
     results = []
     for path, row in inventory.items():
         p = ROOT / path
-        h, raw, before = held(p, row["bytes"], row["sha256"], keep=True, limit=16 * 1024 * 1024)
-        need(before == before_marks[path])
+        h, raw, before = source_held(path, row, source_snapshot)
         normal = raw.replace(b"\r\n", b"\n")
         need(
             b"\r" not in normal
             and normal.count(b"\n") + int(bool(normal) and not normal.endswith(b"\n")) == row["physical_lines"]
         )
+        source_name(path, source_snapshot)
         reported, statements, excluded, missing, _ = cov.analysis2(str(p))
+        source_name(path, source_snapshot)
         need(reported == str(p) and excluded == [])
         count = row["physical_lines"]
         executable = line_set(statements, count)
@@ -274,8 +318,10 @@ def analyse(cov, inventory, before_marks):
         traced = line_set(data.lines(str(p)) if str(p) in measured else [], count)
         need(absent <= executable)
         raw_arcs = arc_set(data.arcs(str(p)) if str(p) in measured else [], count)
+        source_name(path, source_snapshot)
         evidence = reporter_projection(cov, str(p), count, traced, raw_arcs, executable, absent)
-        need(held(p, row["bytes"], h, keep=True, limit=16 * 1024 * 1024) == (h, raw, before))
+        source_name(path, source_snapshot)
+        need(source_held(path, row, source_snapshot) == (h, raw, before))
         results.append(
             {
                 "path": path,
@@ -544,42 +590,126 @@ def verify_contract(doc, native):
     return inventory
 
 
-def source_check(inventory):
-    rootmark = directory(ROOT, True)
-    expected_dirs = {ROOT}
+def source_directories(inventory):
+    need(type(inventory) is dict and 0 < len(inventory) <= MAX_ROLES)
+    expected = {ROOT}
     for path in inventory:
+        need(path_ok(path))
         q = ROOT / path
-        expected_dirs.update(x for x in q.parents if x.is_relative_to(ROOT))
-    found_files = set()
-    found_dirs = {ROOT}
+        expected.update(x for x in q.parents if x.is_relative_to(ROOT))
+        need(len(expected) + len(inventory) <= MAX_NATIVE_ROWS)
+    need(not any(ROOT / path in expected for path in inventory))
+    return expected
+
+
+def source_snapshot_shape(inventory, original):
+    expected_dirs = source_directories(inventory)
+    need(
+        type(original) is tuple
+        and len(original) == 4
+        and mark_shape(original[0])
+        and type(original[1]) is types.MappingProxyType
+        and type(original[2]) is types.MappingProxyType
+        and set(original[1]) == set(inventory)
+        and set(original[2]) == expected_dirs
+        and original[0] == original[2][ROOT]
+        and all(mark_shape(m) and stat.S_ISREG(m[2]) for m in original[1].values())
+        and all(mark_shape(m) and stat.S_ISDIR(m[2]) for m in original[2].values())
+    )
+    ancestor_shape(ROOT, original[3])
+
+
+def source_ancestors(path, dirs, outer):
+    # Derive the exact nested chain from original per-directory marks, never
+    # from a later successful resolve. These joins are not atomic dirfd custody.
+    need(path.is_relative_to(ROOT) and path != ROOT)
+    inside = tuple((p, dirs[p]) for p in reversed(path.parents) if p.is_relative_to(ROOT))
+    chain = outer + inside
+    ancestor_shape(path, chain)
+    return chain
+
+
+def source_name(path, original):
+    need(path_ok(path) and path in original[1])
+    p = ROOT / path
+    joined_file_name(p, original[1][path], source_ancestors(p, original[2], original[3]))
+
+
+def source_held(path, row, original):
+    source_name(path, original)
+    p = ROOT / path
+    return held(
+        p,
+        row["bytes"],
+        row["sha256"],
+        keep=True,
+        limit=16 * 1024 * 1024,
+        original=original[1][path],
+        original_ancestors=source_ancestors(p, original[2], original[3]),
+    )
+
+
+def source_check(inventory, original=None):
+    expected_dirs = source_directories(inventory)
+    if original is not None:
+        source_snapshot_shape(inventory, original)
+    outer = ancestors(ROOT, None if original is None else original[3])
+    rootmark = directory(
+        ROOT, True, original=None if original is None else original[0], original_ancestors=outer
+    )
+    found_files = {}
+    found_dirs = {ROOT: rootmark}
     todo = [ROOT]
     while todo:
         current = todo.pop()
-        directory(current, True)
-        for q in current.iterdir():
-            need(len(found_files) + len(found_dirs) <= MAX_NATIVE_ROWS and q.is_relative_to(ROOT))
-            st = q.lstat()
-            if stat.S_ISDIR(st.st_mode):
-                need(q in expected_dirs and q not in found_dirs)
-                found_dirs.add(q)
-                todo.append(q)
-            else:
-                need(stat.S_ISREG(st.st_mode) and st.st_nlink == 1)
-                role = q.relative_to(ROOT).as_posix()
-                need(role in inventory and role not in found_files)
-                found_files.add(role)
-    need(found_files == set(inventory) and found_dirs == expected_dirs and directory(ROOT, True) == rootmark)
-    marks = {}
+        chain = outer if current == ROOT else source_ancestors(current, found_dirs, outer)
+        directory(current, True, original=found_dirs[current], original_ancestors=chain)
+        with os.scandir(current) as children:
+            for entry in children:
+                need(len(found_files) + len(found_dirs) < MAX_NATIVE_ROWS)
+                q = current / entry.name
+                need(q.parent == current and (q in expected_dirs or q.relative_to(ROOT).as_posix() in inventory))
+                child_chain = source_ancestors(q, found_dirs, outer)
+                if q in expected_dirs:
+                    need(q not in found_dirs)
+                    found_dirs[q] = directory(
+                        q,
+                        True,
+                        original=None if original is None else original[2][q],
+                        original_ancestors=child_chain,
+                    )
+                    todo.append(q)
+                else:
+                    role = q.relative_to(ROOT).as_posix()
+                    need(role in inventory and role not in found_files)
+                    need(ancestors(q, child_chain) == child_chain)
+                    m = mark(q.lstat())
+                    need(original is None or m == original[1][role])
+                    need(
+                        stat.S_ISREG(m[2])
+                        and stat.S_IMODE(m[2]) == 0o400
+                        and m[3] == 1
+                        and m[4] == os.geteuid()
+                        and m[6] == inventory[role]["bytes"]
+                    )
+                    found_files[role] = m
+        directory(current, True, original=found_dirs[current], original_ancestors=chain)
+    need(set(found_files) == set(inventory) and set(found_dirs) == expected_dirs)
+    snapshot = (rootmark, types.MappingProxyType(found_files), types.MappingProxyType(found_dirs), outer)
+    source_snapshot_shape(inventory, snapshot)
     for path, row in inventory.items():
-        h, raw, stamp = held(ROOT / path, row["bytes"], row["sha256"], keep=True, limit=16 * 1024 * 1024)
-        need(blob_pin(raw) == row["pin4"] and h == row["sha256"])
+        h, raw, stamp = source_held(path, row, snapshot)
+        need(blob_pin(raw) == row["pin4"] and h == row["sha256"] and stamp == found_files[path])
         normal = raw.replace(b"\r\n", b"\n")
         need(
             b"\r" not in normal
             and normal.count(b"\n") + int(bool(normal) and not normal.endswith(b"\n")) == row["physical_lines"]
         )
-        marks[path] = stamp
-    return rootmark, marks
+    for q in sorted(found_dirs, key=lambda p: (len(p.parts), str(p))):
+        chain = outer if q == ROOT else source_ancestors(q, found_dirs, outer)
+        directory(q, True, original=found_dirs[q], original_ancestors=chain)
+    need(original is None or snapshot == original)
+    return snapshot
 
 
 def baseline_record(doc, inventory, results):
@@ -958,11 +1088,11 @@ def main(phase):
         controls += neutral_memory_controls(uri)
     data.add_arcs({})
     need(data.has_arcs() is True and data.measured_files() == set())
-    results = analyse(cov, inventory, source_before[1])
+    results = analyse(cov, inventory, source_before)
     need(data.measured_files() == set() and data.has_arcs() is True and not denied)
     data.close(force=True)
     need(
-        source_check(inventory) == source_before
+        source_check(inventory, original=source_before) == source_before
         and held(WHEEL, *WHEEL_PIN)[2] == wheel
         and held(AUTH, int(size), ah, keep=True, limit=8 * 1024 * 1024) == (ah, ar, am)
         and held(NATIVE, int(native_size), nh, keep=True, limit=MAX_NATIVE) == (nh, nr, nm)
@@ -987,7 +1117,7 @@ def main(phase):
     need(
         not denied
         and sorted(q.name for q in OUT.iterdir()) == ["baseline.json"]
-        and source_check(inventory) == source_before
+        and source_check(inventory, original=source_before) == source_before
         and held(WHEEL, *WHEEL_PIN)[2] == wheel
         and held(AUTH, int(size), ah, keep=True, limit=8 * 1024 * 1024) == (ah, ar, am)
         and held(NATIVE, int(native_size), nh, keep=True, limit=MAX_NATIVE) == (nh, nr, nm)

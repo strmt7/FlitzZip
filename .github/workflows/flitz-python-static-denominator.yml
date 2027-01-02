@@ -338,7 +338,7 @@ jobs:
           test "$parent" = "$GITHUB_SHA $FLITZ_BEFORE"
           role_number=0
           phase=ROLE_ROSTER
-          for role in .github/workflows/flitz-coverage.yml tools/ci/flitz_coverage_produce.py tools/ci/flitz_coverage_summary.py tools/ci/flitz_coverage_validate.py tools/ci/flitz_python_coverage_projection.py tools/ci/flitz_python_hosted_normalized_union.py tools/ci/flitz_python_measured_existing.py tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_unittest_ledger.py tools/ci/flitz_zip_hosted_measured_authority.py tools/ci/flitz_zip_hosted_measured_child_entry.py tools/ci/flitz_zip_hosted_measured_parent.py tools/ci/flitz_zip_hosted_measured_routes.json tools/ci/flitz_zip_hosted_measured_runtime.py tools/ci/test_flitz_coverage_summary.py tools/ci/test_flitz_zip_hosted_measured_authority.py; do
+          for role in .github/workflows/flitz-coverage.yml tools/ci/flitz_coverage_produce.py tools/ci/flitz_coverage_summary.py tools/ci/flitz_coverage_validate.py tools/ci/flitz_python_coverage_projection.py tools/ci/flitz_python_hosted_normalized_union.py tools/ci/flitz_python_measured_existing.py tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_unittest_ledger.py tools/ci/flitz_zip_hosted_measured_authority.py tools/ci/flitz_zip_hosted_measured_child_entry.py tools/ci/flitz_zip_hosted_measured_parent.py tools/ci/flitz_zip_hosted_measured_routes.json tools/ci/flitz_zip_hosted_measured_runtime.py tools/ci/flitz_zip_static_custody_controls.py tools/ci/test_flitz_coverage_summary.py tools/ci/test_flitz_zip_hosted_measured_authority.py tools/ci/test_flitz_zip_static_ancestor_custody.py tools/ci/test_flitz_zip_static_memory_custody.py tools/ci/test_flitz_zip_static_parent_custody.py; do
             role_number=$((role_number + 1))
             phase="ROLE_${role_number}_FILE"
             test -f "$role"
@@ -360,19 +360,23 @@ jobs:
               tools/ci/flitz_coverage_validate.py) want_size=27901; want_sha=b5843ba1edcda7a321f3bd5caabaea1180601195408f659dbfce3babbaa12849 ;;
               tools/ci/flitz_python_coverage_projection.py) want_size=9372; want_sha=c2e20d9bef89818d633c6e0a69213d5446b461827017a38b0ee4bbf5132de4fe ;;
               tools/ci/flitz_python_hosted_normalized_union.py) want_size=29487; want_sha=bf08fab1faa19681f903265ad08d0abe86a2b437eff2b01860a76494c06f6719 ;;
-              tools/ci/flitz_python_measured_existing.py) want_size=37954; want_sha=b8939c74785b05d9cefc838b00537abb51985f1476a37acbfa5ec351a58520b6 ;;
-              tools/ci/flitz_python_static_analyzer.py) want_size=38715; want_sha=b5d49369e2137e5daf202cfec6a6083d720585be2e1f52289b99f148e1dfdaac ;;
+              tools/ci/flitz_python_measured_existing.py) want_size=38926; want_sha=a36e60eac984f4dd271a1c63d6c34623021b885ec9bd307813c82b972e332360 ;;
+              tools/ci/flitz_python_static_analyzer.py) want_size=43820; want_sha=3db2999125d84c8956c5ac644fd386e3ef2074af587191f1cf1766a338249aae ;;
               tools/ci/flitz_python_static_coverage.py) want_size=58355; want_sha=0cf4d3a169d8e8af262e539a0d52fd48ef5ace3247cf15639625ccb17e86a36c ;;
-              tools/ci/flitz_python_static_roles.json) want_size=23400; want_sha=c3622b62c9cda008d4c8dc952b7f257b21359e68536178c5dc2d760866ac7eb8 ;;
+              tools/ci/flitz_python_static_roles.json) want_size=23705; want_sha=2caf59179f59ba6260463225b9cc713ffb36243bc424e990e57e912ffd1f0006 ;;
               tools/ci/flitz_python_static_wheel.py) want_size=61049; want_sha=2bb8f48f2e0c2e0f88db954f1ba8effe9c3d4be3232bb1791453e9210c4b029d ;;
               tools/ci/flitz_python_unittest_ledger.py) want_size=13320; want_sha=c7ce72adcfe82686fb447c20ff9f3871f749572fd685597528ff33f46b99fc47 ;;
               tools/ci/flitz_zip_hosted_measured_authority.py) want_size=26660; want_sha=2e963e0b9d889d925c9b66839a338f136acfb9115eab59bbba921e5e0eb2d912 ;;
               tools/ci/flitz_zip_hosted_measured_child_entry.py) want_size=29674; want_sha=1b471a5846cb0be102e17adf593239b905ed517ff651005ccebf9ffbffb37287 ;;
-              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=79872; want_sha=63d2d145bf4686723ae8c50a0a439e93bc30f88424de8141f13972161fbb840b ;;
-              tools/ci/flitz_zip_hosted_measured_routes.json) want_size=81812; want_sha=2362edaeb04c998faff9ef1b04196d22ba66c69e828cee34afb8d915ea4c2cef ;;
-              tools/ci/flitz_zip_hosted_measured_runtime.py) want_size=10568; want_sha=66cafdce9ad56b43b9e2772ff808eb36395ef6bcc73f29de8c34c0d61111e19d ;;
+              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=106950; want_sha=f0c7d1aad3bea3913c95ba8be7f55099096a24db6bd3d72692e9b7a277e9d2eb ;;
+              tools/ci/flitz_zip_hosted_measured_routes.json) want_size=83370; want_sha=6b98cd5dd94c9d073609754025fdc61f958f3c1f124d95f8c620e9d4e57a4b61 ;;
+              tools/ci/flitz_zip_hosted_measured_runtime.py) want_size=11078; want_sha=5d5c0ae182a55793f0637a0dbafe91836848fcac17dd1119ac407d6fe7095f50 ;;
               tools/ci/test_flitz_coverage_summary.py) want_size=10144; want_sha=c5dece7c4e35cc7cf99749bb4300bccbe80d655a810d7deba488075ee6dcd6b6 ;;
               tools/ci/test_flitz_zip_hosted_measured_authority.py) want_size=18227; want_sha=640307c126ca73dad5e490bcbd8db5039d80d0f654e66a7a049e083d7e682940 ;;
+              tools/ci/flitz_zip_static_custody_controls.py) want_size=12800; want_sha=8cd2c56f87929360cf96004a1384ee5afbf97009b822e641030dab3953215ee5 ;;
+              tools/ci/test_flitz_zip_static_ancestor_custody.py) want_size=5252; want_sha=44adffbcaeb7bfe6c973bb8f6c87beaf71b6253995f32d0bf80b2eefdab55c10 ;;
+              tools/ci/test_flitz_zip_static_memory_custody.py) want_size=4785; want_sha=619b6cefc34046ac026c0ed3c0b0d83a868f15e54aef37515bb0b280c2eb49ea ;;
+              tools/ci/test_flitz_zip_static_parent_custody.py) want_size=9059; want_sha=b4bc01b2412856c42e41e34c6f582ec4de8a7a4ae325bb80b8264123b6be359c ;;
               *) exit 78 ;;
             esac
             observed_size="$(/usr/bin/stat -c %s -- "$role")"
@@ -383,10 +387,13 @@ jobs:
             test "$observed" = "$expected"
           done
           phase=ROLE_COUNT
-          test "$role_number" = 19
+          test "$role_number" = 23
           phase=PREFLIGHT_CLOSED
           printf 'FLITZ_ZIP_MEASURED_PREFLIGHT PASS roles=%s\n' "$role_number"
           trap - EXIT
+          phase="STATIC_CUSTODY_CONTROLS"
+          /usr/bin/python3.14 -I -S -B tools/ci/flitz_zip_static_custody_controls.py
+          phase="MEASURED_PARENT"
           /usr/bin/python3.14 -I -S -B tools/ci/flitz_zip_hosted_measured_parent.py
       - name: Retain same-event actual normalized measured scope only (no SQLite or provider upload)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

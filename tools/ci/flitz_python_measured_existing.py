@@ -8,6 +8,7 @@ profile, assert kernel isolation, or grant authority to arbitrary tests.
 
 import _thread
 import hashlib
+import os
 import re
 import runpy
 import sqlite3
@@ -212,14 +213,13 @@ def qualified_runtime(plan, package, wheel):
     )
 
 
-def source_joins(normal, plan, analyser, source, inventory, before_marks):
+def source_joins(normal, plan, analyser, source, inventory, source_snapshot):
     need(
         source == analyser.ROOT
         and type(inventory) is dict
-        and type(before_marks) is dict
         and list(inventory) == sorted(inventory) == [r["path"] for r in plan["inventory"]]
-        and set(before_marks) == set(inventory)
     )
+    analyser.source_snapshot_shape(inventory, source_snapshot)
     for ref in plan["inventory"]:
         name = ref["path"]
         item = inventory[name]
@@ -229,8 +229,8 @@ def source_joins(normal, plan, analyser, source, inventory, before_marks):
             and item["class"] == ref["class"]
             and item["physical_lines"] == ref["physical_lines"]
         )
-        sha, raw, mark = analyser.held(source / name, item["bytes"], item["sha256"], keep=True, limit=16 * 1024 * 1024)
-        need(sha == ref["pin4"][1] and normal.pin4(raw) == ref["pin4"] and mark == before_marks[name])
+        sha, raw, mark = analyser.source_held(name, item, source_snapshot)
+        need(sha == ref["pin4"][1] and normal.pin4(raw) == ref["pin4"] and mark == source_snapshot[1][name])
 
 
 MEMORY_URI = re.compile(
@@ -248,18 +248,34 @@ def memory_uri_allowed(value, owner, no_disk):
     )
 
 
+def original_output_empty(analyser, output, original):
+    need(
+        type(analyser) is types.ModuleType
+        and analyser.__name__ == "flitz_python_static_analyzer"
+        and type(original) is tuple
+        and len(original) == 2
+    )
+    mark, ancestors = original
+    need(analyser.mark_shape(mark))
+    analyser.ancestor_shape(output, ancestors)
+    analyser.directory(output, False, original=mark, original_ancestors=ancestors)
+    with os.scandir(output) as entries:
+        need(next(entries, None) is None)
+    analyser.directory(output, False, original=mark, original_ancestors=ancestors)
+    return True
+
+
 class MemoryCustody:
     """One exact pinned coverage.py 7.18.1 in-memory data owner at a time."""
 
-    def __init__(self, package, wheel, private_output):
+    def __init__(self, package, wheel, private_output, analyser, original_output):
         need(
             isinstance(wheel, Path)
             and wheel.is_absolute()
             and isinstance(private_output, Path)
             and private_output.is_absolute()
-            and private_output.is_dir()
-            and not private_output.is_symlink()
         )
+        need(original_output_empty(analyser, private_output, original_output))
         module = sys.modules.get("coverage.sqldata")
         need(
             type(module) is types.ModuleType
@@ -292,7 +308,9 @@ class MemoryCustody:
         self.handles = 0
         self.package = package
         self.never_path = private_output / ".never-created-profile"
-        need(not self.never_path.exists() and not self.never_path.is_symlink())
+        self.output = private_output
+        self.output_analyser = analyser
+        self.output_original = original_output
         self.active = None
         self.used = set()
         self.retired = 0
@@ -305,6 +323,14 @@ class MemoryCustody:
         self.denied += 1
         self.unknown = True
         raise MeasureUnknown("memory-profile-authority-refused")
+
+    def require_empty(self):
+        try:
+            need(self.never_path == self.output / ".never-created-profile")
+            need(original_output_empty(self.output_analyser, self.output, self.output_original))
+        except BaseException:
+            self.refuse()
+        return True
 
     def audit(self, event, args):
         if event == "flitz.measure.memory_boundary_probe":
@@ -457,10 +483,9 @@ class MemoryCustody:
         if (
             data._dbs != {}
             or (self.db is not None and self.db.con is not None)
-            or self.never_path.exists()
-            or self.never_path.is_symlink()
         ):
             self.refuse()
+        self.require_empty()
         self.check(cov)
         self.db = None
         self.handle = None
@@ -480,10 +505,9 @@ class MemoryCustody:
             and self.opens == self.handles
             and self.opens <= count
             and self.retired == count == len(self.used)
-            and not self.never_path.exists()
-            and not self.never_path.is_symlink()
         ):
             self.refuse()
+        self.require_empty()
 
 
 def configured_coverage(package, source, memory):
@@ -505,16 +529,16 @@ def configured_coverage(package, source, memory):
     return cov
 
 
-def normalized_static(normal, plan, reviewed, package, analyser, source, inventory, before_marks, wheel, memory):
+def normalized_static(normal, plan, reviewed, package, analyser, source, inventory, source_snapshot, wheel, memory):
     """Empty genuine reporter universe on this exact measured runtime."""
     normal.validate_plan(plan, reviewed)
     need(sys.gettrace() is None and not sys.getprofile())
     qualified_runtime(plan, package, wheel)
-    source_joins(normal, plan, analyser, source, inventory, before_marks)
+    source_joins(normal, plan, analyser, source, inventory, source_snapshot)
     cov = configured_coverage(package, source, memory)
     data = memory.check(cov)
     data.add_arcs({})
-    rows = analyser.analyse(cov, inventory, before_marks)
+    rows = analyser.analyse(cov, inventory, source_snapshot)
     need(len(rows) == len(plan["inventory"]))
     files = []
     for row, ref in zip(rows, plan["inventory"], strict=True):
@@ -551,7 +575,7 @@ def normalized_static(normal, plan, reviewed, package, analyser, source, invento
         "files": files,
     }
     normal.validate_baseline(plan, baseline, reviewed)
-    source_joins(normal, plan, analyser, source, inventory, before_marks)
+    source_joins(normal, plan, analyser, source, inventory, source_snapshot)
     memory.retire(cov)
     return baseline
 
@@ -939,7 +963,7 @@ def measure_one(
     ledger,
     source,
     inventory,
-    before_marks,
+    source_snapshot,
     wheel,
     route_raw,
     approved_route_pin,
@@ -952,7 +976,7 @@ def measure_one(
     need(static_parity(normal, plan, reviewed, baseline, static_raw, approved_static_pin))
     need(sys.gettrace() is None and not sys.getprofile())
     qualified_runtime(plan, package, wheel)
-    source_joins(normal, plan, analyser, source, inventory, before_marks)
+    source_joins(normal, plan, analyser, source, inventory, source_snapshot)
     need(source_import_snapshot(source, route) == [])
     # These trusted callbacks are loaded from exact source before the test.
     # A callback replacement cannot earn a profile even if the script exits 0.
@@ -970,6 +994,8 @@ def measure_one(
         raise
     guard.begin_script()
     try:
+        for name in sorted({route["entry"], *route["source_dependencies"]}):
+            analyser.source_name(name, source_snapshot)
         natural, case_ledger = run_exact_script(source, route, ledger)
     finally:
         guard.prepare_stop()
@@ -979,7 +1005,7 @@ def measure_one(
             raise MeasureUnknown("trace-stop-ambiguous") from None
         guard.finish()
     if natural:
-        source_joins(normal, plan, analyser, source, inventory, before_marks)
+        source_joins(normal, plan, analyser, source, inventory, source_snapshot)
         memory.retire(cov)
         return {"natural_rc": natural, "ledger": case_ledger, "observation": None}
     imports = source_import_snapshot(source, route)
@@ -988,8 +1014,8 @@ def measure_one(
         and analyser.reporter_projection.__code__ is reporter_code
         and package.Coverage is package_class
     )
-    source_joins(normal, plan, analyser, source, inventory, before_marks)
-    rows = analyser.analyse(cov, inventory, before_marks)
+    source_joins(normal, plan, analyser, source, inventory, source_snapshot)
+    rows = analyser.analyse(cov, inventory, source_snapshot)
     need(len(rows) == len(baseline["files"]))
     allowed = {route["entry"], *route["source_dependencies"]}
     for base, row in zip(baseline["files"], rows, strict=True):
@@ -997,7 +1023,7 @@ def measure_one(
         # Touching a source file does not establish execution. Any actual raw
         # trace outside the predeclared source closure is a known refusal.
         need(row["path"] in allowed or not (hit or observed or row["raw_arcs"] or row["trace"]))
-    source_joins(normal, plan, analyser, source, inventory, before_marks)
+    source_joins(normal, plan, analyser, source, inventory, source_snapshot)
     memory.retire(cov)
     observation = {
         "schema": normal.OBSERVATION,

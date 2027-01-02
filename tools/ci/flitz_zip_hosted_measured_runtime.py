@@ -30,6 +30,7 @@ def no_trace():
 
 
 def memory_scalar(memory):
+    need(memory.require_empty())
     return {
         "registered": len(memory.used),
         "opens": memory.opens,
@@ -38,7 +39,7 @@ def memory_scalar(memory):
         "denied": memory.denied,
         "active": memory.active is not None,
         "pending": memory.pending is not None,
-        "disk_profile": memory.never_path.exists(),
+        "disk_profile": False,
     }
 
 
@@ -90,18 +91,21 @@ def prepare(core, analyser, package, source, wheel, output):
         and wheel.is_absolute()
         and output.is_absolute()
         and Path.cwd() == source
-        and source.resolve(strict=True) == source
-        and wheel.resolve(strict=True) == wheel
-        and output.resolve(strict=True) == output
         and source != output
         and source not in output.parents
         and output not in source.parents
         and no_trace()
     )
-    need(source == analyser.ROOT and wheel == analyser.WHEEL and not any(output.iterdir()))
-    memory = core.MemoryCustody(package, wheel, output)
+    need(source == analyser.ROOT and wheel == analyser.WHEEL)
+    analyser.directory(source, True)
+    analyser.held(wheel, *analyser.WHEEL_PIN)
+    out_ancestors = analyser.ancestors(output)
+    out_mark = analyser.directory(output, False, original_ancestors=out_ancestors)
+    original_output = (out_mark, out_ancestors)
+    need(core.original_output_empty(analyser, output, original_output))
+    memory = core.MemoryCustody(package, wheel, output, analyser, original_output)
     memory.install()
-    return memory
+    return memory, original_output
 
 
 def runtime_neutral(
@@ -113,7 +117,7 @@ def runtime_neutral(
     refs = [{**r, "role": "MAINTAINED" if r["class"] == "maintained" else "ENTRY"} for r in fixture["source"]]
     inventory = {r["path"]: {**r, "bytes": r["pin4"][0], "sha256": r["pin4"][1]} for r in refs}
     need(tuple(inventory) == ("sample.py", "test_sample.py"))
-    memory = prepare(core, analyser, package, source, wheel, output)
+    memory, original_output = prepare(core, analyser, package, source, wheel, output)
     trace = [None]
     progress("D")
 
@@ -125,7 +129,7 @@ def runtime_neutral(
         data = memory.check(cov)
         data.add_arcs({})
         need(data.measured_files() == set())
-        rows = analyser.analyse(cov, inventory, before[1])
+        rows = analyser.analyse(cov, inventory, before)
         need(len(rows) == 2)
         baseline = []
         for ref, row in zip(refs, rows, strict=True):
@@ -139,7 +143,7 @@ def runtime_neutral(
             }
             need(normal.verify_row(base, row) == (set(), set(), False))
             baseline.append(base)
-        need(analyser.source_check(inventory) == before)
+        need(analyser.source_check(inventory, original=before) == before)
         memory.retire(cov)
         need(memory.retired == memory.opens == memory.handles == 1)
         progress("F")
@@ -152,6 +156,8 @@ def runtime_neutral(
         guard.begin_script()
         progress("H")
         try:
+            for name in ("sample.py", "test_sample.py"):
+                analyser.source_name(name, before)
             natural, case = core.run_exact_script(
                 source,
                 {"entry": "test_sample.py", "argv": [], "tests": ["Example.test_true"], "expected_skipped": 0},
@@ -164,7 +170,7 @@ def runtime_neutral(
         need(natural == 0 and case["state"] == "PASS" and guard.phase == "CLOSED" and no_trace())
         progress("I")
         progress("J")
-        rows = analyser.analyse(cov, inventory, before[1])
+        rows = analyser.analyse(cov, inventory, before)
         need(len(rows) == 2)
         for base, row in zip(baseline, rows, strict=True):
             normal.verify_row(base, row)
@@ -174,7 +180,7 @@ def runtime_neutral(
             core.source_import_snapshot(source, {"entry": "test_sample.py", "source_dependencies": ["sample.py"]})
             == ["sample.py"]
         )
-        need(analyser.source_check(inventory) == before)
+        need(analyser.source_check(inventory, original=before) == before)
         memory.retire(cov)
         memory.complete(2)
         progress("K")
@@ -208,7 +214,7 @@ def runtime_neutral(
         }
         need(
             normal.wire(result) == normal.wire(adapter.neutral_expected(normal, event, actor_pin))
-            and not any(output.iterdir())
+            and core.original_output_empty(analyser, output, original_output)
         )
         return normal.wire(result)
 
@@ -224,7 +230,7 @@ def measured_route(normal, core, analyser, ledger, package, source, wheel, outpu
     route = core.direct_contract(normal, plan, reviewed, contract, normal.pin4(contract))
     need(route["slot_id"] == slot)
     inv = {r["path"]: {**r, "bytes": r["pin4"][0], "sha256": r["pin4"][1]} for r in plan["inventory"]}
-    memory = prepare(core, analyser, package, source, wheel, output)
+    memory, original_output = prepare(core, analyser, package, source, wheel, output)
     trace = [None]
     progress("D")
 
@@ -232,7 +238,7 @@ def measured_route(normal, core, analyser, ledger, package, source, wheel, outpu
         before = analyser.source_check(inv)
         progress("E")
         baseline = core.normalized_static(
-            normal, plan, reviewed, package, analyser, source, inv, before[1], wheel, memory
+            normal, plan, reviewed, package, analyser, source, inv, before, wheel, memory
         )
         need(memory.retired == memory.opens == memory.handles == 1)
         progress("F")
@@ -247,7 +253,7 @@ def measured_route(normal, core, analyser, ledger, package, source, wheel, outpu
             ledger,
             source,
             inv,
-            before[1],
+            before,
             wheel,
             contract,
             normal.pin4(contract),
@@ -258,7 +264,11 @@ def measured_route(normal, core, analyser, ledger, package, source, wheel, outpu
         memory.complete(2)
         progress("K")
         progress("N")
-        need(analyser.source_check(inv) == before and no_trace() and not any(output.iterdir()))
+        need(
+            analyser.source_check(inv, original=before) == before
+            and no_trace()
+            and core.original_output_empty(analyser, output, original_output)
+        )
         progress("O")
         if result["natural_rc"]:
             need(result["observation"] is None)
