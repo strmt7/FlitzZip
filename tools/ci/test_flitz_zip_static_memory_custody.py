@@ -58,13 +58,27 @@ class MemoryControls(unittest.TestCase):
 
     def test_memory_scalar_joins_before_reporting(self):
         memory = SimpleNamespace(
-            require_empty=mock.Mock(return_value=True), used={"a"}, opens=1, handles=1,
-            retired=1, denied=0, active=None, pending=None,
+            require_empty=mock.Mock(return_value=True),
+            used={"a"},
+            opens=1,
+            handles=1,
+            retired=1,
+            denied=0,
+            active=None,
+            pending=None,
         )
         self.assertEqual(
             runtime.memory_scalar(memory),
-            {"registered": 1, "opens": 1, "handles": 1, "retired": 1, "denied": 0,
-             "active": False, "pending": False, "disk_profile": False},
+            {
+                "registered": 1,
+                "opens": 1,
+                "handles": 1,
+                "retired": 1,
+                "denied": 0,
+                "active": False,
+                "pending": False,
+                "disk_profile": False,
+            },
         )
         memory.require_empty.assert_called_once_with()
 

@@ -373,9 +373,9 @@ jobs:
               tools/ci/flitz_zip_hosted_measured_runtime.py) want_size=11078; want_sha=5d5c0ae182a55793f0637a0dbafe91836848fcac17dd1119ac407d6fe7095f50 ;;
               tools/ci/test_flitz_coverage_summary.py) want_size=10144; want_sha=c5dece7c4e35cc7cf99749bb4300bccbe80d655a810d7deba488075ee6dcd6b6 ;;
               tools/ci/test_flitz_zip_hosted_measured_authority.py) want_size=18227; want_sha=640307c126ca73dad5e490bcbd8db5039d80d0f654e66a7a049e083d7e682940 ;;
-              tools/ci/flitz_zip_static_custody_controls.py) want_size=12801; want_sha=5a90a0693a68e2b5e2ff080d7d5ed0418c128c1023930e3f9927c55979a5164f ;;
+              tools/ci/flitz_zip_static_custody_controls.py) want_size=13618; want_sha=2136e5e0675b7a5e876753198330667020b8a20a156c825e8c7236119cc42b73 ;;
               tools/ci/test_flitz_zip_static_ancestor_custody.py) want_size=5231; want_sha=4b70a5b9a17394838f6f42cf4ff248862fc0eeee512ec729b7cc6c6cbf84178c ;;
-              tools/ci/test_flitz_zip_static_memory_custody.py) want_size=4793; want_sha=56b0c8d50040144d50a0da37007124ea4601c3cc3bef4277df67766505235a5f ;;
+              tools/ci/test_flitz_zip_static_memory_custody.py) want_size=4995; want_sha=1fb94ecba33435c8a1fcc07da67d1bc8ea9ab1c91453c76b032a63f30490eadf ;;
               tools/ci/test_flitz_zip_static_parent_custody.py) want_size=9059; want_sha=b4bc01b2412856c42e41e34c6f582ec4de8a7a4ae325bb80b8264123b6be359c ;;
               *) exit 78 ;;
             esac

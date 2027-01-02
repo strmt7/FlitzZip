@@ -77,10 +77,10 @@ PINS = {
         "3dbd5fcb2c7357f812d36b703a39d23ca4fa4218538a07a99465bd8cad4bea02",
     ),
     "test_flitz_zip_static_memory_custody": (
-        4793,
-        "56b0c8d50040144d50a0da37007124ea4601c3cc3bef4277df67766505235a5f",
-        "6bb09f08d0ceb289bd37be94c0bea7b97093095c",
-        "8ff59d41a4cc8d7aa56f5af6318350f9e0e64784f4b004c1f31f2efcc3ec849c",
+        4995,
+        "1fb94ecba33435c8a1fcc07da67d1bc8ea9ab1c91453c76b032a63f30490eadf",
+        "340069d95c3d4a528d317aeba2568b53348455ea",
+        "e9806b4ab1f93e24b92d1bc025dd24be8dc00431d4709c26761109cf388c8d51",
     ),
     "test_flitz_zip_static_parent_custody": (
         9059,
@@ -100,13 +100,26 @@ def need(condition):
 
 def pin(raw):
     framed = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
-    return (len(raw), hashlib.sha256(raw).hexdigest(),
-            hashlib.sha1(framed, usedforsecurity=False).hexdigest(), hashlib.sha256(framed).hexdigest())
+    return (
+        len(raw),
+        hashlib.sha256(raw).hexdigest(),
+        hashlib.sha1(framed, usedforsecurity=False).hexdigest(),
+        hashlib.sha256(framed).hexdigest(),
+    )
 
 
 def mark(st):
-    return (st.st_dev, st.st_ino, st.st_mode, st.st_nlink, st.st_uid,
-            st.st_gid, st.st_size, st.st_mtime_ns, st.st_ctime_ns)
+    return (
+        st.st_dev,
+        st.st_ino,
+        st.st_mode,
+        st.st_nlink,
+        st.st_uid,
+        st.st_gid,
+        st.st_size,
+        st.st_mtime_ns,
+        st.st_ctime_ns,
+    )
 
 
 def ancestry(path, expected=None):
@@ -125,8 +138,13 @@ def ancestry(path, expected=None):
 def original(path, expected_size):
     chain = ancestry(path)
     m = mark(path.lstat())
-    need(stat.S_ISREG(m[2]) and m[3] == 1 and m[4] == os.geteuid()
-         and m[2] & 0o022 == 0 and 0 < m[6] == expected_size <= CAP)
+    need(
+        stat.S_ISREG(m[2])
+        and m[3] == 1
+        and m[4] == os.geteuid()
+        and m[2] & 0o022 == 0
+        and 0 < m[6] == expected_size <= CAP
+    )
     named(path, (chain, m))
     return chain, m
 
@@ -140,6 +158,7 @@ def body(path, admitted, expected):
     named(path, admitted)
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     try:
+
         def join():
             named(path, admitted)
             need(mark(os.fstat(fd)) == admitted[1])
@@ -171,9 +190,15 @@ class HeldModule(importlib.machinery.SourceFileLoader):
         raise ValueError("static-custody-controls-loader-data-refused")
 
     def exec_module(self, module):
-        need(self.owner.loading and self.module is None and type(module) is types.ModuleType
-             and type(self.spec) is importlib.machinery.ModuleSpec and module.__spec__ is self.spec
-             and sys.modules.get(self.name) is module and module.__loader__ is self)
+        need(
+            self.owner.loading
+            and self.module is None
+            and type(module) is types.ModuleType
+            and type(self.spec) is importlib.machinery.ModuleSpec
+            and module.__spec__ is self.spec
+            and sys.modules.get(self.name) is module
+            and module.__loader__ is self
+        )
         self.module = module
         super().exec_module(module)
         need(sys.modules.get(self.name) is module and module.__spec__ is self.spec and module.__loader__ is self)
@@ -195,8 +220,7 @@ class Owner:
         self.admitted = {name: original(p, PINS[name][0]) for name, p in self.paths.items()}
         self.rejoin()
         self.loaders = {
-            name: HeldModule(name, p, body(p, self.admitted[name], PINS[name]), self)
-            for name, p in self.paths.items()
+            name: HeldModule(name, p, body(p, self.admitted[name], PINS[name]), self) for name, p in self.paths.items()
         }
         self.rejoin()
         self.allowed = {}
@@ -236,11 +260,18 @@ class Owner:
         need(len(self.executed) == len(self.allowed) == len(self.loaders) == 7)
         for name, loader in self.loaders.items():
             module = sys.modules.get(name)
-            need(type(module) is types.ModuleType and module is loader.module and module.__name__ == name
-                 and module.__loader__ is loader and module.__spec__ is loader.spec
-                 and type(loader.spec) is importlib.machinery.ModuleSpec and loader.spec.loader is loader
-                 and module.__file__ == module.__spec__.origin == loader.path
-                 and self.allowed.get(id(loader.code)) is loader.code and id(loader.code) in self.executed)
+            need(
+                type(module) is types.ModuleType
+                and module is loader.module
+                and module.__name__ == name
+                and module.__loader__ is loader
+                and module.__spec__ is loader.spec
+                and type(loader.spec) is importlib.machinery.ModuleSpec
+                and loader.spec.loader is loader
+                and module.__file__ == module.__spec__.origin == loader.path
+                and self.allowed.get(id(loader.code)) is loader.code
+                and id(loader.code) in self.executed
+            )
         self.rejoin()
 
 
@@ -261,32 +292,77 @@ def control_suite():
 
 def preload_identity():
     modules = (
-        __future__, _thread, ast, base64, contextlib, csv, datetime, hashlib, importlib,
-        importlib.machinery, importlib.util, io, json, os, pathlib, re, resource, runpy,
-        signal, sqlite3, ssl, stat, struct, subprocess, sys, tarfile, tempfile, threading,
-        time, types, unittest, unittest.mock, urllib.parse, urllib.request, zipfile, zlib,
+        __future__,
+        _thread,
+        ast,
+        base64,
+        contextlib,
+        csv,
+        datetime,
+        hashlib,
+        importlib,
+        importlib.machinery,
+        importlib.util,
+        io,
+        json,
+        os,
+        pathlib,
+        re,
+        resource,
+        runpy,
+        signal,
+        sqlite3,
+        ssl,
+        stat,
+        struct,
+        subprocess,
+        sys,
+        tarfile,
+        tempfile,
+        threading,
+        time,
+        types,
+        unittest,
+        unittest.mock,
+        urllib.parse,
+        urllib.request,
+        zipfile,
+        zlib,
     )
     need(all(type(module) is types.ModuleType and sys.modules.get(module.__name__) is module for module in modules))
 
 
 def main():
     preload_identity()
-    need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4)
-         and sys.executable == "/usr/bin/python3.14" and sys.platform == "linux"
-         and sys.flags.isolated == sys.flags.no_site == sys.flags.dont_write_bytecode == 1
-         and sys.flags.optimize == 0)
-    need(not any(k.startswith(("COVERAGE_", "ACTIONS_ID_TOKEN_REQUEST_"))
-                 or k in ("GITHUB_TOKEN", "GH_TOKEN", "CODECOV_TOKEN") for k in os.environ))
+    need(
+        sys.implementation.name == "cpython"
+        and sys.version_info[:3] == (3, 14, 4)
+        and sys.executable == "/usr/bin/python3.14"
+        and sys.platform == "linux"
+        and sys.flags.isolated == sys.flags.no_site == sys.flags.dont_write_bytecode == 1
+        and sys.flags.optimize == 0
+    )
+    need(
+        not any(
+            k.startswith(("COVERAGE_", "ACTIONS_ID_TOKEN_REQUEST_"))
+            or k in ("GITHUB_TOKEN", "GH_TOKEN", "CODECOV_TOKEN")
+            for k in os.environ
+        )
+    )
     root = Path(os.environ["GITHUB_WORKSPACE"])
     run_temp = Path(os.environ["RUNNER_TEMP"])
-    need(root == Path.cwd() and root.is_absolute() and run_temp.is_absolute()
-         and not root.is_relative_to(run_temp) and not run_temp.is_relative_to(root))
+    need(
+        root == Path.cwd()
+        and root.is_absolute()
+        and run_temp.is_absolute()
+        and not root.is_relative_to(run_temp)
+        and not run_temp.is_relative_to(root)
+    )
     need(str(root) not in sys.path and str(root / "tools" / "ci") not in sys.path)
     need(not set(PINS) & set(sys.modules))
     temp_chain = ancestry(run_temp)
     temp_mark = mark(run_temp.lstat())
-    need(stat.S_ISDIR(temp_mark[2]) and temp_mark[4] == os.geteuid()
-         and run_temp.resolve(strict=True) == run_temp)
+    need(stat.S_ISDIR(temp_mark[2]) and temp_mark[4] == os.geteuid() and run_temp.resolve(strict=True) == run_temp)
     named(run_temp, (temp_chain, temp_mark))
     tempfile.tempdir = str(run_temp)
     owner = Owner(root)
@@ -300,10 +376,17 @@ def main():
         import flitz_zip_hosted_measured_parent
         import flitz_zip_hosted_measured_runtime
 
-        need(all(type(m) is types.ModuleType for m in (
-            flitz_python_measured_existing, flitz_python_static_analyzer,
-            flitz_zip_hosted_measured_parent, flitz_zip_hosted_measured_runtime,
-        )))
+        need(
+            all(
+                type(m) is types.ModuleType
+                for m in (
+                    flitz_python_measured_existing,
+                    flitz_python_static_analyzer,
+                    flitz_zip_hosted_measured_parent,
+                    flitz_zip_hosted_measured_runtime,
+                )
+            )
+        )
         suite = control_suite()
         owner.verify_modules()
     finally:
@@ -312,8 +395,13 @@ def main():
         sys.meta_path.pop(0)
     need(sys.gettrace() is None and sys.getprofile() is None)
     result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(suite)
-    need(result.testsRun == 34 and result.wasSuccessful() and not result.skipped
-         and not result.expectedFailures and not result.unexpectedSuccesses)
+    need(
+        result.testsRun == 34
+        and result.wasSuccessful()
+        and not result.skipped
+        and not result.expectedFailures
+        and not result.unexpectedSuccesses
+    )
     owner.verify_modules()
     need(sys.gettrace() is None and sys.getprofile() is None)
     print("FLITZ_ZIP_STATIC_CUSTODY_CONTROLS PASS tests=34 measured=NO provider=NO", flush=True)
