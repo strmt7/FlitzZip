@@ -6,6 +6,8 @@ temporary root. It is not a kernel sandbox or hostile native-code defense.
 """
 
 import importlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -133,10 +135,12 @@ def stamp(st):
     )
 
 
-def held(path, want=None, cap=MAX):
+def held(path, want=None, cap=MAX, expected=None):
     need(path.is_absolute() and path.resolve(strict=True) == path)
     s = path.lstat()
     m = stamp(s)
+    if expected is not None:
+        need(type(expected) is tuple and m == expected)
     need(
         stat.S_ISREG(s.st_mode)
         and s.st_nlink == 1
@@ -436,6 +440,167 @@ def neutral_effect_controls(core, stage, wheel):
     return n
 
 
+def actor_names():
+    return (
+        "flitz_python_coverage_projection",
+        "flitz_python_hosted_normalized_union",
+        "flitz_python_measured_existing",
+        "flitz_python_static_analyzer",
+        "flitz_python_unittest_ledger",
+        "flitz_zip_hosted_measured_authority",
+        "flitz_zip_hosted_measured_runtime",
+    )
+
+
+def actor_registry(modules, registry, actor):
+    names = actor_names()
+    need(type(modules) is tuple and len(modules) == len(names) == len(ACTORS) - 1)
+    need(tuple(n + ".py" for n in names) == tuple(n for n in ACTORS if n != "flitz_zip_hosted_measured_child_entry.py"))
+    for name, module in zip(names, modules, strict=True):
+        expected = str(actor / (name + ".py"))
+        need(
+            type(module) is types.ModuleType and registry.get(name) is module and module.__name__ == name and
+            module.__file__ == expected and type(module.__spec__) is importlib.machinery.ModuleSpec and
+            module.__spec__.name == name and module.__spec__.origin == expected and module.__spec__.has_location and
+            module.__spec__.submodule_search_locations is None and
+            type(module.__loader__) is importlib.machinery.SourceFileLoader and
+            module.__spec__.loader is module.__loader__ and module.__loader__.name == name and
+            module.__loader__.path == expected
+        )
+    return dict(zip(names, modules, strict=True))
+
+
+def actor_registry_controls():
+    # Entirely invented module objects and lexical paths only; no import
+    # or actual file/cache contact in these controls.
+    actor = Path("/invented/actors")
+    names = actor_names()
+
+    def fixture():
+        result = []
+        for name in names:
+            filename = str(actor / (name + ".py"))
+            loader = importlib.machinery.SourceFileLoader(name, filename)
+            spec = importlib.machinery.ModuleSpec(name, loader, origin=filename, is_package=False)
+            spec.has_location = True
+            mod = importlib.util.module_from_spec(spec)
+            result.append(mod)
+        return tuple(result), dict(zip(names, result, strict=True))
+
+    modules, registry = fixture()
+    need(actor_registry(modules, registry, actor) == registry)
+    count = 1
+    for fault in ("count", "order", "name", "path", "foreign", "loader", "origin"):
+        modules, registry = fixture()
+        if fault == "count":
+            modules = modules[:-1]
+        elif fault == "order":
+            modules = modules[::-1]
+        elif fault == "name":
+            modules[0].__name__ = "foreign"
+        elif fault == "path":
+            modules[0].__file__ = "/invented/foreign.py"
+        elif fault == "foreign":
+            registry[names[0]] = types.ModuleType(names[0])
+        elif fault == "loader":
+            modules[0].__loader__ = None
+        elif fault == "origin":
+            modules[0].__spec__.origin = "/invented/foreign.py"
+        try:
+            actor_registry(modules, registry, actor)
+        except (ValueError, AttributeError):
+            count += 1
+        else:
+            need(False)
+    return count
+
+
+def actor_mark_controls():
+    class InventedPath:
+        def __init__(self):
+            self.ino = 2
+            self.lookups = 0
+
+        def is_absolute(self):
+            return True
+
+        def resolve(self, strict):
+            need(strict is True)
+            return self
+
+        def lstat(self):
+            self.lookups += 1
+            return types.SimpleNamespace(
+                st_dev=1, st_ino=self.ino, st_mode=stat.S_IFREG | 0o400,
+                st_uid=os.geteuid(), st_gid=os.getegid(), st_nlink=1, st_size=4,
+                st_ctime_ns=5, st_mtime_ns=6,
+            )
+
+    p = InventedPath()
+    original = stamp(p.lstat())
+    p.ino = 3  # prior named join was accepted; current named lookup drifted
+    try:
+        held(p, expected=original)
+    except ValueError:
+        pass
+    else:
+        need(False)
+    need(p.lookups == 2)
+    try:
+        held(p, expected=list(stamp(p.lstat())))
+    except ValueError:
+        pass
+    else:
+        need(False)
+    need(p.lookups == 4)
+    return 2
+
+
+def actor_role_join(actor, actor_mark, expected, original):
+    # The exact private RO actor stage is trusted same-job geometry, not a
+    # general hostile-namespace claim. Original named mark before body.
+    need(shape(actor, 0o500) == actor_mark and set(expected) == set(original) == set(ACTORS))
+    for n in ACTORS:
+        need(stamp((actor / n).lstat()) == original[n][1])
+        need(held(actor / n, expected[n], expected=original[n][1]) == original[n])
+    need(shape(actor, 0o500) == actor_mark)
+    return True
+
+
+def load_literal_actor_family(actor, actor_mark, expected, originals):
+    # Fixed production import boundary; also used by the private CP314 qualification.
+    need({n[:-3] for n in ACTORS}.isdisjoint(sys.modules))
+    need(not any(n == "coverage" or n.startswith("coverage.") for n in sys.modules))
+    need(actor_role_join(actor, actor_mark, expected, originals))
+    actor_path = str(actor)
+    actor_path_before = tuple(sys.path)
+    actor_meta_before = tuple(sys.meta_path)
+    actor_hooks_before = tuple(sys.path_hooks)
+    need(actor_path not in sys.path and actor_path not in sys.path_importer_cache)
+    # Exact fixed literal imports only from the private admitted actor stage.
+    # No dynamically computed import name, generic loader or path fallback.
+    sys.path.insert(0, actor_path)
+    import flitz_python_coverage_projection as projection
+    import flitz_python_hosted_normalized_union as normal_module
+    import flitz_python_measured_existing as measured_core
+    import flitz_python_static_analyzer as static_analyser
+    import flitz_python_unittest_ledger as ledger_module
+    import flitz_zip_hosted_measured_authority as authority
+    import flitz_zip_hosted_measured_runtime as runtime_module
+    modules = (projection, normal_module, measured_core, static_analyser,
+               ledger_module, authority, runtime_module)
+    mods = actor_registry(modules, sys.modules, actor)
+    need(
+        sys.path.pop(0) == actor_path and tuple(sys.path) == actor_path_before and
+        tuple(sys.meta_path) == actor_meta_before and tuple(sys.path_hooks) == actor_hooks_before
+    )
+    finder = sys.path_importer_cache.get(actor_path)
+    need(type(finder) is importlib.machinery.FileFinder and finder.path == actor_path)
+    need(sys.path_importer_cache.pop(actor_path) is finder and actor_path not in sys.path_importer_cache)
+    need(actor_role_join(actor, actor_mark, expected, originals))
+    return mods, modules, actor_path_before, actor_meta_before, actor_hooks_before
+
+
 def main():
     global MUTATED
     need(
@@ -514,10 +679,12 @@ def main():
     names = {n[:-3] for n in ACTORS}
     need(names.isdisjoint(sys.modules) and not any(n == "coverage" or n.startswith("coverage.") for n in sys.modules))
     need(str(Path(__file__).resolve(strict=True)) == str(actor / "flitz_zip_hosted_measured_child_entry.py"))
-    sys.path.insert(0, str(actor))
-    module_names = tuple(n[:-3] for n in ACTORS if n != "flitz_zip_hosted_measured_child_entry.py")
-    mods = {n: importlib.import_module(n) for n in module_names}
-    need(all(type(m) is types.ModuleType and m.__file__ == str(actor / (n + ".py")) for n, m in mods.items()))
+    need(actor_registry_controls() == 8 and actor_mark_controls() == 2)
+    actor_mark = shape(actor, 0o500)
+    actor_path = str(actor)
+    mods, modules, actor_path_before, actor_meta_before, actor_hooks_before = load_literal_actor_family(
+        actor, actor_mark, context["actors"], ars
+    )
     normal = mods["flitz_python_hosted_normalized_union"]
     core = mods["flitz_python_measured_existing"]
     analyser = mods["flitz_python_static_analyzer"]
@@ -583,14 +750,19 @@ def main():
         need(type(code) is int and 0 <= code <= 255 and code != 79)
         raw = normal.wire(result)
         progress.emit("Q")
-    need(not effects.denied and runtime.no_trace() and Path.cwd() == source)
+    need(
+        not effects.denied and runtime.no_trace() and Path.cwd() == source and
+        actor_registry(modules, sys.modules, actor) == mods and
+        tuple(sys.path) == (str(wheel), *actor_path_before) and actor_path not in sys.path_importer_cache and
+        tuple(sys.meta_path) == actor_meta_before and tuple(sys.path_hooks) == actor_hooks_before
+    )
     if context["mode"] == "ROUTE":
         progress.emit("R")
     need(
-        all(held(actor / n, context["actors"][n]) == v for n, v in ars.items())
-        and all(held(inputs / n, context["inputs"][n]) == v for n, v in irs.items())
-        and held(cpath) == (cr, cm)
-        and held(wheel, context["wheel_pin4"], cap=1024 * 1024) == wr
+        actor_role_join(actor, actor_mark, context["actors"], ars)
+        and all(held(inputs / n, context["inputs"][n], expected=v[1]) == v for n, v in irs.items())
+        and held(cpath, expected=cm) == (cr, cm)
+        and held(wheel, context["wheel_pin4"], cap=1024 * 1024, expected=wr[1]) == wr
     )
     if context["mode"] == "ROUTE":
         progress.emit("S")
@@ -606,8 +778,8 @@ def main():
     effects.complete()
     need(
         held(out / "result.json", pin(raw))[0] == raw
-        and all(held(actor / n, context["actors"][n]) == v for n, v in ars.items())
-        and held(wheel, context["wheel_pin4"], cap=1024 * 1024) == wr
+        and actor_role_join(actor, actor_mark, context["actors"], ars)
+        and held(wheel, context["wheel_pin4"], cap=1024 * 1024, expected=wr[1]) == wr
     )
     progress.emit("M")
     progress.close(True)

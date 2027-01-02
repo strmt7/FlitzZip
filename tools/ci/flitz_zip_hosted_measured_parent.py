@@ -15,6 +15,7 @@ import csv
 import datetime
 import hashlib
 import importlib
+import importlib.machinery
 import importlib.util
 import io
 import json
@@ -23,14 +24,19 @@ import pathlib
 import re
 import resource
 import signal
+import ssl
 import stat
+import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import types
+import urllib.parse
 import urllib.request
 import zipfile
+import zlib
 from pathlib import Path
 
 ACTORS = {
@@ -71,10 +77,10 @@ ACTORS = {
         "d71490cb025a867b423fc25c4af9ac0c54a5460ec47d2e736a1cb77919b7e4e9",
     ],
     "flitz_zip_hosted_measured_child_entry.py": [
-        22556,
-        "0c6b01ff89980e424429c6d424552e2be41e34c0130020141ce0fe94b3e1f2d3",
-        "697b847d20e38193411b1410978f4e9dd80c0d0c",
-        "90f1e261c461df9ba20661db5c1da67428bc3aa6dc4d9330d22914e323f4946b",
+        29674,
+        "1b471a5846cb0be102e17adf593239b905ed517ff651005ccebf9ffbffb37287",
+        "2257e8dcd6928b131a43f7d0bd238a40790e9cb3",
+        "35052c72dd9cfc2506db1a34a724e08778354b323a1fbaed463c707121d9ba26",
     ],
     "flitz_zip_hosted_measured_runtime.py": [
         10568,
@@ -210,10 +216,12 @@ def stamp(st):
     ]
 
 
-def owned(path, want=None, cap=MAX, mode=None):
+def owned(path, want=None, cap=MAX, mode=None, expected=None):
     need(path.is_absolute() and path.resolve(strict=True) == path)
     s = path.lstat()
     m = stamp(s)
+    if expected is not None:
+        need(type(expected) is list and m == expected)
     need(
         stat.S_ISREG(s.st_mode)
         and s.st_nlink == 1
@@ -381,9 +389,327 @@ def bootstrap_import_controls():
     return 5
 
 
+# The exact preheld parent bootstrap family. No arbitrary module name or
+# interpreter path search is admitted by this source-backed loader.
+FIXED_BOOTSTRAP = (
+    "flitz_python_static_analyzer",
+    "flitz_python_static_wheel",
+    "flitz_python_static_coverage",
+    "flitz_python_coverage_projection",
+    "flitz_python_hosted_normalized_union",
+    "flitz_zip_hosted_measured_authority",
+)
+
+
+def bootstrap_directories():
+    # Trusted same-job namespace; root-first lexical ancestry, no hostile
+    # concurrent namespace or kernel sandbox claim.
+    result = []
+    for p in (*reversed(HERE.parents), HERE):
+        st = p.lstat()
+        need(stat.S_ISDIR(st.st_mode))
+        result.append((p, (st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid)))
+    return tuple(result)
+
+
+def bootstrap_named(path, expected, directories):
+    need(path.parent == HERE and type(expected) in (tuple, list) and len(expected) == 9)
+    need(bool(directories) and directories[-1][0] == HERE)
+    for p, identity in directories:
+        st = p.lstat()
+        need(stat.S_ISDIR(st.st_mode) and identity == (st.st_dev, st.st_ino, st.st_mode, st.st_uid, st.st_gid))
+    need(stamp(path.lstat()) == expected)
+    return True
+
+
+class FixedBootstrapAudit:
+    def __init__(self, registry):
+        self.registry = registry
+        self.active = None
+        self.permitted = {}
+        self.source_dirs = ()
+        self.probe = object()
+        self.probed = False
+
+    def audit(self, event, args):
+        if event == "flitz.measured.fixed-source-probe":
+            need(self.active is None and not self.probed and args == (self.probe,))
+            self.probed = True
+            return
+        leaf = self.active
+        if leaf is None:
+            return
+        # Audit exactly the original held source compilation and exact
+        # interpreter code object; no new module, path/body/cache opening
+        # or effects are admitted while the fixed body is executing.
+        need(self.registry.get(leaf.fixed_name) is leaf.module)
+        if event == "compile":
+            need(
+                leaf.preparing and not leaf.compile_seen and leaf.code is None and
+                len(args) == 2 and type(args[0]) is bytes and args[0] == leaf.raw and args[1] == leaf.filename
+            )
+            leaf.compile_seen = True
+        elif event == "exec":
+            need(
+                leaf.used and not leaf.preparing and leaf.compile_seen and not leaf.exec_seen and
+                len(args) == 1 and type(leaf.code) is types.CodeType and args[0] is leaf.code
+            )
+            leaf.exec_seen = True
+        elif event == "import":
+            need(
+                bool(args) and type(args[0]) is str and args[0] in self.permitted and
+                self.registry.get(args[0]) is self.permitted[args[0]]
+            )
+        elif event == "open" or event.startswith(("socket.", "sqlite3.", "subprocess.", "ctypes.")) or event in (
+            "os.system", "os.exec", "os.posix_spawn", "os.fork", "os.forkpty", "os.kill", "os.killpg",
+            "os.chdir", "os.mkdir", "os.rmdir", "os.remove", "os.rename", "os.symlink", "os.link",
+            "os.chmod", "os.chown", "os.truncate", "os.utime", "sys.addaudithook", "_thread.start_new_thread",
+            "_thread.start_joinable_thread", "sys.settrace", "sys.setprofile",
+        ):
+            need(False)
+
+    def install(self):
+        need(self.registry is sys.modules and self.active is None and not self.probed)
+        sys.addaudithook(self.audit)
+        sys.audit("flitz.measured.fixed-source-probe", self.probe)
+        need(self.probed and self.active is None)
+
+
+def fixed_bootstrap_pin(name):
+    need(type(name) is str and name in FIXED_BOOTSTRAP)
+    filename = name + ".py"
+    pins = dict(ACTORS) | STATIC_HELPERS
+    need(filename in pins)
+    return pins[filename]
+
+
+class HeldBootstrapLoader(importlib.machinery.SourceFileLoader):
+    """Fixed one-use held bytes, no filesystem/cache fallback."""
+
+    def __init__(self, name, raw, filename, guard):
+        need(
+            type(name) is str and name in FIXED_BOOTSTRAP and type(raw) is bytes and
+            type(filename) is str and filename == str(HERE / (name + ".py")) and
+            type(guard) is FixedBootstrapAudit and pin(raw) == fixed_bootstrap_pin(name)
+        )
+        super().__init__(name, filename)
+        self.fixed_name = name
+        self.filename = filename
+        self.raw = raw
+        self.guard = guard
+        self.module = None
+        self.spec = None
+        self.code = None
+        self.used = False
+        self.preparing = False
+        self.compile_seen = False
+        self.exec_seen = False
+
+    def get_filename(self, fullname):
+        need(fullname == self.fixed_name == self.name and self.path == self.filename)
+        return self.filename
+
+    def is_package(self, fullname):
+        self.get_filename(fullname)
+        return False
+
+    def get_data(self, path):
+        need(False)
+
+    def get_source(self, fullname):
+        need(False)
+
+    def path_stats(self, path):
+        need(False)
+
+    def set_data(self, path, data, *args, **kwargs):
+        need(False)
+
+    def get_code(self, fullname):
+        need(
+            self.guard.active is self and not self.used and self.code is None and
+            self.get_filename(fullname) == self.filename and pin(self.raw) == fixed_bootstrap_pin(fullname) and
+            self.guard.registry.get(fullname) is self.module and self.module.__spec__ is self.spec
+        )
+        self.used = True
+        self.preparing = True
+        self.code = compile(self.raw, self.filename, "exec", dont_inherit=True, optimize=0)
+        self.preparing = False
+        need(
+            self.compile_seen and type(self.code) is types.CodeType and
+            self.code.co_filename == self.filename and self.code.co_name == "<module>"
+        )
+        return self.code
+
+
+def load_held_bootstrap(guard, name, references):
+    need(
+        type(guard) is FixedBootstrapAudit and guard.probed and guard.active is None and
+        name in FIXED_BOOTSTRAP and name not in sys.modules
+    )
+    raw, ref = references[name + ".py"]
+    filename = str(HERE / (name + ".py"))
+    need(ref["path"] == filename and ref["pin4"] == fixed_bootstrap_pin(name) == pin(raw))
+    # Refuse named identity drift before any loader contact. No body reopen.
+    bootstrap_named(Path(filename), ref["mark"], guard.source_dirs)
+    loader = HeldBootstrapLoader(name, raw, filename, guard)
+    spec = importlib.machinery.ModuleSpec(name, loader, origin=filename, is_package=False)
+    spec.has_location = True
+    module = importlib.util.module_from_spec(spec)
+    need(
+        type(module) is types.ModuleType and module.__name__ == name and
+        module.__spec__ is spec and module.__loader__ is loader and
+        module.__file__ == filename and spec.origin == filename and spec.has_location and
+        spec.submodule_search_locations is None and name not in sys.modules
+    )
+    loader.module = module
+    loader.spec = spec
+    paths = tuple(sys.path), tuple(sys.meta_path), tuple(sys.path_hooks)
+    guard.active = loader
+    sys.modules[name] = module
+    # Inherited standard module execution, using the exact one-shot held
+    # get_code/audit identity above (not a general path loader or textual exec).
+    loader.exec_module(module)
+    need(
+        guard.active is loader and loader.used and not loader.preparing and
+        loader.compile_seen and loader.exec_seen and loader.code is not None and
+        sys.modules.get(name) is module and module.__name__ == name and
+        module.__spec__ is spec and module.__loader__ is loader and module.__file__ == filename and
+        spec.origin == filename and spec.loader is loader and
+        (tuple(sys.path), tuple(sys.meta_path), tuple(sys.path_hooks)) == paths and
+        bootstrap_named(Path(filename), ref["mark"], guard.source_dirs)
+    )
+    guard.active = None
+    guard.permitted[name] = module
+    return module
+
+
+def bootstrap_mark_controls():
+    class InventedPath:
+        def __init__(self):
+            self.ino = 2
+            self.lookups = 0
+
+        def is_absolute(self):
+            return True
+
+        def resolve(self, strict):
+            need(strict is True)
+            return self
+
+        def lstat(self):
+            self.lookups += 1
+            return types.SimpleNamespace(
+                st_dev=1, st_ino=self.ino, st_mode=stat.S_IFREG | 0o400,
+                st_uid=os.geteuid(), st_gid=os.getegid(), st_nlink=1, st_size=4,
+                st_ctime_ns=5, st_mtime_ns=6,
+            )
+
+    p = InventedPath()
+    original = stamp(p.lstat())
+    p.ino = 3  # prior named join was accepted; current named lookup drifted
+    try:
+        owned(p, expected=original)
+    except ValueError:
+        pass
+    else:
+        need(False)
+    need(p.lookups == 2)
+    try:
+        owned(p, expected=tuple(stamp(p.lstat())))
+    except ValueError:
+        pass
+    else:
+        need(False)
+    need(p.lookups == 4)
+    return 2
+
+
+def bootstrap_audit_controls():
+    # Entirely invented code objects; no product import or execution,
+    # no installed audit hook and no actual filesystem access.
+    name = FIXED_BOOTSTRAP[0]
+    raw = b"x = 1\n"
+    filename = "/invented/bootstrap.py"
+    code = compile(raw, filename, "exec", dont_inherit=True, optimize=0)
+    module = types.ModuleType(name)
+    registry = {name: module}
+    audit = FixedBootstrapAudit(registry)
+    leaf = types.SimpleNamespace(
+        fixed_name=name, module=module, raw=raw, filename=filename, code=None,
+        used=True, preparing=True, compile_seen=False, exec_seen=False
+    )
+    audit.active = leaf
+    count = 0
+    for args in ((b"y=2\n", filename), (raw, "/invented/foreign.py")):
+        try:
+            audit.audit("compile", args)
+        except ValueError:
+            count += 1
+        else:
+            need(False)
+    audit.audit("compile", (raw, filename))
+    leaf.code = code
+    leaf.preparing = False
+    try:
+        audit.audit("exec", (compile(b"y=2\n", filename, "exec"),))
+    except ValueError:
+        count += 1
+    else:
+        need(False)
+    audit.audit("exec", (code,))
+    need(leaf.compile_seen and leaf.exec_seen)
+    count += 1
+    for event, args in (
+        ("compile", (raw, filename)), ("exec", (code,)),
+        ("exec", (compile(b"y=2\n", filename, "exec"),)),
+        ("open", (filename, "r", 0)), ("import", ("unreviewed_module",)),
+        ("socket.connect", (None, None)), ("os.remove", (filename, -1)),
+    ):
+        try:
+            audit.audit(event, args)
+        except ValueError:
+            count += 1
+        else:
+            need(False)
+    registry[name] = types.ModuleType(name)
+    try:
+        audit.audit("exec", (code,))
+    except ValueError:
+        count += 1
+    else:
+        need(False)
+    audit.active = None
+    audit.audit("flitz.measured.fixed-source-probe", (audit.probe,))
+    need(audit.probed)
+    count += 1
+    try:
+        audit.audit("flitz.measured.fixed-source-probe", (audit.probe,))
+    except ValueError:
+        count += 1
+    else:
+        need(False)
+    # Unknown name and mismatched held body refuse before any loader action.
+    for bad in ("foreign", True):
+        try:
+            fixed_bootstrap_pin(bad)
+        except ValueError:
+            count += 1
+        else:
+            need(False)
+    try:
+        HeldBootstrapLoader(name, b"wrong", str(HERE / (name + ".py")), audit)
+    except ValueError:
+        count += 1
+    else:
+        need(False)
+    return count
+
+
 def boot(root):
-    global PHASE
+    global PHASE, MUTATED
     PHASE = "BOOTSTRAP_SOURCE"
+    directories = bootstrap_directories()
     # Shell preflight independently checks this parent and every named tracked
     # source against the exact Git tree before invoking Python with -I -S -B.
     refs = {k: owned(HERE / k, v) for k, v in {**ACTORS, **STATIC_HELPERS}.items()}
@@ -397,6 +723,8 @@ def boot(root):
         datetime,
         hashlib,
         importlib,
+        importlib.machinery,
+        importlib.util,
         io,
         json,
         os,
@@ -404,38 +732,42 @@ def boot(root):
         re,
         resource,
         signal,
+        ssl,
         stat,
+        struct,
         subprocess,
         sys,
+        tarfile,
         tempfile,
         time,
         types,
+        urllib.parse,
         urllib.request,
         zipfile,
+        zlib,
     )
     need(str(HERE) not in sys.path and all(sys.modules.get(m.__name__) is m for m in preload))
     PHASE = "BOOTSTRAP_STATIC"
-    name = "flitz_python_static_coverage"
-    need(name not in sys.modules)
-    spec = importlib.util.spec_from_file_location(name, HERE / (name + ".py"))
-    need(spec is not None and spec.loader is not None)
-    prod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = prod
-    exec(
-        compile(refs[name + ".py"][0], str(HERE / (name + ".py")), "exec", dont_inherit=True, optimize=0), prod.__dict__
-    )
+    guard = FixedBootstrapAudit(sys.modules)
+    guard.source_dirs = directories
+    guard.permitted = {m.__name__: m for m in preload}
+    guard.install()
+    need(set(FIXED_BOOTSTRAP).isdisjoint(sys.modules))
+    # Any ambiguous interpreter registry or held-source load is sticky.
+    MUTATED = True
+    loaded = {}
+    for name in FIXED_BOOTSTRAP:
+        if name == "flitz_python_coverage_projection":
+            PHASE = "BOOTSTRAP_IMPORT"
+        loaded[name] = load_held_bootstrap(guard, name, refs)
+    prod = loaded["flitz_python_static_coverage"]
     need(
-        prod.__file__ == str(HERE / (name + ".py"))
-        and prod.analyzer.__file__ == str(HERE / "flitz_python_static_analyzer.py")
-        and prod.tool.__file__ == str(HERE / "flitz_python_static_wheel.py")
+        prod.analyzer is loaded["flitz_python_static_analyzer"]
+        and prod.tool is loaded["flitz_python_static_wheel"]
+        and guard.active is None
+        and tuple(loaded) == FIXED_BOOTSTRAP
     )
-    PHASE = "BOOTSTRAP_IMPORT"
-    path = tuple(sys.path)
-    sys.path.insert(0, str(HERE))
-    try:
-        projection, normal, adapter = bootstrap_modules(importlib.import_module, sys.modules, HERE)
-    finally:
-        need(sys.path.pop(0) == str(HERE) and tuple(sys.path) == path)
+    projection, normal, adapter = bootstrap_modules(loaded.__getitem__, sys.modules, HERE)
     PHASE = "BOOTSTRAP_POST"
     need(
         all(sys.modules.get(m.__name__) is m for m in preload)
@@ -443,8 +775,13 @@ def boot(root):
         and adapter.__file__ == str(HERE / "flitz_zip_hosted_measured_authority.py")
         and sys.modules.get("flitz_python_coverage_projection") is projection
         and projection.__file__ == str(HERE / "flitz_python_coverage_projection.py")
-        and all(owned(HERE / n, p) == refs[n] for n, p in {**ACTORS, **STATIC_HELPERS}.items())
+        and all(sys.modules.get(n) is m for n, m in loaded.items())
+        and all(bootstrap_named(HERE / n, refs[n][1]["mark"], directories)
+                and owned(HERE / n, p, expected=refs[n][1]["mark"]) == refs[n] for n, p in {**ACTORS, **STATIC_HELPERS}.items())
+        and bootstrap_named(root / ROUTE_REVIEW, review[1]["mark"], directories)
+        and owned(root / ROUTE_REVIEW, ROUTE_REVIEW_PIN, expected=review[1]["mark"]) == review
     )
+    MUTATED = False
     return prod, normal, adapter, refs, review
 
 
@@ -1045,10 +1382,10 @@ def stage_child(
             and not list((stage / "tmp").iterdir())
         )
         need(
-            all(owned(stage / "actor" / n, ACTORS[n], mode=0o400) == v for n, v in ars.items())
-            and all(owned(stage / "inputs" / n, v[1]["pin4"], mode=0o400) == v for n, v in irs.items())
+            all(owned(stage / "actor" / n, ACTORS[n], mode=0o400, expected=v[1]["mark"]) == v for n, v in ars.items())
+            and all(owned(stage / "inputs" / n, v[1]["pin4"], mode=0o400, expected=v[1]["mark"]) == v for n, v in irs.items())
             and prod.analyzer.source_check(inv) == before
-            and owned(wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400) == wr
+            and owned(wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400, expected=wr[1]["mark"]) == wr
         )
         global_rejoin()
 
@@ -1481,9 +1818,16 @@ def main():
         and progress_terminal_controls() == 13
         and ledger_auxiliary_controls() == 15
         and bootstrap_import_controls() == 5
+        and bootstrap_audit_controls() == 17
+        and bootstrap_mark_controls() == 2
     )
     PHASE = "BOOTSTRAP"
     prod, normal, adapter, refs, review_ref = boot(workspace)
+    print(
+        "FLITZ_HOSTED_ZIP_MEASURED_BOOTSTRAP PASS loaders=6 import_controls=5 "
+        "audit_controls=17 mark_controls=2 held_source=YES",
+        flush=True,
+    )
     review = parse(review_ref[0])
     PHASE = "BOOTSTRAP_PARENT_PROOF_CONTROLS"
     need(postchild_gate_controls() == 6 and parent_proof_controls(normal) == 12 and child_stdout_controls() == 17)
@@ -1584,15 +1928,15 @@ def main():
             and prod.git(workspace, work, label + "-parent", ["rev-list", "--parents", "-n", "1", "HEAD"]) == parent_row
         )
         need(
-            all(owned(HERE / n, p) == refs[n] for n, p in {**ACTORS, **STATIC_HELPERS}.items())
-            and owned(workspace / ROUTE_REVIEW, ROUTE_REVIEW_PIN) == review_ref
-            and owned(workspace / review["workflow"], review["workflow_pin4"], cap=2 * 1024 * 1024) == (workflow, wref)
-            and owned(Path(__file__)) == source_parent
-            and owned(Path(event_ref["path"]), event_ref["pin4"], cap=1024 * 1024) == (event_raw, event_ref)
+            all(owned(HERE / n, p, expected=refs[n][1]["mark"]) == refs[n] for n, p in {**ACTORS, **STATIC_HELPERS}.items())
+            and owned(workspace / ROUTE_REVIEW, ROUTE_REVIEW_PIN, expected=review_ref[1]["mark"]) == review_ref
+            and owned(workspace / review["workflow"], review["workflow_pin4"], cap=2 * 1024 * 1024, expected=wref["mark"]) == (workflow, wref)
+            and owned(Path(__file__), expected=source_parent[1]["mark"]) == source_parent
+            and owned(Path(event_ref["path"]), event_ref["pin4"], cap=1024 * 1024, expected=event_ref["mark"]) == (event_raw, event_ref)
             and sorted(p.name for p in intake.iterdir()) == list(STATIC_FILES)
-            and all(owned(intake / n, v[1]["pin4"]) == v for n, v in static_refs.items())
+            and all(owned(intake / n, v[1]["pin4"], expected=v[1]["mark"]) == v for n, v in static_refs.items())
             and all(prod.tool.stock_observation(Path(p)) == v for p, v in stock.items())
-            and owned(wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400) == wheel_ref
+            and owned(wheel, normal.WHEEL_PIN4, cap=1024 * 1024, mode=0o400, expected=wheel_ref[1]["mark"]) == wheel_ref
         )
 
     PHASE = "RUNTIME_NEUTRAL"
