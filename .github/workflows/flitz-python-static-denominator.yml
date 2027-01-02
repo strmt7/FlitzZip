@@ -308,6 +308,18 @@ jobs:
           test "${python_stock%% *}" = be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd
           test "${git_stock%% *}" = 8fb7c4c2a0e5ec847626098c2a375ff01d6a9e5f81352e3ae56f30b41ec850cd
           phase=STOCK_IMAGE
+          image_os_observed=INVALID
+          case "${ImageOS-}" in
+            '') image_os_observed=MISSING ;;
+            ubuntu22|ubuntu24|ubuntu26) image_os_observed="$ImageOS" ;;
+          esac
+          image_version_observed=INVALID
+          if [[ -z "${ImageVersion-}" ]]; then
+            image_version_observed=MISSING
+          elif [[ "$ImageVersion" =~ ^[0123456789]{8}\.[0123456789]{1,4}\.[0123456789]{1,2}$ ]]; then
+            image_version_observed="$ImageVersion"
+          fi
+          printf 'FLITZ_ZIP_MEASURED_IMAGE_OBSERVED os=%s version=%s qualification=NO\n' "$image_os_observed" "$image_version_observed"
           test "${ImageOS:-}" = ubuntu26
           test "${ImageVersion:-}" = 20261220.41.1
           export GIT_NO_REPLACE_OBJECTS=1 GIT_NO_LAZY_FETCH=1 GIT_OPTIONAL_LOCKS=0
