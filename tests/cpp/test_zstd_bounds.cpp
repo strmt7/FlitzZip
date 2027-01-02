@@ -1222,7 +1222,6 @@ TEST_CASE(zstd_legacy_literal_header_contracts) {
     }
 }
 
-
 // Purpose: Build one bounded legacy block with an independently specified
 // declared compressed/raw/RLE extent and a separate end-marker field.
 // Inputs: The supported wire version, non-end type and at most 128 KiB + 1.
@@ -1266,8 +1265,8 @@ void require_legacy_block_one_shot_refusal(std::span<const unsigned char> frame,
     GuardedBuffer input(frame.size());
     std::ranges::copy(frame, input.bytes().begin());
     GuardedBuffer output(declared);
-    REQUIRE_EQ(ZSTD_getErrorCode(ZSTD_decompress(output.bytes().data(), output.bytes().size(),
-                                                 input.bytes().data(), input.bytes().size())),
+    REQUIRE_EQ(ZSTD_getErrorCode(ZSTD_decompress(output.bytes().data(), output.bytes().size(), input.bytes().data(),
+                                                 input.bytes().size())),
                expected_error);
     REQUIRE_TRUE(std::ranges::all_of(output.bytes(), [](auto byte) { return byte == 0xA5U; }));
     REQUIRE_TRUE(std::ranges::equal(input.bytes(), frame));
