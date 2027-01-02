@@ -25,6 +25,7 @@ RUNTIME = "flitz-hosted-CP3144-supplemental-runtime-qualification-v1"
 DIRECT = {
     "ci-coverage-validate-whole15": ("tools/ci/test_flitz_coverage_validate.py", 15, "plan", 32),
     "zip-2d82449c5f3318d7fae4": ("tools/ci/test_flitz_coverage_summary.py", 9, "summarize", 421),
+    "zip-13dd57dd5b84c81f2663": ("tools/test_cli_outcome_contract.py", 12, "summarize", 423),
 }
 DIRECT_DEPENDENCIES = {
     "ci-coverage-validate-whole15": ["tools/ci/flitz_coverage_validate.py"],
@@ -33,7 +34,13 @@ DIRECT_DEPENDENCIES = {
         "tools/ci/flitz_coverage_summary.py",
         "tools/ci/flitz_coverage_validate.py",
     ],
+    "zip-13dd57dd5b84c81f2663": ["tools/cli_outcome_contract.py"],
 }
+APPROVED_ACTIVE_SETS = (
+    frozenset(("ci-coverage-validate-whole15",)),
+    frozenset(("zip-2d82449c5f3318d7fae4",)),
+    frozenset(("zip-13dd57dd5b84c81f2663", "zip-2d82449c5f3318d7fae4")),
+)
 STOCK = {
     "/usr/bin/python3.14": {
         "bytes": 7468968,
@@ -288,9 +295,9 @@ def verify_template(normal, template_raw, approved_template, workflow_raw):
     )
     by_id = {s["slot_id"]: s for s in t["slots"]}
     active = {s["slot_id"] for s in t["slots"] if s["kind"] == "UNITTEST_SCRIPT"}
-    # One reviewed route per initial owner: a later unknown cannot erase a
-    # previously closed independent route. No user/ambient test selection.
-    need(len(active) == 1 and active <= set(DIRECT) and active <= set(by_id))
+    # One shared reviewed plan with the two current routes; each runs in
+    # its own fixed job. Retain the two earlier single-route test contracts.
+    need(frozenset(active) in APPROVED_ACTIVE_SETS and active <= set(by_id))
     lines = workflow_raw.decode("utf-8", "strict").splitlines()
     for slot in t["slots"]:
         exact_fields(
@@ -595,10 +602,9 @@ def _construct(normal, t, event, auth, runtime_raw):
     normal.validate_plan(plan, reviewed)
     active = {s["slot_id"] for s in rows if s["kind"] in normal.SUPPORT}
     need(
-        len(active) == 1
-        and active <= set(DIRECT)
+        frozenset(active) in APPROVED_ACTIVE_SETS
         and len(rows) == len(t["slots"])
-        and sum(s["expected_registered"] or 0 for s in rows) == DIRECT[next(iter(active))][1]
+        and sum(s["expected_registered"] or 0 for s in rows) == sum(DIRECT[k][1] for k in active)
     )
     return plan, reviewed, contracts, fixture_contracts, source_contracts
 

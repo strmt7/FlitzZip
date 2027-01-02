@@ -71,16 +71,16 @@ ACTORS = {
         "dc7c79560a572a543fd3f4a3b12d661cc5ca452deb48787130d066c734be1139",
     ],
     "flitz_zip_hosted_measured_authority.py": [
-        26660,
-        "2e963e0b9d889d925c9b66839a338f136acfb9115eab59bbba921e5e0eb2d912",
-        "ca3e1eae22c3d171f1fc043d798d95b32666afb8",
-        "d71490cb025a867b423fc25c4af9ac0c54a5460ec47d2e736a1cb77919b7e4e9",
+        27011,
+        "2039932b0bad02683596e4b189d5d20db2792a0b5c18da3121b574a7002c62f1",
+        "c5ac2d143548f1841c42f2927d37881491eb24d4",
+        "0e428dd70ec1326dcb3006c101de51b0bdb24758a0797f73b85d162e0a025c74",
     ],
     "flitz_zip_hosted_measured_child_entry.py": [
-        29674,
-        "1b471a5846cb0be102e17adf593239b905ed517ff651005ccebf9ffbffb37287",
-        "2257e8dcd6928b131a43f7d0bd238a40790e9cb3",
-        "35052c72dd9cfc2506db1a34a724e08778354b323a1fbaed463c707121d9ba26",
+        29722,
+        "f04406a18b474ba744d7b07940b5bea0db0b0b3fb13cec9250bc5cd95f0a33ea",
+        "1629266a0cfb1dbb51f4282ac97234038b7388f7",
+        "95d3cac04de030cb0ece3d5c1023022bb0122b964172fe27f097b3a28f3d1839",
     ],
     "flitz_zip_hosted_measured_runtime.py": [
         11078,
@@ -105,17 +105,26 @@ STATIC_HELPERS = {
 }
 ROUTE_REVIEW = "tools/ci/flitz_zip_hosted_measured_routes.json"
 ROUTE_REVIEW_PIN = [
-    83370,
-    "6b98cd5dd94c9d073609754025fdc61f958f3c1f124d95f8c620e9d4e57a4b61",
-    "11e36c0d86ba58b7292b4ca356bee42df819a6b9",
-    "56442af6513cd19c6065ef2f3115eaea77f79eb92c79b147e2e60fef65839689",
+    84641,
+    "29ba0c90ad959c35d858c6d200c7c9cf3652d570440925d13e6b9c59ba82e283",
+    "c015425602d4d2ce392415d7e761e96944a96a76",
+    "b1bb0b044ea2f265fa1d3bbd1fc23d0deccc8199d739f7e5eeae39e61d6945a6",
 ]
 STATIC_FILES = ("authority.json", "baseline.json", "coverage.lcov", "coverage.receipt.json")
 MAX = 16 * 1024 * 1024
 MUTATED = False
 PHASE = "EVENT"
 DIAG_GATE = "NONE"
-CHILD_ROUTE_LABELS = ("neutral", "zip-2d82449c5f3318d7fae4", "ci-coverage-validate-whole15")
+CHILD_ROUTE_LABELS = (
+    "neutral",
+    "zip-2d82449c5f3318d7fae4",
+    "ci-coverage-validate-whole15",
+    "zip-13dd57dd5b84c81f2663",
+)
+OWNER_ROUTES = {
+    "python-measured-cp314": ("zip-2d82449c5f3318d7fae4", 9, ""),
+    "python-measured-cli12-cp314": ("zip-13dd57dd5b84c81f2663", 12, "-cli12"),
+}
 POSTCHILD_GATES = frozenset(
     (
         "NONE",
@@ -299,8 +308,40 @@ def owned(path, want=None, cap=MAX, mode=None, expected=None, ancestors_expected
     return b, {"path": str(path), "mark": m, "pin4": pin(b)}
 
 
+def route_owner(job):
+    need(type(job) is str and job in OWNER_ROUTES)
+    return OWNER_ROUTES[job]
+
+
+def route_birth_order(slot):
+    need(type(slot) is str and slot in ("zip-2d82449c5f3318d7fae4", "zip-13dd57dd5b84c81f2663"))
+    return ("wheel", "neutral", slot)
+
+
+def owner_route_controls():
+    need(route_owner("python-measured-cp314") == ("zip-2d82449c5f3318d7fae4", 9, ""))
+    need(route_owner("python-measured-cli12-cp314") == ("zip-13dd57dd5b84c81f2663", 12, "-cli12"))
+    for job in ("", "python-static", "python-measured", None, True):
+        try:
+            route_owner(job)
+        except ValueError:
+            continue
+        raise ValueError("invented-owner-route-negative-unrefused")
+    for slot in ("zip-2d82449c5f3318d7fae4", "zip-13dd57dd5b84c81f2663"):
+        need(route_birth_order(slot) == ("wheel", "neutral", slot))
+    for slot in ("neutral", "ci-coverage-validate-whole15", None):
+        try:
+            route_birth_order(slot)
+        except ValueError:
+            continue
+        raise ValueError("invented-owner-birth-negative-unrefused")
+    return 12
+
+
 def identity_env():
     e = dict(os.environ)
+    owner_job = e.get("GITHUB_JOB")
+    owner_route = route_owner(owner_job)
     need(
         sys.executable == "/usr/bin/python3.14"
         and sys.version_info[:3] == (3, 14, 4)
@@ -316,7 +357,6 @@ def identity_env():
         and e.get("RUNNER_ARCH") == "X64"
         and e.get("ImageOS") == "ubuntu26"
         and e.get("ImageVersion") == "20261220.41.1"
-        and e.get("GITHUB_JOB") == "python-measured-cp314"
     )
     need(
         e.get("GITHUB_REPOSITORY") == "strmt7/FlitzZip"
@@ -389,6 +429,8 @@ def identity_env():
         (root_outer, root_mark),
         (tmp_outer, tmp_mark),
         event_chain,
+        owner_job,
+        owner_route,
     )
 
 
@@ -1055,7 +1097,8 @@ def exact_names(path, expected):
 class WorkDirectory:
     # Only three exclusive named births are permitted after control roots
     # exist. The exact full work mark is retained across all other operations.
-    def __init__(self, path, original, outer):
+    def __init__(self, path, original, outer, route_slot):
+        self.order = route_birth_order(route_slot)
         self.path = path
         self.mark = original
         self.outer = outer
@@ -1072,8 +1115,11 @@ class WorkDirectory:
         return self.outer + ((self.path, self.mark),)
 
     def begin_birth(self, name):
-        order = ("wheel", "neutral", CHILD_ROUTE_LABELS[1])
-        need(0 <= self.completed < len(order) and self.pending is None and name == order[self.completed])
+        need(
+            0 <= self.completed < len(self.order)
+            and self.pending is None
+            and name == self.order[self.completed]
+        )
         self.join()
         self.pending = name
 
@@ -1542,8 +1588,8 @@ def progress_controls():
 
 
 def expected_child_prefix(label):
-    # Only current reviewed whole ordinary summary9 or validator15 scripts.
-    # Both original source call closures have no intentional stdout; the
+    # Reviewed summary9 and CLI12 scripts plus the earlier validator15 label.
+    # The original source call closures have no intentional stdout; the
     # unittest ledger replaces only its reporting runner, not any test.
     need(type(label) is str and label in CHILD_ROUTE_LABELS)
     return b""
@@ -1575,14 +1621,14 @@ def child_stdout_controls():
         for k in routes
         for v in (b"unexpected\n" + marker, marker + b"extra\n", marker.replace(b"bytes=8", b"bytes=9", 1))
     )
-    need(len(adverse) == 9 and all(not child_stdout_matches(*args) for args in adverse))
+    need(len(adverse) == 12 and all(not child_stdout_matches(*args) for args in adverse))
     need(
         not child_stdout_matches("unreviewed-route", marker, marker)
         and not child_stdout_matches(routes[1], bytearray(marker), marker)
     )
     inherited = ("ordinary-coverage-producer", "ordinary-coverage-validator", "ordinary-coverage-summary")
     need(all(not child_stdout_matches(k, marker, marker) for k in inherited))
-    return 17
+    return 21
 
 
 def child_run(stage, wheel, context, work, label, rejoin, capture_dir=None, local_rejoin=None):
@@ -2428,9 +2474,14 @@ def parent_proof_controls(normal):
 
 def main():
     global MUTATED, PHASE, DIAG_GATE
-    identity, workspace, temp, parent, event_raw, event_ref, workspace_ref, temp_ref, event_chain = identity_env()
+    (
+        identity, workspace, temp, parent, event_raw, event_ref, workspace_ref, temp_ref, event_chain,
+        owner_job, owner_route,
+    ) = identity_env()
+    owner_slot, owner_tests, suffix = owner_route
     need(
-        progress_controls() == 16
+        owner_route_controls() == 12
+        and progress_controls() == 16
         and progress_terminal_controls() == 13
         and ledger_auxiliary_controls() == 15
         and bootstrap_import_controls() == 5
@@ -2448,7 +2499,7 @@ def main():
     )
     review = parse(review_ref[0])
     PHASE = "BOOTSTRAP_PARENT_PROOF_CONTROLS"
-    need(postchild_gate_controls() == 6 and parent_proof_controls(normal) == 12 and child_stdout_controls() == 17)
+    need(postchild_gate_controls() == 6 and parent_proof_controls(normal) == 12 and child_stdout_controls() == 21)
     PHASE = "BOOTSTRAP_STOCK_PARENT"
     DIAG_GATE = "NONE"
     stock_paths = tuple(adapter.STOCK)
@@ -2458,9 +2509,9 @@ def main():
     observed_stock = {p: {"bytes": v[0][5], "sha256": v[1]} for p, v in stock.items()}
     need(normal.wire(observed_stock) == normal.wire(adapter.STOCK))
     PHASE = "BOOTSTRAP_INTAKE"
-    work = temp / ("flitz-python-measured-" + identity["run_id"] + "-1")
+    work = temp / ("flitz-python-measured-" + identity["run_id"] + "-1" + suffix)
     intake = temp / ("flitz-python-measured-static-" + identity["run_id"] + "-1")
-    output = temp / ("flitz-python-measured-output-" + identity["run_id"] + "-1")
+    output = temp / ("flitz-python-measured-output-" + identity["run_id"] + "-1" + suffix)
     temp_outer, temp_mark = temp_ref
     parent_named(temp, temp_mark, temp_outer)
     temp_chain = temp_outer + ((temp, temp_mark),)
@@ -2536,7 +2587,7 @@ def main():
         capture_root_mark = new
     exact_names(capture_root, set(CHILD_ROUTE_LABELS))
     parent_named(capture_root, capture_root_mark, control_chain)
-    work_state = WorkDirectory(work, work_now, work_outer)
+    work_state = WorkDirectory(work, work_now, work_outer, owner_slot)
     git_control = GitControlDirectory(git_dir, work_state, workspace_ref)
     capture_dirs = {
         label: CaptureDirectory(capture_root / label, work_state, (capture_root, capture_root_mark))
@@ -2745,8 +2796,16 @@ def main():
     processes = {}
     parent_proofs = {}
     active = sorted(k for k, v in slots.items() if v["kind"] in normal.SUPPORT)
-    need(active == ["zip-2d82449c5f3318d7fae4"] and slots[active[0]]["expected_registered"] == 9)
-    for slot in active:
+    need(
+        active == ["zip-13dd57dd5b84c81f2663", "zip-2d82449c5f3318d7fae4"]
+        and slots["zip-13dd57dd5b84c81f2663"]["expected_registered"] == 12
+        and slots["zip-2d82449c5f3318d7fae4"]["expected_registered"] == 9
+        and owner_slot in active
+        and slots[owner_slot]["expected_registered"] == owner_tests
+    )
+    # Each exact same-event job owns only its route. Never run the peer's
+    # script after known failure or ambiguous terminal state.
+    for slot in (owner_slot,):
         PHASE = "ROUTE_" + slot
         DIAG_GATE = "ROUTE_STAGE"
         stage, c, rejoin, local_rejoin = stage_child(
@@ -2778,17 +2837,22 @@ def main():
         records[slot] = compact
         processes[slot] = process
         parent_proofs[slot] = pr
+    need(set(records) == {owner_slot})
     for slot in sorted(set(slots) - set(records)):
-        records[slot] = normal.nonprofile_record(
-            plan, baseline, reviewed, slot, "UNTRACED_SEPARATE_OWNER_NOT_RUN", "SEPARATE_OWNER_NOT_RUN", None
+        state, reason = (
+            ("UNAVAILABLE", "NOT_RUN")
+            if slot in active
+            else ("UNTRACED_SEPARATE_OWNER_NOT_RUN", "SEPARATE_OWNER_NOT_RUN")
         )
+        records[slot] = normal.nonprofile_record(plan, baseline, reviewed, slot, state, reason, None)
     PHASE = "NORMALIZED_UNION"
     DIAG_GATE = "NONE"
     approved = {slot: pin(raw) for slot, raw in records.items()}
     report = normal.merge_profiles(plan, baseline, reviewed, records, approved)
     need(
-        report["accepted_profiles"] == len(active) == 1
-        and report["complete_supported_slots"] is True
+        report["accepted_profiles"] == 1
+        and len(active) == 2
+        and report["complete_supported_slots"] is False
         and report["whole_entry_roster_profiled"] is report["whole_slot_roster_profiled"] is report["provider"] is False
         and report["complete_slot_roster"] == len(slots) == 142
         and report["complete_source_roster"] == len(doc["roles"])
@@ -2820,8 +2884,12 @@ def main():
         "reviewed.json": normal.wire(reviewed),
     }
     actual = {
-        "schema": "flitz-ZIP-hosted-CP3144-measured-same-event-normalized-receipt-v1",
+        "schema": "flitz-ZIP-hosted-CP3144-measured-same-event-normalized-single-owner-receipt-v2",
         "event": event,
+        "owner_job": owner_job,
+        "owner_slot": owner_slot,
+        "shared_supported_slots": active,
+        "complete_supported_slots": False,
         "parent": parent,
         "static_receipt_pin4": pin(data["coverage.receipt.json"]),
         "static_baseline_pin4": pin(data["baseline.json"]),
@@ -2846,7 +2914,8 @@ def main():
         "bootstrap_import_controls": 5,
         "postchild_gate_controls": 6,
         "parent_proof_controls": 12,
-        "child_stdout_controls": 17,
+        "child_stdout_controls": 21,
+        "owner_route_controls": 12,
         "whole_project_coverage": False,
         "disk_profile": False,
         "provider": False,
@@ -2894,7 +2963,9 @@ def main():
     need(git_control.round == 7 and git_control.step == 0 and len(git_control.files) == 84 and rejoin_no == 6)
     totals = actual["maintained_totals"]
     print(
-        "FLITZ_HOSTED_ZIP_MEASURED PASS routes=1 tests=9 files="
+        "FLITZ_HOSTED_ZIP_MEASURED PASS routes=1 tests="
+        + str(owner_tests)
+        + " files="
         + str(totals["files"])
         + " hit="
         + str(totals["hit"])

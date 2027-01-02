@@ -252,8 +252,8 @@ jobs:
                556c05db0b706583d31cc85fed29c2141d6d9043 49510 \
                10708eda2a73cd79b359119168393a0d02b706d380edaf30d211464e243bd937 &&
              admit_label_body "$known_static_label_path" \
-               77141ba912b4d69155a7ea885bda562f8173c819 24433 \
-               9d6b90b2fb3090c5eba93baed4295981b9152a4b7b4e7be4799b3e2d085889b2 &&
+               23afd3e11c1f8c9d6563605ce0b69cb755355a38 26833 \
+               a02cf2f8f9172494b86e77a7ac0b3d1f0a0538df106429718ebea2b72908f656 &&
              admit_label_body "$known_r5_label_path" \
                12f72e82a2d7706c41b5dd0ca7c0165b74954e8d 261790 \
                84fc1cefbb63ef00f190f5e53c746b25a53c43ef20247557eb697970fd9719bf &&

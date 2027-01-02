@@ -742,7 +742,10 @@ def main():
             context["actors"]["flitz_zip_hosted_measured_runtime.py"],
         )
         eligible = {r["slot_id"] for r in admission["plan"]["slots"] if r["kind"] in normal.SUPPORT}
-        need(len(eligible) == 1 and eligible <= set(adapter.DIRECT) and context["slot"] in eligible)
+        need(
+            eligible == {"zip-13dd57dd5b84c81f2663", "zip-2d82449c5f3318d7fae4"}
+            and context["slot"] in eligible
+        )
         result = runtime.measured_route(
             normal, core, analyser, ledger, package, source, wheel, out, admission, context["slot"], progress.emit
         )

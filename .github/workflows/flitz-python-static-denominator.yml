@@ -252,7 +252,7 @@ jobs:
 
   python-measured-cp314:
     needs: [python-static]
-    if: >-
+    if: &measured-guard >-
       ${{ !cancelled() && needs.python-static.result == 'success' &&
       github.repository == 'strmt7/FlitzZip' && github.repository_id == '1269047288' &&
       github.repository_owner_id == '28989754' && github.event.repository.id == 1269047288 &&
@@ -267,7 +267,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout the exact current and direct parent source
+      - &measured-checkout
+        name: Checkout the exact current and direct parent source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
@@ -275,13 +276,15 @@ jobs:
           fetch-depth: 2
           lfs: false
           submodules: false
-      - name: Exact static denominator artifact from the successful same run only
+      - &measured-static-intake
+        name: Exact static denominator artifact from the successful same run only
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: flitz-python-static-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/flitz-python-measured-static-${{ github.run_id }}-${{ github.run_attempt }}
           digest-mismatch: error
-      - name: Qualify supplemental CPython 3.14.4 runtime and measure one complete summary9 ordinary script
+      - &measured-owner
+        name: Qualify supplemental CPython 3.14.4 runtime and measure one fixed whole ordinary script
         shell: bash
         env:
           FLITZ_BEFORE: ${{ github.event.before }}
@@ -338,7 +341,7 @@ jobs:
           test "$parent" = "$GITHUB_SHA $FLITZ_BEFORE"
           role_number=0
           phase=ROLE_ROSTER
-          for role in .github/workflows/flitz-coverage.yml tools/ci/flitz_coverage_produce.py tools/ci/flitz_coverage_summary.py tools/ci/flitz_coverage_validate.py tools/ci/flitz_python_coverage_projection.py tools/ci/flitz_python_hosted_normalized_union.py tools/ci/flitz_python_measured_existing.py tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_unittest_ledger.py tools/ci/flitz_zip_hosted_measured_authority.py tools/ci/flitz_zip_hosted_measured_child_entry.py tools/ci/flitz_zip_hosted_measured_parent.py tools/ci/flitz_zip_hosted_measured_routes.json tools/ci/flitz_zip_hosted_measured_runtime.py tools/ci/flitz_zip_static_custody_controls.py tools/ci/test_flitz_coverage_summary.py tools/ci/test_flitz_zip_hosted_measured_authority.py tools/ci/test_flitz_zip_static_ancestor_custody.py tools/ci/test_flitz_zip_static_memory_custody.py tools/ci/test_flitz_zip_static_parent_custody.py; do
+          for role in .github/workflows/flitz-coverage.yml tools/ci/flitz_coverage_produce.py tools/ci/flitz_coverage_summary.py tools/ci/flitz_coverage_validate.py tools/ci/flitz_python_coverage_projection.py tools/ci/flitz_python_hosted_normalized_union.py tools/ci/flitz_python_measured_existing.py tools/ci/flitz_python_static_analyzer.py tools/ci/flitz_python_static_coverage.py tools/ci/flitz_python_static_roles.json tools/ci/flitz_python_static_wheel.py tools/ci/flitz_python_unittest_ledger.py tools/ci/flitz_zip_hosted_measured_authority.py tools/ci/flitz_zip_hosted_measured_child_entry.py tools/ci/flitz_zip_hosted_measured_parent.py tools/ci/flitz_zip_hosted_measured_routes.json tools/ci/flitz_zip_hosted_measured_runtime.py tools/ci/flitz_zip_static_custody_controls.py tools/ci/test_flitz_coverage_summary.py tools/ci/test_flitz_zip_hosted_measured_authority.py tools/ci/test_flitz_zip_static_ancestor_custody.py tools/ci/test_flitz_zip_static_memory_custody.py tools/ci/test_flitz_zip_static_parent_custody.py tools/cli_outcome_contract.py tools/test_cli_outcome_contract.py; do
             role_number=$((role_number + 1))
             phase="ROLE_${role_number}_FILE"
             test -f "$role"
@@ -366,17 +369,19 @@ jobs:
               tools/ci/flitz_python_static_roles.json) want_size=23705; want_sha=2caf59179f59ba6260463225b9cc713ffb36243bc424e990e57e912ffd1f0006 ;;
               tools/ci/flitz_python_static_wheel.py) want_size=61049; want_sha=2bb8f48f2e0c2e0f88db954f1ba8effe9c3d4be3232bb1791453e9210c4b029d ;;
               tools/ci/flitz_python_unittest_ledger.py) want_size=13320; want_sha=c7ce72adcfe82686fb447c20ff9f3871f749572fd685597528ff33f46b99fc47 ;;
-              tools/ci/flitz_zip_hosted_measured_authority.py) want_size=26660; want_sha=2e963e0b9d889d925c9b66839a338f136acfb9115eab59bbba921e5e0eb2d912 ;;
-              tools/ci/flitz_zip_hosted_measured_child_entry.py) want_size=29674; want_sha=1b471a5846cb0be102e17adf593239b905ed517ff651005ccebf9ffbffb37287 ;;
-              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=106950; want_sha=f0c7d1aad3bea3913c95ba8be7f55099096a24db6bd3d72692e9b7a277e9d2eb ;;
-              tools/ci/flitz_zip_hosted_measured_routes.json) want_size=83370; want_sha=6b98cd5dd94c9d073609754025fdc61f958f3c1f124d95f8c620e9d4e57a4b61 ;;
+              tools/ci/flitz_zip_hosted_measured_authority.py) want_size=27011; want_sha=2039932b0bad02683596e4b189d5d20db2792a0b5c18da3121b574a7002c62f1 ;;
+              tools/ci/flitz_zip_hosted_measured_child_entry.py) want_size=29722; want_sha=f04406a18b474ba744d7b07940b5bea0db0b0b3fb13cec9250bc5cd95f0a33ea ;;
+              tools/ci/flitz_zip_hosted_measured_parent.py) want_size=109345; want_sha=8161fca4b226e964c84eb1eadc7b60e1e53a5f7040cfce5d7366c1070e05ffe0 ;;
+              tools/ci/flitz_zip_hosted_measured_routes.json) want_size=84641; want_sha=29ba0c90ad959c35d858c6d200c7c9cf3652d570440925d13e6b9c59ba82e283 ;;
               tools/ci/flitz_zip_hosted_measured_runtime.py) want_size=11078; want_sha=5d5c0ae182a55793f0637a0dbafe91836848fcac17dd1119ac407d6fe7095f50 ;;
               tools/ci/test_flitz_coverage_summary.py) want_size=10144; want_sha=c5dece7c4e35cc7cf99749bb4300bccbe80d655a810d7deba488075ee6dcd6b6 ;;
-              tools/ci/test_flitz_zip_hosted_measured_authority.py) want_size=18227; want_sha=640307c126ca73dad5e490bcbd8db5039d80d0f654e66a7a049e083d7e682940 ;;
-              tools/ci/flitz_zip_static_custody_controls.py) want_size=13618; want_sha=2136e5e0675b7a5e876753198330667020b8a20a156c825e8c7236119cc42b73 ;;
+              tools/ci/test_flitz_zip_hosted_measured_authority.py) want_size=22924; want_sha=965b41fa81676e2de65564c8f9f1ac569c54c2f584fca16c6c0a63d3b1006731 ;;
+              tools/ci/flitz_zip_static_custody_controls.py) want_size=13619; want_sha=6181bc6afc568c08df951d6abe9b0daf65be3a82b2caeff378cd27d1e16a0014 ;;
               tools/ci/test_flitz_zip_static_ancestor_custody.py) want_size=5231; want_sha=4b70a5b9a17394838f6f42cf4ff248862fc0eeee512ec729b7cc6c6cbf84178c ;;
               tools/ci/test_flitz_zip_static_memory_custody.py) want_size=4995; want_sha=1fb94ecba33435c8a1fcc07da67d1bc8ea9ab1c91453c76b032a63f30490eadf ;;
-              tools/ci/test_flitz_zip_static_parent_custody.py) want_size=9059; want_sha=b4bc01b2412856c42e41e34c6f582ec4de8a7a4ae325bb80b8264123b6be359c ;;
+              tools/ci/test_flitz_zip_static_parent_custody.py) want_size=10035; want_sha=db8e840de164ae8c44bae6780b50f7ab1516d04891a05d266052be1dbad4c7f7 ;;
+              tools/cli_outcome_contract.py) want_size=14517; want_sha=70db033450188ae25e84f1cb78502958abad3d2a0770eb1de33301ab5d5e0075 ;;
+              tools/test_cli_outcome_contract.py) want_size=19279; want_sha=f52fb68986e45554ebf7689737abb91760b806bdd834c4068887584c93ac6acd ;;
               *) exit 78 ;;
             esac
             observed_size="$(/usr/bin/stat -c %s -- "$role")"
@@ -387,7 +392,7 @@ jobs:
             test "$observed" = "$expected"
           done
           phase=ROLE_COUNT
-          test "$role_number" = 23
+          test "$role_number" = 25
           phase=PREFLIGHT_CLOSED
           printf 'FLITZ_ZIP_MEASURED_PREFLIGHT PASS roles=%s\n' "$role_number"
           trap - EXIT
@@ -410,6 +415,37 @@ jobs:
             ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}/plan.json
             ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}/reviewed.json
             ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}/measured.receipt.json
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 1
+
+
+  python-measured-cli12-cp314:
+    needs: [python-static]
+    if: *measured-guard
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - *measured-checkout
+      - *measured-static-intake
+      - *measured-owner
+      - name: Retain same-event actual normalized measured scope only (no SQLite or provider upload)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: flitz-python-measured-cli12-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/coverage.lcov
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/normalized.baseline.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/normalized.report.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/compact.records.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/runtime.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/neutral.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/template.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/plan.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/reviewed.json
+            ${{ runner.temp }}/flitz-python-measured-output-${{ github.run_id }}-${{ github.run_attempt }}-cli12/measured.receipt.json
           if-no-files-found: error
           overwrite: false
           retention-days: 1

@@ -59,10 +59,10 @@ PINS = {
         "17a76455f19741d1518503012b45335efaf4ea4d46fd6007c582c19bbe4c6004",
     ),
     "flitz_zip_hosted_measured_parent": (
-        106950,
-        "f0c7d1aad3bea3913c95ba8be7f55099096a24db6bd3d72692e9b7a277e9d2eb",
-        "a2488db0b0fb20b7c33c9b5540843335784e68a6",
-        "6982432805196a13dd877e38ffcd5995146f9f80580f423a2019edb8eb4b6e7a",
+        109345,
+        "8161fca4b226e964c84eb1eadc7b60e1e53a5f7040cfce5d7366c1070e05ffe0",
+        "2efee2a8e15cf260d215042a36dbedb1b4799265",
+        "9c83b8737aa132dc70489c209d824ad575230a59fd314179ea7b2632c06df052",
     ),
     "flitz_zip_hosted_measured_runtime": (
         11078,
@@ -83,10 +83,10 @@ PINS = {
         "e9806b4ab1f93e24b92d1bc025dd24be8dc00431d4709c26761109cf388c8d51",
     ),
     "test_flitz_zip_static_parent_custody": (
-        9059,
-        "b4bc01b2412856c42e41e34c6f582ec4de8a7a4ae325bb80b8264123b6be359c",
-        "b7ff73d5fbc704d7210377ad7317842d1f0d9adf",
-        "d4dbb86c6e268cf55d7a7d4c41dffd63c9cf35bd991099bba5f9397775302ca4",
+        10035,
+        "db8e840de164ae8c44bae6780b50f7ab1516d04891a05d266052be1dbad4c7f7",
+        "f9d94078e3fe3856f3c0548036525f3580f09cfd",
+        "8d8862581bb4b435c9527cd57821f7332c25b62045e2369bf0eb5ef3f668c6e2",
     ),
 }
 TEST_IDS = "f9279eed4e76e951ae0a8b82b446d9a808da70446903bfb72a3165376340c388"

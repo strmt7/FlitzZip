@@ -26,7 +26,10 @@ class ParentCustody(unittest.TestCase):
         for label in parent.CHILD_ROUTE_LABELS:
             (self.capture_path / label).mkdir(mode=0o700)
         self.work = parent.WorkDirectory(
-            self.work_path, parent.stamp(self.work_path.lstat()), parent.parent_ancestors(self.work_path)
+            self.work_path,
+            parent.stamp(self.work_path.lstat()),
+            parent.parent_ancestors(self.work_path),
+            "zip-2d82449c5f3318d7fae4",
         )
         self.caps = []
         self.addCleanup(self.close_caps)
@@ -85,6 +88,28 @@ class ParentCustody(unittest.TestCase):
             self.work.accept_birth(name)
         self.assertEqual(self.work.completed, 3)
         self.assertEqual(self.work.join()[-1][1], self.work.mark)
+
+        cli = self.base / "cli-work"
+        cli.mkdir(mode=0o700)
+        for name in ("git-control", "capture-control"):
+            (cli / name).mkdir(mode=0o700)
+        owned = parent.WorkDirectory(
+            cli, parent.stamp(cli.lstat()), parent.parent_ancestors(cli), "zip-13dd57dd5b84c81f2663"
+        )
+        for name in ("wheel", "neutral"):
+            owned.begin_birth(name)
+            (cli / name).mkdir(mode=0o700)
+            owned.accept_birth(name)
+        with self.assertRaises(ValueError):
+            owned.begin_birth("zip-2d82449c5f3318d7fae4")
+        self.assertEqual(owned.completed, 2)
+        self.assertIsNone(owned.pending)
+        name = "zip-13dd57dd5b84c81f2663"
+        owned.begin_birth(name)
+        (cli / name).mkdir(mode=0o700)
+        owned.accept_birth(name)
+        self.assertEqual(owned.completed, 3)
+        self.assertEqual(owned.join()[-1][1], owned.mark)
 
     def test_work_out_of_order_before_mutation(self):
         with self.assertRaises(ValueError):

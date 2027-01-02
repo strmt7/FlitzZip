@@ -344,7 +344,7 @@ class SummaryFirstControls(unittest.TestCase):
         a = authority()
         summary = "tools/ci/test_flitz_coverage_summary.py"
         deps = ["tools/ci/flitz_coverage_produce.py", "tools/ci/flitz_coverage_summary.py", DEP]
-        summary_id = next(x for x in adapter.DIRECT if x != RID)
+        summary_id = "zip-2d82449c5f3318d7fae4"
         names = [f"Summary.test_{i:02d}" for i in range(9)]
         for p, c, k in [
             (summary, "test", "ENTRY"),
@@ -424,6 +424,106 @@ class SummaryFirstControls(unittest.TestCase):
                     r["fixedDirectRoles"] = {
                         p: pin for p, pin in r["fixedDirectRoles"].items() if p in (s["entry_path"], DEP)
                     }
+                with self.assertRaises(ValueError):
+                    template(r, a, workflow=w)
+
+
+class SharedPlanControls(unittest.TestCase):
+    def fixture(self):
+        r, a, w, sid = SummaryFirstControls().fixture()
+        cid = "zip-13dd57dd5b84c81f2663"
+        entry = "tools/test_cli_outcome_contract.py"
+        dep = "tools/cli_outcome_contract.py"
+        for path, source_class, role in ((entry, "test", "ENTRY"), (dep, "maintained", "MAINTAINED")):
+            p4 = normal.pin4(("x=" + repr(path) + "\n").encode())
+            r["role_partition"].append({"path": path, "class": source_class, "role": role})
+            a["roles"].append({"path": path, "class": source_class, "pin4": p4, "physical_lines": 1})
+            r["fixedDirectRoles"][path] = p4
+        r["role_partition"].sort(key=lambda row: row["path"])
+        a["roles"].sort(key=lambda row: row["path"])
+        r["slots"].append(
+            {
+                "slot_id": cid,
+                "entry_path": entry,
+                "helper_paths": [],
+                "kind": "UNITTEST_SCRIPT",
+                "source_route_id": cid,
+                "expected_registered": 12,
+                "expected_skipped": 0,
+                "tests": [f"Cli.test_{i:02d}" for i in range(12)],
+                "source_dependencies": [dep],
+                "ordinary_job": "summarize",
+                "ordinary_line": 423,
+                "ordinary_command": "python -B " + entry,
+                "fixture_mode": "INVENTED_PRIVATE_TMP_ONLY_ORIGINAL_WHOLE_SCRIPT",
+            }
+        )
+        r["slots"].sort(key=lambda row: row["slot_id"])
+        w += b"# invented\n" + ("        run: python -B " + entry + "\n").encode()
+        r["workflow_pin4"] = normal.pin4(w)
+        return r, a, w, sid, cid
+
+    def test_exact_two_route_plan_binds_all_twenty_one_cases(self):
+        r, a, w, sid, cid = self.fixture()
+        t, tr = template(r, a, workflow=w)
+        self.assertEqual(adapter.verify_template(normal, tr, normal.pin4(tr), w), t)
+        p, reviewed, contracts, fixtures, sources = adapter._construct(
+            normal, t, EVENT, a, normal.wire({"invented": True})
+        )
+        rows = normal.validate_plan(p, reviewed)
+        self.assertEqual({k for k, v in rows.items() if v["kind"] in normal.SUPPORT}, {sid, cid})
+        self.assertEqual((rows[sid]["expected_registered"], rows[cid]["expected_registered"]), (9, 12))
+        self.assertEqual(set(contracts), set(fixtures))
+        self.assertEqual(set(contracts), set(sources))
+        self.assertEqual(set(contracts), set(rows))
+
+    def test_shared_plan_wrong_cli_shape_refused(self):
+        for key, value in (
+            ("expected_registered", 11),
+            ("ordinary_line", 422),
+            ("ordinary_job", "plan"),
+            ("source_dependencies", [DEP]),
+            ("tests", [f"Cli.test_{i:02d}" for i in range(11)]),
+        ):
+            with self.subTest(key=key):
+                r, a, w, _, cid = self.fixture()
+                c = next(row for row in r["slots"] if row["slot_id"] == cid)
+                c[key] = value
+                if key == "source_dependencies":
+                    del r["fixedDirectRoles"]["tools/cli_outcome_contract.py"]
+                with self.assertRaises(ValueError):
+                    template(r, a, workflow=w)
+
+    def test_cli_alone_and_wrong_active_pair_refused(self):
+        for replacement in (None, RID):
+            with self.subTest(replacement=replacement):
+                r, a, w, sid, _ = self.fixture()
+                s = next(row for row in r["slots"] if row["slot_id"] == sid)
+                s.update(
+                    kind="AST_CONTRACT",
+                    expected_registered=None,
+                    expected_skipped=None,
+                    tests=[],
+                    source_dependencies=[],
+                    ordinary_job=None,
+                    ordinary_line=None,
+                    ordinary_command=None,
+                    fixture_mode="NOT_ADMITTED",
+                )
+                for path in (
+                    "tools/ci/test_flitz_coverage_summary.py",
+                    "tools/ci/flitz_coverage_produce.py",
+                    "tools/ci/flitz_coverage_summary.py",
+                    DEP,
+                ):
+                    del r["fixedDirectRoles"][path]
+                if replacement == RID:
+                    r["slots"] = [
+                        slot(RID, ENTRY, [], "UNITTEST_SCRIPT") if x["slot_id"] == RID else x for x in r["slots"]
+                    ]
+                    for row in a["roles"]:
+                        if row["path"] in (ENTRY, DEP):
+                            r["fixedDirectRoles"][row["path"]] = row["pin4"]
                 with self.assertRaises(ValueError):
                     template(r, a, workflow=w)
 
