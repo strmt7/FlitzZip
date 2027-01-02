@@ -496,9 +496,12 @@ def capacity_eligible(observation):
     need(type(observation) is dict and set(observation) == {"memAvailableKiB", "freeDiskBytes", "load1"})
     free, disk, load = (observation[n] for n in ("memAvailableKiB", "freeDiskBytes", "load1"))
     need(
-        type(free) is int and 0 <= free <= 2**63 - 1
-        and type(disk) is int and 0 <= disk <= 2**63 - 1
-        and type(load) is float and 0 <= load <= 1_000_000.0
+        type(free) is int
+        and 0 <= free <= 2**63 - 1
+        and type(disk) is int
+        and 0 <= disk <= 2**63 - 1
+        and type(load) is float
+        and 0 <= load <= 1_000_000.0
     )
     return free >= 6 * 1024 * 1024 and disk >= 2 * 1024 * 1024 * 1024 and 0 <= load <= 2.0
 
@@ -527,7 +530,11 @@ def bootstrap_capacity(work, where):
 def bootstrap_capacity_controls():
     exact = {"memAvailableKiB": 6 * 1024 * 1024, "freeDiskBytes": 2 * 1024 * 1024 * 1024, "load1": 2.0}
     need(capacity_eligible(exact))
-    for k, v in (("memAvailableKiB", exact["memAvailableKiB"]-1), ("freeDiskBytes", exact["freeDiskBytes"]-1), ("load1", 2.00001)):
+    for k, v in (
+        ("memAvailableKiB", exact["memAvailableKiB"] - 1),
+        ("freeDiskBytes", exact["freeDiskBytes"] - 1),
+        ("load1", 2.00001),
+    ):
         need(not capacity_eligible(dict(exact, **{k: v})))
     adverse = (
         dict(exact, memAvailableKiB=True),
@@ -542,7 +549,7 @@ def bootstrap_capacity_controls():
     for v in adverse:
         try:
             capacity_eligible(v)
-        except (ValueError,TypeError):
+        except (ValueError, TypeError):
             continue
         raise ValueError("invented-capacity-negative-unrefused")
     return 12
@@ -1508,13 +1515,21 @@ def main():
     # Exclusive new work birth; never replay an earlier unknown stage.
     PHASE = "BOOTSTRAP_INTAKE_WORK_BIRTH"
     parent_before = stamp(temp.lstat())
-    need(stat.S_ISDIR(parent_before[2]) and parent_before[3] == os.geteuid()
-         and parent_before[2] & 0o022 == 0)
+    need(
+        stat.S_ISDIR(parent_before[2])
+        and parent_before[3] == os.geteuid()
+        and parent_before[2] & 0o022 == 0
+    )
     MUTATED = True
     work.mkdir(mode=0o700)
     born = stamp(work.lstat())
-    need(stat.S_ISDIR(born[2]) and stat.S_IMODE(born[2]) == 0o700 and born[3] == os.geteuid()
-         and stamp(work.lstat()) == born and stamp(temp.lstat())[:5] == parent_before[:5])
+    need(
+        stat.S_ISDIR(born[2])
+        and stat.S_IMODE(born[2]) == 0o700
+        and born[3] == os.geteuid()
+        and stamp(work.lstat()) == born
+        and stamp(temp.lstat())[:5] == parent_before[:5]
+    )
     # Once any birth may have occurred, failures remain sticky UNKNOWN79.
     PHASE = "BOOTSTRAP_INTAKE_CAPACITY_AFTER"
     bootstrap_capacity(work, "AFTER_BIRTH")
