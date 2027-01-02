@@ -483,14 +483,69 @@ def exact_baseline(normal, plan, reviewed, static):
     return b
 
 
-def typed_capacity(work):
+def capacity_observation(work):
     s = next(x for x in Path("/proc/meminfo").read_text().splitlines() if x.startswith("MemAvailable:"))
     free = int(s.split()[1])
     st = os.statvfs(work)
     disk = st.f_bavail * st.f_frsize
     load = os.getloadavg()[0]
-    need(free >= 6 * 1024 * 1024 and disk >= 2 * 1024 * 1024 * 1024 and 0 <= load <= 2.0)
     return {"memAvailableKiB": free, "freeDiskBytes": disk, "load1": load}
+
+
+def capacity_eligible(observation):
+    need(type(observation) is dict and set(observation) == {"memAvailableKiB", "freeDiskBytes", "load1"})
+    free, disk, load = (observation[n] for n in ("memAvailableKiB", "freeDiskBytes", "load1"))
+    need(
+        type(free) is int and 0 <= free <= 2**63 - 1
+        and type(disk) is int and 0 <= disk <= 2**63 - 1
+        and type(load) is float and 0 <= load <= 1_000_000.0
+    )
+    return free >= 6 * 1024 * 1024 and disk >= 2 * 1024 * 1024 * 1024 and 0 <= load <= 2.0
+
+
+def typed_capacity(work):
+    observation = capacity_observation(work)
+    need(capacity_eligible(observation))
+    return observation
+
+
+def bootstrap_capacity(work, where):
+    need(where in ("BEFORE_BIRTH", "AFTER_BIRTH"))
+    observation = capacity_observation(work)
+    eligible = capacity_eligible(observation)
+    # Finite capacity scalars only: no path, raw artifact, profile or
+    # exception details. The exact original resource gate remains mandatory.
+    print(
+        "FLITZ_HOSTED_ZIP_MEASURED_CAPACITY "
+        + wire({"phase": where, "eligible": eligible, **observation}).decode("ascii").strip(),
+        flush=True,
+    )
+    need(eligible)
+    return observation
+
+
+def bootstrap_capacity_controls():
+    exact = {"memAvailableKiB": 6 * 1024 * 1024, "freeDiskBytes": 2 * 1024 * 1024 * 1024, "load1": 2.0}
+    need(capacity_eligible(exact))
+    for k, v in (("memAvailableKiB", exact["memAvailableKiB"]-1), ("freeDiskBytes", exact["freeDiskBytes"]-1), ("load1", 2.00001)):
+        need(not capacity_eligible(dict(exact, **{k: v})))
+    adverse = (
+        dict(exact, memAvailableKiB=True),
+        dict(exact, freeDiskBytes=-1),
+        dict(exact, load1=2),
+        dict(exact, load1=float("nan")),
+        dict(exact, load1=float("inf")),
+        dict(exact, load1=-0.1),
+        dict(exact, foreign=1),
+        {"memAvailableKiB": exact["memAvailableKiB"], "load1": 2.0},
+    )
+    for v in adverse:
+        try:
+            capacity_eligible(v)
+        except (ValueError,TypeError):
+            continue
+        raise ValueError("invented-capacity-negative-unrefused")
+    return 12
 
 
 def capture(path):
@@ -1446,9 +1501,24 @@ def main():
         and intake.resolve(strict=True) == intake
         and sorted(p.name for p in intake.iterdir()) == list(STATIC_FILES)
     )
+    PHASE = "BOOTSTRAP_INTAKE_CAPACITY_CONTROLS"
+    need(bootstrap_capacity_controls() == 12)
+    PHASE = "BOOTSTRAP_INTAKE_CAPACITY_BEFORE"
+    bootstrap_capacity(temp, "BEFORE_BIRTH")
+    # Exclusive new work birth; never replay an earlier unknown stage.
+    PHASE = "BOOTSTRAP_INTAKE_WORK_BIRTH"
+    parent_before = stamp(temp.lstat())
+    need(stat.S_ISDIR(parent_before[2]) and parent_before[3] == os.geteuid()
+         and parent_before[2] & 0o022 == 0)
     MUTATED = True
     work.mkdir(mode=0o700)
-    typed_capacity(work)
+    born = stamp(work.lstat())
+    need(stat.S_ISDIR(born[2]) and stat.S_IMODE(born[2]) == 0o700 and born[3] == os.geteuid()
+         and stamp(work.lstat()) == born and stamp(temp.lstat())[:5] == parent_before[:5])
+    # Once any birth may have occurred, failures remain sticky UNKNOWN79.
+    PHASE = "BOOTSTRAP_INTAKE_CAPACITY_AFTER"
+    bootstrap_capacity(work, "AFTER_BIRTH")
+    need(stamp(work.lstat()) == born)
     PHASE = "CURRENT_NATIVE"
     tree, native = prod.current(workspace, work, "measured-current", identity["head"])
     event = dict(identity, tree=tree)
