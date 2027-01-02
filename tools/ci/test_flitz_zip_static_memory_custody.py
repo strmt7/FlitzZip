@@ -79,11 +79,13 @@ class MemoryControls(unittest.TestCase):
         raise exception
 
     def test_guard_known_failure_no_unknown(self):
-        with mock.patch.object(runtime, "no_trace", return_value=True):
-            with mock.patch.object(runtime, "hard_unknown", side_effect=AssertionError) as call:
-                with self.assertRaises(core.MeasureHold):
-                    runtime.guarded(core, lambda: self.fail(core.MeasureHold()), self.guard_memory(), [None])
-                call.assert_not_called()
+        with (
+            mock.patch.object(runtime, "no_trace", return_value=True),
+            mock.patch.object(runtime, "hard_unknown", side_effect=AssertionError) as call,
+        ):
+            with self.assertRaises(core.MeasureHold):
+                runtime.guarded(core, lambda: self.fail(core.MeasureHold()), self.guard_memory(), [None])
+            call.assert_not_called()
 
     def test_guard_unknown_exception_no_successor(self):
         with mock.patch.object(runtime, "hard_unknown", side_effect=SystemExit(79)) as call:

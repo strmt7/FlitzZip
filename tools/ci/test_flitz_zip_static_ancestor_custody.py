@@ -73,9 +73,8 @@ class AncestorCustody(unittest.TestCase):
             seen.append(path)
             return actual(path)
 
-        with mock.patch.object(Path, "lstat", autospec=True, side_effect=observe):
-            with self.assertRaises(ValueError):
-                analyzer.source_check(self.inventory, original)
+        with mock.patch.object(Path, "lstat", autospec=True, side_effect=observe), self.assertRaises(ValueError):
+            analyzer.source_check(self.inventory, original)
         self.assertIn(self.outer, seen)
         self.assertNotIn(self.root, seen)
         self.assertNotIn(self.child, seen)

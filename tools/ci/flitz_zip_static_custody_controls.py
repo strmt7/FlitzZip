@@ -7,6 +7,7 @@ custody in the trusted same-job checkout is not a hostile-kernel boundary.
 """
 
 import __future__
+
 import _thread
 import ast
 import base64
@@ -70,16 +71,16 @@ PINS = {
         "bb6e75e2f78ba83e9f1bf76daebc1226cfc43e447e019d874d529981ac13b8cf",
     ),
     "test_flitz_zip_static_ancestor_custody": (
-        5252,
-        "44adffbcaeb7bfe6c973bb8f6c87beaf71b6253995f32d0bf80b2eefdab55c10",
-        "d27a331369a7c4cf68c7e29839457d5669be9ea7",
-        "b95fe050c98ac6ae488e3bc416ac9f24eaaf666ffa2813567677341388373a21",
+        5231,
+        "4b70a5b9a17394838f6f42cf4ff248862fc0eeee512ec729b7cc6c6cbf84178c",
+        "966d2506344b4d00bdf932816ababa828d21ee75",
+        "3dbd5fcb2c7357f812d36b703a39d23ca4fa4218538a07a99465bd8cad4bea02",
     ),
     "test_flitz_zip_static_memory_custody": (
-        4785,
-        "619b6cefc34046ac026c0ed3c0b0d83a868f15e54aef37515bb0b280c2eb49ea",
-        "0cf14685d3b5bb2d6960cda2752014776b1d2f5a",
-        "a2577dce73dcafbd8aa67011f14af2dc8b8d724f9f36dd259cff7378f34b72d1",
+        4793,
+        "56b0c8d50040144d50a0da37007124ea4601c3cc3bef4277df67766505235a5f",
+        "6bb09f08d0ceb289bd37be94c0bea7b97093095c",
+        "8ff59d41a4cc8d7aa56f5af6318350f9e0e64784f4b004c1f31f2efcc3ec849c",
     ),
     "test_flitz_zip_static_parent_custody": (
         9059,

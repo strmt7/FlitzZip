@@ -11,7 +11,7 @@
 #include "core/compound_block.hpp"
 #include "core/byte_plane_block.hpp"
 #include "core/dictionary_block.hpp"
-#include "core/huffman_lookup.hpp"
+#include "core/prefix_block.hpp"
 #include "core/sparse_pattern_block.hpp"
 
 #include <algorithm>
@@ -479,115 +479,31 @@ __device__ inline std::uint32_t gpu_prefix_exclusive_scan(std::uint32_t* sums, s
 
 #endif
 
-// Purpose: Read one little-endian prefix-table entry from a host-side GPU-prefix payload span.
-// Inputs: `prefix_payload` is the encoded block payload and `offset` is the table byte offset.
-// Outputs: Returns the decoded offset; throws when the table is truncated.
-inline std::uint32_t read_gpu_prefix_table_u32(std::span<const std::byte> prefix_payload, std::size_t offset) {
-    if (offset > prefix_payload.size() || prefix_payload.size() - offset < sizeof(std::uint32_t)) {
-        throw ArchiveError("GPU prefix decode table is truncated");
-    }
-    std::uint32_t value = 0;
-    for (std::size_t i = 0; i < sizeof(std::uint32_t); ++i) {
-        value |= static_cast<std::uint32_t>(static_cast<std::uint8_t>(prefix_payload[offset + i])) << (i * 8U);
-    }
-    return value;
-}
-
 // Purpose: Validate a GPU-prefix payload table before any HIP kernel reads table-controlled offsets.
-// Inputs: `payload`, `block`, and `decoded_len` describe one already bounds-checked archive block.
-// Outputs: Returns normally for a monotonic table that covers exactly the bitstream; throws on malformed metadata.
+// Inputs: The block payload and decoded length have already passed overall layout bounds.
+// Outputs: Admits only complete metadata using the same portable validator as the CPU path.
 inline void validate_gpu_prefix_payload_table(std::span<const std::byte> payload, const BlockDescriptor& block,
                                               std::size_t decoded_len) {
-    const auto offset = static_cast<std::size_t>(block.encoded_offset);
-    const auto encoded_len = static_cast<std::size_t>(block.encoded_len);
-    const auto segment_count = (decoded_len + kGpuPrefixSegmentBytes - 1U) / kGpuPrefixSegmentBytes;
-    const auto table_bytes = (segment_count + 1U) * sizeof(std::uint32_t);
-    if (segment_count == 0 || encoded_len <= table_bytes || encoded_len >= decoded_len) {
-        throw ArchiveError("GPU prefix decode block metadata is invalid");
-    }
-    const auto prefix_payload = payload.subspan(offset, encoded_len);
-    const auto bitstream_bytes = encoded_len - table_bytes;
-    auto previous = read_gpu_prefix_table_u32(prefix_payload, 0);
-    if (previous != 0U) {
-        throw ArchiveError("GPU prefix decode table must start at zero");
-    }
-    for (std::size_t segment = 0; segment < segment_count; ++segment) {
-        const auto next = read_gpu_prefix_table_u32(prefix_payload, (segment + 1U) * sizeof(std::uint32_t));
-        if (next < previous || next > bitstream_bytes) {
-            throw ArchiveError("GPU prefix decode table is not monotonic");
-        }
-        previous = next;
-    }
-    if (previous != bitstream_bytes) {
-        throw ArchiveError("GPU prefix decode payload has trailing bytes");
-    }
+    const auto encoded = payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len);
+    validate_prefix_block_metadata(encoded, BlockKind::GpuPrefix, decoded_len, PrefixMetadataRoute::Hip);
 }
 
-// Purpose: Validate an adaptive GPU-prefix payload table before HIP reads table-controlled offsets.
-// Inputs: `payload`, `block`, and `decoded_len` describe one already bounds-checked archive block.
-// Outputs: Returns normally for a monotonic table that covers exactly the bitstream; throws on malformed metadata.
+// Purpose: Validate an adaptive GPU-prefix table before HIP reads table-controlled offsets.
+// Inputs: The block payload and decoded length have already passed overall layout bounds.
+// Outputs: Admits only complete metadata using the same portable validator as the CPU path.
 inline void validate_gpu_adaptive_prefix_payload_table(std::span<const std::byte> payload, const BlockDescriptor& block,
                                                        std::size_t decoded_len) {
-    const auto offset = static_cast<std::size_t>(block.encoded_offset);
-    const auto encoded_len = static_cast<std::size_t>(block.encoded_len);
-    const auto segment_count = (decoded_len + kGpuPrefixSegmentBytes - 1U) / kGpuPrefixSegmentBytes;
-    const auto table_bytes = (segment_count + 1U) * sizeof(std::uint32_t);
-    const auto header_bytes = kGpuAdaptivePrefixCodebookBytes + table_bytes;
-    if (segment_count == 0 || encoded_len <= header_bytes || encoded_len >= decoded_len) {
-        throw ArchiveError("GPU adaptive prefix decode block metadata is invalid");
-    }
-    const auto adaptive_payload = payload.subspan(offset, encoded_len);
-    const auto table = adaptive_payload.subspan(kGpuAdaptivePrefixCodebookBytes, table_bytes);
-    const auto bitstream_bytes = encoded_len - header_bytes;
-    auto previous = read_gpu_prefix_table_u32(table, 0);
-    if (previous != 0U) {
-        throw ArchiveError("GPU adaptive prefix decode table must start at zero");
-    }
-    for (std::size_t segment = 0; segment < segment_count; ++segment) {
-        const auto next = read_gpu_prefix_table_u32(table, (segment + 1U) * sizeof(std::uint32_t));
-        if (next < previous || next > bitstream_bytes) {
-            throw ArchiveError("GPU adaptive prefix decode table is not monotonic");
-        }
-        previous = next;
-    }
-    if (previous != bitstream_bytes) {
-        throw ArchiveError("GPU adaptive prefix decode payload has trailing bytes");
-    }
+    const auto encoded = payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len);
+    validate_prefix_block_metadata(encoded, BlockKind::GpuAdaptivePrefix, decoded_len, PrefixMetadataRoute::Hip);
 }
 
 // Purpose: Validate the version-eight Huffman lookup and offsets before device decode.
-// Inputs: `payload`, `block`, and `decoded_len` identify a bounds-checked native block.
-// Outputs: Throws unless all lookup widths and encoded segment extents are valid.
+// Inputs: The block payload and decoded length have already passed overall layout bounds.
+// Outputs: Admits only complete metadata using the same portable validator as the CPU path.
 inline void validate_gpu_huffman_payload_table(std::span<const std::byte> payload, const BlockDescriptor& block,
                                                std::size_t decoded_len) {
-    const auto offset = static_cast<std::size_t>(block.encoded_offset);
-    const auto encoded_len = static_cast<std::size_t>(block.encoded_len);
-    const auto segment_count = (decoded_len + kGpuPrefixSegmentBytes - 1U) / kGpuPrefixSegmentBytes;
-    const auto table_bytes = (segment_count + 1U) * sizeof(std::uint32_t);
-    const auto header_bytes = kGpuHuffmanLookupBytes + table_bytes;
-    if (segment_count == 0U || encoded_len <= header_bytes || encoded_len >= decoded_len) {
-        throw ArchiveError("GPU Huffman decode block metadata is invalid");
-    }
-    const auto encoded = payload.subspan(offset, encoded_len);
-    if (!huffman_lookup_is_complete(encoded.first(kGpuHuffmanLookupBytes))) {
-        throw ArchiveError("GPU Huffman lookup is invalid");
-    }
-    const auto table = encoded.subspan(kGpuHuffmanLookupBytes, table_bytes);
-    const auto bitstream_bytes = encoded_len - header_bytes;
-    auto previous = read_gpu_prefix_table_u32(table, 0U);
-    if (previous != 0U) {
-        throw ArchiveError("GPU Huffman decode table must start at zero");
-    }
-    for (std::size_t segment = 0U; segment < segment_count; ++segment) {
-        const auto next = read_gpu_prefix_table_u32(table, (segment + 1U) * sizeof(std::uint32_t));
-        if (next < previous || next > bitstream_bytes) {
-            throw ArchiveError("GPU Huffman decode table is not monotonic");
-        }
-        previous = next;
-    }
-    if (previous != bitstream_bytes) {
-        throw ArchiveError("GPU Huffman decode payload has trailing bytes");
-    }
+    const auto encoded = payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len);
+    validate_prefix_block_metadata(encoded, BlockKind::GpuHuffman, decoded_len, PrefixMetadataRoute::Hip);
 }
 
 // Purpose: Admit a complete dictionary block before HIP parses or copies table-directed segments.

@@ -4,6 +4,7 @@
 #include "core/byte_plane_block.hpp"
 #include "core/dictionary_block.hpp"
 #include "core/huffman_lookup.hpp"
+#include "core/prefix_block.hpp"
 #include "core/parallel_ranges.hpp"
 #include "core/sparse_pattern_block.hpp"
 #include "core/structured/structured_block.hpp"
@@ -805,26 +806,9 @@ void validate_payload_block_metadata(std::span<const std::byte> encoded, const B
         (encoded_len < 2 || encoded_len > kMaxGpuPatternBytes || encoded_len >= len)) {
         throw ArchiveError("GPU pattern block metadata is invalid");
     }
-    if (block.kind == BlockKind::GpuPrefix) {
-        const auto segment_count = (len + kGpuPrefixSegmentBytes - 1U) / kGpuPrefixSegmentBytes;
-        const auto table_bytes = (segment_count + 1U) * sizeof(std::uint32_t);
-        if (encoded_len <= table_bytes || encoded_len >= len) {
-            throw ArchiveError("GPU prefix block metadata is invalid");
-        }
-    }
-    if (block.kind == BlockKind::GpuAdaptivePrefix) {
-        const auto segment_count = (len + kGpuPrefixSegmentBytes - 1U) / kGpuPrefixSegmentBytes;
-        const auto header_bytes = kGpuAdaptivePrefixCodebookBytes + ((segment_count + 1U) * sizeof(std::uint32_t));
-        if (encoded_len <= header_bytes || encoded_len >= len) {
-            throw ArchiveError("GPU adaptive prefix block metadata is invalid");
-        }
-    }
-    if (block.kind == BlockKind::GpuHuffman) {
-        const auto segment_count = (len + kGpuPrefixSegmentBytes - 1U) / kGpuPrefixSegmentBytes;
-        const auto header_bytes = kGpuHuffmanLookupBytes + ((segment_count + 1U) * sizeof(std::uint32_t));
-        if (encoded_len <= header_bytes || encoded_len >= len) {
-            throw ArchiveError("GPU Huffman block metadata is invalid");
-        }
+    if (block.kind == BlockKind::GpuPrefix || block.kind == BlockKind::GpuAdaptivePrefix ||
+        block.kind == BlockKind::GpuHuffman) {
+        validate_prefix_block_metadata(encoded, block.kind, len);
     }
     if (block.kind == BlockKind::GpuDictionary) {
         scan_dictionary_segments(encoded, block.uncompressed_len);

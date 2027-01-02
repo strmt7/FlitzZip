@@ -14,6 +14,7 @@
 #include "core/host_memory_budget.hpp"
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
+#include "core/prefix_block.hpp"
 #include "core/sparse_pattern_block.hpp"
 #include "gpu/gpu_codec.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -4762,5 +4763,204 @@ TEST_CASE(flzip_dictionary_late_invalid_table_refuses_before_output) {
             }
             REQUIRE_TRUE(crc_rejected);
         }
+    }
+}
+
+namespace {
+
+constexpr auto kPrefixFixtureDecoded = 3U * flitzzip::kGpuPrefixSegmentBytes;
+constexpr auto kPrefixFixtureOrdinary = 8U;
+constexpr auto kPrefixFixtureGuard = 16U;
+constexpr auto kPrefixFixtureSentinel = std::byte{0xC7};
+
+struct PrefixMetadataFixture {
+    std::vector<std::byte> payload;
+    std::size_t table_offset;
+    std::uint32_t segment_bytes;
+    std::byte decoded;
+};
+
+void set_prefix_fixture_offset(PrefixMetadataFixture& fixture, std::size_t entry, std::uint32_t value) {
+    for (std::size_t i = 0U; i < sizeof(std::uint32_t); ++i) {
+        fixture.payload[fixture.table_offset + entry * sizeof(std::uint32_t) + i] =
+            static_cast<std::byte>((value >> (i * 8U)) & 0xFFU);
+    }
+}
+
+PrefixMetadataFixture make_prefix_metadata_fixture(flitzzip::BlockKind kind) {
+    const auto huffman = kind == flitzzip::BlockKind::GpuHuffman;
+    const auto adaptive = kind == flitzzip::BlockKind::GpuAdaptivePrefix;
+    const auto prefix = huffman ? flitzzip::kGpuHuffmanLookupBytes
+                                : (adaptive ? flitzzip::kGpuAdaptivePrefixCodebookBytes : 0U);
+    const auto stride = flitzzip::kGpuPrefixSegmentBytes * (huffman ? 1U : 3U) / 8U;
+    PrefixMetadataFixture fixture{
+        std::vector<std::byte>(prefix + 4U * sizeof(std::uint32_t) + 3U * stride, std::byte{0}),
+        prefix,
+        stride,
+        huffman ? std::byte{'H'} : (adaptive ? std::byte{'A'} : std::byte{0}),
+    };
+    if (adaptive) {
+        fixture.payload.front() = std::byte{'A'};
+    }
+    if (huffman) {
+        for (std::size_t slot = 0U; slot < flitzzip::kGpuHuffmanLookupEntries; ++slot) {
+            fixture.payload[2U * slot] = (slot & 1U) == 0U ? std::byte{'H'} : std::byte{'J'};
+            fixture.payload[2U * slot + 1U] = std::byte{1};
+        }
+    }
+    for (std::size_t entry = 0U; entry < 4U; ++entry) {
+        set_prefix_fixture_offset(fixture, entry, static_cast<std::uint32_t>(entry) * stride);
+    }
+    return fixture;
+}
+
+constexpr std::array kPrefixFixtureKinds{
+    flitzzip::BlockKind::GpuPrefix,
+    flitzzip::BlockKind::GpuAdaptivePrefix,
+    flitzzip::BlockKind::GpuHuffman,
+};
+
+auto prefix_fixture_blocks(flitzzip::BlockKind kind, const PrefixMetadataFixture& fixture) {
+    return std::array{
+        flitzzip::BlockDescriptor{
+            .kind = flitzzip::BlockKind::Fill,
+            .fill_value = 0x51U,
+            .uncompressed_len = kPrefixFixtureOrdinary,
+        },
+        flitzzip::BlockDescriptor{
+            .kind = flitzzip::BlockKind::Raw,
+            .uncompressed_len = kPrefixFixtureOrdinary,
+            .encoded_len = kPrefixFixtureOrdinary,
+        },
+        flitzzip::BlockDescriptor{
+            .kind = kind,
+            .uncompressed_len = kPrefixFixtureDecoded,
+            .encoded_offset = kPrefixFixtureOrdinary,
+            .encoded_len = static_cast<std::uint32_t>(fixture.payload.size()),
+        },
+    };
+}
+
+std::vector<std::byte> prefix_fixture_payload(const PrefixMetadataFixture& fixture) {
+    std::vector<std::byte> payload(kPrefixFixtureOrdinary, std::byte{'R'});
+    payload.insert(payload.end(), fixture.payload.begin(), fixture.payload.end());
+    return payload;
+}
+
+flitzzip::GpuCodecOptions prefix_fixture_cpu_options() {
+    flitzzip::GpuCodecOptions options;
+    options.force_cpu = true;
+    options.require_gpu = false;
+    options.worker_count = 1U;
+    return options;
+}
+
+bool prefix_fixture_untouched(std::byte value) {
+    return value == kPrefixFixtureSentinel;
+}
+
+}  // namespace
+
+// Direct prefix-family table metadata must reject the entire dispatch before
+// either earlier ordinary block writes; valid framing restores exact bytes and CRC.
+TEST_CASE(flzip_prefix_family_late_invalid_table_refuses_before_output) {
+    constexpr auto output_size = 2U * kPrefixFixtureOrdinary + kPrefixFixtureDecoded;
+    const auto options = prefix_fixture_cpu_options();
+    for (const auto kind : kPrefixFixtureKinds) {
+        const auto valid = make_prefix_metadata_fixture(kind);
+        std::vector<std::byte> expected(kPrefixFixtureOrdinary, std::byte{'Q'});
+        expected.insert(expected.end(), kPrefixFixtureOrdinary, std::byte{'R'});
+        expected.insert(expected.end(), kPrefixFixtureDecoded, valid.decoded);
+        const auto mutations = kind == flitzzip::BlockKind::GpuHuffman ? 5 : 4;
+        for (int mutation = -1; mutation < mutations; ++mutation) {
+            auto fixture = valid;
+            switch (mutation) {
+            case 0:
+                set_prefix_fixture_offset(fixture, 0U, 1U);
+                break;
+            case 1:
+                set_prefix_fixture_offset(fixture, 2U, fixture.segment_bytes - 1U);
+                break;
+            case 2:
+                set_prefix_fixture_offset(fixture, 3U, 3U * fixture.segment_bytes + 1U);
+                break;
+            case 3:
+                fixture.payload.push_back(std::byte{0x42});
+                break;
+            case 4:
+                fixture.payload[1U] = std::byte{0};
+                break;
+            default:
+                break;
+            }
+            for (const auto route : {flitzzip::PrefixMetadataRoute::Cpu, flitzzip::PrefixMetadataRoute::Hip}) {
+                bool metadata_refused = false;
+                try {
+                    flitzzip::validate_prefix_block_metadata(fixture.payload, kind, kPrefixFixtureDecoded, route);
+                } catch (const flitzzip::ArchiveError&) {
+                    metadata_refused = true;
+                }
+                REQUIRE_EQ(metadata_refused, mutation >= 0);
+            }
+            const auto payload = prefix_fixture_payload(fixture);
+            const auto blocks = prefix_fixture_blocks(kind, fixture);
+            const auto original_payload = payload;
+            std::vector<std::byte> guarded(output_size + 2U * kPrefixFixtureGuard, kPrefixFixtureSentinel);
+            const auto output = std::span(guarded).subspan(kPrefixFixtureGuard, output_size);
+            bool rejected = false;
+            try {
+                REQUIRE_TRUE(!flitzzip::decode_chunk(payload, blocks, output, options));
+            } catch (const flitzzip::ArchiveError&) {
+                rejected = true;
+            }
+            REQUIRE_EQ(payload, original_payload);
+            REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).first(kPrefixFixtureGuard), prefix_fixture_untouched));
+            REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).last(kPrefixFixtureGuard), prefix_fixture_untouched));
+            if (mutation < 0) {
+                REQUIRE_TRUE(!rejected);
+                REQUIRE_TRUE(std::ranges::equal(output, expected));
+                REQUIRE_EQ(flitzzip::crc_decoded_chunk(payload, blocks, output_size, options).crc32,
+                           flitzzip::crc32(expected));
+            } else {
+                REQUIRE_TRUE(rejected);
+                REQUIRE_TRUE(std::ranges::all_of(guarded, prefix_fixture_untouched));
+                bool crc_rejected = false;
+                try {
+                    static_cast<void>(flitzzip::crc_decoded_chunk(payload, blocks, output_size, options));
+                } catch (const flitzzip::ArchiveError&) {
+                    crc_rejected = true;
+                }
+                REQUIRE_TRUE(crc_rejected);
+            }
+        }
+    }
+}
+
+// Equal offsets are legal table framing, not a successful body decode. Do not
+// turn an empty-segment body failure into a claim of interior output rollback.
+TEST_CASE(flzip_prefix_family_equal_offsets_remain_body_refusal) {
+    constexpr auto output_size = 2U * kPrefixFixtureOrdinary + kPrefixFixtureDecoded;
+    const auto options = prefix_fixture_cpu_options();
+    for (const auto kind : kPrefixFixtureKinds) {
+        auto fixture = make_prefix_metadata_fixture(kind);
+        set_prefix_fixture_offset(fixture, 1U, 0U);
+        flitzzip::validate_prefix_block_metadata(fixture.payload, kind, kPrefixFixtureDecoded);
+        flitzzip::validate_prefix_block_metadata(fixture.payload, kind, kPrefixFixtureDecoded,
+                                                 flitzzip::PrefixMetadataRoute::Hip);
+        const auto payload = prefix_fixture_payload(fixture);
+        const auto reference = payload;
+        const auto blocks = prefix_fixture_blocks(kind, fixture);
+        std::vector<std::byte> guarded(output_size + 2U * kPrefixFixtureGuard, kPrefixFixtureSentinel);
+        const auto output = std::span(guarded).subspan(kPrefixFixtureGuard, output_size);
+        bool refused = false;
+        try {
+            static_cast<void>(flitzzip::decode_chunk(payload, blocks, output, options));
+        } catch (const flitzzip::ArchiveError&) {
+            refused = true;
+        }
+        REQUIRE_TRUE(refused);
+        REQUIRE_EQ(payload, reference);
+        REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).first(kPrefixFixtureGuard), prefix_fixture_untouched));
+        REQUIRE_TRUE(std::ranges::all_of(std::span(guarded).last(kPrefixFixtureGuard), prefix_fixture_untouched));
     }
 }
